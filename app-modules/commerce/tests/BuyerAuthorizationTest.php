@@ -28,9 +28,12 @@ use Konventix\Commerce\Queries\MyOrdersQuery;
 use Konventix\Commerce\Queries\MyRegistrationOrderQuery;
 use Konventix\Commerce\Queries\OthersRegistrationOrdersQuery;
 use Konventix\Commerce\Queries\PublishedProductsQuery;
+use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Authorization\Exceptions\MissingActor;
 use Konventix\Platform\Brands\BrandContext;
@@ -254,6 +257,69 @@ it('answers an order that stopped awaiting payment with the account validation e
     }
 
     expect(Payment::query()->where('order_id', $order->id)->count())->toBe(0);
+});
+
+/**
+ * The actor `ActorContext` names at the moment a `Payment` row is created —
+ * i.e. inside the nested `StartDeferredSettlement` run — observed without
+ * touching production code.
+ */
+function buyerAuthActorAtPaymentCreation(Closure $run): ?Actor
+{
+    $seen = null;
+    $event = 'eloquent.creating: '.Payment::class;
+
+    Event::listen($event, function () use (&$seen): void {
+        $seen = app(ActorContext::class)->current();
+    });
+
+    try {
+        $run();
+    } finally {
+        Event::forget($event);
+    }
+
+    return $seen;
+}
+
+it('runs the nested deferred start as the payer who dispatched StartOrderPayment', function (): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class, OrderLineSettlementDeferred::class]);
+    $payer = User::factory()->create();
+    $account = SettlementAccount::factory()->bankTransfer(10)->create();
+    $order = buyerAuthOrder($payer);
+
+    $this->actingAs($payer);
+
+    $actor = buyerAuthActorAtPaymentCreation(
+        fn () => app(ActionDispatcher::class)->dispatch(StartOrderPayment::class, $order, $account),
+    );
+
+    expect($actor)->not->toBeNull()
+        ->and($actor->type)->toBe(ActorType::User)
+        ->and($actor->id)->toBe((string) $payer->getKey());
+});
+
+it('falls back to the commerce:deferred-start system actor when no Action is running', function (): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class, OrderLineSettlementDeferred::class]);
+    $account = SettlementAccount::factory()->onSite()->create();
+    $order = buyerAuthOrder(User::factory()->create());
+
+    $actor = buyerAuthActorAtPaymentCreation(
+        fn () => app(OnSiteSettlementAdapter::class)->startSettlement($account, $order),
+    );
+
+    expect($actor)->not->toBeNull()
+        ->and($actor->type)->toBe(ActorType::System)
+        ->and($actor->id)->toBe('commerce:deferred-start');
+});
+
+it('reads no payments when MyOrderPaymentsQuery gets no order', function (): void {
+    $this->withBrand();
+    $this->actingAs(User::factory()->create());
+
+    expect(app(ActionDispatcher::class)->query(MyOrderPaymentsQuery::class)->count())->toBe(0);
 });
 
 // --- Queries: another payer's (or another brand's) row is absent -------------

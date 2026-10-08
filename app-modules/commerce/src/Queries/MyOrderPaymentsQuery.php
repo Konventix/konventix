@@ -29,8 +29,11 @@ final class MyOrderPaymentsQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        /** @var Order $order */
-        $order = $arguments[0];
+        $order = $arguments[0] ?? null;
+
+        if (! $order instanceof Order) {
+            return Payment::query()->whereRaw('1 = 0');
+        }
 
         return Payment::query()
             ->where('order_id', $order->getKey())
