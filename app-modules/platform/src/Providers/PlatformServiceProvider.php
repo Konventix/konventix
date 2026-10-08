@@ -83,7 +83,9 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Pages\PageAccess;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
+use Konventix\Platform\Pricing\NoCouponQuote;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
@@ -363,6 +365,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // the surface then prints the declared net amount with its
         // "excl. VAT" label rather than an end price.
         $this->app->singletonIf(EndPriceCalculator::class, NoEndPrices::class);
+
+        // "Is this coupon code valid here?" starts as "no" (coupons spec §6):
+        // Commerce binds the real answer in its own provider. Fails closed —
+        // a code nobody can check is refused, never waved through.
+        $this->app->singletonIf(CouponQuote::class, NoCouponQuote::class);
 
         // And "who can name this id for a picker?" starts out as "nobody"
         // (ADR-0066 §7.3, D-CPL-11). Each module registers a provider for the

@@ -100,6 +100,18 @@ final class SubmitRegistrationData extends Data
          */
         #[BooleanType]
         public readonly bool $acceptedLegalTexts = false,
+
+        /**
+         * The coupon codes typed or picked on the form (coupons spec §6,
+         * #440). Read only for `invoice`-settled types — every other type
+         * takes its codes in the cart — and handed on unread to Platform's
+         * `CouponQuote`, which Commerce answers (ADR-0004); Commerce
+         * normalises them.
+         *
+         * @var list<string>
+         */
+        #[ArrayType]
+        public readonly array $couponCodes = [],
     ) {}
 
     /**
@@ -116,6 +128,8 @@ final class SubmitRegistrationData extends Data
             'acceptedEntryConditionIds' => ['sometimes', 'array'],
             'acceptedEntryConditionIds.*' => ['ulid'],
             'acceptedLegalTexts' => ['sometimes', 'boolean'],
+            'couponCodes' => ['sometimes', 'array', 'max:5'],
+            'couponCodes.*' => ['string', 'max:64'],
         ];
     }
 }

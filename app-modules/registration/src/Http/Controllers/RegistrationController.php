@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\JoinWaitlist;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Consent\RegistrationConsentSlots;
+use Konventix\Registration\Coupons\RegistrationCouponCodes;
 use Konventix\Registration\Data\RegistrationFormData;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\ConfirmationGate;
@@ -49,7 +52,34 @@ final class RegistrationController
             // module builds and never interprets. Registration never learns
             // that a policy exists (ADR-0004).
             'consentSlots' => app(RegistrationConsentSlots::class)->contributions($type),
+            'couponSlots' => $this->couponSlots($type, $invite),
         ]);
+    }
+
+    /**
+     * The form's coupon preview (coupons spec §6, #440): what the typed codes
+     * would take off this type, written nowhere. Invoice-settled types only —
+     * every other type takes its codes in the cart — and throttled by
+     * Commerce's `coupon-apply` limiter on the route.
+     */
+    public function previewCoupons(Request $request, string $event_ulid, RegistrationType $type): JsonResponse
+    {
+        $this->guardReachable($event_ulid, $type, $request->string('inviteToken')->toString() ?: null);
+
+        abort_unless(RegistrationCouponCodes::appliesTo($type), 404);
+
+        $validated = $request->validate([
+            'couponCodes' => ['required', 'array', 'min:1', 'max:'.RegistrationCouponCodes::MAX_CODES],
+            'couponCodes.*' => ['string', 'max:64'],
+            'quantity' => ['sometimes', 'integer', 'min:1', 'max:'.$type->maxQuantityPerRegistration()],
+        ]);
+
+        return response()->json(RegistrationCouponCodes::quote(
+            $type,
+            (string) auth()->id(),
+            array_values($validated['couponCodes']),
+            (int) ($validated['quantity'] ?? 1),
+        )->toArray());
     }
 
     public function store(
@@ -190,5 +220,30 @@ final class RegistrationController
             ->first();
 
         abort_unless($token !== null && $token->isUsable(), 403);
+    }
+
+    /**
+     * This page's `registration.coupons` slot (coupons spec §6, #440): the
+     * code field and "Available for you", contributed by Commerce. The
+     * context is scalars this module builds; what comes back is rendered by
+     * component name and never interpreted (ADR-0004).
+     *
+     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     */
+    private function couponSlots(RegistrationType $type, ?string $invite): array
+    {
+        return array_values(app(SlotRegistry::class)->for('registration.coupons', [
+            'brandId' => (string) $type->brand_id,
+            'eventId' => (string) $type->event_id,
+            'registrationTypeId' => (string) $type->getKey(),
+            'settlement' => $type->settlement->value,
+            'userId' => (string) auth()->id(),
+            'previewUrl' => route('registration.coupon-preview', ['event_ulid' => $type->event_id, 'type' => $type->getKey()], false),
+            'inviteToken' => $invite,
+        ])->map(fn (array $entry): array => [
+            'module' => $entry['module'],
+            'component' => $entry['component'],
+            'props' => $entry['props'],
+        ])->all());
     }
 }

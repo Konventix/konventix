@@ -3449,6 +3449,7 @@ declare namespace Konventix {
                 readonly quantity: number;
                 readonly acceptedEntryConditionIds: string[];
                 readonly acceptedLegalTexts: boolean;
+                readonly couponCodes: string[];
             };
             export type TicketsForEventBlockData = {
                 readonly eventId: string;

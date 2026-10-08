@@ -87,6 +87,7 @@ final class CreateOrderOnSettlementRequested
             requestKey: $event->requestKey,
             payerUserId: $event->registrantUserId,
             bindingContext: $event->bindingContext,
+            payAgain: $event->payAgain,
         );
     }
 }

@@ -504,5 +504,14 @@
     "— owed again until :date": "— erneut fällig bis :date",
     "Carts": "Warenkörbe",
     "Open cart on the same brand": "Offener Warenkorb auf derselben Brand",
-    "The surviving account keeps its cart; the closed account's cart is released at the next cart sweep.": "Das verbleibende Konto behält seinen Warenkorb; der Warenkorb des geschlossenen Kontos wird beim nächsten Durchlauf freigegeben."
+    "The surviving account keeps its cart; the closed account's cart is released at the next cart sweep.": "Das verbleibende Konto behält seinen Warenkorb; der Warenkorb des geschlossenen Kontos wird beim nächsten Durchlauf freigegeben.",
+    "Coupon code": "Rabattcode",
+    "Applied": "Eingelöst",
+    "Remove :code": ":code entfernen",
+    "Discount −:discount :currency · new total :total :currency": "Rabatt −:discount :currency · neuer Gesamtbetrag :total :currency",
+    "This code is already applied.": "Dieser Code ist schon eingelöst.",
+    "At most :max codes.": "Höchstens :max Codes.",
+    "This code cannot be used here.": "Dieser Code gilt hier nicht.",
+    "The code could not be checked. Try again.": "Der Code konnte nicht geprüft werden. Versuch es noch einmal.",
+    "Coupons cannot be used for this registration.": "Für diese Anmeldung können keine Rabattcodes eingelöst werden."
 }

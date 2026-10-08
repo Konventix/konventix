@@ -24,6 +24,8 @@ use Konventix\Commerce\Console\ReportInvoiceRetention;
 use Konventix\Commerce\Console\RunDunningSweep;
 use Konventix\Commerce\Console\VerifyInvoiceDocuments;
 use Konventix\Commerce\Console\WaitingRoomTick;
+use Konventix\Commerce\Coupons\CommerceCouponQuote;
+use Konventix\Commerce\Coupons\RegistrationCouponOffer;
 use Konventix\Commerce\Data\RegistrationCartSettlementData;
 use Konventix\Commerce\Data\RegistrationSettlementData;
 use Konventix\Commerce\Data\ShopProductData;
@@ -55,6 +57,7 @@ use Konventix\Commerce\Listeners\Metrics\RecordCouponMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
+use Konventix\Commerce\Listeners\MoveCouponReservationsOnWaitlistEntryConverted;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentFailed;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
@@ -130,6 +133,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -140,6 +144,7 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
+use Konventix\Registration\Events\WaitlistEntryConverted;
 use Konventix\Registration\Events\WaitlistOfferExpired;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
@@ -318,6 +323,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(RegistrationRejected::class, ReleaseCouponRedemptionsOnRegistrationEnded::class);
         Event::listen(WaitlistOfferExpired::class, ReleaseCouponRedemptionsOnWaitlistOfferExpired::class);
 
+        // Spec §6: a converted waitlist entry's codes follow it to the
+        // registration, before its settlement request is placed.
+        Event::listen(WaitlistEntryConverted::class, MoveCouponReservationsOnWaitlistEntryConverted::class);
+
         // The ADR-0037 read model. D-COM-15 forbids Commerce querying
         // Admission's tables, so this projection is the *only* way the refund
         // guard can know a registration was used.
@@ -494,6 +503,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // a fresh instance per resolution cannot carry one request's brand
         // into the next under Octane.
         $this->app->bind(EndPriceCalculator::class, TaxCalculatorEndPrices::class);
+
+        // Platform's contract, Commerce's coupons (coupons spec §6, #440) —
+        // the invoice-type registration form previews and reserves codes
+        // through it without importing Commerce. `bind` for the reason above.
+        $this->app->bind(CouponQuote::class, CommerceCouponQuote::class);
     }
 
     /**
@@ -1570,6 +1584,17 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 ];
             },
             order: 20,
+        );
+
+        // Coupons spec §6: the code field and "Available for you" on an
+        // invoice-settled type's registration form. `static` for the reason
+        // above; the props class is resolved per render.
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'registration.coupons',
+            module: 'commerce',
+            component: 'commerce/RegistrationCouponCodes',
+            props: static fn (array $context): array => app(RegistrationCouponOffer::class)->propsFor($context),
+            order: 10,
         );
     }
 

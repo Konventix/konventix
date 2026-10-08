@@ -57,6 +57,16 @@ type Props = {
         component: string;
         props: Record<string, unknown>;
     }>;
+    /**
+     * Commerce's contributions to this page's own `registration.coupons`
+     * slot (coupons spec §6): the code field for an invoice-settled type.
+     * Rendered by component name; the page never learns what a coupon is.
+     */
+    couponSlots: Array<{
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }>;
 };
 
 const props = defineProps<Props>();
@@ -179,6 +189,18 @@ const consentRequired = props.consentSlots.some(
                         :needs-billing-address="needsBillingAddress"
                         :errors="errors"
                     />
+
+                    <template
+                        v-for="slot in props.couponSlots"
+                        :key="slot.component"
+                    >
+                        <component
+                            :is="resolveRegisteredComponent(slot.component)"
+                            v-if="resolveRegisteredComponent(slot.component)"
+                            v-bind="slot.props"
+                            :errors="errors"
+                        />
+                    </template>
 
                     <RegistrationEntryConditions
                         v-if="props.entryConditions.length > 0"

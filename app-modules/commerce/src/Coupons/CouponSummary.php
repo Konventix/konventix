@@ -15,16 +15,30 @@ use Konventix\Commerce\Models\Coupon;
  */
 final class CouponSummary
 {
-    public static function of(Coupon $coupon, string $currency): string
+    /**
+     * The English catalogue key and its values, so a mail template can
+     * translate it in the recipient's locale (`{{ __($text, $replace) }}`);
+     * `of()` translates it in the current one.
+     *
+     * @return array{text: string, replace: array<string, string>}
+     */
+    public static function sentence(Coupon $coupon, string $currency): array
     {
         $value = (string) $coupon->value;
 
         return match ($coupon->kind) {
-            CouponKind::Percent => __(':percent % off', ['percent' => self::withoutTrailingZeros($value)]),
-            CouponKind::AmountPerUnit => __(':amount :currency off each', ['amount' => $value, 'currency' => $currency]),
-            CouponKind::AmountPerOrder => __(':amount :currency off your order', ['amount' => $value, 'currency' => $currency]),
-            CouponKind::TargetPrice => __('for :amount :currency each', ['amount' => $value, 'currency' => $currency]),
+            CouponKind::Percent => ['text' => ':percent % off', 'replace' => ['percent' => self::withoutTrailingZeros($value)]],
+            CouponKind::AmountPerUnit => ['text' => ':amount :currency off each', 'replace' => ['amount' => $value, 'currency' => $currency]],
+            CouponKind::AmountPerOrder => ['text' => ':amount :currency off your order', 'replace' => ['amount' => $value, 'currency' => $currency]],
+            CouponKind::TargetPrice => ['text' => 'for :amount :currency each', 'replace' => ['amount' => $value, 'currency' => $currency]],
         };
+    }
+
+    public static function of(Coupon $coupon, string $currency): string
+    {
+        $sentence = self::sentence($coupon, $currency);
+
+        return __($sentence['text'], $sentence['replace']);
     }
 
     /** "15.00" → "15", "12.50" → "12.5" — a percentage reads without padding. */
