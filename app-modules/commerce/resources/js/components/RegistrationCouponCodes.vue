@@ -144,7 +144,7 @@ async function applyTyped(): Promise<void> {
                 <li
                     v-for="offer in props.available"
                     :key="offer.code"
-                    class="flex items-center justify-between gap-3 rounded-surfaces-inset border border-border px-3 py-2 text-sm"
+                    class="flex items-center justify-between gap-3 rounded-surfaces-inset edge-surfaces border-border px-3 py-2 text-sm"
                 >
                     <span class="flex min-w-0 flex-col">
                         <span class="truncate text-text">{{ offer.name }}</span>
@@ -181,7 +181,7 @@ async function applyTyped(): Promise<void> {
             <li
                 v-for="code in codes"
                 :key="code"
-                class="flex items-center gap-2 rounded-full border border-border bg-surface-raised px-3 py-1 font-mono text-xs"
+                class="flex items-center gap-2 rounded-controls-pill edge-controls border-border bg-surface-raised px-3 py-1 font-mono text-xs"
             >
                 {{ code }}
                 <Button

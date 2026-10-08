@@ -1,6 +1,6 @@
 # ADR-0079: Coupons are line allowances, and the cart carries them
 
-**Status:** proposed (2026-10-07; design
+**Status:** accepted (2026-10-08; implemented in 0.23.0, #440; design
 `docs/superpowers/specs/2026-10-07-coupons-design.md`). Reverses the
 ROADMAP's "the cart carries no vouchers" (second build order, tranche 3);
 builds on D-COM-02 (Registration owns access, Commerce owns price) and
@@ -44,7 +44,9 @@ line.
   submission through a Platform contract (`CouponQuote`) that Commerce binds.
 - **Every redemption is a row** with a lifecycle (`reserved`, `spent`,
   `released`); a use returns when the brand keeps no money from the order.
-- **A €0 order settles without a provider** (payment method `none`), since
+- **A €0 order settles without a provider** (payment method `none`:
+  `SettlementAccount::PROVIDER_NONE = 'none'`, labelled "No payment needed";
+  not the `null` test provider), since
   a 100 % coupon creates an order where a free registration type does not
   (ADR-0026 unchanged).
 
@@ -53,8 +55,9 @@ line.
 - Credit notes gain `credit_note_lines.discount_net`; the unit-credit rule
   changes in `ResolveCreditNoteLines` and
   `RefundUnitsOnRegistrationQuantityReduced`.
-- Registration lines must carry their registration type into Commerce's
-  `binding_context` so targeting can match them.
+- Registration lines are matched by the `event_id` and
+  `registration_type_ids[0]` `RequestSettlement` already writes into
+  `binding_context`; no new key.
 - Revenue is booked net of discounts; a separate discount account in the
   bookkeeping export is not provided.
 - Gift vouchers, when they come, reuse the code field and throttling and

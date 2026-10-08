@@ -639,7 +639,7 @@ copied, not hot-linked; groups/clans are named as the slice after 25 and
 not designed; the waiting room is not an anti-bot system; the multi-provider
 slice keeps one account per provider; the cookie dialog is transparency
 plus one functional switch, not a consent-management platform; the cart
-carries no vouchers and no per-line refunds. Each of
+carried no vouchers (reversed by ADR-0079: it carries coupons since 0.23.0) and no per-line refunds. Each of
 19, 20, 23, 25 and 26 reverses
 or extends a written decision and gets its own ADR before code, which is
 what "settled, do not re-litigate in code" costs when a decision is
@@ -785,7 +785,7 @@ Status: **✓** shipped · **S«n»** scheduled in that Phase 2 slice ·
 | Admission | Checkpoint/device enrolment, badge template designer (D-ADM-05), claim-link management (ADR-0032), entrance POS screen (ADR-0018) | — (LanEntrance satellite had no admin UI) | P2 backlog |
 | Commerce | Orders admin index, settlement-account console, bookkeeping export, public checkout | `orders/Index`, `shop/Settings`, `cart/Checkout` | ✓ |
 | Commerce | Order/invoice admin detail page; participant "my orders/invoices"; invoice-prefix settings | `orders/Show`, `my-orders/*` | P2 backlog for the admin detail; the participant list is ✓ (ADR-0044) |
-| Commerce | Voucher CRUD + redemption view | `vouchers/*` | P2 backlog (SPEC-owned, unscheduled) |
+| Commerce | Coupons: console CRUD, codes (shared, generated, personal), redemption view, Token API, My account → Coupons | `vouchers/*` | ✓ (0.23.0, ADR-0079, #440) — stored-value gift vouchers stay unscheduled (coupons spec §13) |
 | Commerce | Product catalogue admin (index + editor with variants and stock), public shop listing/detail, the person-owned cart, the waiting-room holding page | `shop/*`, `cart/*` | ✓ (slice 24, ADR-0047) |
 | Content | Entry editor + admin index, public listing/detail, comment moderation, announcements (+ public banner) | `news/*`, `announcements/*` | ✓ |
 | Content | Knowledge-base content type | LanHelp `kb/*` | P3 — the helpdesk half of Support (#48); the report channel itself shipped without it (ADR-0063) |

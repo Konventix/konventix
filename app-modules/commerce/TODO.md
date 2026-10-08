@@ -297,7 +297,10 @@
       daily `commerce:cancel-unpaid-reversals` sweep once `repay_due_on`
       has passed, or from an operator cancelling by hand before it — and
       its per-line counterpart `OrderLineCancelled` for a cart order.
-- [ ] Vouchers.
+- [x] Coupons — discount codes, shared, generated and personal (ADR-0079,
+      0.23.0, #440).
+- [ ] Gift vouchers: stored value, sold and redeemed as a payment method
+      (coupons spec §13). Not scheduled.
 - [ ] GoBD retention lifecycle for the `invoices` disk: the archive must
       survive brand deletion, operator changes, and storage migrations for
       ten years (ADR-0031 names the requirement; only the write-once

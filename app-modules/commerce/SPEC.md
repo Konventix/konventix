@@ -728,7 +728,29 @@ BaFin/ZAG licensing.
   statement. The payer chooses which account settles their order;
   `settlement_method` on the settlement events is always the provider, and
   the events also carry the account id.
-- **Vouchers and discount codes**, their rules and their redemption records.
+- **Coupons** (ADR-0079, #440): discount codes — shared, generated
+  single-use and personal (bound to an account, D-CPN-07) — with targets
+  (events, registration types, products, variants), an optional audience
+  (`EventAudience`, Platform's `EventAttendance`), limits, and one
+  redemption row per use (`reserved` → `spent` → `released`). A discount is
+  a line allowance: `order_lines.unit_amount_net` stays the list price,
+  `discount_net` is what coupons took off and `line_net` what was charged;
+  `order_line_discounts` says which redemption took how much, and
+  `credit_note_lines.discount_net` the credited share. Codes are entered in
+  the cart and, for `invoice`-settled registration types, on the
+  registration form through Platform's `Pricing\CouponQuote`, which
+  `Coupons\CommerceCouponQuote` binds. A pay-again order (ADR-0081) for an
+  invoice-type registration prices from the registration's existing
+  reservations and never reserves a code twice. A coupon's kind and value
+  are locked once one of its uses is spent. A €0 order settles through
+  provider `none`. Managed in the console (`admin/coupons`,
+  `commerce.manage-coupons`) and the Token API
+  (`/v1/brands/{brand}/coupons…`); the owner sees their codes, with a
+  derived state (`switched_off` when the code or its coupon is disabled or
+  archived), on My account → Coupons. On an account merge the survivor keeps
+  a code it already holds for a coupon and the closed account's duplicate is
+  reported as a conflict (`MoveCommerceDataOnAccountsMerged`). Stored-value
+  gift vouchers are not coupons (coupons spec §13).
 - **Bookkeeping exports** for the tax advisor (ADR-0040): a DATEV
   Buchungsstapel plus a readable journal, one export per operator and month,
   all of the operator's brands in one file (D-COM-05), invoices and credit
@@ -784,7 +806,8 @@ implemented and their payloads are the contract.
 | `InvoiceOverdue` | An issued invoice passes its due date with its order unpaid. Emitted **once per invoice**, not once per sweep — the sweep runs daily and re-emitting would make one unpaid invoice a daily notification about the same fact | `invoice_id`, `invoice_number`, `order_id`, `brand_id`, `total_gross`, `currency`, `due_on`, `days_overdue`, `detected_at` | implemented |
 | `DunningLevelRaised` | An overdue invoice reached the next days-overdue threshold. Commerce declares *that* a level was reached; Messaging decides what a level means to a recipient — the same split D-CNT-08 draws for announcements, which is why no mail is sent from here | `invoice_id`, `invoice_number`, `order_id`, `brand_id`, `level`, `days_overdue`, `raised_at`, `billing_name`, `billing_email` (nullable — the contact may have no account), `total_gross`, `currency`, `due_on` (billing scalars added for ADR-0041 point 8: Messaging's listener must not read this module's models) | implemented |
 | `CreditNoteIssued` | A credit note was issued against an order. `reason_code` distinguishes a refund (ADR-0037) from a post-invoice transfer (ADR-0036) — a transfer is immediately followed by a new invoice for the same amount, so treating it as a refund would double-count | `credit_note_id`, `credit_note_number`, `order_id`, `invoice_id`, `brand_id`, `total_gross`, `currency`, `reason_code`, `issued_at` | implemented |
-| `VoucherRedeemed` (proposed) | A voucher is applied to an order | `voucher_id`, `order_id`, `discount_amount`, `currency`, `redeemed_at` |
+| `CouponRedeemed` (#440) | A coupon use became `spent` — the order carrying it was paid (a €0 order settles itself) | `coupon_id`, `coupon_code_id`, `redemption_id`, `order_id`, `brand_id`, `discount_net`, `discount_gross`, `currency`, `redeemed_at` |
+| `CouponRedemptionReleased` (#440) | A reserved or spent use came back — the order was never paid or was cancelled for `payment_window_expired`, `registration_cancelled` or `reversal_unpaid`, refunded in full, the registration or waitlist offer ended before an order, or an organiser gave it back | `coupon_id`, `coupon_code_id`, `redemption_id`, `order_id` (nullable), `brand_id`, `discount_net`, `discount_gross`, `currency`, `released_at`, `reason` |
 | `StockExhausted` | A `ProductVariant`'s `remaining()` reaches zero from a `consumeStock()` call — the transition into sold-out, not every purchase against an already-exhausted variant | `variant_id`, `product_id`, `brand_id`, `exhausted_at` |
 | `CartExpired` (ADR-0047) | The sweep moves an open cart past `expires_at` to `expired`, after every one of its lines has been released or announced | `cart_id`, `brand_id`, `payer_user_id`, `expired_at` |
 | `RegistrationLinePlacedInCart` (ADR-0047, #210) | `PlaceRegistrationLineInCart` took a registration's `instant` settlement into the registrant's cart instead of placing an order — on the placement that creates the line, never on the idempotent replay. **Registration consumes this** to store the hold's deadline on its own row, so its confirmation mail can name the cart and say how long the reservation lasts without reading `cart_lines` | `cart_id`, `brand_id`, `registration_id`, `request_key`, `hold_expires_at` |
@@ -805,6 +828,10 @@ maintains from them.
 | `RegistrationSettlementRequested` | Registration | Create the order (and, for `settlement: invoice`, the invoice) from the lines and billing party in the payload — without reading a single Registration model. Lines carry the declared tax *class*; the rate and treatment (reverse charge, §19 UStG) are resolved here at settlement time (ADR-0017, ADR-0030) and snapshotted onto the order lines. **Every `instant` settlement is a cart line (ADR-0047 point 3 as amended by ADR-0080):** an `instant` settlement becomes one `registration`-kind `CartLine` in the registrant's own cart, on every brand — the registration already exists and already holds its quota, only where the money settles changes; an `invoice` settlement still gets the direct order this listener always produced |
 | `RegistrationCancelled` (proposed) | Registration | Cancel the open order, or issue a credit note if an invoice was already issued |
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | The registration bought fewer units, so the money for exactly those goes back — see the refund section above. Queued `afterCommit` so a refusal in Admission, whose listener runs synchronously inside Registration's transaction, drops this job before it is pushed. No order (a `free` or `external` registration, ADR-0026) and an order that is not `paid` are both no-ops: the reduction stands either way |
+| `RegistrationCancelled` / `RegistrationRejected` (#440) | Registration | `ReleaseCouponRedemptionsOnRegistrationEnded`: release a reservation held for the registration before any order |
+| `WaitlistOfferExpired` (#440) | Registration | `ReleaseCouponRedemptionsOnWaitlistOfferExpired`: release the entry's reservations |
+| `WaitlistEntryConverted` (#440) | Registration | `MoveCouponReservationsOnWaitlistEntryConverted`: move the entry's reservations to the registration |
+| `OrderPaid` / `OrderCancelled` / `OrderRefunded` (own events, #440) | Commerce | `SpendCouponRedemptionsOnOrderPaid`, `ReleaseCouponRedemptionsOnOrderCancelled` (only for `payment_window_expired`, `registration_cancelled`, `reversal_unpaid`), `ReleaseCouponRedemptionsOnOrderRefunded` (a whole refund releases a spent use) |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler, which must reconcile deletion with statutory invoice retention |
 | `AdmissionCheckedIn` / `AdmissionCheckInCancelled` | Admission | Maintain the checked-in read model that blocks a refund on a checked-in admission (ADR-0037, D-COM-15). A cancelled check-in lifts the block only when `remains_checked_in` is false |
 | `BrandCreated` (proposed) | Platform | Initialize the brand's invoice number range and its (unconnected) settlement account |
@@ -826,7 +853,8 @@ is the shop's own starting role: the two product capabilities, the waiting-room 
 orders, without invoicing, refunds or settlement access. Brand commerce
 settings (`commerce.manage-brand-settings`) are brand-holdable; settlement
 accounts and bookkeeping stay operator-only. Console credit-note PDFs follow
-`commerce.view-invoices`.
+`commerce.view-invoices`. `commerce.manage-coupons` covers the coupon console and
+the Token API's coupon endpoints and is in no default role.
 
 ## Mail
 
@@ -834,10 +862,11 @@ ADR-0048 point 3: the module that owns an event owns its mail — every key
 below is a Commerce listener calling Messaging's `SendMessage` (never a
 Messaging-owned trigger). Money in a payload is a preformatted string
 (`"35.70"` + a separate `currency` field); dates are `d.m.Y`/`d.m.Y H:i`
-strings, never Carbon. `commerce.operations` is the one topic Commerce
-declares (`registerMessageTopics()`) — suppressible and digestable, though
+strings, never Carbon. `commerce.operations` and `commerce.coupons` are the topics Commerce
+declares (`registerMessageTopics()`); `commerce.operations` is suppressible and digestable, though
 both current triggers send `urgent: true` for an immediate nudge rather than
-the topic's own 30-minute coalescing window.
+the topic's own 30-minute coalescing window. `commerce.coupons` ("My coupons":
+in-app + mail default, push opt-in) is suppressible, not digestable.
 
 | Key | Trigger | Recipient | Topic |
 |---|---|---|---|
@@ -851,6 +880,7 @@ the topic's own 30-minute coalescing window.
 | `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
 | `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
 | `commerce.payment-reversed` / `commerce.payment-reversed-manual` | `SendPaymentReversedMailOnPaymentReversed` on `PaymentReversed`, only for an order now `payment_reversed` (ADR-0057 point 8): `-manual` where there is no pay link (a cart order). Both carry the amount, the reason, the `repay_due_on` deadline and, when the brand has a live `bank_transfer` row, its bank details with the order reference (#188) | The order's payer | — |
+| `commerce.coupon-issued` | `IssuePersonalCouponCodesJob` (via `Coupons\CouponIssuedNotices`), only with "Notify recipients" ticked on the issue screen; once per newly issued code | The code's owner | `commerce.coupons` |
 | `commerce.operations-notice` | `NotifyOperatorsOnStockExhausted` on `StockExhausted`; `NotifyOperatorsOnPaymentFailed` on `PaymentFailed` | Every `commerce.manage-products` holder on the brand (`Platform\Permissions\PermissionHolders`) | `commerce.operations` |
 
 `ProviderLabels` returns German labels ('Überweisung / manuell', 'Testzahlung') stored in
@@ -910,7 +940,8 @@ ADR-0003 enforcement point 3):
   the unbound policies only.
 
 Slots this module **fills**: `registration.mine.show` (what a registration
-cost and whether it is settled) and `event.landing` (`ShopLandingCard`, what
+cost and whether it is settled), `registration.coupons` (`commerce/RegistrationCouponCodes`, #440: one component, mode `field` — the code field and
+"Available for you" on an `invoice` type's form — or `hint` — the personal coupons an `instant` registrant holds for the event, redeemed in the cart; props from `Coupons\RegistrationCouponOffer`) and `event.landing` (`ShopLandingCard`, what
 a visitor can buy for this edition).
 
 ## The checkout has two steps (ADR-0066 §6.3, D-CPL-07)

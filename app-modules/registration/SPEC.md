@@ -165,6 +165,12 @@ is entitled to what*; other modules materialize those entitlements.
   (ADR-0017, ADR-0030). A `free` type pins nothing, and an entry with no pin
   — every row queued before the column existed — falls back to the type's
   current declaration.
+  The registration page declares the `registration.coupons` slot (#440) —
+  other modules' notices before submission, rendered by component name; the
+  context is scalars (`brandId`, `eventId`, `registrationTypeId`,
+  `settlement`, `userId`, `previewUrl`, `inviteToken`). Commerce fills it with the code field
+  for an `invoice` type and with the personal coupons an `instant` registrant
+  holds for the event.
 - **Who is registered for an event, for Messaging** — answers Messaging's
   `Contracts\RegisteredAudience` (`Audience\ConfirmedRegistrantsAudience`,
   #102): every account with a confirmed registration for the event on that
@@ -177,7 +183,7 @@ is entitled to what*; other modules materialize those entitlements.
 |---|---|
 | A person's access right, badge, ticket token, check-in | **Admission** — Registration grants admissions; it never issues, validates, or scans them |
 | Cart, `Order`, `Invoice`, payment records, dunning, refunds, PSP settlement | **Commerce** — Registration learns payment outcomes from events, never from Commerce models (ADR-0006) |
-| Discount vouchers and their redemption | **Commerce** — distinct from Registration's invitation tokens, which gate access to an `invite_only` type rather than a price |
+| Coupons (discount codes) and their redemption | **Commerce** (ADR-0079) — distinct from Registration's invitation tokens, which gate access to an `invite_only` type rather than a price. For `invoice`-settled types the form carries the code field: `SubmitRegistrationData::$couponCodes`, quoted and reserved through Platform's `Pricing\CouponQuote` inside `SubmitRegistration` / `JoinWaitlist`; Registration imports nothing of Commerce (ADR-0004) |
 | The booth, seat, room, or device itself, its inventory and its booking record | **Resources** — a registration expresses a *claim*; the booking is created and held there |
 | The event, its dates, and its venue | **Event** |
 | The user account, profile, and authentication of the registrant | **Identity** — Registration keeps a registrant read model populated from Identity's events (ADR-0004) |

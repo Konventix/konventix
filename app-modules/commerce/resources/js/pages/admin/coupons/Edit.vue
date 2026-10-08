@@ -24,13 +24,13 @@ import {
     store as storeCoupon,
     update as updateCoupon,
 } from '@/routes/admin/coupons';
+import CouponTabs from '../../../components/admin/CouponTabs.vue';
 import {
     couponAudienceRuleLabel,
     couponKindLabel,
     couponStatusLabel,
     couponTargetKindLabel,
 } from '../../../lib/labels';
-import CouponTabs from '../../../components/admin/CouponTabs.vue';
 
 /**
  * The coupon editor (coupons spec §9) — create when `coupon` is null. Kind,

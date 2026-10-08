@@ -200,7 +200,15 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   resolution `fields_reset`, the choices from `SubjectDescription::$resettable`);
   `ReportResolved` audits the field names. `Audience\EventAudience` answers "is this user part of this
   event" from tagged contributors (Registration, Admission, Staffing), false
-  when none is bound.
+  when none is bound. `EventAudience::userIdsFor()` aggregates the contributors'
+  `EventAudienceContributor::userIdsFor(eventId)` (who is part of the event,
+  for coupon issuing, #440). `Audience\EventAttendance::attended(userId, eventId)`
+  is the contract for "has this person attended" (Admission binds it from
+  standing check-ins; unbound it answers false). `Pricing\CouponQuote` is
+  Registration's way to quote and reserve coupon codes without importing Commerce
+  (`NoCouponQuote` by default; Commerce binds `CommerceCouponQuote`).
+  `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
+  (Identity implements it).
 
 ## Does not own
 
