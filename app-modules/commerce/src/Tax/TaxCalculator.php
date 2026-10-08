@@ -34,7 +34,11 @@ final class TaxCalculator
     public const int SCALE = 4;
 
     /**
-     * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>  $lines
+     * `discount_net` (ADR-0079) is a line's coupon allowance, as
+     * `CouponPricer` computed it; absent means none, so every caller that
+     * predates coupons is unchanged.
+     *
+     * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string, discount_net?: numeric-string}>  $lines
      */
     public function calculate(
         array $lines,
@@ -65,6 +69,7 @@ final class TaxCalculator
                 unitAmountNet: $line['unit_amount_net'],
                 taxClass: $taxClass,
                 taxRate: $rate,
+                discountNet: $line['discount_net'] ?? '0.00',
             );
 
             $calculated[] = $calculatedLine;
@@ -104,8 +109,18 @@ final class TaxCalculator
      * A zero rate — reverse charge, §19 UStG — yields zero tax by
      * construction, so no treatment branch is needed here either.
      *
+     * **A coupon is a line allowance (ADR-0079, D-CPN-09).** `$discountNet`
+     * comes off the rounded list net — `round(unit × quantity) − discount`
+     * — and the tax is computed on what is left: an Entgeltminderung of
+     * this very line (§10 UStG), so mixed rates need nothing extra. The
+     * discount is clamped to `[0, list net]` (spec §5 rule 5: a line never
+     * goes below zero) and the clamped value is what the result records.
+     * This is still the one rounding point: the pricer hands over cents,
+     * and nothing here rounds twice.
+     *
      * @param  numeric-string  $unitAmountNet
      * @param  numeric-string  $taxRate
+     * @param  numeric-string  $discountNet
      */
     public function lineAtRate(
         string $label,
@@ -113,8 +128,17 @@ final class TaxCalculator
         string $unitAmountNet,
         TaxClass $taxClass,
         string $taxRate,
+        string $discountNet = '0.00',
     ): CalculatedLineData {
-        $lineNet = bcround(bcmul($unitAmountNet, (string) $quantity, self::SCALE), 2);
+        $listNet = bcround(bcmul($unitAmountNet, (string) $quantity, self::SCALE), 2);
+
+        $discount = match (true) {
+            bccomp($discountNet, '0', 2) <= 0 => '0.00',
+            bccomp($discountNet, $listNet, 2) > 0 => $listNet,
+            default => bcadd($discountNet, '0', 2),
+        };
+
+        $lineNet = bcsub($listNet, $discount, 2);
         $lineTax = bcround(
             bcdiv(bcmul($lineNet, $taxRate, self::SCALE), '100', self::SCALE),
             2,
@@ -129,6 +153,7 @@ final class TaxCalculator
             lineNet: $lineNet,
             lineTax: $lineTax,
             lineGross: bcadd($lineNet, $lineTax, 2),
+            discountNet: $discount,
         );
     }
 }
