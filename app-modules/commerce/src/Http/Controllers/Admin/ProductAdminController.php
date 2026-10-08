@@ -6,7 +6,6 @@ namespace Konventix\Commerce\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,11 +14,13 @@ use Konventix\Commerce\Actions\SaveProduct;
 use Konventix\Commerce\Data\ProductData;
 use Konventix\Commerce\Data\ProductRowData;
 use Konventix\Commerce\Data\SaveProductData;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Models\Product;
-use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Commerce\Queries\ManagedProductsQuery;
+use Konventix\Commerce\Queries\ProductsQuery;
+use Konventix\Commerce\Queries\ProductVariantsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleEventSources;
@@ -31,21 +32,26 @@ use Konventix\Platform\Operators\SelectionClass;
 /**
  * Operator console: a brand's shop catalogue (ADR-0047, Task 7). Route
  * middleware already requires the admin host, auth and
- * `platform.access-admin`; per-operation capabilities are checked here.
+ * `platform.access-admin`.
  *
- * Products and variants are brand-owned (ADR-0010); the admin host hardens
- * `BrandScope` to zero rows (ADR-0029), so every query here escapes it
- * deliberately — including the variants relation, which would otherwise
- * re-apply the scope and silently read empty (.ai/rules/app-modules-src.md).
+ * Dispatcher-only (ADR-0015, spec §3.1): reads go through `ProductsQuery`
+ * and `ProductVariantsQuery` (capability `ViewProducts`), writes through
+ * `SaveProduct` and `DeleteProduct`; the finders of the write endpoints use
+ * `ManagedProductsQuery`, which asks `ManageProducts` first, so a person who
+ * may only view is told 403 before any 404. Products and variants are
+ * brand-owned (ADR-0010); the admin host hardens `BrandScope` to zero rows
+ * (ADR-0029), so the Queries escape it deliberately.
  */
 #[ConsoleSelectionClass(SelectionClass::EventBound)]
 class ProductAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope, ConsoleEventSources $events): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, ConsoleEventSources $events): Response
     {
-        Gate::authorize(Permission::ViewProducts->value);
+        // The Query first: it is the capability check, so 403 comes before
+        // anything else about the request is looked at.
+        $rows = $dispatcher->query(ProductsQuery::class, $scope->brandIds());
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'published_at', 'updated_at'], default: 'name');
@@ -57,7 +63,7 @@ class ProductAdminController
 
         $brandNames = $scope->brandNames();
 
-        $products = Product::withoutBrandScope()
+        $products = $rows
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
                 $query->where(fn ($inner) => $inner->where('name', 'ilike', $term)->orWhere('slug', 'ilike', $term));
@@ -101,9 +107,9 @@ class ProductAdminController
      * one picked in the shell before a "New product" submission can land
      * anywhere.
      */
-    public function store(SaveProductData $data, SaveProduct $save, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
+    public function store(SaveProductData $data, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageProducts->value);
+        $this->requireManageProducts($dispatcher);
 
         $brand = $selection->brandId() === null ? null : $scope->brand($selection->brandId());
 
@@ -111,24 +117,24 @@ class ProductAdminController
             throw ValidationException::withMessages(['brand' => __('Pick a brand in the console shell first.')]);
         }
 
-        $product = $save->handle($brand, null, $data);
+        /** @var Product $product */
+        $product = $dispatcher->dispatch(SaveProduct::class, $brand, null, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Product created.')]);
 
         return to_route('admin.products.edit', $product->getKey());
     }
 
-    public function edit(string $product, MediaLibrary $library, ConsoleEventSources $events, ConsoleScope $scope): Response
+    public function edit(string $product, ActionDispatcher $dispatcher, MediaLibrary $library, ConsoleEventSources $events, ConsoleScope $scope): Response
     {
-        Gate::authorize(Permission::ViewProducts->value);
+        /** @var Product|null $model */
+        $model = $dispatcher->query(ProductsQuery::class, $scope->brandIds())->find($product);
 
-        $model = Product::withoutBrandScope()->findOrFail($product);
+        abort_if($model === null, 404);
+
         $brand = $scope->brand($model->brand_id) ?? abort(404);
 
-        $variants = ProductVariant::withoutBrandScope()
-            ->where('product_id', $model->getKey())
-            ->orderBy('position')
-            ->get();
+        $variants = $dispatcher->query(ProductVariantsQuery::class, $model)->get();
 
         return Inertia::render('admin/products/Edit', [
             'product' => ProductData::ofModel($model, $brand->name, $variants)->toArray(),
@@ -139,28 +145,45 @@ class ProductAdminController
         ]);
     }
 
-    public function update(string $product, SaveProductData $data, SaveProduct $save, ConsoleScope $scope): RedirectResponse
+    public function update(string $product, SaveProductData $data, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageProducts->value);
-
-        $model = Product::withoutBrandScope()->findOrFail($product);
+        $model = $this->findManagedProduct($dispatcher, $scope, $product);
         $brand = $scope->brand($model->brand_id) ?? abort(404);
 
-        $save->handle($brand, $model, $data);
+        $dispatcher->dispatch(SaveProduct::class, $brand, $model, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Product saved.')]);
 
         return to_route('admin.products.edit', $model->getKey());
     }
 
-    public function destroy(string $product, DeleteProduct $delete): RedirectResponse
+    public function destroy(string $product, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageProducts->value);
-
-        $delete->handle(Product::withoutBrandScope()->findOrFail($product));
+        $dispatcher->dispatch(DeleteProduct::class, $this->findManagedProduct($dispatcher, $scope, $product));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Product deleted.')]);
 
         return to_route('admin.products.index');
+    }
+
+    /**
+     * The write capability, asked before the brand selection is looked at: a
+     * person without it gets 403 where the gate used to answer. The empty
+     * brand list reads nothing; the call *is* the check.
+     */
+    private function requireManageProducts(ActionDispatcher $dispatcher): void
+    {
+        $dispatcher->query(ManagedProductsQuery::class, []);
+    }
+
+    /** The product inside the console scope, found with the write capability; 404 for any other. */
+    private function findManagedProduct(ActionDispatcher $dispatcher, ConsoleScope $scope, string $product): Product
+    {
+        /** @var Product|null $model */
+        $model = $dispatcher->query(ManagedProductsQuery::class, $scope->brandIds())->find($product);
+
+        abort_if($model === null, 404);
+
+        return $model;
     }
 }

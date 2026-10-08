@@ -29,7 +29,8 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function productsOperator(array $permissions = ['platform.access-admin', 'commerce.view-products', 'commerce.manage-products']): array
 {
-    $operator = Operator::factory()->create();
+    // Reuse the operator of the brand TestCase::setUp() made: console Queries narrow to the scope (ADR-0015).
+    $operator = Operator::query()->first() ?? Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.products.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);

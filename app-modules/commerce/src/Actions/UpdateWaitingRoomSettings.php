@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\WaitingRoomSettings;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -15,8 +21,22 @@ use Konventix\Platform\Models\Brand;
  * brand (ADR-0029), so `WaitingRoomSettings::forBrand()`'s escape hatch is
  * what finds (or seeds) the row this saves onto.
  */
-final class UpdateWaitingRoomSettings
+final class UpdateWaitingRoomSettings implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageProducts;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brand = $arguments[0] ?? null;
+
+        return $brand instanceof Brand && $this->mayActOnBrand($actor, (string) $brand->getKey());
+    }
+
     public function handle(Brand $brand, WaitingRoomSettingsData $data): WaitingRoomSettings
     {
         return DB::transaction(function () use ($brand, $data): WaitingRoomSettings {
