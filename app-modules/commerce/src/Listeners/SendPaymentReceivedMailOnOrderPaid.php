@@ -79,7 +79,7 @@ final class SendPaymentReceivedMailOnOrderPaid
         // is created and marked paid in one transaction, which would otherwise
         // read as "marked paid by this payment" whenever the two whole-second
         // timestamps straddle a boundary.
-        if ($event->settlementMethod === SettlementAccount::PROVIDER_NONE || bccomp($event->amountPaid, '0', 2) <= 0) {
+        if ($event->settlementMethod === SettlementAccount::PROVIDER_NONE || ! is_numeric($event->amountPaid) || bccomp($event->amountPaid, '0', 2) <= 0) {
             return;
         }
 

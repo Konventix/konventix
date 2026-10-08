@@ -286,7 +286,7 @@ final class CouponPricer
                 }
 
                 $amount = bcround($raw[$coupon->id][$line->key], 2);
-                $onLine[] = [$coupon->id, $amount];
+                $onLine[$coupon->id] = $amount;
                 $sum = bcadd($sum, $amount, 2);
             }
 
@@ -295,13 +295,17 @@ final class CouponPricer
             // Walk the excess back from the last coupon over those that still
             // have something to give, so no allocation goes below zero and the
             // allocations add up to exactly what the line could take.
-            for ($i = count($onLine) - 1; $i >= 0 && bccomp($excess, '0', 2) > 0; $i--) {
-                $take = bccomp($onLine[$i][1], $excess, 2) < 0 ? $onLine[$i][1] : $excess;
-                $onLine[$i][1] = bcsub($onLine[$i][1], $take, 2);
+            foreach (array_reverse($onLine, true) as $couponId => $amount) {
+                if (bccomp($excess, '0', 2) <= 0) {
+                    break;
+                }
+
+                $take = bccomp($amount, $excess, 2) < 0 ? $amount : $excess;
+                $onLine[$couponId] = bcsub($amount, $take, 2);
                 $excess = bcsub($excess, $take, 2);
             }
 
-            foreach ($onLine as [$couponId, $amount]) {
+            foreach ($onLine as $couponId => $amount) {
                 if (bccomp($amount, '0', 2) > 0) {
                     $allocations[] = new CouponAllocation($couponId, $line->key, $amount);
                 }
