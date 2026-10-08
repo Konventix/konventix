@@ -15,7 +15,8 @@ use Konventix\Registration\Models\RegistrationType;
  * ADR-0081 point 5 (D-SRO-05): a confirmed registration whose payable
  * lapsed asks for it again — a fresh request key, not bound to the sales
  * window (it was concluded inside it), the type's price for the current
- * quantity (nothing has been paid). Commerce refuses a second payable
+ * quantity (nothing has been paid, so even an amended registration owes
+ * the full current price). Commerce refuses a second payable
  * while one is live, so pressing twice is harmless.
  */
 final class RequestSettlementAgain

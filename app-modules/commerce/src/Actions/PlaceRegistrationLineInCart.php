@@ -15,6 +15,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Exceptions\SaleWindowClosedException;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
@@ -146,41 +147,49 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
             return $existing;
         }
 
-        // ADR-0081: one payable per registration. A live line anywhere — this
-        // cart or another of the payer's — is the payable; a pending order
-        // line settling it means it is being paid.
-        $live = CartLine::withoutBrandScope()
-            ->where('kind', CartLineKind::Registration)
-            ->where('ref_id', $registrationId)
-            ->whereNull('removed_at')
-            ->whereHas('cart', fn ($carts) => $carts->withoutGlobalScopes()->where('status', CartStatus::Open))
-            ->first();
-
-        if ($live !== null) {
-            return $live;
-        }
-
-        $beingPaid = OrderLine::withoutBrandScope()
-            ->where('settles_kind', CartLineKind::Registration->value)
-            ->where('settles_ref', $registrationId)
-            ->whereHas('order', fn ($orders) => $orders->withoutGlobalScopes()->where('status', OrderStatus::Pending))
-            ->exists();
-
-        if ($beingPaid) {
-            return null;
-        }
-
         $saleStartsAt = $saleStartsAt === null ? null : Carbon::parse($saleStartsAt)->utc();
         $saleEndsAt = $saleEndsAt === null ? null : Carbon::parse($saleEndsAt)->utc();
 
         $this->guardSaleWindow($registrationId, $saleStartsAt, $saleEndsAt);
 
-        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext): CartLine {
+        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext): ?CartLine {
             // The parent row first, before anything writes `cart_lines`
             // (#233): `OpenCart::for()` above ran outside this transaction,
             // so two concurrent settlement requests of one buyer are both
             // holding this same cart.
             $this->lockCart($cart->getKey());
+
+            // ADR-0081: one payable per registration, checked under the lock
+            // so a concurrent second press sees the first one's line. A line
+            // anywhere in an open cart is the payable — one inside its undo
+            // window too, the buyer can restore it. A pending order that
+            // settles the registration (cart-checkout order line or legacy
+            // direct order) means it is being paid.
+            $live = CartLine::withoutBrandScope()
+                ->where('kind', CartLineKind::Registration)
+                ->where('ref_id', $registrationId)
+                ->whereHas('cart', fn ($carts) => $carts->withoutGlobalScopes()->where('status', CartStatus::Open))
+                ->orderBy('removed_at')
+                ->first();
+
+            if ($live !== null) {
+                return $live;
+            }
+
+            $beingPaid = OrderLine::withoutBrandScope()
+                ->where('settles_kind', CartLineKind::Registration->value)
+                ->where('settles_ref', $registrationId)
+                ->whereHas('order', fn ($orders) => $orders->withoutGlobalScopes()->where('status', OrderStatus::Pending))
+                ->exists()
+                || Order::withoutBrandScope()
+                    ->where('settles_type', 'registration')
+                    ->where('settles_id', $registrationId)
+                    ->where('status', OrderStatus::Pending)
+                    ->exists();
+
+            if ($beingPaid) {
+                return null;
+            }
 
             $first = $lines[0];
 
@@ -225,6 +234,10 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
 
             return $cartLine;
         });
+
+        if ($cartLine === null || $cartLine->request_key !== $requestKey) {
+            return $cartLine;
+        }
 
         event(new RegistrationLinePlacedInCart(
             cartId: $cart->getKey(),

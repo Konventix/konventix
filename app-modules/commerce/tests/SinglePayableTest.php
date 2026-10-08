@@ -127,3 +127,28 @@ it('places a new line after the earlier one expired', function (): void {
     expect($second)->not->toBeNull()
         ->and($second->getKey())->not->toBe($first->getKey());
 });
+
+it('places nothing while a pending legacy direct order settles the registration', function (): void {
+    $brand = singlePayableBrand();
+    $userId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    Order::factory()->forPayer($userId)->settles('registration', $registrationId)->create();
+
+    expect(singlePayablePlace($brand, $userId, $registrationId, 'again'))->toBeNull()
+        ->and(singlePayableLines($registrationId))->toBe(0);
+});
+
+it('counts a removed line in an open cart as the payable and returns it', function (): void {
+    $brand = singlePayableBrand();
+    $userId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    $first = singlePayablePlace($brand, $userId, $registrationId, 'one');
+    $first->forceFill(['removed_at' => now()])->save();
+
+    $second = singlePayablePlace($brand, $userId, $registrationId, 'two');
+
+    expect($second?->getKey())->toBe($first->getKey())
+        ->and(singlePayableLines($registrationId))->toBe(1);
+});
