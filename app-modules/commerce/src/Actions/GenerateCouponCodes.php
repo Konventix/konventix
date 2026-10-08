@@ -16,13 +16,14 @@ use Konventix\Commerce\Models\CouponCode;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * N anonymous single-use codes for flyers and goodie bags (coupons spec
  * §9): ten characters from the unambiguous alphabet, one use each, nobody's
  * in particular. At most `MAX` per call; the CSV export hands them out.
  */
-final class GenerateCouponCodes implements AuthorizesRows, AuthorizingAction
+final class GenerateCouponCodes implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

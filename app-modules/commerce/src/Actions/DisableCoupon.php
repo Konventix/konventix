@@ -11,13 +11,14 @@ use Konventix\Commerce\Models\Coupon;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Switches a coupon off (coupons spec §9): no code of it validates any more.
  * Reservations already made stand — the lifecycle (Task 6) settles them.
  * Idempotent: an already switched-off coupon keeps its first timestamp.
  */
-final class DisableCoupon implements AuthorizesRows, AuthorizingAction
+final class DisableCoupon implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

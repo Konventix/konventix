@@ -14,6 +14,7 @@ use Konventix\Commerce\Models\CouponCode;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * A code the organiser types — "SOMMERLAN", printed on a flyer or said on
@@ -21,7 +22,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * (`CouponCode::normalize()`), 4–32 letters, digits or dashes, unique per
  * brand. Optional own limit on top of the coupon's.
  */
-final class AddSharedCouponCode implements AuthorizesRows, AuthorizingAction
+final class AddSharedCouponCode implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

@@ -20,6 +20,7 @@ use Konventix\Commerce\Models\CouponTarget;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -38,7 +39,7 @@ use Konventix\Platform\Targets\TargetDirectory;
  * than zero; a target price may be zero; only `target_price`, `percent` and
  * `amount_per_unit` carry a unit cap.
  */
-final class SaveCoupon implements AuthorizesRows, AuthorizingAction
+final class SaveCoupon implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

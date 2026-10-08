@@ -14,6 +14,7 @@ use Konventix\Commerce\Models\Coupon;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Users\UserDirectory;
 
 /**
@@ -27,7 +28,7 @@ use Konventix\Platform\Users\UserDirectory;
  * (which rolls back) queues nothing, and neither does a request that fails
  * after this call. Returns how many people were queued.
  */
-final class IssuePersonalCouponCodes implements AuthorizesRows, AuthorizingAction
+final class IssuePersonalCouponCodes implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
