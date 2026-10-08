@@ -217,6 +217,53 @@ it('reserves the applied code at checkout and writes the discount onto the lines
         ->and($rows->pluck('discount_gross')->all())->toBe(['2.38', '5.95']);
 });
 
+it('prices the same cart to the same gross per code in the cart view and in the reservation (one cumulative split)', function (): void {
+    paidInvoiceBrand();
+    $user = User::factory()->create();
+    [$cart] = couponCheckoutCart($user->getKey());
+    // Five stacked codes on both lines: percentages and amounts whose gross shares
+    // round differently line by line.
+    couponCheckoutCode('PCT10', CouponKind::Percent, '10.00');
+    couponCheckoutCode('PCT07', CouponKind::Percent, '7.00');
+    couponCheckoutCode('UNIT37', CouponKind::AmountPerUnit, '0.37');
+    couponCheckoutCode('UNIT01', CouponKind::AmountPerUnit, '0.01');
+    couponCheckoutCode('ORDER9', CouponKind::AmountPerOrder, '0.99');
+
+    foreach (['pct10', 'pct07', 'unit37', 'unit01', 'order9'] as $code) {
+        expect(app(ApplyCouponCode::class)->handle($cart->fresh(), $code)->isValid())->toBeTrue();
+    }
+
+    $priced = app(CartPricing::class)->price($cart->fresh());
+
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), cartCheckoutAccount(), cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    $order = Order::query()->where('settles_id', $cart->getKey())->sole();
+    $orderLines = OrderLine::query()->where('order_id', $order->getKey())->orderBy('position')->get();
+    $redemptions = CouponRedemption::query()->get()->keyBy(fn (CouponRedemption $row): string => (string) $row->coupon_id);
+
+    expect($redemptions)->toHaveCount(5);
+
+    $reduction = '0.00';
+
+    foreach ($priced->lines as $index => $line) {
+        foreach ($redemptions as $couponId => $redemption) {
+            $row = OrderLineDiscount::query()
+                ->where('order_line_id', $orderLines[$index]->getKey())
+                ->where('coupon_redemption_id', $redemption->getKey())
+                ->first();
+
+            expect($row?->discount_gross ?? '0.00')->toBe($priced->discountGrossFor($couponId, $line->key));
+        }
+    }
+
+    foreach ($redemptions as $couponId => $redemption) {
+        expect($redemption->discount_gross)->toBe($priced->discountGrossForCoupon($couponId));
+        $reduction = bcadd($reduction, $redemption->discount_gross, 2);
+    }
+
+    expect($reduction)->toBe(bcsub($priced->subtotalGross, $order->total_gross, 2));
+});
+
 it('locks the coupon, then its code, before it writes a redemption (#233 order)', function (): void {
     paidInvoiceBrand();
     $user = User::factory()->create();

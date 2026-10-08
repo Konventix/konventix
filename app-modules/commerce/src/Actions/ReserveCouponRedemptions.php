@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Coupons\CouponAllocation;
 use Konventix\Commerce\Coupons\CouponPricing;
+use Konventix\Commerce\Coupons\GrossShares;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Exceptions\CouponRefusedException;
@@ -263,17 +264,14 @@ final class ReserveCouponRedemptions implements AuthorizesRows, AuthorizingActio
                 taxRate: (string) $line->tax_rate,
             )->lineGross;
 
-            $remaining = bcsub($listGross, (string) $line->line_gross, 2);
-            $factor = bcadd('1', bcdiv((string) $line->tax_rate, '100', TaxCalculator::SCALE), TaxCalculator::SCALE);
-            $last = count($onLine) - 1;
+            $netByCoupon = [];
 
-            foreach ($onLine as $index => $allocation) {
-                $share = $index === $last
-                    ? $remaining
-                    : bcround(bcmul($allocation->discountNet, $factor, TaxCalculator::SCALE), 2);
+            foreach ($onLine as $allocation) {
+                $netByCoupon[$allocation->couponId] = $allocation->discountNet;
+            }
 
-                $shares[$allocation->couponId.'|'.$key] = $share;
-                $remaining = bcsub($remaining, $share, 2);
+            foreach (GrossShares::split(bcsub($listGross, (string) $line->line_gross, 2), $netByCoupon) as $couponId => $share) {
+                $shares[$couponId.'|'.$key] = $share;
             }
         }
 

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Coupons\CouponPricer;
 use Konventix\Commerce\Coupons\CouponPricing;
 use Konventix\Commerce\Coupons\CouponSubject;
+use Konventix\Commerce\Coupons\GrossShares;
 use Konventix\Commerce\Coupons\PricedLine;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\TaxCalculationData;
@@ -337,10 +338,10 @@ final class PlaceOrderFromSettlementRequest implements AuthorizesRows, Authorizi
      * A redemption whose coupon found nothing to discount any more still
      * joins, at zero: the reservation was the use.
      *
-     * The gross of an allowance is its net at the line's rate, and the last
-     * allowance on a line takes the rest, so a line's allowances sum to
-     * exactly its list gross minus its `line_gross` (as `ReserveCouponRedemptions`
-     * does for the cart).
+     * A line's gross reduction is shared over its allowances cumulatively
+     * (`GrossShares`, the same split the cart and `ReserveCouponRedemptions`
+     * use), so the allowances sum to exactly its list gross minus its
+     * `line_gross`.
      *
      * @param  EloquentCollection<int, CouponRedemption>  $redemptions
      * @param  array<string, OrderLine>  $orderLines
@@ -362,16 +363,14 @@ final class PlaceOrderFromSettlementRequest implements AuthorizesRows, Authorizi
                 $pricing->allocations,
                 static fn ($allocation): bool => $allocation->lineKey === (string) $key && bccomp($allocation->discountNet, '0', 2) === 1,
             ));
-            $remaining = bcsub($base->lines[$index]->lineGross, $final->lines[$index]->lineGross, 2);
-            $factor = bcadd('1', bcdiv((string) $line->tax_rate, '100', TaxCalculator::SCALE), TaxCalculator::SCALE);
+            $netByCoupon = [];
 
-            foreach ($onLine as $position => $allocation) {
-                $share = $position === array_key_last($onLine)
-                    ? $remaining
-                    : bcround(bcmul($allocation->discountNet, $factor, TaxCalculator::SCALE), 2);
+            foreach ($onLine as $allocation) {
+                $netByCoupon[$allocation->couponId] = $allocation->discountNet;
+            }
 
-                $grossShares[$allocation->couponId.'|'.$key] = $share;
-                $remaining = bcsub($remaining, $share, 2);
+            foreach (GrossShares::split(bcsub($base->lines[$index]->lineGross, $final->lines[$index]->lineGross, 2), $netByCoupon) as $couponId => $share) {
+                $grossShares[$couponId.'|'.$key] = $share;
             }
         }
 

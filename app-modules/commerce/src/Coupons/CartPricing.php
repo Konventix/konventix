@@ -81,23 +81,20 @@ final class CartPricing
             $listGross = $list->lines[$index]->lineGross;
             $listLineGross[$line->key] = $listGross;
 
-            // What the buyer sees go: the line's gross reduction, shared out by
-            // coupon at the line's rate; the last coupon on the line takes the
-            // rounding rest, so the rows add up to subtotal − total exactly.
+            // What the buyer sees go: the line's gross reduction, shared out
+            // over its coupons cumulatively (`GrossShares`), so the rows add
+            // up to subtotal − total exactly.
             $reduction = bcsub($listGross, $calculation->lines[$index]->lineGross, 2);
-            $onLine = array_values(array_filter(
-                $pricing->allocations,
-                static fn (CouponAllocation $allocation): bool => $allocation->lineKey === $line->key,
-            ));
-            $given = '0.00';
+            $netByCoupon = [];
 
-            foreach ($onLine as $position => $allocation) {
-                $gross = $position === array_key_last($onLine)
-                    ? bcsub($reduction, $given, 2)
-                    : bcround(bcdiv(bcmul($allocation->discountNet, bcadd('100', $line->taxRate, TaxCalculator::SCALE), TaxCalculator::SCALE), '100', TaxCalculator::SCALE), 2);
+            foreach ($pricing->allocations as $allocation) {
+                if ($allocation->lineKey === $line->key) {
+                    $netByCoupon[$allocation->couponId] = $allocation->discountNet;
+                }
+            }
 
-                $discountGross[$allocation->couponId][$line->key] = $gross;
-                $given = bcadd($given, $gross, 2);
+            foreach (GrossShares::split($reduction, $netByCoupon) as $couponId => $gross) {
+                $discountGross[$couponId][$line->key] = $gross;
             }
         }
 

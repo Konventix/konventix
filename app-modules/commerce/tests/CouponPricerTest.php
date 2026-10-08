@@ -230,6 +230,24 @@ it('gives the last cent of an even split to the lower position', function (): vo
     expect(couponPricerAllocations($pricing))->toBe(['euro@a' => '0.34', 'euro@b' => '0.33', 'euro@c' => '0.33']);
 });
 
+it('hands the rounding excess back over coupons that still have something, never below zero', function (): void {
+    // One net-displayed unit of 0.0125: list net rounds to 0.01. 40 % takes 0.0050 → 0.01;
+    // 75 % of the 0.0075 left takes 0.0056 → 0.01; 10 % of the 0.0019 left takes 0.0001
+    // → 0.00. Rounded 0.01 + 0.01 + 0.00 = 0.02, one cent over the line. The last
+    // coupon has nothing to give back (it used to go to -0.01 and the others kept
+    // their cents), so the cent comes off the one before it.
+    $line = couponPricerLine('tiny', 1, '0.0125', display: 'net');
+
+    $pricing = (new CouponPricer)->price([$line], [
+        couponPricerCoupon('a', CouponKind::Percent, '40.00'),
+        couponPricerCoupon('b', CouponKind::Percent, '75.00'),
+        couponPricerCoupon('c', CouponKind::Percent, '10.00'),
+    ]);
+
+    expect(couponPricerAllocations($pricing))->toBe(['a@tiny' => '0.01'])
+        ->and($pricing->discountNetFor('tiny'))->toBe('0.01');
+});
+
 // --- Rule 5: floor at zero --------------------------------------------------
 
 it('floors a line at zero and loses the rest', function (CouponKind $kind, string $value): void {

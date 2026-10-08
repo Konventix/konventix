@@ -263,7 +263,8 @@ final class CouponPricer
 
     /**
      * Each coupon's total on a line, half-up to cents; the last coupon on a
-     * line gives back a rounding cent that would take the line below zero.
+     * line gives back a rounding cent that would take the line below zero
+     * (backwards over the coupons with an amount left).
      *
      * @param  list<PricedLine>  $lines
      * @param  list<Coupon>  $ordered
@@ -291,9 +292,13 @@ final class CouponPricer
 
             $excess = bcsub($sum, $listNet, 2);
 
-            if ($onLine !== [] && bccomp($excess, '0', 2) > 0) {
-                $last = array_key_last($onLine);
-                $onLine[$last][1] = bcsub($onLine[$last][1], $excess, 2);
+            // Walk the excess back from the last coupon over those that still
+            // have something to give, so no allocation goes below zero and the
+            // allocations add up to exactly what the line could take.
+            for ($i = count($onLine) - 1; $i >= 0 && bccomp($excess, '0', 2) > 0; $i--) {
+                $take = bccomp($onLine[$i][1], $excess, 2) < 0 ? $onLine[$i][1] : $excess;
+                $onLine[$i][1] = bcsub($onLine[$i][1], $take, 2);
+                $excess = bcsub($excess, $take, 2);
             }
 
             foreach ($onLine as [$couponId, $amount]) {
