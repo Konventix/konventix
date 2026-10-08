@@ -33,10 +33,10 @@ describe('purchase path wording', () => {
 
         // #188 / ADR-0071: a brand with nothing for the payer to choose
         // must not promise bank details that no mail carries.
-        expect(fulfilmentNote(false)).toContain('by email');
         expect(fulfilmentNote(false)).toContain(
-            'has not set up a way to pay online',
+            'has not set up a way to pay yet',
         );
+        expect(fulfilmentNote(false)).toContain('cannot be checked out');
         expect(fulfilmentNote(false)).not.toContain('payment details arrive');
     });
 

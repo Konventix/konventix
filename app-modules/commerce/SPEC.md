@@ -159,14 +159,10 @@ BaFin/ZAG licensing.
   fifteen-minute sweep has not reached yet still holds its stock, so
   checking it out is settling a reservation that is genuinely still in
   force; the sweep, not the clock, is the authority.
-  **"Pay as instructed"** (ADR-0080): the cart offers the `manual` provider
-  exactly when no payer-selectable account is offered for the cart (no hosted
-  and no deferred account). Checking out that way places the order without a
-  payment and without starting a hosted checkout; a person books it later
-  (`BookManualPayment`). Its confirmation mail carries no pay link, and
-  `ExpireCarts` sweeps checked-out carts only of brands that offer a hosted
-  checkout, so such an order is never swept and keeps its quota until it is
-  booked or cancelled by an operator.
+  **No payer-facing manual option** (ADR-0081): a brand without any payment
+  option cannot check out paid items. Its cart says so, its organizers see a
+  warning on the settlement page, and `commerce:brands-without-payment` lists
+  such brands.
   The topbar badges the "Cart" nav entry from the shared `cart.count` prop
   (`HandleInertiaRequests`, resolved through Commerce's own `CartSummary`
   service so the host layer never reads a `Cart` row itself).
