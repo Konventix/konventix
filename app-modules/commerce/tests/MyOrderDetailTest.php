@@ -17,7 +17,6 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
-use Laravel\Pennant\Feature;
 
 /**
  * `/my/orders/{order}` — one order on its own page (bugfix round
@@ -210,13 +209,12 @@ it('offers "Pay now" on a pending order that nobody has tried to pay yet', funct
 /**
  * Task 17b of the same round: a product line links to its shop page — but
  * only to one that answers. `Cart\ProductPageUrls` resolves the variant's
- * product slug when the product is still published and the brand has the
- * shop on; an unpublished product, or a brand with the shop off, leaves the
- * line as plain text rather than a link to a 404.
+ * product slug when the product is still published (the shop is on
+ * every brand, ADR-0080); an unpublished product leaves the line as plain
+ * text rather than a link to a 404.
  */
 it('links a product line to its shop page only while that page answers', function (): void {
-    $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
+    $this->withBrand();
     $me = User::factory()->create();
     $published = ProductVariant::factory()
         ->for(Product::factory()->published()->create(['slug' => 'event-shirt']), 'product')
@@ -236,11 +234,4 @@ it('links a product line to its shop page only while that page answers', functio
             ->where('order.lines.0.productUrl', '/shop/event-shirt')
             ->where('order.lines.0.registrationUrl', null)
             ->where('order.lines.1.productUrl', null));
-
-    Feature::for($brand)->deactivate('commerce:shop');
-
-    $this->actingAs($me)
-        ->get('/my/orders/'.$order->getKey())
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('order.lines.0.productUrl', null));
 });

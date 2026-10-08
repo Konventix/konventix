@@ -770,13 +770,6 @@ it('sends a guest to login', function (): void {
     test()->get('/cart')->assertRedirect('/login');
 });
 
-it('404s the cart when the brand has not switched the shop feature on', function (): void {
-    $brand = test()->withBrand();
-    $user = User::factory()->create();
-
-    test()->actingAs($user)->get('/cart')->assertNotFound();
-});
-
 it('shares cart.count for a signed-in payer and zero otherwise', function (): void {
     $brand = cartCheckoutBrand();
     test()->activateFeature('commerce:shop', $brand);
@@ -799,15 +792,6 @@ it('shares cart.count for a signed-in payer and zero otherwise', function (): vo
     test()->actingAs($user)
         ->get('/')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.count', 2));
-});
-
-it('is zero when the shop feature is off even for a signed-in member with an old cart row', function (): void {
-    $brand = test()->withBrand();
-    $user = User::factory()->create();
-
-    test()->actingAs($user)
-        ->get('/')
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.count', 0));
 });
 
 /*

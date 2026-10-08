@@ -21,7 +21,7 @@ use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Models\Brand;
-use Laravel\Pennant\Feature;
+use Konventix\Platform\Shop\ShopCatalogue;
 use RuntimeException;
 use Spatie\LaravelData\Data;
 
@@ -205,10 +205,15 @@ final class AuthMailer
 
         $homeUrl = $this->brandUrl->baseFor($brand) ?? route('home', [], absolute: true);
 
+        $catalogue = app()->bound(ShopCatalogue::class) ? app(ShopCatalogue::class) : null;
+
         $this->send($user, $brandId, 'identity.welcome', new WelcomeMailData(
             brandName: $brand->name,
             homeUrl: $homeUrl,
-            shopUrl: Feature::for($brand)->active('commerce:shop') ? rtrim($homeUrl, '/').'/shop' : null,
+            // ADR-0080: linked once the brand's shop has something in it —
+            // Commerce answers through Platform's contract, Identity never
+            // imports it.
+            shopUrl: $catalogue?->hasPublishedProducts($brandId) === true ? rtrim($homeUrl, '/').'/shop' : null,
         ), topicKey: 'identity.welcome');
     }
 

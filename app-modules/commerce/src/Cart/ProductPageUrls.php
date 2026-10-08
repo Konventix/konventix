@@ -8,7 +8,6 @@ use Illuminate\Support\Collection;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Brands\BrandContext;
-use Laravel\Pennant\Feature;
 
 /**
  * Where a product line points (bugfix round 2026-09-21, Task 17b): the
@@ -41,7 +40,7 @@ final class ProductPageUrls
 
         $brand = app(BrandContext::class)->current();
 
-        if ($brand === null || ! Feature::for($brand)->active('commerce:shop')) {
+        if ($brand === null) {
             return [];
         }
 

@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Commerce\Cart\BrandShopCatalogue;
+use Konventix\Commerce\Cart\CartSummary;
 use Konventix\Commerce\Console\CancelUnpaidReversals;
 use Konventix\Commerce\Console\ExpireCartsCommand;
 use Konventix\Commerce\Console\ExpireRegistrationOrdersCommand;
@@ -102,6 +104,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
@@ -116,6 +119,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Pricing\EndPriceCalculator;
+use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -440,6 +444,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // module standing behind the door resolves this through Platform's
         // `ensure-waiting-room` alias, never this binding directly.
         $this->app->bind(WaitingRoomGate::class, CommerceWaitingRoomGate::class);
+
+        // Platform's contract, Commerce's catalogue (ADR-0080) — Identity's
+        // welcome mail and this module's own "Shop" entry ask it whether a
+        // brand has anything to show.
+        $this->app->bind(ShopCatalogue::class, BrandShopCatalogue::class);
 
         // Platform's contract, Commerce's arithmetic (#234, D-COM-20) — the
         // same inversion, one line down. A module with a public price to
@@ -1508,7 +1517,6 @@ class CommerceServiceProvider extends ModuleServiceProvider
                         ->all(),
                 ];
             },
-            feature: 'commerce:shop',
             order: 20,
         );
     }
@@ -1589,10 +1597,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $registry = $this->app->make(NavigationRegistry::class);
 
-        // The brand topbar's own entry (ADR-0047): gated on the feature, not
-        // a permission — anyone browsing the brand's own domain may shop,
-        // whether signed in or not, so this is visible or not purely on
-        // whether the brand switched `commerce:shop` on.
+        // The brand topbar's own entry (ADR-0047, ADR-0080 point 4): no
+        // permission — anyone browsing the brand's own domain may shop,
+        // signed in or not — and shown once the brand has a published
+        // product, so a brand that sells only registrations shows no empty
+        // shop. The page itself answers on every brand.
         $registry->add(
             new NavigationItem(
                 module: 'commerce',
@@ -1601,14 +1610,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 icon: 'shopping-bag',
                 order: 30,
                 area: NavigationItem::AREA_BRAND,
-                feature: 'commerce:shop',
+                visible: static function (): bool {
+                    $brandId = app(BrandContext::class)->id();
+
+                    return $brandId !== null && app(ShopCatalogue::class)->hasPublishedProducts($brandId);
+                },
             ),
         );
 
-        // The cart (ADR-0047, Task 11) — right after "Shop", gated on the
-        // same feature. `HandleInertiaRequests`' `cart.count` prop is what
-        // badges this entry; the item itself is visible or not purely on
-        // whether the brand switched shopping on, the same as "Shop".
+        // The cart (ADR-0047 Task 11, ADR-0080 point 4) — right after
+        // "Shop", shown once the signed-in person's cart holds live lines:
+        // `CartSummary`'s count, which `HandleInertiaRequests` also shares
+        // as the badge.
         $registry->add(
             new NavigationItem(
                 module: 'commerce',
@@ -1617,7 +1630,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 icon: 'shopping-cart',
                 order: 31,
                 area: NavigationItem::AREA_BRAND,
-                feature: 'commerce:shop',
+                visible: static fn (): bool => app(CartSummary::class)->countFor(request()) > 0,
             ),
         );
 

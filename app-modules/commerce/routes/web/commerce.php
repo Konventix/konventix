@@ -24,22 +24,20 @@ use Konventix\Commerce\Http\Controllers\MyOrdersController;
 use Konventix\Commerce\Http\Controllers\ShopController;
 use Konventix\Commerce\Http\Controllers\WaitingRoomController;
 
-// The public shop (ADR-0047, Task 8): a per-brand feature with no module
-// gate behind it, since Commerce itself is Core and cannot be switched off
-// (`registerFeatures()`). `ensure-feature:commerce:shop` 404s both routes
-// for a brand that never opted in — the middleware's own default.
-// `ensure-waiting-room` (ADR-0047 point 5) runs after it: a brand with the
-// shop off never reaches the queue check at all, and one with the shop on
-// but the waiting room off passes straight through — `CommerceWaitingRoomGate`
-// checks `commerce:waiting-room` itself.
-Route::middleware(['ensure-feature:commerce:shop', 'ensure-waiting-room'])->group(function (): void {
+// The public shop (ADR-0047, ADR-0080): on every brand, so the only gate is
+// that a brand is resolved at all — `ensure-brand` 404s both routes on the
+// admin and operator hosts, as the feature gate did. `ensure-waiting-room`
+// (ADR-0047 point 5) runs after it: a brand with the waiting room off passes
+// straight through — `CommerceWaitingRoomGate` checks `commerce:waiting-room`
+// itself.
+Route::middleware(['ensure-brand', 'ensure-waiting-room'])->group(function (): void {
     Route::get('/shop', [ShopController::class, 'index'])->name('commerce.shop.index');
     Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('commerce.shop.show');
 });
 
 // The holding page itself (ADR-0047 point 5, Task 13). Behind its own
 // feature — a brand that never switched the waiting room on 404s here
-// exactly like `/shop` does behind `commerce:shop` — but deliberately
+// exactly like any feature-gated route does — but deliberately
 // NOT behind `ensure-waiting-room`: this page IS the waiting room, so
 // gating it with itself would loop the visitor straight back here. Not
 // behind `auth` either — a guest queues exactly like a signed-in
@@ -49,16 +47,16 @@ Route::middleware(['ensure-feature:commerce:waiting-room'])->group(function (): 
     Route::get('/waiting-room/status', [WaitingRoomController::class, 'status'])->name('commerce.waiting-room.status');
 });
 
-// The person-owned cart and its checkout (ADR-0047, Task 11): behind both
-// the shop's own feature — a brand that never switched shopping on has no
-// cart either — and `auth`, since a cart belongs to a signed-in payer from
-// the moment it is opened (ADR-0044's shape, one step earlier). The feature
-// gate runs first, so an anonymous visitor on a brand with the feature off
-// gets the same 404 the shop routes give, not a login redirect for a page
-// that does not exist. `ensure-waiting-room` sits beside it, same as /shop
-// above — the queue applies to the cart before auth ever redirects a
-// guest to sign in, so a rush is held at the door rather than at login.
-Route::middleware(['ensure-feature:commerce:shop', 'ensure-waiting-room', 'auth'])->group(function (): void {
+// The person-owned cart and its checkout (ADR-0047, Task 11, ADR-0080): on
+// every brand, behind `ensure-brand` and `auth`, since a cart belongs to a
+// signed-in payer from the moment it is opened (ADR-0044's shape, one step
+// earlier). `ensure-brand` runs first, so an anonymous visitor on a host
+// without a brand gets the same 404 the shop routes give, not a login
+// redirect for a page that does not exist. `ensure-waiting-room` sits beside
+// it, same as /shop above — the queue applies to the cart before auth ever
+// redirects a guest to sign in, so a rush is held at the door rather than at
+// login.
+Route::middleware(['ensure-brand', 'ensure-waiting-room', 'auth'])->group(function (): void {
     Route::get('/cart', [CartController::class, 'show'])->name('commerce.cart.show');
     Route::post('/cart/lines', [CartController::class, 'storeLine'])->name('commerce.cart.lines.store');
     Route::patch('/cart/lines/{line}', [CartController::class, 'updateLine'])->name('commerce.cart.lines.update');

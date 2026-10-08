@@ -12,8 +12,7 @@ use Konventix\Platform\Models\Operator;
 
 /**
  * The public shop (ADR-0047, Task 8): `/shop` and `/shop/{slug}`, resolved
- * on the brand's own domain, behind the `commerce:shop` feature Task 5
- * introduced with no module gate behind it.
+ * on the brand's own domain, on every brand since ADR-0080.
  *
  * Helper names prefixed `shop*` — Pest helpers are process-global
  * (.ai/rules/tests.md).
@@ -24,16 +23,8 @@ function shopLandingSlot(AssertableInertia $page): ?array
         ->firstWhere('component', 'commerce/ShopLandingCard');
 }
 
-it('404s the shop when the brand has not switched the feature on', function (): void {
-    $this->withBrand();
-
-    $this->get('/shop')->assertNotFound();
-    $this->get('/shop/anything')->assertNotFound();
-});
-
 it('lists only published products, and keeps another brand out of the listing', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $published = Product::factory()->published()->create(['name' => 'Event T-Shirt']);
     ProductVariant::factory()->create(['product_id' => $published->getKey()]);
@@ -60,7 +51,6 @@ it('lists only published products, and keeps another brand out of the listing', 
 
 it('404s the product page for an unpublished product and for another brand\'s slug', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $draft = Product::factory()->create(['slug' => 'unreleased-hoodie']);
     ProductVariant::factory()->create(['product_id' => $draft->getKey()]);
@@ -77,7 +67,6 @@ it('404s the product page for an unpublished product and for another brand\'s sl
 
 it('flags a sold-out product on the index and disables it on the product page', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $soldOut = Product::factory()->published()->create(['name' => 'Limited Poster']);
     ProductVariant::factory()->exhausted()->create(['product_id' => $soldOut->getKey()]);
@@ -102,7 +91,6 @@ it('flags a sold-out product on the index and disables it on the product page', 
 
 it('lists a product\'s variants with what remains of each on the show page', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $product = Product::factory()->published()->create(['name' => 'Event T-Shirt']);
     ProductVariant::factory()->withCapacity(30)->consumed(10)->create([
@@ -127,7 +115,6 @@ it('lists a product\'s variants with what remains of each on the show page', fun
 
 it('carries the signed-in state a guest and a member differ on', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $product = Product::factory()->published()->create();
     ProductVariant::factory()->create(['product_id' => $product->getKey()]);
@@ -148,30 +135,8 @@ it('carries the signed-in state a guest and a member differ on', function (): vo
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $member->getKey()));
 });
 
-it('shows the Shop entry in the topbar only once the feature is active', function (): void {
-    $brand = $this->withBrand();
-
-    $this->get('/')
-        ->assertInertia(function (AssertableInertia $page): void {
-            $entry = collect($page->toArray()['props']['nav'])->firstWhere('label', 'Shop');
-
-            expect($entry)->toBeNull();
-        });
-
-    $this->activateFeature('commerce:shop', $brand);
-
-    $this->get('/')
-        ->assertInertia(function (AssertableInertia $page): void {
-            $entry = collect($page->toArray()['props']['nav'])->firstWhere('label', 'Shop');
-
-            expect($entry)->not->toBeNull()
-                ->and($entry['url'])->toBe('/shop');
-        });
-});
-
 it('contributes the landing card to an event with published products', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
 
@@ -196,13 +161,13 @@ it('contributes the landing card to an event with published products', function 
         });
 });
 
-it('carries no landing-card slot when the feature is off', function (): void {
+it('carries an empty landing card for an event without products', function (): void {
     $this->withBrand();
 
     $event = Event::factory()->published()->create();
 
     $this->get('/events/'.$event->slug)
-        ->assertInertia(fn (AssertableInertia $page) => expect(shopLandingSlot($page))->toBeNull());
+        ->assertInertia(fn (AssertableInertia $page) => expect(shopLandingSlot($page)['props']['products'] ?? [])->toBe([]));
 });
 
 /**
@@ -214,7 +179,6 @@ it('carries no landing-card slot when the feature is off', function (): void {
  */
 it('carries the shop.index slot bag for other modules to hang offers off', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $this->get('/shop')
         ->assertOk()
@@ -233,7 +197,6 @@ it('carries the shop.index slot bag for other modules to hang offers off', funct
  */
 it('leaves an ordinary operator\'s products claiming the VAT they do carry', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $product = Product::factory()->published()->create(['name' => 'Event T-Shirt']);
     ProductVariant::factory()->create(['product_id' => $product->getKey()]);
@@ -250,7 +213,6 @@ it('leaves an ordinary operator\'s products claiming the VAT they do carry', fun
 it('marks every shop surface as charging no VAT under the small-business scheme', function (): void {
     $brand = $this->withBrand();
     $brand->operator()->associate(Operator::factory()->smallBusinessScheme()->create())->save();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     $product = Product::factory()->published()->create([
