@@ -75,6 +75,9 @@ class NavigationRegistry
                 : $this->gate->isActive($item->module))
             ->filter(fn (NavigationItem $item): bool => $item->feature === null
                 || ($brand !== null && Feature::for($brand)->active($item->feature)))
+            // ADR-0080: last, because it is the only filter that may query —
+            // everything cheaper has already narrowed the list.
+            ->filter(fn (NavigationItem $item): bool => $item->isVisible())
             // Equal-`order` entries tie-break on registration order, not the
             // label: `$key` is the position `add()` gave the item in
             // `$items`, which `filter()` preserves untouched (#338) — a

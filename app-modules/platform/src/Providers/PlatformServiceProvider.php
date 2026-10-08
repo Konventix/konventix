@@ -49,6 +49,7 @@ use Konventix\Platform\Http\Controllers\MediaFileController;
 use Konventix\Platform\Http\Controllers\ThemeFontFileController;
 use Konventix\Platform\Http\Controllers\ThemeStylesheetController;
 use Konventix\Platform\Http\Middleware\EnsureActiveEvent;
+use Konventix\Platform\Http\Middleware\EnsureBrandContext;
 use Konventix\Platform\Http\Middleware\EnsureFeatureIsActive;
 use Konventix\Platform\Http\Middleware\EnsureModuleIsActive;
 use Konventix\Platform\Http\Middleware\EnsureWaitingRoomAdmission;
@@ -759,6 +760,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         $router->aliasMiddleware('ensure-module', EnsureModuleIsActive::class);
         $router->aliasMiddleware('ensure-feature', EnsureFeatureIsActive::class);
+
+        // ADR-0080: the shop and the cart need a brand, nothing more, once
+        // `commerce:shop` is gone — the brand half of `ensure-feature`.
+        $router->aliasMiddleware('ensure-brand', EnsureBrandContext::class);
 
         // ADR-0047 point 5: the waiting room's own enforcement point,
         // beside the two above. Unlike `ensure-feature`, this alias names
