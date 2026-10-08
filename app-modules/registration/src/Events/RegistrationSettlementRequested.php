@@ -104,5 +104,14 @@ final readonly class RegistrationSettlementRequested
         public ?string $saleEndsAt = null,
         /** @var array<string, mixed> */
         public array $bindingContext = [],
+        /**
+         * ADR-0081: true only for "Pay now" (`RequestSettlementAgain`) — the
+         * request re-asks for a payable the registration lost, so Commerce
+         * must not place a second one while one is live. Every other
+         * request (initial, amendment delta, confirmation) charges
+         * something of its own and is never swallowed. Appended last with a
+         * false default so an old queued payload replays as a plain request.
+         */
+        public bool $payAgain = false,
     ) {}
 }

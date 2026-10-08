@@ -37,7 +37,7 @@ final class RequestSettlementAgain
             return false;
         }
 
-        $this->requestSettlement->handle($registration, $type, requestKey: (string) Str::ulid());
+        $this->requestSettlement->handle($registration, $type, requestKey: (string) Str::ulid(), payAgain: true);
 
         return true;
     }

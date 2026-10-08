@@ -67,6 +67,9 @@ final class CreateOrderOnSettlementRequested
                 // checkout, so the confirmation step can resolve the texts
                 // bound to what is actually being bought.
                 bindingContext: $event->bindingContext,
+                // ADR-0081: only a "Pay now" re-request is held to one
+                // payable; an amendment's delta is its own charge.
+                payAgain: $event->payAgain,
             );
 
             return;

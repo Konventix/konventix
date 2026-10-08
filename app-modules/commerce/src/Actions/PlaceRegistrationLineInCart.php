@@ -102,6 +102,12 @@ use Konventix\Platform\Authorization\Capability;
  * settles it means it is being paid — nothing is placed and the result is
  * null. Only a line that expired (its cart no longer open) makes room for a
  * new one.
+ *
+ * The guard runs only for a "Pay now" re-request (`$payAgain`, carried by
+ * `RegistrationSettlementRequested::$payAgain`). Any other request — above
+ * all a priced amendment's delta on a registration whose original line is
+ * still in the cart or whose order is still pending — is a charge of its
+ * own and always gets its line.
  */
 final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAction
 {
@@ -134,6 +140,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
         ?string $saleStartsAt = null,
         ?string $saleEndsAt = null,
         array $bindingContext = [],
+        bool $payAgain = false,
     ): ?CartLine {
         $cart = app(OpenCart::class)->handle($brandId, $registrantUserId);
 
@@ -152,7 +159,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
 
         $this->guardSaleWindow($registrationId, $saleStartsAt, $saleEndsAt);
 
-        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext): ?CartLine {
+        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext, $payAgain): ?CartLine {
             // The parent row first, before anything writes `cart_lines`
             // (#233): `OpenCart::for()` above ran outside this transaction,
             // so two concurrent settlement requests of one buyer are both
@@ -165,30 +172,33 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
             // window too, the buyer can restore it. A pending order that
             // settles the registration (cart-checkout order line or legacy
             // direct order) means it is being paid.
-            $live = CartLine::withoutBrandScope()
-                ->where('kind', CartLineKind::Registration)
-                ->where('ref_id', $registrationId)
-                ->whereHas('cart', fn ($carts) => $carts->withoutGlobalScopes()->where('status', CartStatus::Open))
-                ->orderBy('removed_at')
-                ->first();
+            if ($payAgain) {
+                // Live line first: a removed one (undo window) sorts after.
+                $live = CartLine::withoutBrandScope()
+                    ->where('kind', CartLineKind::Registration)
+                    ->where('ref_id', $registrationId)
+                    ->whereHas('cart', fn ($carts) => $carts->withoutGlobalScopes()->where('status', CartStatus::Open))
+                    ->orderByRaw('removed_at is not null')
+                    ->first();
 
-            if ($live !== null) {
-                return $live;
-            }
+                if ($live !== null) {
+                    return $live;
+                }
 
-            $beingPaid = OrderLine::withoutBrandScope()
-                ->where('settles_kind', CartLineKind::Registration->value)
-                ->where('settles_ref', $registrationId)
-                ->whereHas('order', fn ($orders) => $orders->withoutGlobalScopes()->where('status', OrderStatus::Pending))
-                ->exists()
-                || Order::withoutBrandScope()
-                    ->where('settles_type', 'registration')
-                    ->where('settles_id', $registrationId)
-                    ->where('status', OrderStatus::Pending)
-                    ->exists();
+                $beingPaid = OrderLine::withoutBrandScope()
+                    ->where('settles_kind', CartLineKind::Registration->value)
+                    ->where('settles_ref', $registrationId)
+                    ->whereHas('order', fn ($orders) => $orders->withoutGlobalScopes()->where('status', OrderStatus::Pending))
+                    ->exists()
+                    || Order::withoutBrandScope()
+                        ->where('settles_type', 'registration')
+                        ->where('settles_id', $registrationId)
+                        ->where('status', OrderStatus::Pending)
+                        ->exists();
 
-            if ($beingPaid) {
-                return null;
+                if ($beingPaid) {
+                    return null;
+                }
             }
 
             $first = $lines[0];

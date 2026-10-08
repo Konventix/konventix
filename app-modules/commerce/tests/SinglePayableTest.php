@@ -21,7 +21,7 @@ use Konventix\Registration\Events\RegistrationSettlementRequested;
  *
  * Helper names prefixed `singlePayable`: Pest helpers are process-global.
  */
-function singlePayableFire(Brand $brand, string $registrantUserId, string $registrationId, string $requestKey): void
+function singlePayableFire(Brand $brand, string $registrantUserId, string $registrationId, string $requestKey, bool $payAgain = true): void
 {
     event(new RegistrationSettlementRequested(
         registrationId: $registrationId,
@@ -45,6 +45,7 @@ function singlePayableFire(Brand $brand, string $registrantUserId, string $regis
         termsDays: 14,
         requestedAt: now()->toIso8601String(),
         requestKey: $requestKey,
+        payAgain: $payAgain,
     ));
 }
 
@@ -64,7 +65,7 @@ function singlePayableLines(string $registrationId): int
         ->count();
 }
 
-function singlePayablePlace(Brand $brand, string $userId, string $registrationId, string $requestKey): ?CartLine
+function singlePayablePlace(Brand $brand, string $userId, string $registrationId, string $requestKey, bool $payAgain = true): ?CartLine
 {
     return app(PlaceRegistrationLineInCart::class)->handle(
         $brand->getKey(),
@@ -72,6 +73,7 @@ function singlePayablePlace(Brand $brand, string $userId, string $registrationId
         $registrationId,
         $requestKey,
         [['label' => 'Ticket', 'quantity' => 1, 'unit_amount_net' => '10.00', 'tax_class' => 'standard']],
+        payAgain: $payAgain,
     );
 }
 
@@ -151,4 +153,44 @@ it('counts a removed line in an open cart as the payable and returns it', functi
 
     expect($second?->getKey())->toBe($first->getKey())
         ->and(singlePayableLines($registrationId))->toBe(1);
+});
+
+it('places a priced amendment delta next to the live original line', function (): void {
+    $brand = singlePayableBrand();
+    $userId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    singlePayableFire($brand, $userId, $registrationId, $registrationId, payAgain: false);
+    singlePayableFire($brand, $userId, $registrationId, (string) Str::ulid(), payAgain: false);
+
+    expect(singlePayableLines($registrationId))->toBe(2);
+});
+
+it('places a priced amendment delta while the original order is pending', function (): void {
+    $brand = singlePayableBrand();
+    $userId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    $order = Order::factory()->forPayer($userId)->create();
+    OrderLine::factory()->forOrder($order)->create([
+        'settles_kind' => CartLineKind::Registration->value,
+        'settles_ref' => $registrationId,
+    ]);
+    Order::factory()->forPayer($userId)->settles('registration', $registrationId)->create();
+
+    singlePayableFire($brand, $userId, $registrationId, (string) Str::ulid(), payAgain: false);
+
+    expect(singlePayableLines($registrationId))->toBe(1);
+});
+
+it('prefers the live line over a removed one when the guard answers', function (): void {
+    $brand = singlePayableBrand();
+    $userId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    $removed = singlePayablePlace($brand, $userId, $registrationId, 'one', payAgain: false);
+    $live = singlePayablePlace($brand, $userId, $registrationId, 'two', payAgain: false);
+    $removed->forceFill(['removed_at' => now()])->save();
+
+    expect(singlePayablePlace($brand, $userId, $registrationId, 'three')?->getKey())->toBe($live->getKey());
 });
