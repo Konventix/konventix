@@ -5,15 +5,24 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\CartExpired;
+use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\CreditNote;
+use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Registration\Actions\CancelRegistration;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Data\SubmitRegistrationData;
@@ -166,4 +175,98 @@ it('cancels the registration exactly once when cancelling it withdraws its order
     expect($cancellations)->toBe(1)
         ->and($order->fresh()->status)->toBe(OrderStatus::Cancelled)
         ->and($quota->fresh()->consumed)->toBe(0);
+});
+
+it('cancels an invoiced bank-transfer order with a credit note and expires its transfer row', function (): void {
+    $this->withBrand();
+    $registrationId = (string) Str::ulid();
+    $order = Order::factory()->settles('registration', $registrationId)->create();
+    Invoice::factory()->forOrder($order)->create();
+    $transfer = Payment::factory()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_BANK_TRANSFER,
+        'status' => PaymentStatus::Pending,
+        'amount' => (string) $order->total_gross,
+        'currency' => $order->currency,
+    ]);
+
+    $cancelled = null;
+    Event::listen(OrderCancelled::class, function (OrderCancelled $event) use (&$cancelled): void {
+        $cancelled = $event;
+    });
+
+    event(withdrawPayableCancelled($registrationId));
+
+    $creditNote = CreditNote::withoutBrandScope()->where('order_id', $order->id)->sole();
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($creditNote->reason_code)->toBe(IssueCreditNote::REASON_CANCELLATION)
+        ->and($cancelled?->creditNoteId)->toBe($creditNote->id)
+        ->and($transfer->fresh()->status)->toBe(PaymentStatus::Expired);
+});
+
+it('cancels an invoice-settled registration cart order with a credit note', function (): void {
+    $this->withBrand();
+    $registrationId = (string) Str::ulid();
+    $order = withdrawPayableCartOrder($registrationId);
+    Invoice::factory()->forOrder($order)->create();
+
+    $cancelled = null;
+    Event::listen(OrderCancelled::class, function (OrderCancelled $event) use (&$cancelled): void {
+        $cancelled = $event;
+    });
+
+    event(withdrawPayableCancelled($registrationId));
+
+    $creditNote = CreditNote::withoutBrandScope()->where('order_id', $order->id)->sole();
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($cancelled?->creditNoteId)->toBe($creditNote->id);
+});
+
+it('cancels a never-invoiced order without a credit note', function (): void {
+    $this->withBrand();
+    $registrationId = (string) Str::ulid();
+    $order = Order::factory()->settles('registration', $registrationId)->create();
+
+    event(withdrawPayableCancelled($registrationId));
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and(CreditNote::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0);
+});
+
+it('keeps the history line of a paid checked-out cart when its registration is cancelled later', function (): void {
+    $this->withBrand();
+    $cart = Cart::factory()->create();
+    $line = CartLine::factory()->forCart($cart)->registration()->create(['position' => 0]);
+    $order = Order::factory()->settles('cart', $cart->id)->paid()->create();
+    $cart->forceFill(['status' => CartStatus::CheckedOut, 'checked_out_order_id' => $order->id])->save();
+
+    event(withdrawPayableCancelled($line->ref_id));
+
+    expect(CartLine::withoutBrandScope()->whereKey($line->id)->exists())->toBeTrue()
+        ->and($cart->fresh()->status)->toBe(CartStatus::CheckedOut);
+});
+
+it('ends the checked-out cart of a withdrawn cart order without cart events', function (): void {
+    $this->withBrand();
+    $cart = Cart::factory()->create();
+    $line = CartLine::factory()->forCart($cart)->registration()->create(['position' => 0]);
+    $order = Order::factory()->settles('cart', $cart->id)->create();
+    OrderLine::factory()->forOrder($order)->create([
+        'position' => 1,
+        'settles_kind' => 'registration',
+        'settles_ref' => $line->ref_id,
+    ]);
+    $cart->forceFill(['status' => CartStatus::CheckedOut, 'checked_out_order_id' => $order->id])->save();
+
+    Event::fake([CartLineExpired::class, CartExpired::class]);
+
+    event(withdrawPayableCancelled($line->ref_id));
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($cart->fresh()->status)->toBe(CartStatus::Expired)
+        ->and(CartLine::withoutBrandScope()->whereKey($line->id)->exists())->toBeFalse();
+    Event::assertNotDispatched(CartLineExpired::class);
+    Event::assertNotDispatched(CartExpired::class);
 });
