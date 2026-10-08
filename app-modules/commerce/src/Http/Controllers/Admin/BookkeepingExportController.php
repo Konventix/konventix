@@ -8,14 +8,15 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Commerce\Actions\SaveBookkeepingSettings;
 use Konventix\Commerce\Bookkeeping\CollectDocumentJournal;
 use Konventix\Commerce\Bookkeeping\DatevBuchungsstapelWriter;
 use Konventix\Commerce\Bookkeeping\JournalCsvWriter;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\BookkeepingSettings;
+use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
@@ -26,15 +27,20 @@ use Konventix\Platform\Operators\SelectionClass;
  * `platform.access-admin`; everything here additionally requires
  * `commerce.export-bookkeeping`. The operator — the taxpayer, D-COM-05 —
  * comes from the admin host's context; the export spans all of its brands.
+ *
+ * Dispatcher-only (ADR-0015): every method opens with `BookkeepingSettingsQuery`
+ * — the capability check and the settings the export uses — and the settings
+ * form saves through `SaveBookkeepingSettings`. The journal is assembled by
+ * `CollectDocumentJournal` for the operator id this controller took from the
+ * host, a read service rather than a Query because it spans invoices, credit
+ * notes, order lines and payments.
  */
 #[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class BookkeepingExportController
 {
-    public function index(OperatorContext $operator): Response
+    public function index(ActionDispatcher $dispatcher, OperatorContext $operator): Response
     {
-        Gate::authorize(Permission::ExportBookkeeping->value);
-
-        $settings = BookkeepingSettings::forOperator($operator->id() ?? '');
+        $settings = $this->settingsOf($dispatcher, $operator);
 
         return Inertia::render('admin/bookkeeping/Index', [
             'settings' => [
@@ -50,9 +56,10 @@ class BookkeepingExportController
         ]);
     }
 
-    public function saveSettings(Request $request, OperatorContext $operator): RedirectResponse
+    public function saveSettings(Request $request, ActionDispatcher $dispatcher, OperatorContext $operator): RedirectResponse
     {
-        Gate::authorize(Permission::ExportBookkeeping->value);
+        // The Query alone is the capability check; nothing is read.
+        $dispatcher->query(BookkeepingSettingsQuery::class, (string) $operator->id());
 
         $data = $request->validate([
             'consultant_number' => ['nullable', 'integer', 'min:1', 'max:9999999'],
@@ -65,10 +72,7 @@ class BookkeepingExportController
             'revenue_small_business' => ['required', 'string', 'max:9', 'regex:/^\d+$/'],
         ]);
 
-        BookkeepingSettings::query()->updateOrCreate(
-            ['operator_id' => $operator->id()],
-            $data,
-        );
+        $dispatcher->dispatch(SaveBookkeepingSettings::class, (string) $operator->id(), $data);
 
         return redirect()
             ->route('admin.bookkeeping.index')
@@ -77,17 +81,18 @@ class BookkeepingExportController
 
     public function downloadDatev(
         Request $request,
+        ActionDispatcher $dispatcher,
         OperatorContext $operator,
         CollectDocumentJournal $collect,
         DatevBuchungsstapelWriter $writer,
     ): HttpResponse {
-        Gate::authorize(Permission::ExportBookkeeping->value);
+        $settings = $this->settingsOf($dispatcher, $operator);
 
-        [$from, $to, $settings] = $this->period($request, $operator);
+        [$from, $to] = $this->period($request);
 
         $content = $writer->build(
             $settings,
-            $collect->handle((string) $operator->id(), $from, $to, $settings),
+            $collect->collect((string) $operator->id(), $from, $to, $settings),
             $from,
             $to,
             now(),
@@ -98,25 +103,43 @@ class BookkeepingExportController
 
     public function downloadJournal(
         Request $request,
+        ActionDispatcher $dispatcher,
         OperatorContext $operator,
         CollectDocumentJournal $collect,
         JournalCsvWriter $writer,
     ): HttpResponse {
-        Gate::authorize(Permission::ExportBookkeeping->value);
+        $settings = $this->settingsOf($dispatcher, $operator);
 
-        [$from, $to, $settings] = $this->period($request, $operator);
+        [$from, $to] = $this->period($request);
 
         $content = $writer->build(
-            $collect->handle((string) $operator->id(), $from, $to, $settings),
+            $collect->collect((string) $operator->id(), $from, $to, $settings),
         );
 
         return $this->download($content, $writer->filename($from), 'text/csv; charset=utf-8');
     }
 
     /**
-     * @return array{0: Carbon, 1: Carbon, 2: BookkeepingSettings}
+     * The operator's saved settings, or the defaulted unsaved instance when
+     * nothing was configured, so exporting works before anyone opens the
+     * form. Asking is the capability check: a person without
+     * `commerce.export-bookkeeping` is refused (403) before the request body
+     * is looked at.
      */
-    private function period(Request $request, OperatorContext $operator): array
+    private function settingsOf(ActionDispatcher $dispatcher, OperatorContext $operator): BookkeepingSettings
+    {
+        $operatorId = (string) $operator->id();
+
+        /** @var BookkeepingSettings|null $settings */
+        $settings = $dispatcher->query(BookkeepingSettingsQuery::class, $operatorId)->first();
+
+        return $settings ?? new BookkeepingSettings(['operator_id' => $operatorId]);
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function period(Request $request): array
     {
         $data = $request->validate([
             'year' => ['required', 'integer', 'min:2020', 'max:2100'],
@@ -125,11 +148,7 @@ class BookkeepingExportController
 
         $from = Carbon::create($data['year'], $data['month'], 1)->startOfDay();
 
-        return [
-            $from,
-            $from->copy()->endOfMonth()->endOfDay(),
-            BookkeepingSettings::forOperator((string) $operator->id()),
-        ];
+        return [$from, $from->copy()->endOfMonth()->endOfDay()];
     }
 
     private function download(string $content, string $filename, string $contentType): HttpResponse

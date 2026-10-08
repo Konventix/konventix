@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\SettlementAccountConnected;
 use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Creates a brand's settlement account (ADR-0007). One live account per
@@ -23,8 +29,20 @@ use Konventix\Commerce\Models\SettlementAccount;
  * instance already holds — the `$connected = false` half that used to wait
  * for Stripe's hosted onboarding has no caller left and is gone with it.
  */
-final class ConnectSettlementAccount
+final class ConnectSettlementAccount implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSettlementAccount;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, (string) ($arguments[0] ?? $arguments['brandId'] ?? ''));
+    }
+
     /**
      * @param  array<string, string>|null  $credentials
      * @param  array<string, mixed>|null  $details  ADR-0071 point 6: a deferred provider's plain details
