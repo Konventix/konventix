@@ -21,8 +21,8 @@ import { orderStatusLabel } from '../lib/labels';
  * correct trade for a document carrying a billing address.
  *
  * `cart` is the second half of the same question (#210): with
- * `commerce:shop` on, an `instant` registration settles into a cart line
- * rather than an order (ADR-0047 point 3), and "no order" then means "pay
+ * an `instant` registration settles into a cart line rather than an order
+ * (ADR-0047 point 3 as amended by ADR-0080), and "no order" then means "pay
  * it in the cart", not "nothing to pay". Exactly one of the two props is
  * ever set — the server picks — and both null still renders nothing, which
  * is the right answer for a free registration.

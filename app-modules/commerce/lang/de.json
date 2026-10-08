@@ -12,7 +12,6 @@
     ":quantity × :amount :currency net · :rate % VAT": ":quantity × :amount :currency netto · :rate % USt.",
     ":what copied to the clipboard.": ":what in die Zwischenablage kopiert.",
     "A brand’s shop catalogue, with stock per variant": "Shop-Katalog einer Brand, mit Bestand je Variante",
-    "A person-owned cart settles registrations and goods in one order.": "Ein persönlicher Warenkorb rechnet Anmeldungen und Waren in einer Bestellung ab.",
     "A variant referenced by an order cannot be removed.": "Eine Variante, auf die eine Bestellung verweist, kann nicht entfernt werden.",
     "Account details saved.": "Kontodaten gespeichert.",
     "Account disconnected — the brand settles manually until a new one is connected.": "Konto getrennt — die Brand rechnet manuell ab, bis ein neues verbunden ist.",
