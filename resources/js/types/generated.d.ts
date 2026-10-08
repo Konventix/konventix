@@ -518,6 +518,16 @@ declare namespace Konventix {
                 readonly rule: Konventix.Commerce.Enums.CouponAudienceRule;
                 readonly eventId: string;
             };
+            export type CouponCodeRowData = {
+                readonly id: string;
+                readonly code: string;
+                readonly personal: boolean;
+                readonly ownerName: string | null;
+                readonly ownerEmail: string | null;
+                readonly maxUses: number | null;
+                readonly uses: number;
+                readonly disabled: boolean;
+            };
             export type CouponEditorData = {
                 readonly id: string;
                 readonly brandName: string;
@@ -544,6 +554,19 @@ declare namespace Konventix {
                 }[];
                 readonly uses: number;
                 readonly codes: number;
+            };
+            export type CouponRedemptionRowData = {
+                readonly id: string;
+                readonly code: string;
+                readonly payerName: string | null;
+                readonly orderId: string | null;
+                readonly orderUrl: string | null;
+                readonly discountGross: string;
+                readonly currency: string;
+                readonly state: string;
+                readonly releasedReason: string | null;
+                readonly createdAt: string;
+                readonly canGiveBack: boolean;
             };
             export type CouponRowData = {
                 readonly id: string;

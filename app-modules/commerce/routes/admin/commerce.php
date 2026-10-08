@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Http\Controllers\Admin\BookkeepingExportController;
 use Konventix\Commerce\Http\Controllers\Admin\CommerceBrandSettingsAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\CouponCodeAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\CouponRedemptionAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CreditNoteDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\InvoiceDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\OrderAdminController;
@@ -36,6 +38,16 @@ Route::put('/coupons/{coupon}', [CouponAdminController::class, 'update'])->name(
 Route::post('/coupons/{coupon}/disable', [CouponAdminController::class, 'disable'])->name('admin.coupons.disable');
 Route::post('/coupons/{coupon}/enable', [CouponAdminController::class, 'enable'])->name('admin.coupons.enable');
 Route::post('/coupons/{coupon}/archive', [CouponAdminController::class, 'archive'])->name('admin.coupons.archive');
+Route::get('/coupons/{coupon}/codes', [CouponCodeAdminController::class, 'index'])->name('admin.coupons.codes.index');
+Route::post('/coupons/{coupon}/codes', [CouponCodeAdminController::class, 'store'])->name('admin.coupons.codes.store');
+Route::post('/coupons/{coupon}/codes/generate', [CouponCodeAdminController::class, 'generate'])->name('admin.coupons.codes.generate');
+Route::post('/coupons/{coupon}/codes/issue', [CouponCodeAdminController::class, 'issue'])->name('admin.coupons.codes.issue');
+Route::get('/coupons/{coupon}/codes.csv', [CouponCodeAdminController::class, 'csv'])->name('admin.coupons.codes.csv');
+Route::post('/coupons/{coupon}/codes/{code}/disable', [CouponCodeAdminController::class, 'disable'])->name('admin.coupons.codes.disable');
+// The issue picker's account search, throttled like the role picker's.
+Route::get('/coupons/{coupon}/users', [CouponCodeAdminController::class, 'users'])->middleware('throttle:platform-user-search')->name('admin.coupons.users');
+Route::get('/coupons/{coupon}/redemptions', [CouponRedemptionAdminController::class, 'index'])->name('admin.coupons.redemptions.index');
+Route::post('/coupons/{coupon}/redemptions/{redemption}/give-back', [CouponRedemptionAdminController::class, 'giveBack'])->name('admin.coupons.redemptions.give-back');
 
 Route::get('/orders', [OrderAdminController::class, 'index'])->name('admin.orders.index');
 Route::get('/orders/{order}', [OrderAdminController::class, 'show'])->name('admin.orders.show');

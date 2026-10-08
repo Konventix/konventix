@@ -30,6 +30,7 @@ import {
     couponStatusLabel,
     couponTargetKindLabel,
 } from '../../../lib/labels';
+import CouponTabs from '../../../components/admin/CouponTabs.vue';
 
 /**
  * The coupon editor (coupons spec §9) — create when `coupon` is null. Kind,
@@ -253,6 +254,12 @@ function toggle(): void {
                 </Button>
             </template>
         </AdminPageHeader>
+
+        <CouponTabs
+            v-if="props.coupon !== null"
+            :coupon-id="props.coupon.id"
+            current="settings"
+        />
 
         <form class="flex flex-col gap-6" novalidate @submit.prevent="submit">
             <InputError :message="errorFor('brand')" />

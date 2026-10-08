@@ -24,4 +24,12 @@ interface EventAudienceContributor
      * @return list<string>
      */
     public function eventIdsFor(string $userId, string $brandId): array;
+
+    /**
+     * Everyone who belongs to this event by this module's rule — for issuing
+     * to an event's audience (coupons spec §9, R7). Unordered, may repeat.
+     *
+     * @return list<string>
+     */
+    public function userIdsFor(string $eventId): array;
 }

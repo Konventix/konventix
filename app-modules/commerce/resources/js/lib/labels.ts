@@ -164,3 +164,13 @@ export function couponAudienceRuleLabel(rule: string): string {
 
     return labels[rule] ?? rule;
 }
+
+export function couponRedemptionStateLabel(state: string): string {
+    const labels: Record<string, string> = {
+        reserved: trans('Reserved'),
+        spent: trans('Used'),
+        released: trans('Given back'),
+    };
+
+    return labels[state] ?? state;
+}
