@@ -14,11 +14,14 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
-use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
-use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\WebhookOrdersQuery;
+use Konventix\Commerce\Queries\WebhookPaymentsQuery;
+use Konventix\Commerce\Queries\WebhookSettlementAccountsQuery;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MolliePaymentSnapshot;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Mollie's notification endpoint (ADR-0039's fetch-back model): the request
@@ -39,6 +42,9 @@ use Konventix\Commerce\Settlement\Mollie\MolliePaymentSnapshot;
  */
 class MollieWebhookController
 {
+    /** The `SettlementAccount::PROVIDER_MOLLIE` literal; a controller names no model, and a test pins the two together. */
+    private const string PROVIDER = 'mollie';
+
     /**
      * `Mollie\Api\Types\RefundStatus::REFUNDED` — the only status where
      * the amount has been transferred to the payer (SDK v3.13, which also
@@ -49,20 +55,20 @@ class MollieWebhookController
     public function __invoke(
         string $payment,
         MollieApi $mollie,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-        RecordPaymentReversal $recordReversal,
+        ActionDispatcher $dispatcher,
     ): JsonResponse {
-        $row = Payment::withoutBrandScope()
-            ->whereKey($payment)
-            ->where('provider', SettlementAccount::PROVIDER_MOLLIE)
-            ->first();
+        // The body is an untrusted hint and is ignored (ADR-0039); what the
+        // route names is re-read from Mollie, and what that says is recorded
+        // as `commerce:webhook-mollie` (ADR-0015).
+        $system = $dispatcher->as(Actor::system('commerce:webhook-mollie'));
+
+        $row = $system->query(WebhookPaymentsQuery::class, self::PROVIDER)->whereKey($payment)->first();
 
         if ($row === null || $row->external_id === null || ! $this->isLive($row)) {
             return response()->json(['received' => true]);
         }
 
-        $account = SettlementAccount::withoutBrandScope()->find($row->settlement_account_id);
+        $account = $system->query(WebhookSettlementAccountsQuery::class)->find($row->settlement_account_id);
         $apiKey = $account?->credentials['api_key'] ?? null;
 
         if (! is_string($apiKey) || $apiKey === '') {
@@ -76,10 +82,10 @@ class MollieWebhookController
 
         if ($row->status === PaymentStatus::Pending) {
             match ($snapshot->status) {
-                'paid' => $recordSuccess->handle($row),
-                'failed' => $recordFailure->handle($row, 'failed'),
-                'canceled' => $recordFailure->handle($row, 'canceled'),
-                'expired' => $recordFailure->handle($row, 'expired', expired: true),
+                'paid' => $system->dispatch(RecordPaymentSuccess::class, $row),
+                'failed' => $system->dispatch(RecordPaymentFailure::class, $row, 'failed'),
+                'canceled' => $system->dispatch(RecordPaymentFailure::class, $row, 'canceled'),
+                'expired' => $system->dispatch(RecordPaymentFailure::class, $row, 'expired', expired: true),
                 // open / pending / authorized: nothing decided yet.
                 default => null,
             };
@@ -88,7 +94,7 @@ class MollieWebhookController
         }
 
         if ($row->status === PaymentStatus::Succeeded || $row->status === PaymentStatus::Reversed) {
-            $this->recordReversals($row, $snapshot, $recordReversal);
+            $this->recordReversals($row, $snapshot, $system);
         }
 
         return response()->json(['received' => true]);
@@ -117,10 +123,11 @@ class MollieWebhookController
     private function recordReversals(
         Payment $row,
         MolliePaymentSnapshot $snapshot,
-        RecordPaymentReversal $recordReversal,
+        ActionDispatcher $system,
     ): void {
         foreach ($snapshot->chargebacks as $chargeback) {
-            $recordReversal->handle(
+            $system->dispatch(
+                RecordPaymentReversal::class,
                 payment: $row,
                 kind: ReversalKind::Return,
                 status: ReversalStatus::Final,
@@ -139,9 +146,10 @@ class MollieWebhookController
             return;
         }
 
-        // Escapes BrandScope explicitly (ADR-0010): webhooks arrive on the
-        // stateless api surface, where no brand is resolved from the host.
-        $order = Order::withoutBrandScope()->find($row->order_id);
+        // Escapes BrandScope explicitly (ADR-0010) inside the Query: webhooks
+        // arrive on the stateless api surface, where no brand is resolved
+        // from the host.
+        $order = $system->query(WebhookOrdersQuery::class)->find($row->order_id);
 
         if ($order === null || $order->status !== OrderStatus::Paid) {
             return;
@@ -157,7 +165,8 @@ class MollieWebhookController
                 continue;
             }
 
-            $recordReversal->handle(
+            $system->dispatch(
+                RecordPaymentReversal::class,
                 payment: $row,
                 kind: ReversalKind::ExternalRefund,
                 status: ReversalStatus::Final,

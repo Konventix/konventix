@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The webhook-side failure transition (ADR-0039), shared by every PSP
@@ -20,8 +26,18 @@ use Konventix\Commerce\Models\Payment;
  * Reads escape BrandScope explicitly (ADR-0010): this runs on the
  * stateless api surface, where no brand is resolved from the host.
  */
-final class RecordPaymentFailure
+final class RecordPaymentFailure implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookManualPayment;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
+
     public function handle(Payment $payment, string $reasonCode, bool $expired = false): Payment
     {
         return DB::transaction(function () use ($payment, $reasonCode, $expired): Payment {

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\RecordPaymentFailure;
 use Konventix\Commerce\Actions\RecordPaymentReversal;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
+use Konventix\Commerce\Actions\RecordProviderTransactionId;
 use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -21,6 +22,7 @@ use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
@@ -31,6 +33,8 @@ use Konventix\Commerce\Settlement\Stripe\StripeSettlementAdapter;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Permissions\PermissionHolders;
 use RuntimeException;
 use Throwable;
@@ -194,17 +198,22 @@ final class ReconcilePayments extends Command
      */
     private array $justCorrected = [];
 
-    public function handle(
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-        RecordPaymentReversal $recordReversal,
-    ): int {
+    /**
+     * The sweep acts as `commerce:reconcile` (ADR-0015); set once per run in
+     * `handle()`, before any payment is looked at.
+     */
+    private ActionDispatcher $system;
+
+    public function handle(ActionDispatcher $dispatcher): int
+    {
+        $this->system = $dispatcher->as(Actor::system('commerce:reconcile'));
+
         if ($this->runs('pending')) {
             foreach ($this->pendingPayments()->cursor() as $payment) {
                 $this->checked++;
 
                 try {
-                    $this->reconcilePending($payment, $recordSuccess, $recordFailure);
+                    $this->reconcilePending($payment);
                 } catch (Throwable $e) {
                     $this->reportFailure($payment, $e);
                 }
@@ -225,7 +234,7 @@ final class ReconcilePayments extends Command
             $this->checked++;
 
             try {
-                $this->reconcileSettled($payment, $recordReversal);
+                $this->reconcileSettled($payment);
             } catch (Throwable $e) {
                 $this->reportFailure($payment, $e);
             }
@@ -347,15 +356,12 @@ final class ReconcilePayments extends Command
         return is_string($brandId) && $brandId !== '' ? $query->where('brand_id', $brandId) : $query;
     }
 
-    private function reconcilePending(
-        Payment $payment,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-    ): void {
+    private function reconcilePending(Payment $payment): void
+    {
         match ($payment->provider) {
-            SettlementAccount::PROVIDER_STRIPE => $this->reconcileStripePending($payment, $recordSuccess, $recordFailure),
-            SettlementAccount::PROVIDER_MOLLIE => $this->reconcileMolliePending($payment, $recordSuccess, $recordFailure),
-            SettlementAccount::PROVIDER_UNZER => $this->reconcileUnzerPending($payment, $recordSuccess, $recordFailure),
+            SettlementAccount::PROVIDER_STRIPE => $this->reconcileStripePending($payment),
+            SettlementAccount::PROVIDER_MOLLIE => $this->reconcileMolliePending($payment),
+            SettlementAccount::PROVIDER_UNZER => $this->reconcileUnzerPending($payment),
             default => null,
         };
     }
@@ -368,11 +374,8 @@ final class ReconcilePayments extends Command
      * and an `expired` session is the same terminal failure
      * `checkout.session.expired` reports.
      */
-    private function reconcileStripePending(
-        Payment $payment,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-    ): void {
+    private function reconcileStripePending(Payment $payment): void
+    {
         if ($payment->external_id === null) {
             return;
         }
@@ -385,19 +388,19 @@ final class ReconcilePayments extends Command
         } catch (StripeSessionNotFoundException) {
             // Stripe's own answer, not a failure to ask (#286): the
             // session is gone and nothing was paid through it.
-            $this->resolveVanishedStripeSession($payment, $recordFailure);
+            $this->resolveVanishedStripeSession($payment);
 
             return;
         }
 
         if ($session['payment_intent'] !== null) {
-            $payment->forceFill(['provider_transaction_id' => $session['payment_intent']])->save();
+            $this->system->dispatch(RecordProviderTransactionId::class, $payment, $session['payment_intent']);
         }
 
         if ($session['payment_status'] !== 'unpaid') {
             $this->applyTransition(
                 $payment,
-                fn () => $recordSuccess->handle($payment),
+                fn () => $this->system->dispatch(RecordPaymentSuccess::class, $payment),
                 'succeeded',
                 $session['payment_status'],
             );
@@ -408,7 +411,7 @@ final class ReconcilePayments extends Command
         if ($session['status'] === 'expired') {
             $this->applyTransition(
                 $payment,
-                fn () => $recordFailure->handle($payment, 'checkout_expired', expired: true),
+                fn () => $this->system->dispatch(RecordPaymentFailure::class, $payment, 'checkout_expired', expired: true),
                 'expired',
                 $session['status'],
             );
@@ -425,7 +428,7 @@ final class ReconcilePayments extends Command
         if ($session['status'] === 'complete' && in_array($session['payment_intent_status'], self::REFUSED_INTENT_STATUSES, true)) {
             $this->applyTransition(
                 $payment,
-                fn () => $recordFailure->handle($payment, 'async_payment_failed'),
+                fn () => $this->system->dispatch(RecordPaymentFailure::class, $payment, 'async_payment_failed'),
                 'failed',
                 (string) $session['payment_intent_status'],
             );
@@ -441,7 +444,7 @@ final class ReconcilePayments extends Command
      * session is not this sweep's to decide: money may genuinely be in
      * doubt, and guessing here would be worse than leaving it for a human.
      */
-    private function resolveVanishedStripeSession(Payment $payment, RecordPaymentFailure $recordFailure): void
+    private function resolveVanishedStripeSession(Payment $payment): void
     {
         $order = Order::withoutBrandScope()->find($payment->order_id);
 
@@ -458,7 +461,7 @@ final class ReconcilePayments extends Command
 
         $before = $payment->status;
 
-        $recordFailure->handle($payment, self::VANISHED_SESSION_REASON, expired: true);
+        $this->system->dispatch(RecordPaymentFailure::class, $payment, reasonCode: self::VANISHED_SESSION_REASON, expired: true);
 
         $payment->refresh();
 
@@ -559,11 +562,8 @@ final class ReconcilePayments extends Command
     /**
      * Mirrors `MollieWebhookController`'s settlement `match` exactly.
      */
-    private function reconcileMolliePending(
-        Payment $payment,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-    ): void {
+    private function reconcileMolliePending(Payment $payment): void
+    {
         $apiKey = $this->mollieKey($payment);
 
         if ($payment->external_id === null || $apiKey === null) {
@@ -573,29 +573,25 @@ final class ReconcilePayments extends Command
         $snapshot = app(MollieApi::class)->fetchPayment($payment->external_id, $apiKey);
 
         match ($snapshot->status) {
-            'paid' => $this->applyMollieSuccess($payment, $recordSuccess),
-            'failed' => $this->applyMollieFailure($payment, $recordFailure, 'failed'),
-            'canceled' => $this->applyMollieFailure($payment, $recordFailure, 'canceled'),
-            'expired' => $this->applyMollieFailure($payment, $recordFailure, 'expired', expired: true),
+            'paid' => $this->applyMollieSuccess($payment),
+            'failed' => $this->applyMollieFailure($payment, 'failed'),
+            'canceled' => $this->applyMollieFailure($payment, 'canceled'),
+            'expired' => $this->applyMollieFailure($payment, 'expired', expired: true),
             // open / pending / authorized: nothing decided yet.
             default => null,
         };
     }
 
-    private function applyMollieSuccess(Payment $payment, RecordPaymentSuccess $recordSuccess): void
+    private function applyMollieSuccess(Payment $payment): void
     {
-        $this->applyTransition($payment, fn () => $recordSuccess->handle($payment), 'succeeded', 'paid');
+        $this->applyTransition($payment, fn () => $this->system->dispatch(RecordPaymentSuccess::class, $payment), 'succeeded', 'paid');
     }
 
-    private function applyMollieFailure(
-        Payment $payment,
-        RecordPaymentFailure $recordFailure,
-        string $reasonCode,
-        bool $expired = false,
-    ): void {
+    private function applyMollieFailure(Payment $payment, string $reasonCode, bool $expired = false): void
+    {
         $this->applyTransition(
             $payment,
-            fn () => $recordFailure->handle($payment, $reasonCode, expired: $expired),
+            fn () => $this->system->dispatch(RecordPaymentFailure::class, $payment, $reasonCode, expired: $expired),
             $expired ? 'expired' : 'failed',
             $reasonCode,
         );
@@ -616,11 +612,8 @@ final class ReconcilePayments extends Command
      * the Paypage was opened and nobody has paid. Nothing to decide, and the
      * ordinary expiry sweeps own that order's clock.
      */
-    private function reconcileUnzerPending(
-        Payment $payment,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-    ): void {
+    private function reconcileUnzerPending(Payment $payment): void
+    {
         $account = $this->accountFor($payment);
         $privateKey = $account?->credentials['private_key'] ?? null;
 
@@ -635,10 +628,10 @@ final class ReconcilePayments extends Command
         }
 
         match ($snapshot->state) {
-            'completed' => $this->applyUnzerSuccess($payment, $snapshot->id, $recordSuccess),
+            'completed' => $this->applyUnzerSuccess($payment, $snapshot->id),
             'canceled' => $this->applyTransition(
                 $payment,
-                fn () => $recordFailure->handle($payment, 'canceled'),
+                fn () => $this->system->dispatch(RecordPaymentFailure::class, $payment, 'canceled'),
                 'failed',
                 'canceled',
             ),
@@ -657,21 +650,21 @@ final class ReconcilePayments extends Command
      * cancels the *payment* and the Paypage id cannot address it, and only
      * then does the ordinary success path run.
      */
-    private function applyUnzerSuccess(Payment $payment, string $unzerPaymentId, RecordPaymentSuccess $recordSuccess): void
+    private function applyUnzerSuccess(Payment $payment, string $unzerPaymentId): void
     {
         if ($unzerPaymentId !== '') {
-            $payment->forceFill(['provider_transaction_id' => $unzerPaymentId])->save();
+            $this->system->dispatch(RecordProviderTransactionId::class, $payment, $unzerPaymentId);
         }
 
-        $this->applyTransition($payment, fn () => $recordSuccess->handle($payment), 'succeeded', 'completed');
+        $this->applyTransition($payment, fn () => $this->system->dispatch(RecordPaymentSuccess::class, $payment), 'succeeded', 'completed');
     }
 
-    private function reconcileSettled(Payment $payment, RecordPaymentReversal $recordReversal): void
+    private function reconcileSettled(Payment $payment): void
     {
         match ($payment->provider) {
-            SettlementAccount::PROVIDER_STRIPE => $this->reconcileStripeSettled($payment, $recordReversal),
-            SettlementAccount::PROVIDER_MOLLIE => $this->reconcileMollieSettled($payment, $recordReversal),
-            SettlementAccount::PROVIDER_UNZER => $this->reconcileUnzerSettled($payment, $recordReversal),
+            SettlementAccount::PROVIDER_STRIPE => $this->reconcileStripeSettled($payment),
+            SettlementAccount::PROVIDER_MOLLIE => $this->reconcileMollieSettled($payment),
+            SettlementAccount::PROVIDER_UNZER => $this->reconcileUnzerSettled($payment),
             default => null,
         };
     }
@@ -690,7 +683,7 @@ final class ReconcilePayments extends Command
      * refunding from the console (#247) — converges on the existing row and
      * is not reported twice.
      */
-    private function reconcileStripeSettled(Payment $payment, RecordPaymentReversal $recordReversal): void
+    private function reconcileStripeSettled(Payment $payment): void
     {
         // No `orderStillPaid()` pre-check, unlike the Mollie pass (review
         // nit 27), and deliberately: this list carries disputes as well as
@@ -701,7 +694,6 @@ final class ReconcilePayments extends Command
         foreach (app(StripeReversalCatchUp::class)->reversalsFor($payment) as $reversal) {
             $this->recordReversal(
                 $payment,
-                $recordReversal,
                 $reversal['kind'],
                 $reversal['status'],
                 $reversal['amount'],
@@ -726,7 +718,7 @@ final class ReconcilePayments extends Command
      * `(provider, provider_reference)` key, so re-reading the same
      * chargeback every hour records it once.
      */
-    private function reconcileMollieSettled(Payment $payment, RecordPaymentReversal $recordReversal): void
+    private function reconcileMollieSettled(Payment $payment): void
     {
         $apiKey = $this->mollieKey($payment);
 
@@ -739,7 +731,6 @@ final class ReconcilePayments extends Command
         foreach ($snapshot->chargebacks as $chargeback) {
             $this->recordReversal(
                 $payment,
-                $recordReversal,
                 ReversalKind::Return,
                 ReversalStatus::Final,
                 $chargeback['amount'],
@@ -773,7 +764,6 @@ final class ReconcilePayments extends Command
 
             $this->recordReversal(
                 $payment,
-                $recordReversal,
                 ReversalKind::ExternalRefund,
                 ReversalStatus::Final,
                 $refund['amount'],
@@ -794,7 +784,7 @@ final class ReconcilePayments extends Command
      * stamped at settlement. A settled payment always has one; a row
      * without it predates the chargeback path and has nothing to fetch.
      */
-    private function reconcileUnzerSettled(Payment $payment, RecordPaymentReversal $recordReversal): void
+    private function reconcileUnzerSettled(Payment $payment): void
     {
         $account = $this->accountFor($payment);
         $privateKey = $account?->credentials['private_key'] ?? null;
@@ -812,7 +802,6 @@ final class ReconcilePayments extends Command
         foreach ($snapshot->chargebacks as $chargeback) {
             $this->recordReversal(
                 $payment,
-                $recordReversal,
                 ReversalKind::Return,
                 ReversalStatus::Final,
                 $chargeback['amount'],
@@ -836,7 +825,6 @@ final class ReconcilePayments extends Command
      */
     private function recordReversal(
         Payment $payment,
-        RecordPaymentReversal $recordReversal,
         ReversalKind $kind,
         ReversalStatus $status,
         string $amount,
@@ -846,7 +834,9 @@ final class ReconcilePayments extends Command
         ?string $feeAmount,
         Carbon $occurredAt,
     ): void {
-        $reversal = $recordReversal->handle(
+        /** @var PaymentReversal|null $reversal */
+        $reversal = $this->system->dispatch(
+            RecordPaymentReversal::class,
             payment: $payment,
             kind: $kind,
             status: $status,

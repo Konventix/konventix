@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderLineSettled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\PaymentReceived;
@@ -16,6 +18,10 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The webhook-side settlement transition (ADR-0039), shared by every PSP
@@ -26,9 +32,21 @@ use Konventix\Commerce\Models\SettlementAccount;
  *
  * All reads escape BrandScope explicitly (ADR-0010): this runs on the
  * stateless api surface, where no brand is resolved from the host.
+ *
+ * Dispatched as a named system actor by the webhooks and the reconciliation sweep (ADR-0015); BookManualPayment, the expiry sweeps and the deferred-settlement booking call handle() from inside their own Action.
  */
-final class RecordPaymentSuccess
+final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookManualPayment;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
+
     public function handle(Payment $payment): Payment
     {
         return DB::transaction(function () use ($payment): Payment {

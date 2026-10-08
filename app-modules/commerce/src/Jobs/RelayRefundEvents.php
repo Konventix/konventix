@@ -9,6 +9,8 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Event;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
 use Throwable;
 
 /**
@@ -60,23 +62,28 @@ final class RelayRefundEvents implements ShouldQueue
         public readonly array $events,
     ) {}
 
-    public function handle(): void
+    public function handle(ActorContext $actors): void
     {
         /** @var list<Throwable> $failures */
         $failures = [];
 
-        foreach ($this->events as $domainEvent) {
-            try {
-                Event::dispatch($domainEvent);
-            } catch (Throwable $e) {
-                // Reported as it happens, so the individual cause reaches the
-                // handler and Pulse even if the aggregate below is swallowed
-                // somewhere up the stack.
-                report($e);
+        // The relay calls no Action — the records are already written — but
+        // its consumers may audit, and those entries name the relay
+        // (ADR-0015: a system path has a name).
+        $actors->runAs(Actor::system('commerce:refund-relay'), function () use (&$failures): void {
+            foreach ($this->events as $domainEvent) {
+                try {
+                    Event::dispatch($domainEvent);
+                } catch (Throwable $e) {
+                    // Reported as it happens, so the individual cause reaches the
+                    // handler and Pulse even if the aggregate below is swallowed
+                    // somewhere up the stack.
+                    report($e);
 
-                $failures[] = $e;
+                    $failures[] = $e;
+                }
             }
-        }
+        });
 
         if ($failures !== []) {
             throw new RefundEventRelayFailedException($this->orderId, $failures);
