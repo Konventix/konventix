@@ -173,8 +173,9 @@ BaFin/ZAG licensing.
   `PaymentWindow::policyFor()`). Both sweeps, the pay pages and the mails
   read only the order, never the brand's current accounts. `BookManualPayment`
   settles a pending person-settled row through `RecordPaymentSuccess`. The
-  migration `2026_10_08_200000_…` gave pending orders without a payment row
-  and invoice, at brands without hosted checkout, a pending `manual` row.
+  migration `2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php`
+  gave pending *registration* orders without a payment row and invoice, at
+  brands without hosted checkout, a pending `manual` row.
   **Cancellation and withdrawal:** every automatic cancellation emits
   `OrderCancelled` with a reason (and `OrderLineCancelled` per line for a
   cart order); `ExpireCarts` emits `payment_window_expired`. Cancelling or
@@ -183,7 +184,10 @@ BaFin/ZAG licensing.
   pending and the case is logged. `CancelUnpaidReversals` skips an order
   with a pending person-settled repayment. One payable per registration: a
   live/undo-window cart line, a pending cart order line or a pending legacy
-  direct order.
+  direct order. The guard applies only to a re-request (`RequestSettlementAgain`,
+  the registrant's "Pay now" after a lapsed payable, see Registration's SPEC
+  on `payment_window_expired`); a priced amendment's delta always gets its
+  own line.
   The topbar badges the "Cart" nav entry from the shared `cart.count` prop
   (`HandleInertiaRequests`, resolved through Commerce's own `CartSummary`
   service so the host layer never reads a `Cart` row itself).
