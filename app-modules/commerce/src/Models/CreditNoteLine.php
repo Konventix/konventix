@@ -35,6 +35,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $label
  * @property int $quantity
  * @property numeric-string $unit_amount_net
+ * @property numeric-string $discount_net
  * @property TaxClass $tax_class
  * @property numeric-string $tax_rate
  * @property numeric-string $line_net
@@ -50,6 +51,16 @@ class CreditNoteLine extends Model
     /** @use HasFactory<CreditNoteLineFactory> */
     use HasFactory, HasUlids;
 
+    /**
+     * ADR-0079: the credited units' share of the order line's discount —
+     * Task 7 writes it; zero for every older line.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'discount_net' => '0.00',
+    ];
+
     protected $fillable = [
         'credit_note_id',
         'order_line_id',
@@ -57,6 +68,7 @@ class CreditNoteLine extends Model
         'label',
         'quantity',
         'unit_amount_net',
+        'discount_net',
         'tax_class',
         'tax_rate',
         'line_net',
@@ -122,6 +134,7 @@ class CreditNoteLine extends Model
             'quantity' => 'integer',
             'tax_class' => TaxClass::class,
             'unit_amount_net' => 'decimal:2',
+            'discount_net' => 'decimal:2',
             'tax_rate' => 'decimal:2',
             'line_net' => 'decimal:2',
             'line_tax' => 'decimal:2',
