@@ -81,6 +81,7 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['brand_id', 'code']);
             $table->index('owner_user_id');
+            $table->index('coupon_id');
         });
         DB::statement('CREATE UNIQUE INDEX coupon_codes_one_per_owner ON coupon_codes (coupon_id, owner_user_id) WHERE owner_user_id IS NOT NULL');
 
@@ -105,6 +106,7 @@ return new class extends Migration
             $table->index(['coupon_id', 'state']);
             $table->index(['coupon_code_id', 'state']);
             $table->index(['coupon_id', 'payer_user_id', 'state']);
+            $table->index(['order_id', 'state']);
             $table->index('registration_id');
             $table->index('waitlist_entry_id');
         });
@@ -118,6 +120,7 @@ return new class extends Migration
             $table->decimal('discount_gross', 10, 2);
             $table->timestamps();
             $table->unique(['order_line_id', 'coupon_redemption_id']);
+            $table->index('coupon_redemption_id');
         });
 
         Schema::create('cart_coupon_codes', function (Blueprint $table): void {
@@ -128,6 +131,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('position');
             $table->timestamps();
             $table->unique(['cart_id', 'coupon_code_id']);
+            $table->index('coupon_code_id');
         });
     }
 
