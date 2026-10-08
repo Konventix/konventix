@@ -402,6 +402,12 @@ declare namespace Konventix {
                 readonly variantId: string;
                 readonly quantity: number;
             };
+            export type AvailableCouponData = {
+                readonly code: string;
+                readonly name: string;
+                readonly summary: string;
+                readonly validUntil: string | null;
+            };
             export type BankTransferDetailsData = {
                 readonly accountHolder: string;
                 readonly iban: string;
@@ -447,6 +453,12 @@ declare namespace Konventix {
                 readonly countryCode: string | null;
                 readonly vatId: string | null;
             };
+            export type CartCouponData = {
+                readonly id: string;
+                readonly code: string;
+                readonly name: string;
+                readonly discountGross: string;
+            };
             export type CartData = {
                 readonly lines: Konventix.Commerce.Data.CartLineData[];
                 readonly removedLines: Konventix.Commerce.Data.RemovedCartLineData[];
@@ -458,6 +470,12 @@ declare namespace Konventix {
                 readonly accounts: Konventix.Commerce.Data.CheckoutAccountData[];
                 readonly billingAddressRequired: boolean;
                 readonly smallBusinessScheme: boolean;
+                readonly subtotalGross: string;
+                readonly coupons: Konventix.Commerce.Data.CartCouponData[];
+                readonly availableCoupons: Konventix.Commerce.Data.AvailableCouponData[];
+                readonly droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
+                readonly acceptsCodes: boolean;
+                readonly zeroTotal: boolean;
             };
             export type CartLineData = {
                 readonly id: string;
@@ -506,6 +524,10 @@ declare namespace Konventix {
                 readonly reasonLabelDe: string;
                 readonly reasonLabelEn: string;
                 readonly issuedOn: string;
+            };
+            export type DroppedCouponData = {
+                readonly code: string;
+                readonly reason: string;
             };
             export type MyCreditNoteData = {
                 readonly number: string;
@@ -811,6 +833,28 @@ declare namespace Konventix {
         namespace Enums {
             export type CartLineKind = 'product' | 'registration';
             export type CartStatus = 'open' | 'expired' | 'checked_out';
+            export type CouponAudienceRule =
+                'event_audience' | 'event_attended';
+            export type CouponKind =
+                | 'target_price'
+                | 'percent'
+                | 'amount_per_unit'
+                | 'amount_per_order';
+            export type CouponRedemptionState =
+                'reserved' | 'spent' | 'released';
+            export type CouponRefusal =
+                | 'unknown'
+                | 'disabled'
+                | 'not_started'
+                | 'expired'
+                | 'exhausted'
+                | 'per_person_exhausted'
+                | 'audience'
+                | 'no_eligible_line'
+                | 'min_order'
+                | 'not_combinable';
+            export type CouponTargetKind =
+                'event' | 'registration_type' | 'product' | 'product_variant';
             export type HostedPaymentState =
                 | 'paid'
                 | 'not_paid'

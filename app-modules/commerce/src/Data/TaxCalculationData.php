@@ -19,6 +19,9 @@ final class TaxCalculationData extends Data
 {
     /**
      * @param  DataCollection<int, CalculatedLineData>  $lines
+     * @param  numeric-string  $totalNet
+     * @param  numeric-string  $totalTax
+     * @param  numeric-string  $totalGross
      */
     public function __construct(
         public readonly TaxTreatment $treatment,

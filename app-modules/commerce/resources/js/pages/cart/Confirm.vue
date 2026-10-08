@@ -41,6 +41,10 @@ const props = defineProps<{
         totalNet: string;
         totalTax: string;
         totalGross: string;
+        /** ADR-0079 / spec §11: the list-price total and one row per code. */
+        subtotalGross: string;
+        coupons: Konventix.Commerce.Data.CartCouponData[];
+        droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
         lines: { label: string; quantity: number; lineGross: string }[];
     };
     account: Konventix.Commerce.Data.CheckoutAccountData;
@@ -93,6 +97,20 @@ function checkout(): void {
     >
         <Heading as="h1" :title="$t('Confirm your order')" />
 
+        <p
+            v-for="dropped in props.summary.droppedCoupons"
+            :key="dropped.code"
+            role="status"
+            class="text-sm text-danger"
+        >
+            {{
+                $t('The code :code was removed: :reason', {
+                    code: dropped.code,
+                    reason: dropped.reason,
+                })
+            }}
+        </p>
+
         <Card class="border-border bg-surface">
             <CardHeader>
                 <CardTitle>{{ $t('Order summary') }}</CardTitle>
@@ -108,6 +126,30 @@ function checkout(): void {
                         >{{ line.lineGross }} {{ props.summary.currency }}</span
                     >
                 </div>
+                <template v-if="props.summary.coupons.length > 0">
+                    <div
+                        class="mt-2 flex items-center justify-between border-t border-border pt-2 text-text-muted"
+                    >
+                        <span>{{ $t('Subtotal') }}</span>
+                        <span
+                            >{{ props.summary.subtotalGross }}
+                            {{ props.summary.currency }}</span
+                        >
+                    </div>
+                    <div
+                        v-for="coupon in props.summary.coupons"
+                        :key="coupon.id"
+                        class="flex items-center justify-between text-text-muted"
+                    >
+                        <span>{{
+                            $t('Discount (:code)', { code: coupon.code })
+                        }}</span>
+                        <span
+                            >−{{ coupon.discountGross }}
+                            {{ props.summary.currency }}</span
+                        >
+                    </div>
+                </template>
                 <div
                     class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
                 >

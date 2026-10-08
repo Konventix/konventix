@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Commerce\Coupons;
+
+use Illuminate\Database\Eloquent\Collection;
+use Konventix\Commerce\Actions\RemoveCouponCode;
+use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CouponRefusal;
+use Konventix\Commerce\Enums\TaxTreatment;
+use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CartCouponCode;
+use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\Coupon;
+use Konventix\Commerce\Models\CouponCode;
+use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Commerce\Tax\GermanVat;
+use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\OperatorSettings;
+
+/**
+ * The cart's price, coupons included (ADR-0079, spec §5–§6) — the one
+ * answer the cart page, the confirm step and (Task 5) the checkout
+ * placement all read, so the buyer is never charged a figure no page
+ * showed.
+ *
+ * 1. The live lines become `PricedLine`s. A product line's subject is its
+ *    variant, the variant's product and that product's event; a
+ *    registration line's is the event and type in the settlement request's
+ *    `binding_context` (R2: `registration_type_ids[0]`) — the bag
+ *    `PlaceRegistrationLineInCart` stores as opaque, read here for
+ *    targeting only. Every cart line is gross-displayed (R8); the rate is
+ *    the one `TaxCalculator::calculate()` resolves for the same treatment.
+ * 2. The list-price calculation gives the subtotal, which is also what a
+ *    coupon's minimum order is compared with (rule 7).
+ * 3. The applied codes are re-validated in the order they were applied;
+ *    each valid one joins the "already applied" set the next is checked
+ *    against. One that went invalid is removed — through `RemoveCouponCode`
+ *    as `commerce:coupons`, so the write stays an Action — and reported
+ *    with its reason.
+ * 4. `CouponPricer` prices the valid ones; `TaxCalculator` computes the
+ *    discounted lines.
+ *
+ * Not an Action (R10): it reads, and its one write is dispatched.
+ */
+final class CartPricing
+{
+    public function __construct(
+        private readonly TaxCalculator $taxCalculator,
+        private readonly CouponPricer $pricer,
+        private readonly ValidateCouponCode $validator,
+        private readonly OperatorSettings $operatorSettings,
+        private readonly ActionDispatcher $dispatcher,
+    ) {}
+
+    public function price(Cart $cart, ?string $billingVatId = null, ?string $billingCountryCode = null): PricedCart
+    {
+        $brandId = (string) $cart->brand_id;
+        $smallBusiness = $this->operatorSettings->sellerForBrand($brandId)->smallBusinessScheme;
+        $treatment = GermanVat::treatmentFor($smallBusiness, $billingVatId, $billingCountryCode);
+
+        $cartLines = $cart->lines()->get()->values();
+        $lines = $this->pricedLines($brandId, $cartLines, $treatment);
+
+        $list = $this->taxCalculator->calculate($this->calculatorLines($cartLines, null), $smallBusiness, $billingVatId, $billingCountryCode);
+
+        [$codes, $coupons, $dropped] = $this->validCodes($cart, $lines, $list->totalGross);
+
+        $pricing = $this->pricer->price($lines, $coupons);
+        $calculation = $this->taxCalculator->calculate($this->calculatorLines($cartLines, $pricing), $smallBusiness, $billingVatId, $billingCountryCode);
+
+        $listLineGross = [];
+        $discountGross = [];
+
+        foreach ($lines as $index => $line) {
+            $listGross = $list->lines[$index]->lineGross;
+            $listLineGross[$line->key] = $listGross;
+
+            // What the buyer sees go: the line's gross reduction, shared out by
+            // coupon at the line's rate; the last coupon on the line takes the
+            // rounding rest, so the rows add up to subtotal − total exactly.
+            $reduction = bcsub($listGross, $calculation->lines[$index]->lineGross, 2);
+            $onLine = array_values(array_filter(
+                $pricing->allocations,
+                static fn (CouponAllocation $allocation): bool => $allocation->lineKey === $line->key,
+            ));
+            $given = '0.00';
+
+            foreach ($onLine as $position => $allocation) {
+                $gross = $position === array_key_last($onLine)
+                    ? bcsub($reduction, $given, 2)
+                    : bcround(bcdiv(bcmul($allocation->discountNet, bcadd('100', $line->taxRate, TaxCalculator::SCALE), TaxCalculator::SCALE), '100', TaxCalculator::SCALE), 2);
+
+                $discountGross[$allocation->couponId][$line->key] = $gross;
+                $given = bcadd($given, $gross, 2);
+            }
+        }
+
+        return new PricedCart(
+            calculation: $calculation,
+            pricing: $pricing,
+            appliedCodes: $codes,
+            dropped: $dropped,
+            subtotalGross: $list->totalGross,
+            lines: $lines,
+            listLineGross: $listLineGross,
+            discountGross: $discountGross,
+        );
+    }
+
+    /**
+     * @param  Collection<int, CartLine>  $cartLines
+     * @return list<PricedLine>
+     */
+    private function pricedLines(string $brandId, Collection $cartLines, TaxTreatment $treatment): array
+    {
+        $variantIds = array_values($cartLines
+            ->where('kind', CartLineKind::Product)
+            ->map(static fn (CartLine $line): string => (string) $line->ref_id)
+            ->all());
+
+        $variants = $variantIds === []
+            ? new Collection
+            : ProductVariant::withoutBrandScope()->forBrand($brandId)->whereKey($variantIds)->get()->keyBy('id');
+
+        $productIds = array_values(array_unique($variants->map(static fn (ProductVariant $variant): string => (string) $variant->product_id)->all()));
+
+        $products = $productIds === []
+            ? new Collection
+            : Product::withoutBrandScope()->forBrand($brandId)->whereKey($productIds)->get()->keyBy('id');
+
+        return array_values($cartLines->map(fn (CartLine $line): PricedLine => new PricedLine(
+            key: (string) $line->getKey(),
+            position: $line->position,
+            unitAmountNet: (string) $line->unit_amount_net,
+            quantity: $line->quantity,
+            taxRate: $treatment === TaxTreatment::Standard ? GermanVat::rateFor($line->tax_class) : '0.00',
+            display: 'gross',
+            subject: $line->kind === CartLineKind::Product
+                ? $this->productSubject($line, $variants, $products)
+                : $this->registrationSubject($line),
+        ))->all());
+    }
+
+    /**
+     * @param  Collection<string, ProductVariant>  $variants
+     * @param  Collection<string, Product>  $products
+     */
+    private function productSubject(CartLine $line, Collection $variants, Collection $products): CouponSubject
+    {
+        $variant = $variants->get((string) $line->ref_id);
+        $product = $variant === null ? null : $products->get((string) $variant->product_id);
+
+        return new CouponSubject(
+            eventId: $product === null || $product->event_id === null ? null : (string) $product->event_id,
+            registrationTypeId: null,
+            productId: $product === null ? null : (string) $product->getKey(),
+            variantId: $variant === null ? null : (string) $variant->getKey(),
+        );
+    }
+
+    private function registrationSubject(CartLine $line): CouponSubject
+    {
+        $context = $line->binding_context ?? [];
+        $eventId = $context['event_id'] ?? null;
+        $typeIds = $context['registration_type_ids'] ?? [];
+        $typeId = is_array($typeIds) ? ($typeIds[0] ?? null) : null;
+
+        return new CouponSubject(
+            eventId: is_string($eventId) ? $eventId : null,
+            registrationTypeId: is_string($typeId) ? $typeId : null,
+            productId: null,
+            variantId: null,
+        );
+    }
+
+    /**
+     * @param  Collection<int, CartLine>  $cartLines
+     * @return list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string, discount_net: numeric-string}>
+     */
+    private function calculatorLines(Collection $cartLines, ?CouponPricing $pricing): array
+    {
+        return array_values($cartLines->map(static fn (CartLine $line): array => [
+            'label' => $line->label,
+            'quantity' => $line->quantity,
+            'unit_amount_net' => (string) $line->unit_amount_net,
+            'tax_class' => $line->tax_class->value,
+            'discount_net' => $pricing?->discountNetFor((string) $line->getKey()) ?? '0.00',
+        ])->all());
+    }
+
+    /**
+     * @param  list<PricedLine>  $lines
+     * @param  numeric-string  $subtotalGross
+     * @return array{0: list<CouponCode>, 1: list<Coupon>, 2: list<array{code: string, refusal: CouponRefusal}>}
+     */
+    private function validCodes(Cart $cart, array $lines, string $subtotalGross): array
+    {
+        $rows = CartCouponCode::withoutBrandScope()
+            ->where('cart_id', $cart->getKey())
+            ->orderBy('position')
+            ->with(['couponCode' => static fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
+            ->get();
+
+        $codes = [];
+        $coupons = [];
+        $dropped = [];
+
+        foreach ($rows as $row) {
+            $check = $this->validator->check(
+                (string) $cart->brand_id,
+                $row->couponCode->code,
+                (string) $cart->payer_user_id,
+                $lines,
+                $coupons,
+                $subtotalGross,
+            );
+
+            if ($check->isValid()) {
+                $codes[] = $check->code;
+                $coupons[] = $check->coupon;
+
+                continue;
+            }
+
+            $dropped[] = ['code' => $row->couponCode->code, 'refusal' => $check->refusal ?? CouponRefusal::Unknown];
+
+            // The cart's own housekeeping, not the buyer's act: a code that
+            // stopped applying leaves the cart the moment anybody prices it.
+            $this->dispatcher
+                ->as(Actor::system('commerce:coupons'))
+                ->dispatch(RemoveCouponCode::class, $cart, (string) $row->coupon_code_id);
+        }
+
+        return [$codes, $coupons, $dropped];
+    }
+}

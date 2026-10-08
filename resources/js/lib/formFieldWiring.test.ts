@@ -139,6 +139,7 @@ const FIELD_WIRED_FILES: Record<string, number> = {
     '/app-modules/compliance/resources/js/components/CheckoutConsent.vue': 1,
     '/app-modules/compliance/resources/js/components/RegistrationConsent.vue': 1,
     '/app-modules/commerce/resources/js/components/CartBillingFields.vue': 4,
+    '/app-modules/commerce/resources/js/components/CartCoupons.vue': 1,
     '/app-modules/commerce/resources/js/pages/cart/Show.vue': 2,
     '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
     '/app-modules/commerce/resources/js/pages/pay/Show.vue': 1,
@@ -177,6 +178,7 @@ const MATCHED_FORMS = 13;
 
 const VISIT_FOCUS_FILES: Record<string, number> = {
     '/app-modules/commerce/resources/js/pages/cart/Show.vue': 1,
+    '/app-modules/commerce/resources/js/components/CartCoupons.vue': 1,
     '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
     '/app-modules/commerce/resources/js/pages/pay/Confirm.vue': 1,
     '/app-modules/commerce/resources/js/pages/shop/Show.vue': 1,
@@ -188,12 +190,12 @@ describe('form errors reach the field (#180)', () => {
     const files = Object.entries(FIELD_WIRED_FILES);
 
     /**
-     * The purchase path in full (plan 2026-09-25): 69 tags in 26 files —
-     * 51 in 18 pages plus 18 in 8 components.
+     * The purchase path in full (plan 2026-09-25): 70 tags in 27 files —
+     * 51 in 18 pages plus 19 in 9 components.
      */
     it('covers the whole purchase path', () => {
-        expect(files).toHaveLength(26);
-        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(69);
+        expect(files).toHaveLength(27);
+        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(70);
     });
 
     it('finds every listed file with its InputError count', () => {

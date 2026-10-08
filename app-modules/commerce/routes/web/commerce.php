@@ -65,6 +65,16 @@ Route::middleware(['ensure-brand', 'ensure-waiting-room', 'auth'])->group(functi
     // takes it back while the window is open. POST, not DELETE — it
     // restores a row.
     Route::post('/cart/lines/{line}/restore', [CartController::class, 'restoreLine'])->name('commerce.cart.lines.restore');
+    // ADR-0079: codes on the cart (spec §6). Outside the consent group — a
+    // code is no declaration, and the cart page names no legal text.
+    // `coupon-apply` (ten a minute per account and per address, spec §12)
+    // is what makes guessing codes slow; taking one off needs no limit.
+    Route::post('/cart/coupons', [CartController::class, 'storeCoupon'])
+        ->middleware('throttle:coupon-apply')
+        ->name('commerce.cart.coupons.store');
+    Route::delete('/cart/coupons/{couponCode}', [CartController::class, 'destroyCoupon'])
+        ->whereUlid('couponCode')
+        ->name('commerce.cart.coupons.destroy');
     // Two-step checkout (ADR-0066 §6.3, D-CPL-07): the cart page is step
     // one — the lines, the billing fields and the provider choice — and
     // `/cart/confirm` is step two, which is the first page to name a legal

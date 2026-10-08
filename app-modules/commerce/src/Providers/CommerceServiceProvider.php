@@ -194,10 +194,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
     /**
      * The PSP webhook throttle (#71, #178): limit, key and refusal live in
      * `WebhookThrottle`, which explains why each is what it is.
+     *
+     * `coupon-apply` (coupons spec §12): applying a code — on the cart, and
+     * in the invoice-type registration preview — is the one place a code
+     * can be guessed, so it is slow for an account and for an address
+     * alike: ten a minute each, the first one hit answers 429.
      */
     private function configureRateLimiting(): void
     {
         RateLimiter::for(WebhookThrottle::LIMITER, fn (Request $request): Limit => app(WebhookThrottle::class)->limit($request));
+
+        RateLimiter::for('coupon-apply', static fn (Request $request): array => [
+            Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
+            Limit::perMinute(10)->by('coupon-apply:ip:'.(string) $request->ip()),
+        ]);
     }
 
     /**

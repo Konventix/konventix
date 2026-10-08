@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Konventix\Commerce\Coupons\PricedCart;
 use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CouponCode;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -14,6 +16,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * settlement account (ADR-0046) — the same `CheckoutAccountData` shape
  * `pay/Show.vue` already renders. `expiresAt` is null when the payer has no
  * open cart at all, which the page reads as the empty state.
+ *
+ * ADR-0079: `subtotalGross` is the list-price total, `coupons` one row per
+ * applied code (their `discountGross` add up to `subtotalGross − totalGross`),
+ * `availableCoupons` the person's personal codes on offer, `droppedCoupons`
+ * what this render took off and why, `acceptsCodes` whether the code field
+ * shows (D-CPN-14), `zeroTotal` a cart a coupon made free (spec §8).
  */
 #[TypeScript]
 final class CartData extends Data
@@ -22,6 +30,9 @@ final class CartData extends Data
      * @param  list<CartLineData>  $lines
      * @param  list<RemovedCartLineData>  $removedLines
      * @param  list<CheckoutAccountData>  $accounts
+     * @param  list<CartCouponData>  $coupons
+     * @param  list<AvailableCouponData>  $availableCoupons
+     * @param  list<DroppedCouponData>  $droppedCoupons
      */
     public function __construct(
         public readonly array $lines,
@@ -58,14 +69,22 @@ final class CartData extends Data
          * cart has no tax either and is no Kleinunternehmer.
          */
         public readonly bool $smallBusinessScheme,
+        public readonly string $subtotalGross,
+        public readonly array $coupons,
+        public readonly array $availableCoupons,
+        public readonly array $droppedCoupons,
+        public readonly bool $acceptsCodes,
+        public readonly bool $zeroTotal,
     ) {}
 
     /**
-     * `of*`, never `from*` (.ai/rules/data.md).
+     * `of*`, never `from*` (.ai/rules/data.md). `$priced` is null for a
+     * payer without lines: no subtotal, no codes.
      *
      * @param  list<CartLineData>  $lines
      * @param  list<RemovedCartLineData>  $removedLines
      * @param  list<CheckoutAccountData>  $accounts
+     * @param  list<AvailableCouponData>  $availableCoupons
      */
     public static function ofCart(
         ?Cart $cart,
@@ -78,6 +97,9 @@ final class CartData extends Data
         array $accounts,
         bool $billingAddressRequired,
         bool $smallBusinessScheme,
+        ?PricedCart $priced = null,
+        array $availableCoupons = [],
+        bool $acceptsCodes = false,
     ): self {
         return new self(
             lines: $lines,
@@ -90,6 +112,18 @@ final class CartData extends Data
             accounts: $accounts,
             billingAddressRequired: $billingAddressRequired,
             smallBusinessScheme: $smallBusinessScheme,
+            subtotalGross: $priced === null ? '0.00' : $priced->subtotalGross,
+            coupons: $priced === null ? [] : array_map(
+                static fn (CouponCode $code): CartCouponData => CartCouponData::ofCode($code, $priced->discountGrossForCoupon((string) $code->coupon_id)),
+                $priced->appliedCodes,
+            ),
+            availableCoupons: $availableCoupons,
+            droppedCoupons: $priced === null ? [] : array_map(
+                static fn (array $dropped): DroppedCouponData => DroppedCouponData::ofDropped($dropped['code'], $dropped['refusal']),
+                $priced->dropped,
+            ),
+            acceptsCodes: $acceptsCodes,
+            zeroTotal: $priced !== null && $priced->isZeroTotal(),
         );
     }
 }

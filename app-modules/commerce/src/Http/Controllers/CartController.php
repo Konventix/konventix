@@ -11,20 +11,29 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\AddProductToCart;
+use Konventix\Commerce\Actions\ApplyCouponCode;
 use Konventix\Commerce\Actions\ChangeCartLineQuantity;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Actions\RemoveCartLine;
+use Konventix\Commerce\Actions\RemoveCouponCode;
 use Konventix\Commerce\Actions\RestoreCartLine;
 use Konventix\Commerce\Cart\ProductPageUrls;
+use Konventix\Commerce\Coupons\CartPricing;
+use Konventix\Commerce\Coupons\CouponCheck;
+use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Data\AddToCartData;
+use Konventix\Commerce\Data\AvailableCouponData;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Data\CartCouponData;
 use Konventix\Commerce\Data\CartData;
 use Konventix\Commerce\Data\CartLineData;
 use Konventix\Commerce\Data\CartLineQuantityData;
 use Konventix\Commerce\Data\CheckoutAccountData;
+use Konventix\Commerce\Data\DroppedCouponData;
 use Konventix\Commerce\Data\RemovedCartLineData;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
@@ -32,6 +41,7 @@ use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Queries\CartVariantsQuery;
@@ -40,7 +50,6 @@ use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
-use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Operators\OperatorSettings;
@@ -68,11 +77,12 @@ final class CartController
 
     public function __construct(
         private readonly ActionDispatcher $dispatcher,
-        private readonly TaxCalculator $taxCalculator,
         private readonly OperatorSettings $operatorSettings,
         private readonly SettlementAdapterRegistry $registry,
         private readonly CheckoutConsentSlots $consentSlots,
         private readonly OfferedSettlementAccounts $offered,
+        private readonly CartPricing $cartPricing,
+        private readonly ValidateCouponCode $coupons,
     ) {}
 
     public function show(Request $request, BrandContext $brandContext): Response|RedirectResponse
@@ -107,20 +117,15 @@ final class CartController
             $this->forgetCheckoutState($request, $cart);
         }
 
-        $calculation = $lines->isEmpty() ? null : $this->taxCalculator->calculate(
-            lines: array_values($lines->map(fn (CartLine $line): array => [
-                'label' => $line->label,
-                'quantity' => $line->quantity,
-                'unit_amount_net' => $line->unit_amount_net,
-                'tax_class' => $line->tax_class->value,
-            ])->all()),
-            operatorSmallBusinessScheme: $this->operatorSettings->sellerForBrand($brand->id)->smallBusinessScheme,
-            billingVatId: null,
-            billingCountryCode: null,
-        );
+        // ADR-0079: the one pricing the confirm step and checkout also run —
+        // the live lines, the codes still valid (one that went invalid is
+        // dropped here, with its reason), the discounts, the tax.
+        $priced = $cart === null || $lines->isEmpty() ? null : $this->cartPricing->price($cart);
+        $calculation = $priced?->calculation;
         $totalNet = $calculation === null ? '0.00' : $calculation->totalNet;
         $totalTax = $calculation === null ? '0.00' : $calculation->totalTax;
         $totalGross = $calculation === null ? '0.00' : $calculation->totalGross;
+        $currency = $this->operatorSettings->currencyForBrand($brand->id);
 
         $variantsById = $this->dispatcher
             ->query(CartVariantsQuery::class, $lines->where('kind', CartLineKind::Product)->pluck('ref_id')->all())
@@ -128,13 +133,14 @@ final class CartController
             ->keyBy('id');
         $productUrls = app(ProductPageUrls::class)->forVariantIds($variantsById->keys());
 
-        $lineData = array_values($lines->values()->map(function (CartLine $line, int $index) use ($calculation, $variantsById, $productUrls): CartLineData {
-            $calculatedLine = $calculation === null ? null : $calculation->lines[$index];
+        $lineData = array_values($lines->values()->map(function (CartLine $line) use ($priced, $variantsById, $productUrls): CartLineData {
             $variant = $line->kind === CartLineKind::Product ? $variantsById->get($line->ref_id) : null;
 
             return CartLineData::ofLine(
                 $line,
-                $calculatedLine !== null ? $calculatedLine->lineGross : $line->unit_amount_net,
+                // The list price (spec §11): the subtotal adds these up and
+                // each code's row takes its share off.
+                $priced?->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
                 $variant === null ? null : $variant->remaining() + $line->quantity,
                 url: match ($line->kind) {
                     CartLineKind::Product => $productUrls[$line->ref_id] ?? null,
@@ -157,6 +163,16 @@ final class CartController
             ),
         )->all());
 
+        // D-CPN-08 / D-CPN-14: personal codes are offered, not applied; the
+        // field itself shows only where typing a code could help.
+        $appliedIds = $priced === null ? [] : array_map(static fn (CouponCode $code): string => (string) $code->getKey(), $priced->appliedCodes);
+        $available = $priced === null ? [] : array_values($this->coupons
+            ->availablePersonalCodes($brand->id, (string) $request->user()->getAuthIdentifier())
+            ->reject(static fn (CouponCode $code): bool => in_array((string) $code->getKey(), $appliedIds, true))
+            ->map(static fn (CouponCode $code): AvailableCouponData => AvailableCouponData::ofCode($code, $currency))
+            ->all());
+        $acceptsCodes = $priced !== null && ($available !== [] || $this->coupons->acceptsSharedCodes($brand->id));
+
         // No legal text on this page since ADR-0066: the list depends on the
         // provider, and the provider is chosen here (spec §6.3). What the
         // payer is agreeing to is named on `cart/Confirm`, together with the
@@ -169,7 +185,7 @@ final class CartController
                 $totalNet,
                 $totalTax,
                 $totalGross,
-                $this->operatorSettings->currencyForBrand($brand->id),
+                $currency,
                 array_values($this->offeredAccounts($brand->id, $cart)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
                     $account,
                     $this->registry->forProvider($account->provider),
@@ -177,13 +193,17 @@ final class CartController
                 // §33 UStDV vs §14 Abs. 4 UStG (#4): the same figure
                 // `PlaceOrderFromCart::guardBillingAddress()` checks at
                 // submit time, shown here so the page can ask for the
-                // address up front rather than only after a 422.
+                // address up front rather than only after a 422 — after
+                // coupons, since that is what is paid.
                 GermanVat::requiresBillingAddress($totalGross),
                 // What the price label may claim (#244): the treatment this
                 // very preview resolved, not a zero total. `billingVatId`
                 // is null above, so §19 is the only thing that can move it
                 // here — and an empty cart is no Kleinunternehmer.
                 $calculation !== null && $calculation->treatment === TaxTreatment::SmallBusiness,
+                $priced,
+                $available,
+                $acceptsCodes,
             )->toArray(),
         ]);
     }
@@ -263,6 +283,47 @@ final class CartController
     }
 
     /**
+     * Applies a typed or offered code to the payer's open cart (spec §6).
+     * A refusal is an error on `code`, worded by `CouponRefusal::message()`
+     * — never naming the coupon a code would have reached. Throttled by
+     * `coupon-apply` (route file).
+     */
+    public function storeCoupon(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:64'],
+        ]);
+
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
+
+        /** @var CouponCheck $check */
+        $check = $this->dispatcher->dispatch(ApplyCouponCode::class, $cart, (string) $validated['code']);
+
+        if (! $check->isValid()) {
+            throw ValidationException::withMessages([
+                'code' => ($check->refusal ?? CouponRefusal::Unknown)->message(),
+            ]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Code applied.')]);
+
+        return back();
+    }
+
+    /**
+     * The ✕ beside an applied code. Resolved through the payer's own open
+     * cart, so a code id from somebody else's cart removes nothing.
+     */
+    public function destroyCoupon(string $couponCode): RedirectResponse
+    {
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
+
+        $this->dispatcher->dispatch(RemoveCouponCode::class, $cart, $couponCode);
+
+        return back();
+    }
+
+    /**
      * Step one's submit (ADR-0066 §6.3, D-CPL-07): the payer picked a
      * provider and, where the total needs one, filled in a billing address.
      *
@@ -333,17 +394,8 @@ final class CartController
             return redirect()->route('commerce.cart.show');
         }
 
-        $calculation = $this->taxCalculator->calculate(
-            lines: array_values($lines->map(fn (CartLine $line): array => [
-                'label' => $line->label,
-                'quantity' => $line->quantity,
-                'unit_amount_net' => $line->unit_amount_net,
-                'tax_class' => $line->tax_class->value,
-            ])->all()),
-            operatorSmallBusinessScheme: $this->operatorSettings->sellerForBrand($brand->id)->smallBusinessScheme,
-            billingVatId: null,
-            billingCountryCode: null,
-        );
+        $priced = $this->cartPricing->price($cart);
+        $calculation = $priced->calculation;
 
         return Inertia::render('cart/Confirm', [
             'summary' => [
@@ -355,10 +407,20 @@ final class CartController
                 'totalNet' => $calculation->totalNet,
                 'totalTax' => $calculation->totalTax,
                 'totalGross' => $calculation->totalGross,
-                'lines' => array_values($lines->values()->map(fn (CartLine $line, int $index): array => [
+                // ADR-0079 / spec §11: list prices, then one row per code.
+                'subtotalGross' => $priced->subtotalGross,
+                'coupons' => array_map(
+                    static fn (CouponCode $code): array => CartCouponData::ofCode($code, $priced->discountGrossForCoupon((string) $code->coupon_id))->toArray(),
+                    $priced->appliedCodes,
+                ),
+                'droppedCoupons' => array_map(
+                    static fn (array $dropped): array => DroppedCouponData::ofDropped($dropped['code'], $dropped['refusal'])->toArray(),
+                    $priced->dropped,
+                ),
+                'lines' => array_values($lines->values()->map(fn (CartLine $line): array => [
                     'label' => $line->label,
                     'quantity' => $line->quantity,
-                    'lineGross' => $calculation->lines[$index]->lineGross,
+                    'lineGross' => $priced->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
                 ])->all()),
             ],
             'account' => CheckoutAccountData::ofAccount(
