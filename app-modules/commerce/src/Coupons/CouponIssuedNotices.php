@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Coupons;
 
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Data\CouponIssuedMailData;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponCode;
@@ -72,10 +71,7 @@ final class CouponIssuedNotices
         $validUntil = $coupon->ends_at === null
             ? null
             : $this->dates->date($coupon->ends_at, $this->brandTimezone->handle($brandId));
-        // Task 13 serves "My coupons"; until it exists the notice links nowhere.
-        $url = Route::has('commerce.my.coupons.index')
-            ? $this->urls->route($brandId, 'commerce.my.coupons.index')
-            : null;
+        $url = $this->urls->route($brandId, 'commerce.my.coupons.index');
 
         $sent = 0;
 

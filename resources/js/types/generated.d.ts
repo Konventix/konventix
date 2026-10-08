@@ -602,6 +602,16 @@ declare namespace Konventix {
                 readonly code: string;
                 readonly reason: string;
             };
+            export type MyCouponData = {
+                readonly id: string;
+                readonly code: string;
+                readonly name: string;
+                readonly summary: string;
+                readonly appliesTo: string[];
+                readonly validFrom: string;
+                readonly validUntil: string | null;
+                readonly status: string;
+            };
             export type MyCreditNoteData = {
                 readonly number: string;
                 readonly issuedOn: string;

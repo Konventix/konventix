@@ -1842,6 +1842,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );
+
+        // #440: My account → Coupons, beside My orders and for the same
+        // reason without a permission: the Query authorizes on ownership.
+        // Shown to every signed-in member; the page says so when they hold none.
+        $registry->add(
+            new NavigationItem(
+                module: 'commerce',
+                label: 'My coupons',
+                url: '/my/coupons',
+                icon: 'badge-percent',
+                order: 21,
+                area: NavigationItem::AREA_ACCOUNT,
+            ),
+        );
     }
 
     /**

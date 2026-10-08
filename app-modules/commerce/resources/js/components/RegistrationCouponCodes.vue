@@ -12,7 +12,9 @@ import { useRegistrationCouponCodes } from './useRegistrationCouponCodes';
  * (coupons spec §6): the code field and "Available for you" on an
  * invoice-settled type's form. Props come from `RegistrationCouponOffer`;
  * the applied codes leave as hidden `couponCodes[]` inputs of the form this
- * renders inside, and the submission reserves them under lock.
+ * renders inside, and the submission reserves them under lock. Mode `hint`
+ * (an instant type, whose codes are entered in the cart) only names the
+ * person's own fitting codes.
  */
 type Offer = {
     code: string;
@@ -23,7 +25,7 @@ type Offer = {
 
 const props = withDefaults(
     defineProps<{
-        mode: 'field' | 'none';
+        mode: 'field' | 'hint' | 'none';
         showField?: boolean;
         available?: Offer[];
         previewUrl?: string;
@@ -72,7 +74,33 @@ async function applyTyped(): Promise<void> {
 
 <template>
     <div
-        v-if="props.mode === 'field'"
+        v-if="props.mode === 'hint' && props.available.length > 0"
+        class="rounded-surfaces-inset edge-surfaces border-border bg-subtle p-3 text-sm text-text"
+        data-test="registration-coupon-hint"
+    >
+        <p>
+            {{
+                $t(
+                    'You hold coupons for this event. Apply them in your cart after you submit.',
+                )
+            }}
+        </p>
+        <ul class="mt-2 flex flex-col gap-1">
+            <li
+                v-for="offer in props.available"
+                :key="offer.code"
+                class="flex flex-wrap items-baseline gap-2"
+            >
+                <span class="font-mono font-medium">{{ offer.code }}</span>
+                <span class="text-text-muted"
+                    >{{ offer.name }} · {{ offer.summary }}</span
+                >
+            </li>
+        </ul>
+    </div>
+
+    <div
+        v-else-if="props.mode === 'field'"
         ref="root"
         class="grid gap-3"
         data-test="registration-coupon-codes"

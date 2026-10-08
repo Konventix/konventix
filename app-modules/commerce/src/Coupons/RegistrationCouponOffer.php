@@ -9,11 +9,13 @@ use RuntimeException;
 
 /**
  * Commerce's props for Registration's `registration.coupons` slot (coupons
- * spec §6): the code field and "Available for you" on an invoice-settled
- * type's form. `mode: none` renders nothing — any other type takes its
- * codes in the cart (Task 13 adds the instant-type hint here), and a brand
- * with no usable shareable code and no personal code for this person shows
- * no field at all (D-CPN-14).
+ * spec §6), one slot and one component with three modes. `field`: the code
+ * field and "Available for you" on an invoice-settled type's form. `hint`:
+ * an instant type is charged through the cart, where codes are entered, so
+ * the form only names the signed-in person's own codes that fit this event
+ * and type. `none` renders nothing — any other settlement, a guest, a
+ * person without a fitting code, and a brand with no usable shareable code
+ * and no personal code for this person shows no field at all (D-CPN-14).
  */
 final class RegistrationCouponOffer
 {
@@ -33,7 +35,9 @@ final class RegistrationCouponOffer
         $brandId = is_string($context['brandId'] ?? null) ? $context['brandId'] : '';
         $userId = is_string($context['userId'] ?? null) ? $context['userId'] : '';
 
-        if ($brandId === '' || ($context['settlement'] ?? null) !== 'invoice') {
+        $settlement = $context['settlement'] ?? null;
+
+        if ($brandId === '' || ! in_array($settlement, ['invoice', 'instant'], true)) {
             return ['mode' => 'none'];
         }
 
@@ -43,6 +47,11 @@ final class RegistrationCouponOffer
             productId: null,
             variantId: null,
         ));
+
+        if ($settlement === 'instant') {
+            return $available === [] ? ['mode' => 'none'] : ['mode' => 'hint', 'available' => $available];
+        }
+
         $showField = $this->offers->brandHasShareableCodes($brandId);
 
         if (! $showField && $available === []) {

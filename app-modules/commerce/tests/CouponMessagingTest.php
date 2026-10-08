@@ -120,8 +120,7 @@ it('tells each new owner of an issued batch, in-app and by mail, on the coupons 
         ->and($rows->pluck('topic_key')->unique()->all())->toBe(['commerce.coupons'])
         ->and($rows->first()->payload['code'])->toBe($code->code)
         ->and($rows->first()->payload['couponName'])->toBe('Summer LAN regulars')
-        // Task 13 adds the "My coupons" page; until then the link is left out.
-        ->and($rows->first()->payload['url'] === null || str_ends_with($rows->first()->payload['url'], '/my/coupons'))->toBeTrue();
+        ->and($rows->first()->payload['url'])->toEndWith('/my/coupons');
 });
 
 it('tells nobody twice, and nobody at all without "notify"', function (): void {

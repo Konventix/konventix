@@ -18,6 +18,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Http\Controllers\CartController;
 use Konventix\Commerce\Http\Controllers\CheckoutController;
+use Konventix\Commerce\Http\Controllers\MyCouponsController;
 use Konventix\Commerce\Http\Controllers\MyCreditNoteDocumentController;
 use Konventix\Commerce\Http\Controllers\MyInvoiceDocumentController;
 use Konventix\Commerce\Http\Controllers\MyOrdersController;
@@ -205,4 +206,7 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/my/orders/{order}', [MyOrdersController::class, 'show'])
         ->whereUlid('order')
         ->name('commerce.mine.show');
+    // #440: the person's own personal coupon codes (coupons spec §6). Same
+    // reasoning as the two above: `auth` only, ownership is the Query's.
+    Route::get('/my/coupons', [MyCouponsController::class, 'index'])->name('commerce.my.coupons.index');
 });

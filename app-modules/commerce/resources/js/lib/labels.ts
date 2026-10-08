@@ -174,3 +174,15 @@ export function couponRedemptionStateLabel(state: string): string {
 
     return labels[state] ?? state;
 }
+
+/** A personal coupon code's own state on "My coupons" (#440), not its coupon's. */
+export function myCouponCodeStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        usable: trans('Usable'),
+        upcoming: trans('Upcoming'),
+        used: trans('Used'),
+        expired: trans('Expired'),
+    };
+
+    return labels[status] ?? status;
+}
