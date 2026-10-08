@@ -1,7 +1,7 @@
 {
   "uid": "konventix-sale",
   "title": "Konventix Sale",
-  "description": "Orders, payments, webhooks, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).",
+  "description": "Orders, payments, webhooks, coupons, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).",
   "tags": [
     "konventix",
     "sale"
@@ -880,11 +880,298 @@
     {
       "id": 18,
       "type": "row",
-      "title": "Webhooks",
+      "title": "Coupons",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 35,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Coupon uses",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_coupon_redemptions_total{job=\"$release\", namespace=\"$namespace\", state=\"spent\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Redemptions that became spent — the order carrying the code was paid (ADR-0079).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 19
+    },
+    {
+      "type": "stat",
+      "title": "Uses given back",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_coupon_redemptions_total{job=\"$release\", namespace=\"$namespace\", state=\"released\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Uses that came back: an order never paid, refunded in full or cancelled after a reversal, or a use an organiser gave back by hand. No alert: a released use is the lifecycle working.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 20
+    },
+    {
+      "type": "stat",
+      "title": "Discount granted",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (currency) (increase(konventix_coupon_discount_gross_cents_total{job=\"$release\", namespace=\"$namespace\"}[$__range])) / 100",
+          "legendFormat": "{{currency}}",
+          "range": true
+        }
+      ],
+      "description": "Gross amount coupons took off spent redemptions in the selected range.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyEUR",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 21
+    },
+    {
+      "type": "timeseries",
+      "title": "Coupon redemptions per hour by state",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 36
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, state) (increase(konventix_coupon_redemptions_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{state}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 22
+    },
+    {
+      "type": "timeseries",
+      "title": "Discount granted per hour",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 44
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, currency) (increase(konventix_coupon_discount_gross_cents_total{job=\"$release\", namespace=\"$namespace\"}[1h])) / 100",
+          "legendFormat": "{{brand}} {{currency}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyEUR",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 23
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "Webhooks",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
         "w": 24,
         "h": 1
       },
@@ -897,7 +1184,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 36
+        "y": 53
       },
       "targets": [
         {
@@ -942,7 +1229,7 @@
           "sort": "desc"
         }
       },
-      "id": 19
+      "id": 25
     },
     {
       "type": "timeseries",
@@ -951,7 +1238,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 36
+        "y": 53
       },
       "targets": [
         {
@@ -996,7 +1283,7 @@
           "sort": "desc"
         }
       },
-      "id": 20
+      "id": 26
     },
     {
       "type": "timeseries",
@@ -1005,7 +1292,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 44
+        "y": 61
       },
       "targets": [
         {
@@ -1051,7 +1338,7 @@
           "sort": "desc"
         }
       },
-      "id": 21
+      "id": 27
     },
     {
       "type": "timeseries",
@@ -1060,7 +1347,7 @@
         "w": 24,
         "h": 8,
         "x": 0,
-        "y": 52
+        "y": 69
       },
       "targets": [
         {
@@ -1106,16 +1393,16 @@
           "sort": "desc"
         }
       },
-      "id": 22
+      "id": 28
     },
     {
-      "id": 23,
+      "id": 29,
       "type": "row",
       "title": "Messages",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 60,
+        "y": 77,
         "w": 24,
         "h": 1
       },
@@ -1128,7 +1415,7 @@
         "w": 24,
         "h": 8,
         "x": 0,
-        "y": 61
+        "y": 78
       },
       "targets": [
         {
@@ -1174,7 +1461,7 @@
           "sort": "desc"
         }
       },
-      "id": 24
+      "id": 30
     },
     {
       "type": "timeseries",
@@ -1183,7 +1470,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 69
+        "y": 86
       },
       "targets": [
         {
@@ -1230,7 +1517,7 @@
           "sort": "desc"
         }
       },
-      "id": 25
+      "id": 31
     },
     {
       "type": "timeseries",
@@ -1239,7 +1526,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 69
+        "y": 86
       },
       "targets": [
         {
@@ -1285,16 +1572,16 @@
           "sort": "desc"
         }
       },
-      "id": 26
+      "id": 32
     },
     {
-      "id": 27,
+      "id": 33,
       "type": "row",
       "title": "Waiting room and stock",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 94,
         "w": 24,
         "h": 1
       },
@@ -1307,7 +1594,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 78
+        "y": 95
       },
       "targets": [
         {
@@ -1352,7 +1639,7 @@
           "sort": "desc"
         }
       },
-      "id": 28
+      "id": 34
     },
     {
       "type": "timeseries",
@@ -1361,7 +1648,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 78
+        "y": 95
       },
       "targets": [
         {
@@ -1406,7 +1693,7 @@
           "sort": "desc"
         }
       },
-      "id": 29
+      "id": 35
     },
     {
       "type": "timeseries",
@@ -1415,7 +1702,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 86
+        "y": 103
       },
       "targets": [
         {
@@ -1461,7 +1748,7 @@
           "sort": "desc"
         }
       },
-      "id": 30
+      "id": 36
     },
     {
       "type": "timeseries",
@@ -1470,7 +1757,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 86
+        "y": 103
       },
       "targets": [
         {
@@ -1516,7 +1803,7 @@
           "sort": "desc"
         }
       },
-      "id": 31
+      "id": 37
     },
     {
       "type": "timeseries",
@@ -1525,7 +1812,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 94
+        "y": 111
       },
       "targets": [
         {
@@ -1580,7 +1867,7 @@
           "sort": "desc"
         }
       },
-      "id": 32
+      "id": 38
     },
     {
       "type": "stat",
@@ -1589,7 +1876,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 94
+        "y": 111
       },
       "targets": [
         {
@@ -1639,7 +1926,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 33
+      "id": 39
     },
     {
       "type": "timeseries",
@@ -1648,7 +1935,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 102
+        "y": 119
       },
       "targets": [
         {
@@ -1694,16 +1981,16 @@
           "sort": "desc"
         }
       },
-      "id": 34
+      "id": 40
     },
     {
-      "id": 35,
+      "id": 41,
       "type": "row",
       "title": "Seating",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 110,
+        "y": 127,
         "w": 24,
         "h": 1
       },
@@ -1716,7 +2003,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 111
+        "y": 128
       },
       "targets": [
         {
@@ -1770,7 +2057,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 36
+      "id": 42
     },
     {
       "type": "stat",
@@ -1779,7 +2066,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 111
+        "y": 128
       },
       "targets": [
         {
@@ -1825,7 +2112,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 37
+      "id": 43
     },
     {
       "type": "stat",
@@ -1834,7 +2121,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 111
+        "y": 128
       },
       "targets": [
         {
@@ -1880,7 +2167,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 38
+      "id": 44
     },
     {
       "type": "stat",
@@ -1889,7 +2176,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 111
+        "y": 128
       },
       "targets": [
         {
@@ -1942,7 +2229,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 39
+      "id": 45
     },
     {
       "type": "stat",
@@ -1951,7 +2238,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 111
+        "y": 128
       },
       "targets": [
         {
@@ -2005,7 +2292,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 40
+      "id": 46
     },
     {
       "type": "timeseries",
@@ -2014,7 +2301,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 115
+        "y": 132
       },
       "targets": [
         {
@@ -2059,7 +2346,7 @@
           "sort": "desc"
         }
       },
-      "id": 41
+      "id": 47
     },
     {
       "type": "timeseries",
@@ -2068,7 +2355,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 115
+        "y": 132
       },
       "targets": [
         {
@@ -2113,7 +2400,7 @@
           "sort": "desc"
         }
       },
-      "id": 42
+      "id": 48
     },
     {
       "type": "timeseries",
@@ -2122,7 +2409,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 115
+        "y": 132
       },
       "targets": [
         {
@@ -2168,7 +2455,7 @@
           "sort": "desc"
         }
       },
-      "id": 43
+      "id": 49
     },
     {
       "type": "stat",
@@ -2177,7 +2464,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 123
+        "y": 140
       },
       "targets": [
         {
@@ -2223,7 +2510,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 44
+      "id": 50
     },
     {
       "type": "timeseries",
@@ -2232,7 +2519,7 @@
         "w": 8,
         "h": 8,
         "x": 4,
-        "y": 123
+        "y": 140
       },
       "targets": [
         {
@@ -2277,16 +2564,16 @@
           "sort": "desc"
         }
       },
-      "id": 45
+      "id": 51
     },
     {
-      "id": 46,
+      "id": 52,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 131,
+        "y": 148,
         "w": 24,
         "h": 1
       },
@@ -2299,7 +2586,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 132
+        "y": 149
       },
       "targets": [
         {
@@ -2345,7 +2632,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 47
+      "id": 53
     },
     {
       "type": "stat",
@@ -2354,7 +2641,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 132
+        "y": 149
       },
       "targets": [
         {
@@ -2400,7 +2687,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 48
+      "id": 54
     },
     {
       "type": "stat",
@@ -2409,7 +2696,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 132
+        "y": 149
       },
       "targets": [
         {
@@ -2455,7 +2742,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 49
+      "id": 55
     },
     {
       "type": "stat",
@@ -2464,7 +2751,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 132
+        "y": 149
       },
       "targets": [
         {
@@ -2509,7 +2796,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 50
+      "id": 56
     },
     {
       "type": "stat",
@@ -2518,7 +2805,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 132
+        "y": 149
       },
       "targets": [
         {
@@ -2563,7 +2850,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 51
+      "id": 57
     },
     {
       "type": "stat",
@@ -2572,7 +2859,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 132
+        "y": 149
       },
       "targets": [
         {
@@ -2622,7 +2909,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 52
+      "id": 58
     },
     {
       "type": "timeseries",
@@ -2631,7 +2918,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 136
+        "y": 153
       },
       "targets": [
         {
@@ -2676,7 +2963,7 @@
           "sort": "desc"
         }
       },
-      "id": 53
+      "id": 59
     },
     {
       "type": "timeseries",
@@ -2685,7 +2972,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 136
+        "y": 153
       },
       "targets": [
         {
@@ -2730,7 +3017,7 @@
           "sort": "desc"
         }
       },
-      "id": 54
+      "id": 60
     },
     {
       "type": "timeseries",
@@ -2739,7 +3026,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 144
+        "y": 161
       },
       "targets": [
         {
@@ -2784,7 +3071,7 @@
           "sort": "desc"
         }
       },
-      "id": 55
+      "id": 61
     },
     {
       "type": "stat",
@@ -2793,7 +3080,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 144
+        "y": 161
       },
       "targets": [
         {
@@ -2839,7 +3126,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 56
+      "id": 62
     },
     {
       "type": "timeseries",
@@ -2848,7 +3135,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 144
+        "y": 161
       },
       "targets": [
         {
@@ -2894,7 +3181,7 @@
           "sort": "desc"
         }
       },
-      "id": 57
+      "id": 63
     },
     {
       "type": "stat",
@@ -2903,7 +3190,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 152
+        "y": 169
       },
       "targets": [
         {
@@ -2949,7 +3236,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 58
+      "id": 64
     },
     {
       "type": "timeseries",
@@ -2958,7 +3245,7 @@
         "w": 12,
         "h": 8,
         "x": 4,
-        "y": 152
+        "y": 169
       },
       "targets": [
         {
@@ -3003,16 +3290,16 @@
           "sort": "desc"
         }
       },
-      "id": 59
+      "id": 65
     },
     {
-      "id": 60,
+      "id": 66,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 160,
+        "y": 177,
         "w": 24,
         "h": 1
       },
@@ -3025,7 +3312,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 161
+        "y": 178
       },
       "targets": [
         {
@@ -3071,7 +3358,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 61
+      "id": 67
     },
     {
       "type": "stat",
@@ -3080,7 +3367,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 161
+        "y": 178
       },
       "targets": [
         {
@@ -3125,7 +3412,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 62
+      "id": 68
     },
     {
       "type": "stat",
@@ -3134,7 +3421,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 161
+        "y": 178
       },
       "targets": [
         {
@@ -3180,7 +3467,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 63
+      "id": 69
     },
     {
       "type": "timeseries",
@@ -3189,7 +3476,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 161
+        "y": 178
       },
       "targets": [
         {
@@ -3244,7 +3531,7 @@
           "sort": "desc"
         }
       },
-      "id": 64
+      "id": 70
     },
     {
       "type": "timeseries",
@@ -3253,7 +3540,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 169
+        "y": 186
       },
       "targets": [
         {
@@ -3298,7 +3585,7 @@
           "sort": "desc"
         }
       },
-      "id": 65
+      "id": 71
     }
   ]
 }

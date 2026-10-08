@@ -637,5 +637,9 @@
     "A coupon that has been spent keeps its kind and value. Create a new coupon instead.": "Ein Rabatt, der schon eingelöst wurde, behält Art und Wert. Lege stattdessen einen neuen Rabatt an.",
     "Everything": "Alles",
     "Rule": "Regel",
-    "Not yet valid": "Noch nicht gültig"
+    "Not yet valid": "Noch nicht gültig",
+    "Coupon redemptions": "Einlösungen von Rabattcodes",
+    "Personal coupon code for the same coupon": "Persönlicher Rabattcode für denselben Rabatt",
+    "Personal coupon codes": "Persönliche Rabattcodes",
+    "The surviving account keeps its own code; the closed account's code stays with the closed account.": "Das verbleibende Konto behält seinen eigenen Code; der Code des geschlossenen Kontos bleibt beim geschlossenen Konto."
 }

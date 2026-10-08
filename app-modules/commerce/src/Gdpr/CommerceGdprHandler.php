@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Gdpr;
 
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CartCouponCode;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\Coupon;
+use Konventix\Commerce\Models\CouponCode;
+use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -55,6 +61,17 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * exported: the fee is the organizer's cost on their own provider statement
  * (ADR-0007), not data about the payer. A reversal whose payment row no
  * longer exists is not exported.
+ *
+ * Coupons (#440, coupons spec §12): personal codes and redemptions are
+ * exported beside the orders, each order line with its `discount_net`. A
+ * redemption with an order is part of that order and is kept with it, under
+ * the same payer link and for the same reason. A redemption with no order
+ * that was already released is no commercial fact and is deleted; an
+ * order-less *reservation* is kept — it pins a discount on a registration
+ * Registration's own erasure keeps (it scrubs billing fields, it does not
+ * end the registration), and the order placed for it must still find it.
+ * A personal code no redemption refers to any more is deleted, with any
+ * `cart_coupon_codes` row still naming it.
  */
 final class CommerceGdprHandler implements GdprHandler
 {
@@ -90,6 +107,28 @@ final class CommerceGdprHandler implements GdprHandler
             ->orderBy('created_at')
             ->get();
 
+        $couponCodes = CouponCode::withoutBrandScope()
+            ->where('owner_user_id', $subjectId)
+            ->orderBy('created_at')
+            ->get();
+
+        $redemptions = CouponRedemption::withoutBrandScope()
+            ->where('payer_user_id', $subjectId)
+            ->orderBy('created_at')
+            ->get();
+
+        // Read on their own, not through the relations: the subject's rows
+        // span the operator's brands (ADR-0050), and an eager load is
+        // narrowed to whichever brand happens to be in context.
+        $coupons = Coupon::withoutBrandScope()
+            ->whereIn('id', $couponCodes->pluck('coupon_id')->merge($redemptions->pluck('coupon_id'))->unique()->values())
+            ->get()
+            ->keyBy('id');
+
+        $redeemedCodes = CouponCode::withoutBrandScope()
+            ->whereIn('id', $redemptions->pluck('coupon_code_id')->unique()->values())
+            ->pluck('code', 'id');
+
         return [
             'orders' => $orders->map(fn (Order $order): array => [
                 'id' => $order->getKey(),
@@ -106,6 +145,7 @@ final class CommerceGdprHandler implements GdprHandler
                     'label' => $line->label,
                     'quantity' => $line->quantity,
                     'line_gross' => $line->line_gross,
+                    'discount_net' => $line->discount_net,
                 ])->all(),
                 'invoices' => ($invoices[$order->getKey()] ?? collect())->map(fn (Invoice $invoice): array => [
                     'invoice_number' => $invoice->invoice_number,
@@ -150,6 +190,26 @@ final class CommerceGdprHandler implements GdprHandler
                     'quantity' => $line->quantity,
                     'unit_amount_net' => $line->unit_amount_net,
                 ])->all(),
+            ])->all(),
+            'coupon_codes' => $couponCodes->map(fn (CouponCode $code): array => [
+                'code' => $code->code,
+                'coupon' => $coupons->get($code->coupon_id)?->name,
+                'valid_until' => $coupons->get($code->coupon_id)?->ends_at?->toIso8601String(),
+                'issued_at' => $code->created_at?->toIso8601String(),
+                'disabled_at' => $code->disabled_at?->toIso8601String(),
+            ])->all(),
+            'coupon_redemptions' => $redemptions->map(fn (CouponRedemption $redemption): array => [
+                'coupon' => $coupons->get($redemption->coupon_id)?->name,
+                'code' => $redeemedCodes->get($redemption->coupon_code_id),
+                'state' => $redemption->state->value,
+                'order_id' => $redemption->order_id,
+                'registration_id' => $redemption->registration_id,
+                'discount_gross' => $redemption->discount_gross,
+                'currency' => $redemption->currency,
+                'reserved_at' => $redemption->created_at?->toIso8601String(),
+                'spent_at' => $redemption->spent_at?->toIso8601String(),
+                'released_at' => $redemption->released_at?->toIso8601String(),
+                'released_reason' => $redemption->released_reason,
             ])->all(),
         ];
     }
@@ -216,5 +276,39 @@ final class CommerceGdprHandler implements GdprHandler
                 $cart->delete();
             });
         }
+
+        $this->forgetCoupons($subjectId);
+    }
+
+    /**
+     * #440: see the class docblock — order-less released uses go, then the
+     * personal codes nothing refers to any more; everything an order or a
+     * pending registration still holds stays. Idempotent.
+     */
+    private function forgetCoupons(string $subjectId): void
+    {
+        DB::transaction(function () use ($subjectId): void {
+            CouponRedemption::withoutBrandScope()
+                ->where('payer_user_id', $subjectId)
+                ->whereNull('order_id')
+                ->where('state', CouponRedemptionState::Released->value)
+                ->delete();
+
+            $unused = CouponCode::withoutBrandScope()
+                ->where('owner_user_id', $subjectId)
+                ->whereNotExists(static fn (QueryBuilder $redemptions): QueryBuilder => $redemptions
+                    ->select(DB::raw('1'))
+                    ->from('coupon_redemptions')
+                    ->whereColumn('coupon_redemptions.coupon_code_id', 'coupon_codes.id'))
+                ->pluck('id')
+                ->all();
+
+            if ($unused === []) {
+                return;
+            }
+
+            CartCouponCode::withoutBrandScope()->whereIn('coupon_code_id', $unused)->delete();
+            CouponCode::withoutBrandScope()->whereIn('id', $unused)->delete();
+        });
     }
 }

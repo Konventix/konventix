@@ -5,7 +5,7 @@ const J = 'job="$release", namespace="$namespace"';
 export default dashboard({
     uid: 'konventix-sale',
     title: 'Konventix Sale',
-    description: 'Orders, payments, webhooks, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).',
+    description: 'Orders, payments, webhooks, coupons, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).',
     tags: ['konventix', 'sale'],
     variables: [textbox('namespace', 'konventix', 'Namespace'), textbox('release', 'konventix', 'Helm release')],
     refresh: '15s',
@@ -30,6 +30,13 @@ export default dashboard({
         row('Deferred settlement', [
             timeseries('Deferred orders open', [prom(`konventix_deferred_orders_open{${J}}`, '{{brand}} {{provider}}')], { w: 12, description: 'Bank transfer and pay-at-the-entrance orders waiting for a person to book the money (ADR-0071). No alert: an open transfer is console business, not an incident.' }),
             timeseries('Deferred orders overdue', [prom(`konventix_deferred_orders_overdue{${J}}`, '{{brand}} {{provider}}')], { w: 12, description: 'Bank transfer orders past their due day. Shown, never enforced — nothing cancels them but a person.' }),
+        ]),
+        row('Coupons', [
+            stat('Coupon uses', [prom(`sum(increase(konventix_coupon_redemptions_total{${J}, state="spent"}[$__range]))`)], { description: 'Redemptions that became spent — the order carrying the code was paid (ADR-0079).' }),
+            stat('Uses given back', [prom(`sum(increase(konventix_coupon_redemptions_total{${J}, state="released"}[$__range]))`)], { description: 'Uses that came back: an order never paid, refunded in full or cancelled after a reversal, or a use an organiser gave back by hand. No alert: a released use is the lifecycle working.' }),
+            stat('Discount granted', [prom(`sum by (currency) (increase(konventix_coupon_discount_gross_cents_total{${J}}[$__range])) / 100`, '{{currency}}')], { unit: 'currencyEUR', decimals: 2, description: 'Gross amount coupons took off spent redemptions in the selected range.' }),
+            timeseries('Coupon redemptions per hour by state', [prom(`sum by (brand, state) (increase(konventix_coupon_redemptions_total{${J}}[1h]))`, '{{brand}} {{state}}')], { w: 12 }),
+            timeseries('Discount granted per hour', [prom(`sum by (brand, currency) (increase(konventix_coupon_discount_gross_cents_total{${J}}[1h])) / 100`, '{{brand}} {{currency}}')], { w: 12, unit: 'currencyEUR' }),
         ]),
         row('Webhooks', [
             timeseries('Webhooks per minute by provider and outcome', [prom(`sum by (provider, outcome) (rate(konventix_payment_webhooks_total{${J}}[5m])) * 60`, '{{provider}} {{outcome}}')]),
