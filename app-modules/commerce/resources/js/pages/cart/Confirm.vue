@@ -26,6 +26,9 @@ import type { ConfirmationSlot } from '../pay/confirmation';
  * is cleared in the browser too whenever the list underneath it changes —
  * `pay/confirmation.ts` owns that decision and its tests.
  *
+ * A €0 cart (spec §8) arrives with no account: it says "Nothing to pay",
+ * still lists and takes the consents, and the button completes the order.
+ *
  * No dirty guard (ADR-0038): there is no draft state here, only a tick and a
  * button.
  */
@@ -47,7 +50,8 @@ const props = defineProps<{
         droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
         lines: { label: string; quantity: number; lineGross: string }[];
     };
-    account: Konventix.Commerce.Data.CheckoutAccountData;
+    account: Konventix.Commerce.Data.CheckoutAccountData | null;
+    zeroTotal: boolean;
     consentSlots: ConfirmationSlot[];
     startUrl: string;
     backUrl: string;
@@ -79,7 +83,10 @@ function checkout(): void {
     placing.value = true;
     router.post(
         props.startUrl,
-        { account: props.account.id, accept_terms: acceptTerms.value },
+        {
+            account: props.account?.id ?? 'none',
+            accept_terms: acceptTerms.value,
+        },
         {
             // A refused `accept_terms` lands on the consent box.
             onError: () => focusFirstInvalid(),
@@ -171,8 +178,13 @@ function checkout(): void {
                     }}
                 </p>
                 <p class="mt-2 border-t border-border pt-2">
-                    {{ $t('Paying with') }}
-                    <strong>{{ props.account.label }}</strong>
+                    <template v-if="props.zeroTotal">
+                        {{ $t('Nothing to pay') }}
+                    </template>
+                    <template v-else-if="props.account">
+                        {{ $t('Paying with') }}
+                        <strong>{{ props.account.label }}</strong>
+                    </template>
                 </p>
             </CardContent>
         </Card>
@@ -193,8 +205,12 @@ function checkout(): void {
                 :aria-describedby="accountField.describedBy(accountError)"
                 @click="checkout()"
             >
-                <CreditCard class="size-4" />
-                {{ orderWithObligationToPay() }}
+                <CreditCard v-if="!props.zeroTotal" class="size-4" />
+                {{
+                    props.zeroTotal
+                        ? $t('Complete order')
+                        : orderWithObligationToPay()
+                }}
             </Button>
 
             <p

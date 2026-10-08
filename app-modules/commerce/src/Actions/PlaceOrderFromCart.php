@@ -10,29 +10,33 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
+use Konventix\Commerce\Coupons\CartPricing;
+use Konventix\Commerce\Coupons\PricedCart;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\CartCheckedOut;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
+use Konventix\Commerce\Exceptions\CouponRefusedException;
 use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
-use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Operators\OperatorSettings;
+use LogicException;
 
 /**
  * Turns a cart into one order, `settles_type = 'cart'` (ADR-0047 point 4):
@@ -80,7 +84,7 @@ use Konventix\Platform\Operators\OperatorSettings;
  * is placed or reused. The cart page it used to be is `checked_out` by the
  * time the payer returns and greeted them with "Your cart is empty".
  *
- * `TaxCalculator::calculate()` runs with no billing party at all
+ * `CartPricing::price()` runs with no billing party at all
  * (`billingVatId`/`billingCountryCode` both null): a cart has no invoice
  * recipient the way an `invoice`-settled registration does, so this always
  * resolves ADR-0030's domestic-standard treatment (or the operator's own
@@ -107,6 +111,18 @@ use Konventix\Platform\Operators\OperatorSettings;
  * a cart is never both at once. `ExpireCarts`' second pass is what acts on
  * that deadline: an abandoned hosted checkout (closed tab, expired PSP
  * session) must not hold stock and registration lines forever.
+ *
+ * **Coupons (spec §6–§8, ADR-0079).** The cart is priced once, through
+ * `CartPricing` — the same pricer the cart and confirm pages ran. A code that
+ * went invalid since the confirm page refuses the checkout
+ * (`CouponRefusedException`, the controller sends the buyer back to the cart);
+ * the applied codes are reserved inside the order transaction under the
+ * coupon → code lock (`ReserveCouponRedemptions`). A cart whose total is €0
+ * settles without a provider: the account is not consulted, a 0.00 `none`
+ * payment is written and settled at once through `RecordPaymentSuccess`, so
+ * `OrderPaid` and `OrderLineSettled` fire as for any paid order, and the buyer
+ * lands on the order page. The before-provider hook still runs first, so the
+ * payer's declaration is recorded for a free order too (D-CPN-12).
  */
 final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 {
@@ -127,25 +143,38 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
     }
 
     public function __construct(
-        private readonly TaxCalculator $taxCalculator,
         private readonly OperatorSettings $operatorSettings,
         private readonly SettlementAdapterRegistry $registry,
         private readonly OfferedSettlementAccounts $offered,
+        private readonly CartPricing $cartPricing,
+        private readonly ReserveCouponRedemptions $reserveCoupons,
+        private readonly NoPaymentSettlementAdapter $noPayment,
+        private readonly RecordPaymentSuccess $recordPaymentSuccess,
     ) {}
 
     /**
+     * @param  SettlementAccount|null  $account  null only for a €0 cart (spec §8)
      * @param  Closure(Order): string  $returnUrl  Where the provider sends the payer back to, built from the placed (or reused) order
      * @param  (Closure(Order): void)|null  $beforeProvider  Runs with the placed (or reused) order right before the provider is called (see class docblock)
+     *
+     * @throws CouponRefusedException
      */
-    public function handle(Cart $cart, SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
+    public function handle(Cart $cart, ?SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
     {
         $reusableOrder = $this->reusableCheckedOutOrder($cart);
 
         if ($reusableOrder !== null) {
             $cart->forceFill(['expires_at' => now()->addMinutes(Cart::CHECKOUT_GRACE_MINUTES)])->save();
 
+            // A €0 order whose settlement did not finish the first time.
+            if (self::isFree($reusableOrder->total_gross)) {
+                $beforeProvider?->__invoke($reusableOrder);
+
+                return $this->settleWithoutPayment($reusableOrder, $returnUrl);
+            }
+
             // Its own lookup — this branch never shares the guard call below.
-            $offered = $this->guardAccountOffered($cart, $account);
+            $offered = $this->guardAccountOffered($cart, $this->requireAccount($account));
 
             $beforeProvider?->__invoke($reusableOrder);
 
@@ -168,40 +197,46 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             throw CartCheckoutRefusedException::cartEmpty($cart->id);
         }
 
-        // Vetted before the order exists (see class docblock).
-        $offered = $this->guardAccountOffered($cart, $account);
+        // The confirm page's arithmetic, once more and for real. A code that
+        // went invalid since then refuses the checkout instead of silently
+        // charging the buyer more (spec §6).
+        $priced = $this->cartPricing->price($cart);
+        $this->guardNoCodeDropped($priced);
+
+        // Vetted before the order exists (see class docblock) — unless there
+        // is nothing to pay, when no account is consulted at all.
+        $offered = self::isFree($priced->calculation->totalGross)
+            ? null
+            : $this->guardAccountOffered($cart, $this->requireAccount($account));
 
         $order = DB::transaction(fn (): Order => $this->placeOrder(
             $cart,
             $lines,
             $billingParty,
-            $offered->provider,
+            $offered === null ? SettlementAccount::PROVIDER_NONE : $offered->provider,
+            $priced,
         ));
 
         $beforeProvider?->__invoke($order);
+
+        if ($offered === null) {
+            return $this->settleWithoutPayment($order, $returnUrl);
+        }
 
         return $this->sendToProvider($offered, $order, $returnUrl);
     }
 
     /**
      * @param  Collection<int, CartLine>  $lines
-     * @param  string  $settlementProvider  the chosen account's provider, carried on OrderPlaced
+     * @param  string  $settlementProvider  the chosen account's provider (or `none`), carried on OrderPlaced
      */
-    private function placeOrder(Cart $cart, Collection $lines, BillingPartyData $billingParty, string $settlementProvider): Order
+    private function placeOrder(Cart $cart, Collection $lines, BillingPartyData $billingParty, string $settlementProvider, PricedCart $priced): Order
     {
-        $seller = $this->operatorSettings->sellerForBrand($cart->brand_id);
+        $calculation = $priced->calculation;
 
-        $calculation = $this->taxCalculator->calculate(
-            lines: array_values($lines->map(fn (CartLine $line): array => [
-                'label' => $line->label,
-                'quantity' => $line->quantity,
-                'unit_amount_net' => $line->unit_amount_net,
-                'tax_class' => $line->tax_class->value,
-            ])->all()),
-            operatorSmallBusinessScheme: $seller->smallBusinessScheme,
-            billingVatId: null,
-            billingCountryCode: null,
-        );
+        if (count($calculation->lines) !== $lines->count()) {
+            throw new LogicException("Cart [{$cart->id}] was priced with a different set of lines than it holds.");
+        }
 
         $this->guardBillingAddress($calculation->totalGross, $billingParty);
 
@@ -229,6 +264,8 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         $order->brand_id = $cart->brand_id;
         $order->save();
 
+        $orderLineIdsByKey = [];
+
         foreach ($calculation->lines as $index => $calculatedLine) {
             $cartLine = $lines[$index];
 
@@ -253,7 +290,13 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             ]);
             $orderLine->brand_id = $cart->brand_id;
             $orderLine->save();
+            $orderLineIdsByKey[(string) $cartLine->getKey()] = (string) $orderLine->getKey();
         }
+
+        // Spec §7: the use is taken here, under lock, inside the order's
+        // transaction — and before `OrderPlaced`, whose confirmation mail
+        // prints the allowances this writes.
+        $this->reserveCoupons->handle($order, $priced->pricing, $priced->appliedCodes, $orderLineIdsByKey);
 
         $cart->forceFill([
             'status' => CartStatus::CheckedOut,
@@ -301,6 +344,50 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         $order = Order::withoutBrandScope()->whereKey($cart->checked_out_order_id)->first();
 
         return $order !== null && $order->status === OrderStatus::Pending ? $order : null;
+    }
+
+    /**
+     * @param  numeric-string  $totalGross
+     */
+    private static function isFree(string $totalGross): bool
+    {
+        return bccomp($totalGross, '0', 2) <= 0;
+    }
+
+    private function requireAccount(?SettlementAccount $account): SettlementAccount
+    {
+        return $account ?? throw CartCheckoutRefusedException::paymentNeeded();
+    }
+
+    /**
+     * `CartPricing` re-validates every applied code and drops the ones that
+     * no longer hold. On the cart page that is a notice; here it would be a
+     * higher price than the confirm page showed, so it is a refusal.
+     */
+    private function guardNoCodeDropped(PricedCart $priced): void
+    {
+        $dropped = $priced->dropped[0] ?? null;
+
+        if ($dropped !== null) {
+            throw new CouponRefusedException($dropped['code'], $dropped['refusal']);
+        }
+    }
+
+    /**
+     * Spec §8: the 0.00 `none` payment, settled at once through the one
+     * success path — `OrderPaid`, `OrderLineSettled`, the Rechnung, the
+     * coupon use spent (Task 6) all follow from it. Outside the placement
+     * transaction like a provider call: a failure here leaves a pending
+     * €0 order a retried checkout settles through the reuse branch.
+     *
+     * @param  Closure(Order): string  $returnUrl
+     */
+    private function settleWithoutPayment(Order $order, Closure $returnUrl): CheckoutRedirect
+    {
+        $payment = $this->noPayment->openPayment($order);
+        $this->recordPaymentSuccess->handle($payment);
+
+        return new CheckoutRedirect(paymentId: (string) $payment->getKey(), url: $returnUrl($order));
     }
 
     /**

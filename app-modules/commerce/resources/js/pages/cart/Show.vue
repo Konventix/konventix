@@ -344,11 +344,11 @@ const expiresInMinutes = computed<number | null>(() => {
                 before the order is placed, not only in the confirmation.
             -->
             <p class="text-sm text-text-muted">
-                {{ fulfilmentNote(cart.accounts.length > 0) }}
+                {{ fulfilmentNote(cart.accounts.length > 0 || cart.zeroTotal) }}
             </p>
 
             <div
-                v-if="cart.accounts.length > 0"
+                v-if="cart.accounts.length > 0 && !cart.zeroTotal"
                 class="flex flex-col items-start gap-2"
             >
                 <Button
@@ -369,6 +369,26 @@ const expiresInMinutes = computed<number | null>(() => {
                         )
                     }}
                 </p>
+
+                <InputError
+                    :id="accountField.errorId"
+                    :message="accountError"
+                />
+            </div>
+
+            <!--
+                Spec §8: a cart a coupon took to €0 has nothing to pay and
+                picks no provider; the confirmation step still lists the
+                texts and takes the one accept control.
+            -->
+            <div v-if="cart.zeroTotal" class="flex flex-col items-start gap-2">
+                <Button
+                    :disabled="startingAccount === 'none'"
+                    :aria-describedby="accountField.describedBy(accountError)"
+                    @click="choose('none')"
+                >
+                    {{ $t('Continue — no payment needed') }}
+                </Button>
 
                 <InputError
                     :id="accountField.errorId"

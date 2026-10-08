@@ -50,4 +50,13 @@ final class CartCheckoutRefusedException extends RuntimeException
     {
         return new self('This brand takes no online payment.');
     }
+
+    /**
+     * A cart that still costs money reached checkout without an account —
+     * the "no payment needed" route is for a €0 cart only (spec §8).
+     */
+    public static function paymentNeeded(): self
+    {
+        return new self('This order still needs a payment option.');
+    }
 }

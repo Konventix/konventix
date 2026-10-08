@@ -99,6 +99,10 @@ final class SendOrderConfirmationOnOrderPlaced
         $payableUntil = app(PaymentWindow::class)->endsFor($order);
         $zone = $this->brandTimezone->handle($event->brandId);
 
+        // Spec §8: a €0 order settles in the same request that placed it —
+        // there is nothing to pay, no window and no pay link to offer.
+        $settlesWithoutPayment = $event->settlementProvider === SettlementAccount::PROVIDER_NONE;
+
         $this->sendMessage->handle(new SendMessageRequest(
             recipientId: $order->payer_user_id,
             templateKey: 'commerce.order-confirmation',
@@ -118,8 +122,8 @@ final class SendOrderConfirmationOnOrderPlaced
                     ->all()),
                 totalGross: $order->total_gross,
                 currency: $order->currency,
-                paid: $order->status === OrderStatus::Paid,
-                reservationUntil: $payableUntil === null ? null : $this->dates->dateTime($payableUntil, $zone),
+                paid: $settlesWithoutPayment || $order->status === OrderStatus::Paid,
+                reservationUntil: $settlesWithoutPayment || $payableUntil === null ? null : $this->dates->dateTime($payableUntil, $zone),
                 ordersUrl: $this->payerUrls->orders($event->brandId),
                 // The order's own page (Task 9 of the 2026-09-21 bugfix
                 // round): the mail is about this order, so it lands on it.
@@ -127,7 +131,7 @@ final class SendOrderConfirmationOnOrderPlaced
                 // GitLab #5: an unpaid order's confirmation says where to pay
                 // it. `PayLink` owns the rule so this mail and the
                 // payment-failed one cannot point at different places.
-                payUrl: $this->payUrl($event->brandId, $order),
+                payUrl: $settlesWithoutPayment ? null : $this->payUrl($event->brandId, $order),
             ),
             brandId: $event->brandId,
         ));

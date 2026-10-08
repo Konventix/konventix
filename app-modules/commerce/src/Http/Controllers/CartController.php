@@ -37,6 +37,7 @@ use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
+use Konventix\Commerce\Exceptions\CouponRefusedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
@@ -47,6 +48,7 @@ use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Queries\CartVariantsQuery;
 use Konventix\Commerce\Queries\MyCartQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
+use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
@@ -71,6 +73,9 @@ final class CartController
 
     /** The session scope this path records its choice under. */
     private const string CHOICE_SCOPE = 'cart';
+
+    /** The choice a €0 cart makes instead of an account (spec §8). */
+    private const string NO_PAYMENT = NoPaymentSettlementAdapter::PROVIDER;
 
     /** Where step one's billing fields wait for step two. */
     private const string BILLING_SESSION = 'commerce.checkout.billing';
@@ -335,7 +340,7 @@ final class CartController
     public function choose(Request $request): SymfonyResponse
     {
         $validated = $request->validate([
-            'account' => ['required', 'ulid'],
+            'account' => ['required', 'string', 'max:32'],
             'billingAddressLine' => ['nullable', 'string', 'max:255'],
             'billingPostalCode' => ['nullable', 'string', 'max:16'],
             'billingCity' => ['nullable', 'string', 'max:255'],
@@ -344,15 +349,29 @@ final class CartController
 
         $cart = $this->cartForCheckout();
 
-        $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
+        // Spec §8: a cart a coupon took to €0 picks "no payment needed"
+        // instead of an account — and only such a cart may.
+        if ($validated['account'] === self::NO_PAYMENT) {
+            if (! $this->cartIsFree($cart)) {
+                throw ValidationException::withMessages([
+                    'account' => __('Choose one of the offered payment options.'),
+                ]);
+            }
 
-        if ($account === null) {
-            throw ValidationException::withMessages([
-                'account' => __('Choose one of the offered payment options.'),
-            ]);
+            $accountId = self::NO_PAYMENT;
+        } else {
+            $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
+
+            if ($account === null) {
+                throw ValidationException::withMessages([
+                    'account' => __('Choose one of the offered payment options.'),
+                ]);
+            }
+
+            $accountId = (string) $account->getKey();
         }
 
-        $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), (string) $account->getKey());
+        $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), $accountId);
         $request->session()->put($this->billingKey($cart), [
             'billingAddressLine' => $validated['billingAddressLine'] ?? null,
             'billingPostalCode' => $validated['billingPostalCode'] ?? null,
@@ -386,11 +405,13 @@ final class CartController
         }
 
         $lines = $cart->lines()->get();
-        $account = $this->confirmedAccountFor($request, $cart);
+        $noPayment = $this->choseNoPayment($request, $cart);
+        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart);
 
-        // No provider on record (a direct link, a cleared session), or an
-        // empty cart: back to step one, which is where both are fixed.
-        if ($account === null || $lines->isEmpty()) {
+        // No provider on record (a direct link, a cleared session), an empty
+        // cart, or "no payment needed" for a cart that costs money again (a
+        // code dropped since step one): back to step one, which fixes all three.
+        if (($account === null && ! $noPayment) || $lines->isEmpty() || ($noPayment && ! $this->cartIsFree($cart))) {
             return redirect()->route('commerce.cart.show');
         }
 
@@ -423,12 +444,15 @@ final class CartController
                     'lineGross' => $priced->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
                 ])->all()),
             ],
-            'account' => CheckoutAccountData::ofAccount(
+            'account' => $account === null ? null : CheckoutAccountData::ofAccount(
                 $account,
                 $this->registry->forProvider($account->provider),
             )->toArray(),
+            // Spec §8: "Nothing to pay" and "Complete order" instead of the
+            // provider line and the §312j button text.
+            'zeroTotal' => $noPayment,
             'consentSlots' => $this->consentSlots->contributions(
-                $this->bindingContextForCart($cart, $lines, $account->provider),
+                $this->bindingContextForCart($cart, $lines, $account->provider ?? self::NO_PAYMENT),
             ),
             'startUrl' => route('commerce.cart.checkout', absolute: false),
             'backUrl' => route('commerce.cart.show', absolute: false),
@@ -456,18 +480,20 @@ final class CartController
         // against (ADR-0066 §6.3 point 3). Without one there is nothing this
         // POST could be a declaration about, and the payer goes back to the
         // cart to choose.
-        $account = $this->confirmedAccountFor($request, $cart);
+        $noPayment = $this->choseNoPayment($request, $cart);
+        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart);
+        $provider = $account === null ? self::NO_PAYMENT : $account->provider;
 
         // Nothing usable on record: refused the way any other rejected form
         // field is, with an error on `account` on the page that can fix it.
-        if ($account === null) {
+        if ($account === null && ! $noPayment) {
             throw ValidationException::withMessages([
                 'account' => __('Choose one of the offered payment options.'),
             ]);
         }
 
         $lines = $cart->lines()->get();
-        $context = $this->bindingContextForCart($cart, $lines, $account->provider);
+        $context = $this->bindingContextForCart($cart, $lines, $provider);
         $consentSlots = $this->consentSlots->contributions($context);
 
         // "Zahlungspflichtig bestellen" concludes the contract, so the
@@ -484,13 +510,15 @@ final class CartController
         // *before* the outstanding-consent gate above — exactly the ordering
         // GitLab #205 fixed.
         $validated = $request->validate($this->consentSlots->declarationRequired($consentSlots)
-            ? ['account' => ['required', 'ulid'], 'accept_terms' => ['accepted']]
-            : ['account' => ['required', 'ulid']]);
+            ? ['account' => ['required', 'string', 'max:32'], 'accept_terms' => ['accepted']]
+            : ['account' => ['required', 'string', 'max:32']]);
 
         // The posted account has to be the remembered one: a POST naming
         // another provider is a declaration about a list this payer was
         // never shown (D-CPL-07).
-        if ($validated['account'] !== (string) $account->getKey()) {
+        $expectedAccount = $account === null ? self::NO_PAYMENT : (string) $account->getKey();
+
+        if ($validated['account'] !== $expectedAccount) {
             throw ValidationException::withMessages([
                 'account' => __('The payment option changed. Please confirm the documents for the option you picked.'),
             ]);
@@ -530,7 +558,7 @@ final class CartController
 
         if ($this->consentSlots->declarationRequired($consentSlots)) {
             $bag = $context['bindingContext'];
-            $bag['settlement_provider'] = $account->provider;
+            $bag['settlement_provider'] = $provider;
             $acceptedAt = now()->toIso8601String();
 
             $declare = function (Order $order) use ($request, $cart, $bag, $acceptedAt): void {
@@ -570,6 +598,19 @@ final class CartController
             );
         } catch (CartCheckoutRefusedException $e) {
             abort(409, $e->getMessage());
+        } catch (CouponRefusedException $e) {
+            // Spec §6: a code that can no longer be used sends the buyer back
+            // to the cart, which re-prices without it — never a higher charge
+            // than the confirm page showed. The choice goes too: the new total
+            // may need a different one (a €0 cart that costs money again).
+            $this->forgetCheckoutState($request, $cart);
+
+            Inertia::flash('toast', ['type' => 'warning', 'message' => __('The code :code can no longer be used: :reason', [
+                'code' => $e->couponCode,
+                'reason' => $e->refusal->message(),
+            ])]);
+
+            return redirect()->route('commerce.cart.show');
         }
 
         // The choice and the address have done their work. A payer who
@@ -619,6 +660,22 @@ final class CartController
         }
 
         return $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $chosen);
+    }
+
+    /**
+     * Step one recorded "no payment needed" (spec §8) — the `none` choice a
+     * €0 cart makes instead of an account.
+     */
+    private function choseNoPayment(Request $request, Cart $cart): bool
+    {
+        return $this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey()) === self::NO_PAYMENT;
+    }
+
+    /** A non-empty cart whose priced total is €0 (spec §8). */
+    private function cartIsFree(Cart $cart): bool
+    {
+        return $cart->lines()->exists()
+            && bccomp($this->cartPricing->price($cart)->calculation->totalGross, '0', 2) <= 0;
     }
 
     private function billingKey(Cart $cart): string

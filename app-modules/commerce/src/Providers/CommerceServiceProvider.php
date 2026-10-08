@@ -79,6 +79,7 @@ use Konventix\Commerce\Settlement\ManualSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
+use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
@@ -390,6 +391,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // webhook, never in `CommerceMetrics::WEBHOOK_PROVIDERS`.
             $registry->register(SettlementAccount::PROVIDER_BANK_TRANSFER, BankTransferSettlementAdapter::class);
             $registry->register(SettlementAccount::PROVIDER_ON_SITE, OnSiteSettlementAdapter::class);
+            // Spec §8: a €0 order settles without a provider — never offered,
+            // never a connected account, only ever written by PlaceOrderFromCart.
+            $registry->register(SettlementAccount::PROVIDER_NONE, NoPaymentSettlementAdapter::class);
 
             return $registry;
         });

@@ -87,6 +87,15 @@ class SettlementAccount extends Model
     public const string PROVIDER_ON_SITE = 'on_site';
 
     /**
+     * Spec §8, D-CPN-12: a €0 order — a coupon took the whole price — settles
+     * without a provider. Never a `SettlementAccount` row: nobody connects
+     * "nothing to pay", and it is never offered. The `Payment` it writes has
+     * `settlement_account_id` null. Not `PROVIDER_NULL`, which stands for "no
+     * PSP connected" and is swapped for a local checkout in testing.
+     */
+    public const string PROVIDER_NONE = 'none';
+
+    /**
      * The providers whose pending payment is waiting for a person rather
      * than a webhook (ADR-0071 point 2). Every sweep, gauge and page that
      * asks "is this order awaiting a deferred settlement?" reads this list.

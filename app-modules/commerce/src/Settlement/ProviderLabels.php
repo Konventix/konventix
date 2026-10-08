@@ -31,6 +31,7 @@ final class ProviderLabels
             'on_site' => __('On site'),
             'manual' => __('Bank transfer / manual'),
             'null' => __('Test payment'),
+            'none' => __('No payment needed'),
             default => ucfirst($provider),
         };
     }
