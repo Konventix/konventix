@@ -7,6 +7,10 @@ namespace Konventix\Registration\Listeners;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Registration\Actions\CancelRegistrationForUndoneOrder;
+use Konventix\Registration\Actions\RecordPayableLapsed;
+use Konventix\Registration\Enums\PaymentStatus;
+use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\Registration;
 
 /**
  * ADR-0057 point 5, the answer to the SPEC's long-proposed "`OrderCancelled`
@@ -25,6 +29,10 @@ use Konventix\Registration\Actions\CancelRegistrationForUndoneOrder;
  *   `commerce:expire-registration-orders` called it off (#131). Without this
  *   arm the sweep would move an order's status and release nothing — a
  *   registration on a brand with no shop feature held its quota for good.
+ *   A *confirmed* registration with a pending payment is not cancelled by
+ *   it: it follows the one rule for a lapsed payable (`RecordPayableLapsed`,
+ *   ADR-0081), exactly as when its cart line expires. A provisional one
+ *   still cancels.
  *   The two reasons stay distinct all the way down to the audit column:
  *   `CancelRegistrationForUndoneOrder` maps each to its own reason code.
  * - `OrderRefunded` with `whole: true`: the whole-order refund of ADR-0037,
@@ -80,6 +88,7 @@ final class CancelRegistrationOnOrderUndone
 
     public function __construct(
         private readonly CancelRegistrationForUndoneOrder $action,
+        private readonly RecordPayableLapsed $recordPayableLapsed,
     ) {}
 
     public function handle(OrderCancelled|OrderRefunded $event): void
@@ -92,6 +101,21 @@ final class CancelRegistrationOnOrderUndone
 
         if ($reasonCode === null) {
             return;
+        }
+
+        if ($event instanceof OrderCancelled && $event->reasonCode === self::REASON_PAYMENT_WINDOW_EXPIRED) {
+            $registration = Registration::withoutBrandScope()
+                ->where('brand_id', $event->brandId)
+                ->whereKey($event->settlesId)
+                ->first();
+
+            if ($registration !== null
+                && $registration->status === RegistrationStatus::Confirmed
+                && $registration->payment_status === PaymentStatus::Pending) {
+                $this->recordPayableLapsed->handle($registration, self::REASON_PAYMENT_WINDOW_EXPIRED);
+
+                return;
+            }
         }
 
         $this->action->handle(
