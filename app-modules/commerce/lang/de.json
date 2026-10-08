@@ -436,7 +436,7 @@
     "You will see what you are agreeing to before the order is placed.": "Du siehst, wozu du zustimmst, bevor die Bestellung aufgegeben wird.",
     "Your cart": "Dein Warenkorb",
     "Your cart is empty.": "Dein Warenkorb ist leer.",
-    "Your cart reservation ran out before this registration was paid, so it was released. Register again to take the spot.": "Die Reservierung deines Warenkorbs ist abgelaufen, bevor diese Anmeldung bezahlt wurde, daher wurde sie freigegeben. Melde dich erneut an, um den Platz zu bekommen.",
+    "Your cart reservation ran out before this registration was paid.": "Die Reservierung deines Warenkorbs ist abgelaufen, bevor diese Anmeldung bezahlt wurde.",
     "Your invoice follows once your billing address is complete. Until then, use the order reference above.": "Deine Rechnung folgt, sobald deine Rechnungsadresse vollständig ist. Bis dahin gib die Bestellnummer oben an.",
     "Your place in the queue while a sale is busy.": "Dein Platz in der Warteschlange, während ein Verkauf stark ausgelastet ist.",
     "Your place is held until :time. After that the order is released and the place goes back on sale.": "Dein Platz ist bis :time reserviert. Danach wird die Bestellung freigegeben und der Platz wieder angeboten.",
