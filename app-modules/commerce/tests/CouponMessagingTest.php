@@ -21,6 +21,7 @@ use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Coupons spec §10 (#440): a personal code issued with "Notify recipients"
@@ -150,4 +151,101 @@ it('issues and tells nothing when the issuing transaction rolls back', function 
 
     expect(CouponCode::withoutBrandScope()->where('coupon_id', $coupon->getKey())->count())->toBe(0)
         ->and(couponNoticeChannels((string) $erika->getKey()))->toBe([]);
+});
+
+it('greets without a name when the person has none', function (string $locale, string $greeting): void {
+    $rendered = app(TemplateRenderer::class)->render(new SendMessageData(
+        messageId: (string) Str::ulid(),
+        brandId: (string) Str::ulid(),
+        recipientId: (string) Str::ulid(),
+        recipientEmail: 'nobody@example.test',
+        recipientLocale: $locale,
+        templateKey: CouponIssuedNotices::TEMPLATE,
+        payload: new CouponIssuedMailData(
+            recipientName: '',
+            couponName: 'Summer LAN regulars',
+            summary: ':percent % off',
+            summaryValues: ['percent' => '15'],
+            code: 'K7M2QX9TPA',
+            validUntil: null,
+            url: null,
+        ),
+        channel: Channel::Mail->value,
+    ));
+
+    expect($rendered->body)->toContain('<p>'.$greeting.'</p>')
+        ->not->toContain(' ,');
+})->with([
+    'de' => ['de', 'Hallo,'],
+    'en' => ['en', 'Hello,'],
+]);
+
+it('writes the discount for each recipient in their own locale', function (): void {
+    $brand = $this->withBrand();
+    $coupon = couponNoticeCoupon($brand, ['kind' => CouponKind::AmountPerUnit, 'value' => '5.00']);
+    $erika = couponNoticeRecipient($brand, 'de');
+    $john = couponNoticeRecipient($brand, 'en');
+    $erika->forceFill(['locale' => 'de'])->save();
+    $john->forceFill(['locale' => 'en'])->save();
+
+    IssuePersonalCouponCodesJob::dispatchSync((string) $coupon->getKey(), (string) $brand->getKey(), [(string) $erika->getKey(), (string) $john->getKey()], true);
+
+    $values = fn (User $user): array => MessageRecord::withoutBrandScope()
+        ->where('recipient_id', $user->getKey())
+        ->where('template_key', CouponIssuedNotices::TEMPLATE)
+        ->where('channel', 'mail')
+        ->sole()
+        ->payload['summaryValues'];
+
+    expect($values($erika)['amount'])->toBe('5,00')
+        ->and($values($erika)['currency'])->toBe('€')
+        ->and($values($john)['amount'])->toBe('5.00');
+});
+
+it('keeps notifying the rest of a batch when one recipient fails with a non-runtime error', function (): void {
+    $brand = $this->withBrand();
+    $coupon = couponNoticeCoupon($brand);
+    $broken = couponNoticeRecipient($brand);
+    $fine = couponNoticeRecipient($brand);
+
+    // A directory that hands back an unusable name for one person: building that
+    // person's payload dies with a TypeError, which is not a RuntimeException.
+    app()->instance(UserDirectory::class, new class(app(UserDirectory::class), (string) $broken->getKey()) implements UserDirectory
+    {
+        public function __construct(private readonly UserDirectory $inner, private readonly string $brokenId) {}
+
+        public function search(string $term, ?array $brandIds, int $limit = 10): array
+        {
+            return $this->inner->search($term, $brandIds, $limit);
+        }
+
+        public function namesFor(array $ids, ?array $brandIds = null): array
+        {
+            $names = $this->inner->namesFor($ids, $brandIds);
+            $names[$this->brokenId] = ['name' => ['not', 'a string'], 'email' => 'x@example.test'];
+
+            return $names;
+        }
+
+        public function idsForEmails(array $emails, ?array $brandIds): array
+        {
+            return $this->inner->idsForEmails($emails, $brandIds);
+        }
+
+        public function handlesFor(array $ids): array
+        {
+            return $this->inner->handlesFor($ids);
+        }
+    });
+
+    $codes = [
+        CouponCode::factory()->create(['coupon_id' => $coupon->getKey(), 'brand_id' => $brand->getKey(), 'owner_user_id' => $broken->getKey(), 'code' => 'BROKEN001']),
+        CouponCode::factory()->create(['coupon_id' => $coupon->getKey(), 'brand_id' => $brand->getKey(), 'owner_user_id' => $fine->getKey(), 'code' => 'FINE00001']),
+    ];
+
+    $sent = app(CouponIssuedNotices::class)->send($coupon, $codes);
+
+    expect($sent)->toBe(1)
+        ->and(couponNoticeChannels((string) $broken->getKey()))->toBe([])
+        ->and(couponNoticeChannels((string) $fine->getKey()))->toBe(['in_app', 'mail']);
 });

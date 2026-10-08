@@ -12,10 +12,12 @@ use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Users\UserDirectory;
 use RuntimeException;
+use Throwable;
 
 /**
  * "A code is waiting for you" (coupons spec §10, D-CPN-13): one notice per
@@ -42,6 +44,7 @@ final class CouponIssuedNotices
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
         private readonly OperatorSettings $operatorSettings,
+        private readonly LocaleResolver $locales,
     ) {}
 
     /**
@@ -67,7 +70,8 @@ final class CouponIssuedNotices
             $currency = 'EUR';
         }
 
-        $summary = CouponSummary::sentence($coupon, $currency);
+        /** @var array<string, array{text: string, replace: array<string, string>}> $summaries one per locale, written for the person reading it */
+        $summaries = [];
         $validUntil = $coupon->ends_at === null
             ? null
             : $this->dates->date($coupon->ends_at, $this->brandTimezone->handle($brandId));
@@ -83,6 +87,9 @@ final class CouponIssuedNotices
             $userId = (string) $code->owner_user_id;
 
             try {
+                $locale = $this->locales->forUserId($userId, $brandId);
+                $summary = $summaries[$locale] ??= CouponSummary::sentence($coupon, $currency, $locale);
+
                 $this->sendMessage->handle(new SendMessageRequest(
                     recipientId: $userId,
                     templateKey: self::TEMPLATE,
@@ -99,9 +106,12 @@ final class CouponIssuedNotices
                     topicKey: self::TOPIC,
                     correlationKey: 'coupon:'.$coupon->getKey(),
                     bulk: true,
+                    recipientLocale: $locale,
                 ));
                 $sent++;
-            } catch (RuntimeException $exception) {
+            } catch (Throwable $exception) {
+                // Whatever went wrong for one person, the codes are committed and
+                // the rest of the batch still gets its notice.
                 Log::warning('A coupon notice could not be sent.', [
                     'coupon_id' => $coupon->getKey(),
                     'user_id' => $userId,

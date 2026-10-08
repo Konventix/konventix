@@ -1437,7 +1437,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
             ],
             bodies: [
                 'de' => <<<'BLADE'
+                    @if ($recipientName)
                     <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
                     <p>für dich gibt es einen persönlichen Rabatt: <strong>{{ $couponName }}</strong> – {{ __($summary, $summaryValues) }}.</p>
                     <p>Dein Code: <strong>{{ $code }}</strong></p>
                     @isset($validUntil)
@@ -1449,7 +1453,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endisset
                     BLADE,
                 'en' => <<<'BLADE'
+                    @if ($recipientName)
                     <p>Hi {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
                     <p>here is a personal discount for you: <strong>{{ $couponName }}</strong> – {{ __($summary, $summaryValues) }}.</p>
                     <p>Your code: <strong>{{ $code }}</strong></p>
                     @isset($validUntil)

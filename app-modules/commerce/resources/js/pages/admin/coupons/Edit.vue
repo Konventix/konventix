@@ -270,7 +270,9 @@ function toggle(): void {
                 </CardHeader>
                 <CardContent class="grid gap-4 sm:grid-cols-2">
                     <div class="grid gap-2 sm:col-span-2">
-                        <Label for="coupon-name">{{ $t('Name') }}</Label>
+                        <Label for="coupon-name">{{
+                            $t('Name (shown to buyers)')
+                        }}</Label>
                         <Input id="coupon-name" v-model="form.name" />
                         <p class="text-xs text-text-muted">
                             {{ $t('Shown to buyers next to their own codes.') }}
