@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,7 +48,7 @@ const props = withDefaults(
 const root = ref<HTMLElement | null>(null);
 const typed = ref('');
 
-const { codes, preview, error, processing, apply, remove } =
+const { codes, preview, error, processing, apply, remove, requantified } =
     useRegistrationCouponCodes({
         previewUrl: () => props.previewUrl,
         inviteToken: () => props.inviteToken,
@@ -64,6 +64,21 @@ const { codes, preview, error, processing, apply, remove } =
             return Number.isInteger(value) && value > 0 ? value : 1;
         },
     });
+
+// The quantity input sits in the surrounding form: a changed number
+// re-prices the applied codes (delegated, so a re-rendered input is caught).
+function onFormInput(event: Event): void {
+    if ((event.target as HTMLInputElement | null)?.name === 'quantity') {
+        requantified();
+    }
+}
+
+onMounted(() =>
+    root.value?.closest('form')?.addEventListener('input', onFormInput),
+);
+onBeforeUnmount(() =>
+    root.value?.closest('form')?.removeEventListener('input', onFormInput),
+);
 
 async function applyTyped(): Promise<void> {
     if (await apply(typed.value)) {

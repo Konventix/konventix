@@ -123,7 +123,7 @@ final class CouponApiController
 
         $input = $request->validate([
             'mode' => ['required', 'in:shared,generate,personal'],
-            'code' => ['required_if:mode,shared', 'string', 'min:4', 'max:40'],
+            'code' => ['required_if:mode,shared', 'string', 'min:4', 'max:32'],
             'maxUses' => ['nullable', 'integer', 'min:1'],
             'count' => ['required_if:mode,generate', 'integer', 'between:1,1000'],
             'userIds' => ['required_if:mode,personal', 'array', 'min:1', 'max:1000'],

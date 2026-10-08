@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive } from 'vue';
 
 type Body = {
@@ -82,10 +82,14 @@ vi.mock('laravel-vue-i18n', () => ({
 const { normalizeCouponCode, useRegistrationCouponCodes } =
     await import('./useRegistrationCouponCodes');
 
+let quantityNow = 2;
+
 function make(quantity = 2) {
+    quantityNow = quantity;
+
     return useRegistrationCouponCodes({
         previewUrl: () => '/events/e/register/t/coupon-preview',
-        quantity: () => quantity,
+        quantity: () => quantityNow,
         inviteToken: () => null,
         max: 2,
     });
@@ -167,5 +171,48 @@ describe('useRegistrationCouponCodes', () => {
         expect(codes.error.value).toBe(
             'The code could not be checked. Try again.',
         );
+    });
+
+    describe('when the quantity changes', () => {
+        beforeEach(() => vi.useFakeTimers());
+        afterEach(() => vi.useRealTimers());
+
+        const body = (discountGross: string, totalGross: string) => ({
+            kind: 'ok' as const,
+            body: { ok: true, refusals: {}, discountGross, totalGross },
+        });
+
+        it('prices the applied codes again once, after the number settles', async () => {
+            server.outcome = body('10.00', '100.00');
+            const codes = make(1);
+            await codes.apply('early20');
+            server.posts = [];
+
+            server.outcome = body('30.00', '300.00');
+            quantityNow = 3;
+            codes.requantified();
+            quantityNow = 4;
+            codes.requantified();
+
+            await vi.advanceTimersByTimeAsync(399);
+            expect(server.posts).toHaveLength(0);
+
+            await vi.advanceTimersByTimeAsync(1);
+            expect(server.posts).toHaveLength(1);
+            expect(server.posts[0]).toMatchObject({
+                couponCodes: ['EARLY20'],
+                quantity: 4,
+            });
+            expect(codes.preview.value?.totalGross).toBe('300.00');
+        });
+
+        it('asks nothing while no code is applied', async () => {
+            const codes = make(1);
+
+            codes.requantified();
+            await vi.advanceTimersByTimeAsync(1000);
+
+            expect(server.posts).toHaveLength(0);
+        });
     });
 });

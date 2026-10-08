@@ -1,6 +1,6 @@
 import { useHttp } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 
 /** Platform's `CouponQuoteResult::toArray()`, as the preview returns it. */
 export type CouponPreview = {
@@ -9,6 +9,9 @@ export type CouponPreview = {
     discountGross: string;
     totalGross: string;
 };
+
+/** How long a quantity edit settles before the applied codes are priced again. */
+export const REQUANTIFY_DELAY_MS = 400;
 
 /** The server's `CouponCode::normalize()`: trimmed, no inner spaces, upper case. */
 export function normalizeCouponCode(raw: string): string {
@@ -113,6 +116,52 @@ export function useRegistrationCouponCodes(options: {
         return true;
     }
 
+    let requantifyTimer: ReturnType<typeof setTimeout> | null = null;
+
+    /**
+     * The quantity input belongs to the form around this component and the
+     * discount depends on it (per-order amounts, unit caps), so a changed
+     * number re-prices the applied codes — debounced, so typing "12" asks once.
+     */
+    function requantified(): void {
+        if (requantifyTimer !== null) {
+            clearTimeout(requantifyTimer);
+        }
+
+        requantifyTimer = setTimeout(async () => {
+            requantifyTimer = null;
+
+            if (codes.value.length === 0) {
+                return;
+            }
+
+            error.value = null;
+            const answer = await check(codes.value);
+
+            if (answer === null) {
+                return;
+            }
+
+            if (answer.ok) {
+                preview.value = answer;
+
+                return;
+            }
+
+            error.value =
+                Object.values(answer.refusals)[0] ??
+                trans('This code cannot be used here.');
+        }, REQUANTIFY_DELAY_MS);
+    }
+
+    if (getCurrentScope() !== undefined) {
+        onScopeDispose(() => {
+            if (requantifyTimer !== null) {
+                clearTimeout(requantifyTimer);
+            }
+        });
+    }
+
     async function remove(code: string): Promise<void> {
         codes.value = codes.value.filter((applied) => applied !== code);
         error.value = null;
@@ -120,5 +169,5 @@ export function useRegistrationCouponCodes(options: {
             codes.value.length === 0 ? null : await check(codes.value);
     }
 
-    return { codes, preview, error, processing, apply, remove };
+    return { codes, preview, error, processing, apply, remove, requantified };
 }

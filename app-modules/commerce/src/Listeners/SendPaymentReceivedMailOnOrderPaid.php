@@ -55,6 +55,8 @@ use RuntimeException;
  * this payment issued a new invoice paid, which keeps today's
  * `commerce.invoice-paid` (review round 1, I1).
  *
+ * A free order (amount 0, provider `none`) gets no such mail: nothing arrived.
+ *
  * No payer (`payer_user_id` null) is logged and skipped; a `SendMessage`
  * failure is caught, as `SendPaymentFailedMailOnPaymentFailed` does.
  */
@@ -73,6 +75,14 @@ final class SendPaymentReceivedMailOnOrderPaid
 
     public function handle(OrderPaid $event): void
     {
+        // Nothing arrived: a free order settles through `none` and its invoice
+        // is created and marked paid in one transaction, which would otherwise
+        // read as "marked paid by this payment" whenever the two whole-second
+        // timestamps straddle a boundary.
+        if ($event->settlementMethod === SettlementAccount::PROVIDER_NONE || bccomp($event->amountPaid, '0', 2) <= 0) {
+            return;
+        }
+
         $paidAt = CarbonImmutable::parse($event->paidAt);
         $invoice = $this->invoiceMarkedPaidBy($event, $paidAt);
 

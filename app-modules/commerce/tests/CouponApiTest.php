@@ -184,6 +184,26 @@ it('refuses an unknown code mode and a shared code shorter than four characters'
     expect(CouponCode::withoutBrandScope()->count())->toBe(0);
 });
 
+it('answers an Action-thrown validation error with 422 and writes nothing', function (): void {
+    [, $secret] = couponApiFixture();
+    $coupon = couponApiCoupon();
+    $url = apiUrl("brands/sxlan/coupons/{$coupon->getKey()}/codes");
+
+    $this->postJson($url, ['mode' => 'shared', 'code' => 'EARLY2026'], apiHeaders($secret))->assertStatus(201);
+
+    // The same code again passes the request rules and is refused by the Action.
+    $this->postJson($url, ['mode' => 'shared', 'code' => 'early2026'], apiHeaders($secret))
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed');
+
+    // Beyond the Action's 32 characters the request rules already say no.
+    $this->postJson($url, ['mode' => 'shared', 'code' => str_repeat('A', 33)], apiHeaders($secret))
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed');
+
+    expect(CouponCode::withoutBrandScope()->count())->toBe(1);
+});
+
 it('lists the redemptions of a coupon, filtered by state', function (): void {
     [, $secret] = couponApiFixture();
     $coupon = couponApiCoupon();
