@@ -428,7 +428,7 @@ final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * The inverse of `RecordPaymentSuccess::emitOrderLineSettled`, and for
+     * The inverse of `OrderLineSettlements::emitFor`, and for
      * the same reason: only a cart order settles more than one thing at
      * once, so only it needs a per-line event to say which of them were
      * unsettled. A `product`-kind line is Commerce's own business —

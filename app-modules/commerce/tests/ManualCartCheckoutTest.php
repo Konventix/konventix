@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -11,6 +12,7 @@ use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Events\OrderLineSettled;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
@@ -22,6 +24,14 @@ use Konventix\Identity\Models\User;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Registration\Actions\SubmitRegistration;
+use Konventix\Registration\Data\SubmitRegistrationData;
+use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\PaymentStatus;
+use Konventix\Registration\Enums\RegistrationSettlement;
+use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Models\RegistrationType;
 
 /**
  * ADR-0080 point 3: a brand with no payer-selectable settlement account —
@@ -98,6 +108,55 @@ it('lets the console book a cart order placed as instructed', function (): void 
     app(BookManualPayment::class)->handle($order);
 
     expect($order->fresh()->status)->toBe(OrderStatus::Paid);
+});
+
+/**
+ * A real `on_payment` registration settled into the cart of a manual-only
+ * brand, checked out as instructed, ready to be booked.
+ *
+ * @return array{0: Order, 1: Registration}
+ */
+function manualCheckoutPlacedRegistration(): array
+{
+    manualCheckoutBrand();
+    $user = User::factory()->create();
+    $type = RegistrationType::factory()
+        ->settlement(RegistrationSettlement::Instant)
+        ->confirmationGate(ConfirmationGate::OnPayment)
+        ->priced()
+        ->create();
+    $registration = app(SubmitRegistration::class)->handle(
+        $type,
+        $user->getKey(),
+        new SubmitRegistrationData(organizationName: null, billingRecipientName: null, billingEmail: null),
+    );
+    $cart = Cart::query()->where('payer_user_id', $user->getKey())->sole();
+
+    app(PlaceOrderFromCart::class)->handle($cart, null, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    return [Order::query()->where('settles_type', 'cart')->sole(), $registration];
+}
+
+it('confirms the registrations of a cart order the console books as instructed', function (): void {
+    [$order, $registration] = manualCheckoutPlacedRegistration();
+    expect($registration->fresh()->payment_status)->toBe(PaymentStatus::Pending);
+
+    app(BookManualPayment::class)->handle($order);
+
+    expect($registration->fresh()->payment_status)->toBe(PaymentStatus::Paid)
+        ->and($registration->fresh()->status)->toBe(RegistrationStatus::Confirmed);
+});
+
+it('emits one OrderLineSettled per cart line when the console books a manual cart order', function (): void {
+    [$order, $registration] = manualCheckoutPlacedRegistration();
+    Event::fake([OrderLineSettled::class]);
+
+    app(BookManualPayment::class)->handle($order);
+
+    Event::assertDispatchedTimes(OrderLineSettled::class, 1);
+    Event::assertDispatched(OrderLineSettled::class, fn (OrderLineSettled $event): bool => $event->orderId === $order->id
+        && $event->kind === 'registration'
+        && $event->refId === $registration->id);
 });
 
 it('refuses to check out as instructed when the brand offers a payment account', function (): void {

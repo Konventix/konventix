@@ -133,8 +133,8 @@ it('books an order without a deferred row through the manual adapter, as before'
         && $e->settlementAccountId === null
         && $e->amountPaid === '59.50');
     Event::assertDispatched(PaymentReceived::class, fn (PaymentReceived $e): bool => $e->settlementMethod === 'manual');
-    // The manual path's habit (ADR-0071 point 2), untouched here: no per-line event.
-    Event::assertNotDispatched(OrderLineSettled::class);
+    // A cart order's lines settle on the manual path too, or its registrations never confirm.
+    Event::assertDispatchedTimes(OrderLineSettled::class, 1);
 });
 
 it('refuses an adapter booking of another amount than the pending row awaits', function (): void {

@@ -10,14 +10,13 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
-use Konventix\Commerce\Events\OrderLineSettled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Models\Order;
-use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\OrderLineSettlements;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -148,7 +147,7 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
             settlementAccountId: $payment->settlement_account_id,
         ));
 
-        $this->emitOrderLineSettled($order, $payment);
+        app(OrderLineSettlements::class)->emitFor($order, $payment);
     }
 
     /**
@@ -174,41 +173,5 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
             settlementAccountId: $payment->settlement_account_id,
             receivedAt: $payment->received_at?->toIso8601String() ?? now()->toIso8601String(),
         ));
-    }
-
-    /**
-     * `OrderLineSettled` per line, **cart orders only** (`OrderLineSettled`'s
-     * own docblock explains why): a `settles_type: 'registration'` order —
-     * still produced directly for `invoice` settlements and for `instant`
-     * ones on a brand with the shop feature off — has exactly one thing to
-     * confirm, and `OrderPaid` above already says which. Only a cart
-     * checkout's order settles more than one thing at once, so only it
-     * needs a per-line event to say which of them were paid.
-     */
-    private function emitOrderLineSettled(Order $order, Payment $payment): void
-    {
-        if ($order->settles_type !== 'cart') {
-            return;
-        }
-
-        $lines = OrderLine::withoutBrandScope()->where('order_id', $order->id)->orderBy('position')->get();
-
-        foreach ($lines as $line) {
-            if ($line->settles_kind === null || $line->settles_ref === null) {
-                continue;
-            }
-
-            event(new OrderLineSettled(
-                orderId: $order->id,
-                brandId: $order->brand_id,
-                kind: $line->settles_kind,
-                refId: $line->settles_ref,
-                orderRequestKey: $order->request_key,
-                amountGross: $line->line_gross,
-                currency: $payment->currency,
-                paidAt: $order->paid_at->toIso8601String(),
-                settlementAccountId: $payment->settlement_account_id,
-            ));
-        }
     }
 }
