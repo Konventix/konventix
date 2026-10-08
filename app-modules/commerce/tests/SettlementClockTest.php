@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\ExpireCarts;
 use Konventix\Commerce\Actions\ExpireRegistrationOrders;
+use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -217,14 +219,90 @@ it('keeps a backfilled legacy manual order off the clock after the brand connect
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
 });
 
-it('leaves an order that already has a payment row alone when backfilling', function (): void {
+it('backfills every eligible order, however many pages that takes, and an order whose only rows failed', function (): void {
+    $this->withBrand();
+
+    $orders = collect(range(1, 5))->map(fn (): Order => clockTestRegistrationOrder());
+    $failedOnly = clockTestRegistrationOrder();
+    Payment::factory()->create([
+        'order_id' => $failedOnly->id,
+        'provider' => SettlementAccount::PROVIDER_STRIPE,
+        'status' => PaymentStatus::Failed,
+        'external_id' => 'cs_clock_failed_only',
+        'amount' => '59.50',
+        'currency' => 'EUR',
+    ]);
+
+    $migration = require base_path('app-modules/commerce/database/migrations/2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php');
+    $migration->chunk = 2;
+    $migration->up();
+
+    foreach ($orders as $order) {
+        expect(Payment::withoutBrandScope()->where('order_id', $order->id)->where('provider', SettlementAccount::PROVIDER_MANUAL)->where('status', PaymentStatus::Pending)->count())->toBe(1);
+    }
+
+    expect(Payment::withoutBrandScope()->where('order_id', $failedOnly->id)->where('provider', SettlementAccount::PROVIDER_MANUAL)->where('status', PaymentStatus::Pending)->count())->toBe(1);
+});
+
+it('books a backfilled manual row through the one success path and expires an older transfer row', function (): void {
+    $this->withBrand();
+
+    $order = clockTestRegistrationOrder(SettlementAccount::PROVIDER_BANK_TRANSFER);
+    $transfer = Payment::withoutBrandScope()->where('order_id', $order->id)->firstOrFail();
+    $transfer->forceFill(['created_at' => now()->subHour()])->save();
+    $manual = deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
+
+    app(BookManualPayment::class)->handle($order);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($manual->refresh()->status)->toBe(PaymentStatus::Succeeded)
+        ->and($transfer->refresh()->status)->toBe(PaymentStatus::Expired);
+});
+
+it('books a backfilled manual row on its own', function (): void {
+    $this->withBrand();
+
+    $order = clockTestRegistrationOrder();
+    $migration = require base_path('app-modules/commerce/database/migrations/2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php');
+    $migration->up();
+
+    app(BookManualPayment::class)->handle($order);
+
+    $row = Payment::withoutBrandScope()->where('order_id', $order->id)->firstOrFail();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($row->provider)->toBe(SettlementAccount::PROVIDER_MANUAL)
+        ->and($row->status)->toBe(PaymentStatus::Succeeded);
+});
+
+it('expires a pending manual row when the order is paid online', function (): void {
+    $this->withBrand();
+    cartCheckoutAccount();
+
+    $order = clockTestRegistrationOrder();
+    $manual = deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
+    $hosted = Payment::factory()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_STRIPE,
+        'external_id' => 'cs_clock_online',
+        'amount' => '59.50',
+        'currency' => 'EUR',
+    ]);
+
+    app(RecordPaymentSuccess::class)->handle($hosted);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($manual->refresh()->status)->toBe(PaymentStatus::Expired);
+});
+
+it('leaves an order that already has an open payment row alone when backfilling', function (): void {
     $this->withBrand();
 
     $order = clockTestRegistrationOrder();
     Payment::factory()->create([
         'order_id' => $order->id,
         'provider' => SettlementAccount::PROVIDER_STRIPE,
-        'status' => PaymentStatus::Failed,
+        'status' => PaymentStatus::Pending,
         'external_id' => 'cs_clock_failed',
         'amount' => '59.50',
         'currency' => 'EUR',
