@@ -52,11 +52,13 @@ final class ReleaseCouponRedemptions implements AuthorizesRows, AuthorizingActio
             throw new InvalidArgumentException("Unknown redemption holder [{$holder}].");
         }
 
-        return DB::transaction(function () use ($holderId, $reason, $holder): int {
+        $events = [];
+
+        $count = DB::transaction(function () use ($holderId, $reason, $holder, &$events): int {
             $rows = CouponRedemption::withoutBrandScope()
                 ->where($holder, $holderId)
                 ->when($holder !== self::HOLDER_ORDER, fn ($query) => $query->whereNull('order_id'))
-                ->counting()
+                ->whereIn('state', self::releasableStates($reason, $holder))
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
@@ -68,10 +70,53 @@ final class ReleaseCouponRedemptions implements AuthorizesRows, AuthorizingActio
                     'released_at' => now(),
                 ])->save();
 
-                event(self::releasedEvent($redemption));
+                $events[] = self::releasedEvent($redemption);
             }
 
             return $rows->count();
+        });
+
+        self::dispatchAfterCommit($events);
+
+        return $count;
+    }
+
+    /**
+     * Which states a trigger may release. A paid use (spent) comes back only
+     * when the money did: a reversal left the order unpaid, or a whole refund.
+     * "Never paid" reasons (window lapsed, registration ended) and the
+     * registration and waitlist holders release reserved rows only.
+     *
+     * @return list<string>
+     */
+    private static function releasableStates(string $reason, string $holder): array
+    {
+        $reserved = CouponRedemptionState::Reserved->value;
+        $spent = CouponRedemptionState::Spent->value;
+
+        if ($holder === self::HOLDER_ORDER && in_array($reason, [CancelOrderForUnpaidReversal::REASON_REVERSAL_UNPAID, RecordRefund::REASON_ORDER_REFUNDED], true)) {
+            return [$reserved, $spent];
+        }
+
+        return [$reserved];
+    }
+
+    /**
+     * Announce after the outermost transaction commits, so a rollback leaves
+     * no event and no metric behind. Shared by the three redemption Actions.
+     *
+     * @param  list<object>  $events
+     */
+    public static function dispatchAfterCommit(array $events): void
+    {
+        if ($events === []) {
+            return;
+        }
+
+        DB::afterCommit(static function () use ($events): void {
+            foreach ($events as $event) {
+                event($event);
+            }
         });
     }
 

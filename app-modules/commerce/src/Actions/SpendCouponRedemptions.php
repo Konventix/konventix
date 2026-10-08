@@ -42,7 +42,9 @@ final class SpendCouponRedemptions implements AuthorizesRows, AuthorizingAction
 
     public function handle(Order $order): int
     {
-        return DB::transaction(function () use ($order): int {
+        $events = [];
+
+        $count = DB::transaction(function () use ($order, &$events): int {
             $reserved = CouponRedemption::withoutBrandScope()
                 ->where('brand_id', $order->brand_id)
                 ->where('order_id', $order->getKey())
@@ -57,7 +59,7 @@ final class SpendCouponRedemptions implements AuthorizesRows, AuthorizingAction
                     'spent_at' => now(),
                 ])->save();
 
-                event(new CouponRedeemed(
+                $events[] = new CouponRedeemed(
                     couponId: (string) $redemption->coupon_id,
                     couponCodeId: (string) $redemption->coupon_code_id,
                     redemptionId: (string) $redemption->getKey(),
@@ -67,10 +69,14 @@ final class SpendCouponRedemptions implements AuthorizesRows, AuthorizingAction
                     discountGross: (string) $redemption->discount_gross,
                     currency: (string) $redemption->currency,
                     redeemedAt: $redemption->spent_at->toIso8601String(),
-                ));
+                );
             }
 
             return $reserved->count();
         });
+
+        ReleaseCouponRedemptions::dispatchAfterCommit($events);
+
+        return $count;
     }
 }

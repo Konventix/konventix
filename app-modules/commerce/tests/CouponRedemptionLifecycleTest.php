@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -13,6 +14,7 @@ use Konventix\Commerce\Actions\ExpireRegistrationOrders;
 use Konventix\Commerce\Actions\GiveCouponUseBack;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
+use Konventix\Commerce\Actions\SpendCouponRedemptions;
 use Konventix\Commerce\Actions\WithdrawRegistrationPayable;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\CartLineKind;
@@ -347,4 +349,54 @@ it('counts uses by state and the discount granted, in cents per brand and curren
         ->toContain('konventix_coupon_redemptions_total{brand="'.$brand->slug.'",state="spent"} 1')
         ->toContain('konventix_coupon_redemptions_total{brand="'.$brand->slug.'",state="released"} 1')
         ->toContain('konventix_coupon_discount_gross_cents_total{brand="'.$brand->slug.'",currency="EUR"} 833');
+});
+
+it('announces and counts nothing when the transaction around a spend rolls back', function (): void {
+    $brand = paidInvoiceBrand();
+    Event::fake([CouponRedeemed::class]);
+    $order = couponLifecycleOrder();
+    $redemption = couponLifecycleRedemption(['order_id' => $order->getKey()]);
+
+    try {
+        DB::transaction(function () use ($order): void {
+            app(SpendCouponRedemptions::class)->handle($order);
+
+            throw new RuntimeException('rolled back');
+        });
+    } catch (RuntimeException) {
+        // expected
+    }
+
+    Event::assertNotDispatched(CouponRedeemed::class);
+    expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Reserved);
+});
+
+it('keeps a paid-for use when a never-paid reason arrives later (R9)', function (string $reason): void {
+    $brand = paidInvoiceBrand();
+    Event::fake([CouponRedemptionReleased::class]);
+    $order = Order::factory()->create();
+    $redemption = couponLifecycleRedemption(['order_id' => $order->getKey(), 'state' => CouponRedemptionState::Spent]);
+
+    event(new OrderCancelled($order->getKey(), $brand->getKey(), 'cart', (string) Str::ulid(), null, $reason, null, now()->toIso8601String()));
+
+    expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Spent);
+    Event::assertNotDispatched(CouponRedemptionReleased::class);
+})->with([ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, WithdrawRegistrationPayable::REASON_REGISTRATION_CANCELLED]);
+
+it('releases once when the same cancellation or whole refund is replayed', function (): void {
+    $brand = paidInvoiceBrand();
+    $cancelled = Order::factory()->create();
+    $refunded = Order::factory()->paid()->create();
+    couponLifecycleRedemption(['order_id' => $cancelled->getKey(), 'state' => CouponRedemptionState::Spent]);
+    couponLifecycleRedemption(['order_id' => $refunded->getKey(), 'state' => CouponRedemptionState::Spent]);
+
+    for ($i = 0; $i < 2; $i++) {
+        event(new OrderCancelled($cancelled->getKey(), $brand->getKey(), 'cart', (string) Str::ulid(), null, CancelOrderForUnpaidReversal::REASON_REVERSAL_UNPAID, null, now()->toIso8601String()));
+        event(new OrderRefunded($refunded->getKey(), $brand->getKey(), 'cart', (string) Str::ulid(), '10.00', 'EUR', null, 'customer-request', now()->toIso8601String(), true));
+    }
+
+    $rendered = (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
+
+    expect(CouponRedemption::query()->where('state', CouponRedemptionState::Released)->count())->toBe(2)
+        ->and($rendered)->toContain('konventix_coupon_redemptions_total{brand="'.$brand->slug.'",state="released"} 2');
 });

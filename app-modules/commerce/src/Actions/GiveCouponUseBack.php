@@ -55,7 +55,9 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
             default => $actor->onBehalfOfUserId(),
         };
 
-        $released = DB::transaction(function () use ($redemption, $reason, $userId): CouponRedemption {
+        $events = [];
+
+        $released = DB::transaction(function () use ($redemption, $reason, $userId, &$events): CouponRedemption {
             $locked = CouponRedemption::withoutBrandScope()->whereKey($redemption->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->state !== CouponRedemptionState::Spent) {
@@ -69,10 +71,12 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
                 'released_at' => now(),
             ])->save();
 
-            event(ReleaseCouponRedemptions::releasedEvent($locked));
+            $events[] = ReleaseCouponRedemptions::releasedEvent($locked);
 
             return $locked;
         });
+
+        ReleaseCouponRedemptions::dispatchAfterCommit($events);
 
         // After the record, never inside it (`AuditRecorder`'s docblock).
         $this->auditRecorder->record(
@@ -83,7 +87,7 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
                 'reason' => $reason,
                 'coupon_id' => (string) $released->coupon_id,
                 'coupon_code_id' => (string) $released->coupon_code_id,
-                'order_id' => $released->order_id,
+                'order_id' => $released->order_id === null ? null : (string) $released->order_id,
             ],
             actorUserId: $userId,
         );
