@@ -883,6 +883,16 @@ function dryRunFeatureGatedRoutePrefixes(): array
  */
 function dryRunIsReachableForBrand(RoutingRoute $route, Brand $brand): bool
 {
+    // The shop is on for every brand (ADR-0080), but a product page needs a
+    // product to point at: the trade fair's dataset sells none (the demo
+    // seeds merch for the LAN archetype only), so there is nothing for the
+    // route's {slug} to name there. Only this route, only when the brand has
+    // no published product; the LAN brand still crawls its product page.
+    if ($route->getName() === 'commerce.shop.show'
+        && ! Product::withoutBrandScope()->where('brand_id', $brand->getKey())->published()->exists()) {
+        return false;
+    }
+
     foreach (dryRunFeatureGatedRoutePrefixes() as $prefix => $feature) {
         if (str_starts_with((string) $route->getName(), $prefix)) {
             return Feature::for($brand)->active($feature);
