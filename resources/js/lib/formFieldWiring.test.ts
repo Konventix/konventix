@@ -189,7 +189,7 @@ describe('form errors reach the field (#180)', () => {
 
     /**
      * The purchase path in full (plan 2026-09-25): 70 tags in 26 files —
-     * 51 in 18 pages plus 19 in 8 components.
+     * 52 in 18 pages plus 18 in 8 components.
      */
     it('covers the whole purchase path', () => {
         expect(files).toHaveLength(26);
