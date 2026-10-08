@@ -180,7 +180,7 @@ final class CouponCodeAdminController
             foreach ($query->cursor() as $code) {
                 /** @var CouponCode $code */
                 fputcsv($out, [
-                    $code->code,
+                    $this->csvCell($code->code),
                     $code->owner_user_id,
                     $code->max_uses,
                     (int) $code->getAttribute('uses_count'),
@@ -222,6 +222,12 @@ final class CouponCodeAdminController
         }
 
         return response()->json(['users' => $directory->search($term, [(string) $model->brand_id], self::SEARCH_LIMIT)]);
+    }
+
+    /** A cell a spreadsheet would read as a formula gets a leading apostrophe (CSV injection). */
+    private function csvCell(string $value): string
+    {
+        return $value !== '' && str_contains('=+-@', $value[0]) ? "'".$value : $value;
     }
 
     private function findCoupon(ActionDispatcher $dispatcher, ConsoleScope $scope, string $coupon): Coupon

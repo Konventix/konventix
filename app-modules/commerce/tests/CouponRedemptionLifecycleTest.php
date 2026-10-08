@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\ApplyCouponCode;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\ExpireRegistrationOrders;
@@ -323,7 +324,7 @@ it('refuses to give back a use that is not spent', function (): void {
     couponLifecycleAdmin($brand, [CommercePermission::ManageCoupons->value]);
 
     expect(fn () => app(ActionDispatcher::class)->dispatch(GiveCouponUseBack::class, $redemption, 'why not'))
-        ->toThrow(LogicException::class);
+        ->toThrow(ValidationException::class);
 
     expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Reserved);
 });

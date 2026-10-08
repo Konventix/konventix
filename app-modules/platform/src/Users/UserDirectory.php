@@ -43,6 +43,17 @@ interface UserDirectory
     public function namesFor(array $ids, ?array $brandIds = null): array;
 
     /**
+     * Accounts whose e-mail equals one of the given addresses exactly, case
+     * ignored, restricted like `search()` to `$brandIds` (`null` = every
+     * account). Keyed by the lower-cased address; one query for the batch.
+     *
+     * @param  list<string>  $emails
+     * @param  list<string>|null  $brandIds
+     * @return array<string, string> lower-cased address => account id
+     */
+    public function idsForEmails(array $emails, ?array $brandIds): array;
+
+    /**
      * The public handle (ADR-0065) of each given account, keyed by id. An id
      * whose account no longer exists is absent; the caller renders "deleted
      * account". Handles only — a public page never receives a name.

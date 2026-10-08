@@ -232,3 +232,65 @@ it('refuses every code operation without the coupon permission', function (): vo
 
     expect(CouponCode::withoutBrandScope()->count())->toBe(0);
 });
+
+it('answers a give-back of a use that is not spent with a validation error', function (): void {
+    [$admin, $brand, $coupon] = couponCodesSetup();
+    $code = CouponCode::factory()->create(['brand_id' => $brand->getKey(), 'coupon_id' => $coupon->getKey(), 'code' => 'SHARED02', 'owner_user_id' => null]);
+    $redemption = CouponRedemption::factory()->create([
+        'brand_id' => $brand->getKey(),
+        'coupon_id' => $coupon->getKey(),
+        'coupon_code_id' => $code->getKey(),
+        'payer_user_id' => (string) Str::ulid(),
+        'state' => CouponRedemptionState::Reserved,
+        'discount_net' => '5.00',
+        'discount_gross' => '5.95',
+        'currency' => 'EUR',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(COUPON_CODES."/coupons/{$coupon->getKey()}/redemptions/{$redemption->getKey()}/give-back", ['reason' => 'Too late'])
+        ->assertSessionHasErrors('reason');
+
+    expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Reserved);
+});
+
+it('refuses a pasted list beyond the cap instead of cutting it', function (): void {
+    [$admin, , $coupon] = couponCodesSetup();
+    $emails = collect(range(1, 501))->map(fn (int $i): string => "p{$i}@example.test")->implode("\n");
+
+    $this->actingAs($admin)
+        ->post(COUPON_CODES."/coupons/{$coupon->getKey()}/codes/issue", ['emails' => $emails, 'notify' => false])
+        ->assertSessionHasErrors('emails');
+});
+
+it('matches a pasted address exactly even when more than five members contain it', function (): void {
+    [$admin, $brand, $coupon] = couponCodesSetup();
+    foreach (range(1, 8) as $i) {
+        couponCodesMember($brand, "anna{$i}@example.test.org");
+    }
+    $exact = couponCodesMember($brand, 'anna@example.test');
+
+    $this->actingAs($admin)
+        ->post(COUPON_CODES."/coupons/{$coupon->getKey()}/codes/issue", ['emails' => 'ANNA@example.test', 'notify' => false])
+        ->assertRedirect()
+        ->assertSessionHas('inertia.flash_data.toast.type', 'success');
+
+    expect(CouponCode::withoutBrandScope()->where('coupon_id', $coupon->getKey())->pluck('owner_user_id')->map(strval(...))->all())
+        ->toBe([(string) $exact->getKey()]);
+});
+
+it('refuses a shared code with a leading dash and neutralises formula cells in the export', function (): void {
+    [$admin, $brand, $coupon] = couponCodesSetup();
+
+    $this->actingAs($admin)
+        ->post(COUPON_CODES."/coupons/{$coupon->getKey()}/codes", ['code' => '-1+1-AAA'])
+        ->assertSessionHasErrors('code');
+
+    CouponCode::factory()->create(['brand_id' => $brand->getKey(), 'coupon_id' => $coupon->getKey(), 'code' => '=CMD-1', 'owner_user_id' => null]);
+
+    $csv = $this->actingAs($admin)
+        ->get(COUPON_CODES."/coupons/{$coupon->getKey()}/codes.csv")
+        ->streamedContent();
+
+    expect($csv)->toContain("'=CMD-1");
+});

@@ -39,7 +39,7 @@ final class AddSharedCouponCode implements AuthorizesRows, AuthorizingAction
     {
         $normalized = CouponCode::normalize($code);
 
-        if (preg_match('/^[A-Z0-9-]{4,32}$/', $normalized) !== 1) {
+        if (preg_match('/^[A-Z0-9][A-Z0-9-]{3,31}$/', $normalized) !== 1) {
             throw ValidationException::withMessages(['code' => __('A code has 4 to 32 letters, digits or dashes.')]);
         }
 

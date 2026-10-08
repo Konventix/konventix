@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\Permission;
@@ -16,7 +17,6 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use LogicException;
 
 /**
  * "Give use back" (spec §7, §9): an organiser returns a spent use by hand —
@@ -61,7 +61,7 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
             $locked = CouponRedemption::withoutBrandScope()->whereKey($redemption->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->state !== CouponRedemptionState::Spent) {
-                throw new LogicException("Coupon use [{$locked->getKey()}] is {$locked->state->value}; only a spent use can be given back.");
+                throw ValidationException::withMessages(['reason' => __('Only a spent use can be given back.')]);
             }
 
             $locked->forceFill([

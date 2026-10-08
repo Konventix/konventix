@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Coupons;
 
+use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Users\UserDirectory;
 
@@ -13,9 +14,9 @@ use Konventix\Platform\Users\UserDirectory;
  * (D-CPN-07) — and an event's audience (R7). The brand membership check is
  * `IssuePersonalCouponCodes`' own; this only translates.
  *
- * Addresses are matched one by one through `UserDirectory::search()` with
- * an exact, case-insensitive comparison of the result — the directory has
- * no address lookup, and a pasted list is capped at `MAX_EMAILS`.
+ * Addresses are matched in one query through `UserDirectory::idsForEmails()`
+ * (exact, case-insensitive, brand members only); a pasted list longer than
+ * `MAX_EMAILS` is refused, never cut.
  */
 final class CouponRecipients
 {
@@ -42,26 +43,20 @@ final class CouponRecipients
      */
     public function fromEmails(string $brandId, array $emails): array
     {
+        if (count($emails) > self::MAX_EMAILS) {
+            throw ValidationException::withMessages(['emails' => __('Paste at most :max addresses at once.', ['max' => self::MAX_EMAILS])]);
+        }
+
+        $valid = array_values(array_filter($emails, fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false));
+        $found = array_change_key_case($this->directory->idsForEmails($valid, [$brandId]), CASE_LOWER);
         $userIds = [];
         $unmatched = [];
 
-        foreach (array_slice($emails, 0, self::MAX_EMAILS) as $email) {
-            $match = null;
-
-            if (filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
-                foreach ($this->directory->search($email, [$brandId], 5) as $candidate) {
-                    if (mb_strtolower($candidate['email']) === $email) {
-                        $match = $candidate['id'];
-
-                        break;
-                    }
-                }
-            }
-
-            if ($match === null) {
-                $unmatched[] = $email;
+        foreach ($emails as $email) {
+            if (isset($found[$email])) {
+                $userIds[] = $found[$email];
             } else {
-                $userIds[] = $match;
+                $unmatched[] = $email;
             }
         }
 

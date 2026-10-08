@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Directory;
 
+use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Users\UserDirectory;
@@ -67,6 +68,33 @@ final class MembershipUserDirectory implements UserDirectory
         }
 
         return $names;
+    }
+
+    public function idsForEmails(array $emails, ?array $brandIds): array
+    {
+        $emails = array_values(array_unique(array_map(mb_strtolower(...), $emails)));
+
+        if ($emails === [] || $brandIds === []) {
+            return [];
+        }
+
+        $found = [];
+
+        foreach (array_chunk($emails, 1000) as $chunk) {
+            $users = User::query()
+                ->whereIn(DB::raw('lower(email)'), $chunk)
+                ->when($brandIds !== null, fn ($query) => $query->whereIn(
+                    'id',
+                    BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
+                ))
+                ->get(['id', 'email']);
+
+            foreach ($users as $user) {
+                $found[mb_strtolower((string) $user->email)] = (string) $user->getKey();
+            }
+        }
+
+        return $found;
     }
 
     public function handlesFor(array $ids): array
