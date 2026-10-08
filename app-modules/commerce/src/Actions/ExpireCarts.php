@@ -14,9 +14,12 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
+use Konventix\Commerce\Events\OrderCancelled;
+use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Settlement\HostedPaymentProbe;
 use Konventix\Platform\Authorization\Actor;
@@ -47,8 +50,13 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * Cancelling here sets `Order.status` directly (`OrderStatus::Cancelled`
  * already exists on the enum; there is no `CancelOrder` Action and no
- * `cancelled_at` column to fill — `OrderCancelled` itself is still
- * "proposed" per SPEC.md, so this sweep does not emit it either).
+ * `cancelled_at` column to fill). Like every other canceller the sweep then
+ * reports it, after commit: `OrderCancelled` and one `OrderLineCancelled`
+ * per line that sells something, reason `payment_window_expired` (#438), so
+ * whatever hangs on an order (a coupon's redemption) is released on the one
+ * shape. Registration is still handled through `CartLineExpired` only; its
+ * `OrderLineCancelled` listener maps just `reversal_unpaid` and
+ * `order_refunded`.
  *
  * **The provider is asked first (#231).** Before an order with an open
  * hosted payment is called off, `HostedPaymentProbe` asks the PSP what
@@ -197,9 +205,10 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 continue;
             }
 
-            $handled = DB::transaction(function () use ($cart): bool {
+            /** @var list<object>|null $cancellations */
+            $cancellations = DB::transaction(function () use ($cart): ?array {
                 if ($cart->checked_out_order_id === null) {
-                    return false;
+                    return null;
                 }
 
                 // The cart under its own lock first (finding 3).
@@ -215,7 +224,7 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 $locked = Cart::withoutBrandScope()->whereKey($cart->getKey())->lockForUpdate()->first();
 
                 if ($locked === null || $locked->status !== CartStatus::CheckedOut || $locked->expires_at->isFuture()) {
-                    return false;
+                    return null;
                 }
 
                 $order = Order::withoutBrandScope()
@@ -228,7 +237,7 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 // have succeeded (or another sweep run may have already
                 // cancelled it) between the query and this lock.
                 if ($order === null || $order->status !== OrderStatus::Pending || $order->pendingPersonSettledPayment() !== null) {
-                    return false;
+                    return null;
                 }
 
                 // No `CancelOrder` Action exists and `Order` has no
@@ -247,8 +256,14 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                     expiredAt: now()->toIso8601String(),
                 ));
 
-                return true;
+                return $this->cancellationEvents($order);
             });
+
+            $handled = $cancellations !== null;
+
+            foreach ($cancellations ?? [] as $event) {
+                event($event);
+            }
 
             if ($handled) {
                 $expired++;
@@ -265,6 +280,51 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
         }
 
         return $expired;
+    }
+
+    /**
+     * The order's cancellation as every other canceller reports it: the
+     * order, then one event per line that sells something. Built inside the
+     * transaction, dispatched by the caller once it has committed.
+     *
+     * @return list<object>
+     */
+    private function cancellationEvents(Order $order): array
+    {
+        $cancelledAt = now()->toIso8601String();
+
+        $events = [new OrderCancelled(
+            orderId: $order->id,
+            brandId: $order->brand_id,
+            settlesType: $order->settles_type,
+            settlesId: $order->settles_id,
+            cancelledByUserId: null,
+            reasonCode: ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED,
+            creditNoteId: null,
+            cancelledAt: $cancelledAt,
+        )];
+
+        $lines = OrderLine::withoutBrandScope()
+            ->where('order_id', $order->id)
+            ->whereNotNull('settles_kind')
+            ->whereNotNull('settles_ref')
+            ->orderBy('position')
+            ->get();
+
+        foreach ($lines as $line) {
+            $events[] = new OrderLineCancelled(
+                orderId: $order->id,
+                brandId: $order->brand_id,
+                kind: (string) $line->settles_kind,
+                refId: (string) $line->settles_ref,
+                orderRequestKey: $order->request_key,
+                reasonCode: ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED,
+                cancelledByUserId: null,
+                cancelledAt: $cancelledAt,
+            );
+        }
+
+        return $events;
     }
 
     /**

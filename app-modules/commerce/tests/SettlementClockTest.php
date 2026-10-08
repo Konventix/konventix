@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\ExpireCarts;
 use Konventix\Commerce\Actions\ExpireRegistrationOrders;
@@ -11,9 +13,13 @@ use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\OrderCancelled;
+use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
@@ -22,6 +28,15 @@ use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Platform\Models\Operator;
+use Konventix\Registration\Actions\SubmitRegistration;
+use Konventix\Registration\Data\SubmitRegistrationData;
+use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\RegistrationSettlement;
+use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Events\RegistrationCancelled;
+use Konventix\Registration\Models\Quota;
+use Konventix\Registration\Models\RegistrationType;
 
 /**
  * ADR-0081 (#438): whether a sweep may cancel an order is read from the
@@ -375,4 +390,72 @@ it('answers the policy of each route', function (): void {
     expect($invoicePolicy->route)->toBe('invoice')
         ->and($invoicePolicy->endsAt)->toBeNull()
         ->and($invoicePolicy->enforced)->toBeFalse();
+});
+
+it('reports a cart order it cancels the way every other canceller does', function (): void {
+    $this->withBrand();
+    cartCheckoutAccount();
+
+    $order = clockTestCartOrder();
+    OrderLine::factory()->forOrder($order)->create(['position' => 1, 'settles_kind' => 'registration', 'settles_ref' => (string) Str::ulid()]);
+    OrderLine::factory()->forOrder($order)->create(['position' => 2, 'settles_kind' => 'product', 'settles_ref' => (string) Str::ulid()]);
+    OrderLine::factory()->forOrder($order)->create(['position' => 3]);
+
+    Event::fake([OrderCancelled::class, OrderLineCancelled::class]);
+
+    app(ExpireCarts::class)->handle();
+
+    Event::assertDispatchedTimes(OrderCancelled::class, 1);
+    Event::assertDispatched(OrderCancelled::class, fn (OrderCancelled $e): bool => $e->orderId === $order->id
+        && $e->reasonCode === 'payment_window_expired'
+        && $e->settlesType === 'cart'
+        && $e->settlesId === $order->settles_id
+        && $e->cancelledByUserId === null
+        && $e->creditNoteId === null);
+    Event::assertDispatchedTimes(OrderLineCancelled::class, 2);
+    Event::assertDispatched(OrderLineCancelled::class, fn (OrderLineCancelled $e): bool => $e->kind === 'registration'
+        && $e->reasonCode === 'payment_window_expired'
+        && $e->orderRequestKey === $order->request_key);
+});
+
+it('leaves Registration to CartLineExpired when a cart order is swept', function (): void {
+    $brand = $this->withBrand();
+    $brand->operator()->associate(Operator::factory()->create())->save();
+    cartCheckoutAccount();
+
+    $quota = Quota::factory()->withCapacity(5)->create();
+    $type = RegistrationType::factory()
+        ->settlement(RegistrationSettlement::Instant)
+        ->confirmationGate(ConfirmationGate::OnPayment)
+        ->priced(unitAmountNet: '30.00')
+        ->create();
+    $type->quotas()->attach($quota);
+
+    $registration = app(SubmitRegistration::class)->handle(
+        $type,
+        (string) Str::ulid(),
+        new SubmitRegistrationData(organizationName: null, billingRecipientName: 'Ada Lovelace', billingEmail: 'ada@example.test'),
+    );
+
+    // The submission placed the line in the cart; check that cart out.
+    $cart = Cart::query()->findOrFail(CartLine::query()->where('ref_id', $registration->id)->sole()->cart_id);
+    $order = clockTestCartOrder();
+    $other = Cart::withoutBrandScope()->where('checked_out_order_id', $order->id)->firstOrFail();
+    $other->forceFill(['status' => CartStatus::Expired, 'checked_out_order_id' => null])->save();
+    $order->forceFill(['settles_id' => $cart->id, 'request_key' => $cart->id])->save();
+    $cart->forceFill([
+        'status' => CartStatus::CheckedOut,
+        'checked_out_order_id' => $order->id,
+        'expires_at' => now()->subMinute(),
+    ])->save();
+    OrderLine::factory()->forOrder($order)->create(['position' => 1, 'settles_kind' => 'registration', 'settles_ref' => $registration->id]);
+
+    Event::fake([RegistrationCancelled::class]);
+
+    app(ExpireCarts::class)->handle();
+
+    expect($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled)
+        ->and($quota->fresh()->consumed)->toBe(0);
+
+    Event::assertDispatchedTimes(RegistrationCancelled::class, 1);
 });
