@@ -22,7 +22,6 @@ use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponStatus;
 use Konventix\Commerce\Enums\CouponTargetKind;
 use Konventix\Commerce\Models\Coupon;
-use Konventix\Commerce\Models\CouponAudience;
 use Konventix\Commerce\Models\CouponTarget;
 use Konventix\Commerce\Queries\CouponQuery;
 use Konventix\Commerce\Queries\CouponsQuery;
@@ -47,8 +46,10 @@ use RuntimeException;
  * Dispatcher-only (ADR-0015): reads through `CouponsQuery`/`CouponQuery`,
  * writes through `SaveCoupon`, `DisableCoupon`, `EnableCoupon` and
  * `ArchiveCoupon`, all under `commerce.manage-coupons`. The Query runs
- * first in every method, so a person without the permission is told 403
- * before any 404; a coupon outside the console scope is 404.
+ * first in the method body, so a person without the permission is told 403
+ * before any 404 (`store()`/`update()` validate their Data object before the
+ * body, so invalid input is answered 422 first); a coupon outside the
+ * console scope is 404.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class CouponAdminController
@@ -234,10 +235,12 @@ final class CouponAdminController
         }
 
         $labels = $coupon->targets
+            ->take(3)
             ->map(fn (CouponTarget $target): string => $targets->labelFor($target->kind->value, (string) $target->target_id) ?? __('Unknown'))
-            ->values();
+            ->implode(', ');
+        $rest = $coupon->targets->count() - 3;
 
-        return $labels->take(3)->implode(', ').($labels->count() > 3 ? ' +'.($labels->count() - 3) : '');
+        return $labels.($rest > 0 ? ' +'.$rest : '');
     }
 
     private function audienceSummary(Coupon $coupon, TargetDirectory $targets): ?string
@@ -246,10 +249,13 @@ final class CouponAdminController
             return null;
         }
 
-        return $coupon->audiences
-            ->map(fn (CouponAudience $audience): string => $targets->labelFor('event', (string) $audience->event_id) ?? __('Unknown'))
-            ->unique()
+        $events = $coupon->audiences->pluck('event_id')->unique()->values();
+        $labels = $events
+            ->take(3)
+            ->map(fn (mixed $eventId): string => $targets->labelFor('event', (string) $eventId) ?? __('Unknown'))
             ->implode(', ');
+
+        return $labels.($events->count() > 3 ? ' +'.($events->count() - 3) : '');
     }
 
     private function currencyFor(OperatorSettings $settings, string $brandId): string

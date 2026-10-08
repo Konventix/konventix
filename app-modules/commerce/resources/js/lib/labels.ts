@@ -125,7 +125,7 @@ export function refundReasonLabel(reason: string): string {
 export function couponStatusLabel(status: string): string {
     const labels: Record<string, string> = {
         active: trans('Active'),
-        scheduled: trans('Scheduled'),
+        scheduled: trans('Not yet valid'),
         expired: trans('Expired'),
         switched_off: trans('Switched off'),
         archived: trans('Archived'),

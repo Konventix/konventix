@@ -622,5 +622,6 @@
     "from :date": "ab :date",
     "A coupon that has been spent keeps its kind and value. Create a new coupon instead.": "Ein Rabatt, der schon eingelöst wurde, behält Art und Wert. Lege stattdessen einen neuen Rabatt an.",
     "Everything": "Alles",
-    "Rule": "Regel"
+    "Rule": "Regel",
+    "Not yet valid": "Noch nicht gültig"
 }

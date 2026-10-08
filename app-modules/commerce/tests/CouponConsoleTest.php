@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
+use Konventix\Commerce\Enums\CouponStatus;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponAudience;
 use Konventix\Commerce\Models\CouponCode;
@@ -262,4 +263,43 @@ it('keeps kind and value of a coupon that has been spent, and lets the rest chan
         ->put(COUPON_CONSOLE."/coupons/{$coupon->getKey()}", couponConsolePayload(['name' => 'Renamed', 'maxUses' => 50]))
         ->assertSessionHasNoErrors();
     expect($coupon->fresh()->name)->toBe('Renamed');
+});
+
+it('answers 404 for a sibling brand\'s coupon to an organiser who works in one brand only', function (): void {
+    [$operator] = commerceOperator(['platform.access-admin', 'commerce.manage-coupons']);
+    $mine = Brand::factory()->for($operator)->create(['slug' => 'cpn-'.strtolower(Str::random(6))]);
+    $sibling = Brand::factory()->for($operator)->create(['slug' => 'cpn-'.strtolower(Str::random(6))]);
+    $organiser = brandConsoleUser($mine, ['platform.access-admin', 'commerce.manage-coupons']);
+    $theirs = couponConsoleCoupon($sibling, ['name' => 'Sibling coupon']);
+
+    $this->actingAs($organiser->fresh());
+
+    $this->get(COUPON_CONSOLE."/coupons/{$theirs->getKey()}/edit")->assertNotFound();
+    $this->post(COUPON_CONSOLE."/coupons/{$theirs->getKey()}/disable")->assertNotFound();
+    $this->put(COUPON_CONSOLE."/coupons/{$theirs->getKey()}", couponConsolePayload(['name' => 'Hijacked']))->assertNotFound();
+
+    expect($theirs->fresh()->disabled_at)->toBeNull()
+        ->and($theirs->fresh()->name)->toBe('Sibling coupon');
+});
+
+it('refuses an audience event of another brand', function (): void {
+    [, $admin, $brand] = couponConsoleAdmin();
+    $foreign = Event::factory()->create(['brand_id' => Brand::factory()->create()->getKey()]);
+    $this->actingAs($admin)->put(COUPON_CONSOLE.'/selection', ['brandId' => $brand->getKey(), 'eventId' => null]);
+
+    $this->actingAs($admin)
+        ->post(COUPON_CONSOLE.'/coupons', couponConsolePayload(['audiences' => [['rule' => 'event_audience', 'eventId' => $foreign->getKey()]]]))
+        ->assertSessionHasErrors('audiences.0.eventId');
+});
+
+it('agrees with CouponStatus::of() on the validity boundaries', function (): void {
+    [, , $brand] = couponConsoleAdmin();
+    $at = now()->startOfSecond();
+    $startsNow = couponConsoleCoupon($brand, ['starts_at' => $at, 'ends_at' => null]);
+    $endsNow = couponConsoleCoupon($brand, ['starts_at' => $at->copy()->subDay(), 'ends_at' => $at]);
+
+    foreach ([$startsNow, $endsNow] as $coupon) {
+        expect(Coupon::withoutBrandScope()->whereKey($coupon->getKey())->usableAt($at)->exists())
+            ->toBe(CouponStatus::of($coupon->fresh(), $at) === CouponStatus::Active);
+    }
 });

@@ -40,6 +40,8 @@ final class ProductTargetProvider implements TargetProvider
     }
 
     /**
+     * A null brand lists every brand's products (as `EventTargetProvider` does).
+     *
      * @return list<TargetOptionData>
      */
     public function optionsFor(?string $brandId): array

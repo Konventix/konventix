@@ -57,9 +57,7 @@ final class CouponsQuery implements Query
             CouponStatus::Scheduled->value => $query->whereNull('archived_at')->whereNull('disabled_at')->where('starts_at', '>', $now),
             CouponStatus::Expired->value => $query->whereNull('archived_at')->whereNull('disabled_at')
                 ->where('starts_at', '<=', $now)->whereNotNull('ends_at')->where('ends_at', '<=', $now),
-            CouponStatus::Active->value => $query->whereNull('archived_at')->whereNull('disabled_at')
-                ->where('starts_at', '<=', $now)
-                ->where(fn (Builder $inner): Builder => $inner->whereNull('ends_at')->orWhere('ends_at', '>', $now)),
+            CouponStatus::Active->value => $query->usableAt($now),
             default => $query->whereNull('archived_at'),
         };
 
