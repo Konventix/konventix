@@ -10,9 +10,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Exceptions\SaleWindowClosedException;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -91,6 +94,13 @@ use Konventix\Platform\Authorization\Capability;
  * restored — a queued retry is the same intent arriving twice, not the
  * buyer asking for the line back, and only the buyer's own undo puts it
  * back (`RestoreCartLine`).
+ *
+ * ADR-0081 (D-SRO-05): a registration never has two payables. After the
+ * idempotency lookup, a live line for the registration in any open cart of
+ * the payer is returned as it stands, and a pending order line that already
+ * settles it means it is being paid — nothing is placed and the result is
+ * null. Only a line that expired (its cart no longer open) makes room for a
+ * new one.
  */
 final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAction
 {
@@ -123,7 +133,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
         ?string $saleStartsAt = null,
         ?string $saleEndsAt = null,
         array $bindingContext = [],
-    ): CartLine {
+    ): ?CartLine {
         $cart = app(OpenCart::class)->handle($brandId, $registrantUserId);
 
         $existing = CartLine::query()
@@ -134,6 +144,30 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
 
         if ($existing !== null) {
             return $existing;
+        }
+
+        // ADR-0081: one payable per registration. A live line anywhere — this
+        // cart or another of the payer's — is the payable; a pending order
+        // line settling it means it is being paid.
+        $live = CartLine::withoutBrandScope()
+            ->where('kind', CartLineKind::Registration)
+            ->where('ref_id', $registrationId)
+            ->whereNull('removed_at')
+            ->whereHas('cart', fn ($carts) => $carts->withoutGlobalScopes()->where('status', CartStatus::Open))
+            ->first();
+
+        if ($live !== null) {
+            return $live;
+        }
+
+        $beingPaid = OrderLine::withoutBrandScope()
+            ->where('settles_kind', CartLineKind::Registration->value)
+            ->where('settles_ref', $registrationId)
+            ->whereHas('order', fn ($orders) => $orders->withoutGlobalScopes()->where('status', OrderStatus::Pending))
+            ->exists();
+
+        if ($beingPaid) {
+            return null;
         }
 
         $saleStartsAt = $saleStartsAt === null ? null : Carbon::parse($saleStartsAt)->utc();

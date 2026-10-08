@@ -73,6 +73,11 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/my/registrations/{registration}', [MyRegistrationsController::class, 'show'])
         ->name('registration.mine.show');
 
+    // ADR-0081 point 5: a confirmed registration whose payment time ran out
+    // asks for its payable again.
+    Route::post('/my/registrations/{registration}/pay', [MyRegistrationsController::class, 'pay'])
+        ->name('registration.mine.pay');
+
     // Waitlist offer claim (D-REG-12): the offer mail's temporary signed
     // link — signature expiry equals the offer's own; the controller
     // additionally checks the claimant IS the queued registrant.

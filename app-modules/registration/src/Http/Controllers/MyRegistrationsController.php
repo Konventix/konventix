@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Http\Controllers;
 
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Registration\Actions\RequestSettlementAgain;
 use Konventix\Registration\Data\MyRegistrationData;
+use Konventix\Registration\Enums\PaymentStatus;
+use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Registration;
@@ -70,6 +75,30 @@ final class MyRegistrationsController
         ]);
     }
 
+    /**
+     * "Pay now" for a confirmed registration whose payable lapsed
+     * (ADR-0081 point 5). Same ownership rule as `show()`: another person
+     * gets a 403. The Action decides whether anything is owed; Commerce
+     * refuses a second payable, so pressing twice is harmless.
+     */
+    public function pay(Request $request, Registration $registration, RequestSettlementAgain $requestAgain): RedirectResponse
+    {
+        abort_unless(
+            $registration->registrant_user_id === (string) $request->user()->getAuthIdentifier(),
+            403,
+        );
+
+        if ($requestAgain->handle($registration) && Route::has('commerce.cart.show')) {
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Added to your cart — check out when you are ready.')]);
+
+            return to_route('commerce.cart.show');
+        }
+
+        Inertia::flash('toast', ['type' => 'info', 'message' => __('There is nothing to pay for this registration right now.')]);
+
+        return to_route('registration.mine.show', ['registration' => $registration->getKey()]);
+    }
+
     public function show(Request $request, Registration $registration): Response
     {
         abort_unless(
@@ -79,7 +108,13 @@ final class MyRegistrationsController
 
         $type = RegistrationType::query()->find($registration->registration_type_id);
 
+        $lapsed = $registration->status === RegistrationStatus::Confirmed
+            && $registration->payment_status === PaymentStatus::Pending
+            && $registration->payable_lapsed_at !== null
+            && $type?->settlement === RegistrationSettlement::Instant;
+
         return Inertia::render('registration/my/Show', [
+            'payAgainUrl' => $lapsed ? route('registration.mine.pay', ['registration' => $registration->getKey()], absolute: false) : null,
             'registration' => $this->present(Collection::make([$registration]))[0],
             // The billing block only renders when there is one: a free
             // registration was never asked for an address, and an empty
