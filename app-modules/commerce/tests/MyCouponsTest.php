@@ -181,3 +181,27 @@ it('gives an invoice-settled form its code field instead of the hint, and an ins
         ->get("/events/{$instant->event_id}/register/{$instant->id}")
         ->assertInertia(fn (AssertableInertia $page) => expect(myCouponsSlotProps($page)['mode'])->toBe('none'));
 });
+
+it('shows a switched-off or archived code as switched off, not expired', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+    myCouponsCode($me, 'OFF1', ['disabled_at' => now()]);
+    myCouponsCode($me, 'ARCH1', ['archived_at' => now()]);
+
+    $this->actingAs($me)
+        ->get('/my/coupons')
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page): void {
+            $rows = collect($page->toArray()['props']['coupons'])->pluck('status', 'code');
+
+            expect($rows['OFF1'])->toBe('switched_off')->and($rows['ARCH1'])->toBe('switched_off');
+        });
+});
+
+it('answers 404 on a host that resolves no brand', function (): void {
+    $this->withBrand();
+
+    $this->actingAs(User::factory()->create())
+        ->get('http://nowhere.example.test/my/coupons')
+        ->assertNotFound();
+});

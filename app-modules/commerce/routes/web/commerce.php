@@ -206,7 +206,11 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/my/orders/{order}', [MyOrdersController::class, 'show'])
         ->whereUlid('order')
         ->name('commerce.mine.show');
-    // #440: the person's own personal coupon codes (coupons spec §6). Same
-    // reasoning as the two above: `auth` only, ownership is the Query's.
+});
+
+// #440: the person's own personal coupon codes (coupons spec §6). Ownership is
+// the Query's, but the page is a brand page: `ensure-brand` runs first, so a
+// host that resolves no brand (admin, api) answers 404 (ADR-0080).
+Route::middleware(['ensure-brand', 'auth'])->group(function (): void {
     Route::get('/my/coupons', [MyCouponsController::class, 'index'])->name('commerce.my.coupons.index');
 });

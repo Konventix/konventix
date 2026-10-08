@@ -31,7 +31,7 @@ use Konventix\Platform\Targets\TargetDirectory;
  */
 final class MyCouponsController
 {
-    private const array STATUS_ORDER = ['usable' => 0, 'upcoming' => 1, 'used' => 2, 'expired' => 3];
+    private const array STATUS_ORDER = ['usable' => 0, 'upcoming' => 1, 'used' => 2, 'expired' => 3, 'switched_off' => 4];
 
     public function __construct(
         private readonly ValidateCouponCode $validate,

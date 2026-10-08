@@ -18,8 +18,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `status` — `usable`: `ValidateCouponCode::availablePersonalCodes()` named
  * it (usable now, a use left); `used`: not usable and the owner has used it
  * (`$code->uses`, the `counting()` count the controller loads); `upcoming`:
- * its coupon has not started and nothing switched it off; `expired`:
- * anything else — ended, switched off, archived or exhausted by others.
+ * its coupon has not started; `switched_off`: the code or its coupon is
+ * switched off or archived; `expired`: anything else — ended, or exhausted
+ * by others.
  * The cart decides what applies; this page never re-derives the limits.
  *
  * `appliesTo` is the targets' labels from Platform's `TargetDirectory`; a
@@ -54,10 +55,8 @@ final class MyCouponData extends Data
         $status = match (true) {
             $usable => 'usable',
             $uses > 0 => 'used',
-            $code->disabled_at === null
-                && $coupon->disabled_at === null
-                && $coupon->archived_at === null
-                && $coupon->starts_at->isAfter($now) => 'upcoming',
+            $code->disabled_at !== null || $coupon->disabled_at !== null || $coupon->archived_at !== null => 'switched_off',
+            $coupon->starts_at->isAfter($now) => 'upcoming',
             default => 'expired',
         };
 

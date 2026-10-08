@@ -21,6 +21,7 @@ const statusTone: Record<string, string> = {
     usable: 'bg-success/15 text-success',
     upcoming: 'bg-warning/15 text-warning-contrast',
     used: 'bg-subtle text-text',
+    switched_off: 'bg-subtle text-text-muted',
     expired: 'bg-subtle text-text-muted',
 };
 

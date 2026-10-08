@@ -181,6 +181,7 @@ export function myCouponCodeStatusLabel(status: string): string {
         usable: trans('Usable'),
         upcoming: trans('Upcoming'),
         used: trans('Used'),
+        switched_off: trans('Switched off'),
         expired: trans('Expired'),
     };
 
