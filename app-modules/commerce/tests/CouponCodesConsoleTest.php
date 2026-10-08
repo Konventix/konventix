@@ -10,6 +10,7 @@ use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\CouponRedemption;
+use Konventix\Commerce\Models\Order;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
@@ -233,7 +234,31 @@ it('refuses every code operation without the coupon permission', function (): vo
     expect(CouponCode::withoutBrandScope()->count())->toBe(0);
 });
 
-it('answers a give-back of a use that is not spent with a validation error', function (): void {
+it('offers give-back for a reserved use only while no order holds it', function (): void {
+    [$admin, $brand, $coupon] = couponCodesSetup();
+    $code = CouponCode::factory()->create(['brand_id' => $brand->getKey(), 'coupon_id' => $coupon->getKey(), 'code' => 'SHARED03', 'owner_user_id' => null]);
+    $base = [
+        'brand_id' => $brand->getKey(),
+        'coupon_id' => $coupon->getKey(),
+        'coupon_code_id' => $code->getKey(),
+        'state' => CouponRedemptionState::Reserved,
+        'discount_net' => '5.00',
+        'discount_gross' => '5.95',
+        'currency' => 'EUR',
+    ];
+    CouponRedemption::factory()->create($base + ['payer_user_id' => (string) Str::ulid(), 'order_id' => null, 'registration_id' => (string) Str::ulid(), 'created_at' => now()->subMinute()]);
+    CouponRedemption::factory()->create($base + ['payer_user_id' => (string) Str::ulid(), 'order_id' => Order::factory()->create()->getKey(), 'created_at' => now()]);
+
+    $rows = collect(
+        $this->actingAs($admin)->get(COUPON_CODES."/coupons/{$coupon->getKey()}/redemptions")->assertOk()->viewData('page')['props']['redemptions']['data'],
+    );
+
+    expect($rows->pluck('canGiveBack', 'orderId')->all())->toHaveCount(2)
+        ->and($rows->firstWhere('orderId', null)['canGiveBack'])->toBeTrue()
+        ->and($rows->whereNotNull('orderId')->first()['canGiveBack'])->toBeFalse();
+});
+
+it('answers a give-back of a reserved use that an order holds with a validation error', function (): void {
     [$admin, $brand, $coupon] = couponCodesSetup();
     $code = CouponCode::factory()->create(['brand_id' => $brand->getKey(), 'coupon_id' => $coupon->getKey(), 'code' => 'SHARED02', 'owner_user_id' => null]);
     $redemption = CouponRedemption::factory()->create([
@@ -241,6 +266,7 @@ it('answers a give-back of a use that is not spent with a validation error', fun
         'coupon_id' => $coupon->getKey(),
         'coupon_code_id' => $code->getKey(),
         'payer_user_id' => (string) Str::ulid(),
+        'order_id' => Order::factory()->create()->getKey(),
         'state' => CouponRedemptionState::Reserved,
         'discount_net' => '5.00',
         'discount_gross' => '5.95',

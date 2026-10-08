@@ -318,7 +318,7 @@ it('gives a spent use back by hand, keeps the row, names the operator and audits
         ->and($audit->context['reason'])->toBe('Event moved, goodwill');
 });
 
-it('refuses to give back a use that is not spent', function (): void {
+it('refuses to give back a reserved use that an order holds', function (): void {
     $brand = paidInvoiceBrand();
     $redemption = couponLifecycleRedemption(['order_id' => Order::factory()->create()->getKey()]);
     couponLifecycleAdmin($brand, [CommercePermission::ManageCoupons->value]);
@@ -327,6 +327,23 @@ it('refuses to give back a use that is not spent', function (): void {
         ->toThrow(ValidationException::class);
 
     expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Reserved);
+});
+
+it('frees a reserved use that no order holds, announces it and audits it', function (): void {
+    $brand = paidInvoiceBrand();
+    Event::fake([CouponRedemptionReleased::class]);
+    $redemption = couponLifecycleRedemption(['order_id' => null, 'registration_id' => (string) Str::ulid()]);
+    $admin = couponLifecycleAdmin($brand, [CommercePermission::ManageCoupons->value]);
+
+    $given = app(ActionDispatcher::class)->dispatch(GiveCouponUseBack::class, $redemption, 'Waitlist entry is dead');
+
+    expect($given->state)->toBe(CouponRedemptionState::Released)
+        ->and($given->released_reason)->toBe('Waitlist entry is dead')
+        ->and($given->released_by_user_id)->toBe($admin->getKey());
+
+    Event::assertDispatched(CouponRedemptionReleased::class, fn (CouponRedemptionReleased $event): bool => $event->redemptionId === $redemption->getKey() && $event->orderId === null);
+
+    expect(AuditLogEntry::query()->where('action', 'commerce.coupon.use-given-back')->sole()->subject_id)->toBe($redemption->getKey());
 });
 
 it('refuses GiveCouponUseBack without ManageCoupons, audited', function (): void {

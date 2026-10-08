@@ -242,7 +242,7 @@
     "On site": "Vor Ort",
     "One export per month, covering every brand of this operator: invoices and credit notes only — payments are booked by the advisor from the bank and provider statements.": "Ein Export pro Monat für alle Brands dieses Betreibers: nur Rechnungen und Gutschriften — Zahlungen bucht die Steuerberatung anhand der Bank- und Anbieterauszüge.",
     "One per line or separated by commas. Addresses without an account are listed afterwards, not invited.": "Eine pro Zeile oder mit Kommas getrennt. Adressen ohne Konto werden danach aufgelistet, nicht eingeladen.",
-    "Only a spent use can be given back.": "Nur eine eingelöste Einlösung kann zurückgegeben werden.",
+    "Only a spent use, or a reserved use that no order holds, can be given back.": "Nur eine eingelöste oder eine reservierte Einlösung ohne Bestellung kann zurückgegeben werden.",
     "Open": "Offen",
     "Open order": "Offene Bestellung",
     "Optional — ties this product to one edition, for display only.": "Optional — ordnet dieses Produkt einer Ausgabe zu, nur zur Anzeige.",

@@ -10,7 +10,6 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\GiveCouponUseBack;
 use Konventix\Commerce\Data\CouponRedemptionRowData;
-use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\CouponStatus;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponRedemption;
@@ -24,7 +23,7 @@ use Konventix\Platform\Users\UserDirectory;
 
 /**
  * A coupon's uses (coupons spec §9 "Redemptions tab", §7): order, person,
- * amount, state, and "Give use back" for a spent use — Task 6's
+ * amount, state, and "Give use back" for a spent use or an order-less reserved one — Task 6's
  * `GiveCouponUseBack`, audited there; the row stays.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
@@ -59,7 +58,7 @@ final class CouponRedemptionAdminController
                 state: $row->state->value,
                 releasedReason: $row->released_reason,
                 createdAt: $row->created_at->toIso8601String(),
-                canGiveBack: $row->state === CouponRedemptionState::Spent,
+                canGiveBack: GiveCouponUseBack::mayBeGivenBack($row),
             ))->toArray()),
         ]);
     }

@@ -19,10 +19,13 @@ use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
- * "Give use back" (spec §7, §9): an organiser returns a spent use by hand —
- * the order stands, the person may use the code again. Spent only: a reserved
- * use comes back on its own when its order or registration does not go
- * through, and a released one has nothing left to return.
+ * "Give use back" (spec §7, §9): an organiser returns a use by hand — the
+ * order stands, the person may use the code again. Two rows qualify: a spent
+ * one, and a reserved one that NO order holds (a registration or waitlist
+ * entry that may never end: a queue nobody is offered from, an approval
+ * nobody decides). A reserved use WITH an order stays refused — releasing it
+ * while the order can still be paid would let the use be spent twice; it
+ * comes back with its order. A released one has nothing left to return.
  *
  * Audited with the reason, and the row stays with `released_by_user_id` —
  * the person behind the actor (an API token's acting user, ADR-0073).
@@ -46,6 +49,13 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
 
     public function __construct(private readonly AuditRecorder $auditRecorder) {}
 
+    /** Shared with the console list, so the button and the rule never drift. */
+    public static function mayBeGivenBack(CouponRedemption $redemption): bool
+    {
+        return $redemption->state === CouponRedemptionState::Spent
+            || ($redemption->state === CouponRedemptionState::Reserved && $redemption->order_id === null);
+    }
+
     public function handle(CouponRedemption $redemption, string $reason): CouponRedemption
     {
         $actor = app(ActorContext::class)->current();
@@ -60,8 +70,8 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
         $released = DB::transaction(function () use ($redemption, $reason, $userId, &$events): CouponRedemption {
             $locked = CouponRedemption::withoutBrandScope()->whereKey($redemption->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->state !== CouponRedemptionState::Spent) {
-                throw ValidationException::withMessages(['reason' => __('Only a spent use can be given back.')]);
+            if (! self::mayBeGivenBack($locked)) {
+                throw ValidationException::withMessages(['reason' => __('Only a spent use, or a reserved use that no order holds, can be given back.')]);
             }
 
             $locked->forceFill([
