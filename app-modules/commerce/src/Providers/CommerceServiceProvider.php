@@ -104,6 +104,7 @@ use Konventix\Commerce\Settlement\Unzer\SdkUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerSettlementAdapter;
 use Konventix\Commerce\Storage\InvoiceStorageMigration;
+use Konventix\Commerce\Targets\ProductTargetProvider;
 use Konventix\Commerce\Targets\SettlementProviderTargetProvider;
 use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Commerce\WaitingRoom\ArrayWaitingRoomStore;
@@ -1758,6 +1759,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
             ),
         );
 
+        $registry->add(
+            new NavigationItem(
+                module: 'commerce',
+                label: 'Coupons',
+                url: '/admin/coupons',
+                icon: 'ticket-percent',
+                order: 28,
+                permission: Permission::ManageCoupons->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
         // The account menu (ADR-0044). No `permission`, and none is missing:
         // the menu renders only for a signed-in user and the controller
         // authorizes on ownership, which is not a capability anybody holds.
@@ -1785,5 +1798,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         $this->app->make(TargetDirectory::class)->register(
             $this->app->make(SettlementProviderTargetProvider::class),
         );
+
+        // Coupons spec §9: products and variants as coupon targets.
+        $this->app->make(TargetDirectory::class)->register(new ProductTargetProvider);
     }
 }

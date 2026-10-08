@@ -121,3 +121,46 @@ export function refundReasonLabels(): Record<
 export function refundReasonLabel(reason: string): string {
     return (refundReasonLabels() as Record<string, string>)[reason] ?? reason;
 }
+
+export function couponStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        active: trans('Active'),
+        scheduled: trans('Scheduled'),
+        expired: trans('Expired'),
+        switched_off: trans('Switched off'),
+        archived: trans('Archived'),
+    };
+
+    return labels[status] ?? status;
+}
+
+export function couponKindLabel(kind: string): string {
+    const labels: Record<string, string> = {
+        percent: trans('Percent off'),
+        amount_per_unit: trans('Amount off each'),
+        amount_per_order: trans('Amount off the order'),
+        target_price: trans('Fixed price each'),
+    };
+
+    return labels[kind] ?? kind;
+}
+
+export function couponTargetKindLabel(kind: string): string {
+    const labels: Record<string, string> = {
+        event: trans('Event'),
+        registration_type: trans('Registration type'),
+        product: trans('Product'),
+        product_variant: trans('Product variant'),
+    };
+
+    return labels[kind] ?? kind;
+}
+
+export function couponAudienceRuleLabel(rule: string): string {
+    const labels: Record<string, string> = {
+        event_audience: trans('Belongs to the event'),
+        event_attended: trans('Was checked in at the event'),
+    };
+
+    return labels[rule] ?? rule;
+}
