@@ -845,11 +845,13 @@ declare namespace Konventix {
                 | 'commerce.issue-refunds'
                 | 'commerce.issue-credit-notes'
                 | 'commerce.run-dunning'
-                | 'commerce.manage-vouchers'
+                | 'commerce.manage-coupons'
                 | 'commerce.manage-settlement-account'
+                | 'commerce.manage-brand-settings'
                 | 'commerce.export-bookkeeping'
                 | 'commerce.view-products'
-                | 'commerce.manage-products';
+                | 'commerce.manage-products'
+                | 'commerce.manage-waiting-room';
             export type PriceDisplay = 'net' | 'gross';
             export type RefundReason =
                 | 'customer-request'

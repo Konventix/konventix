@@ -787,13 +787,16 @@ data, not code (ADR-0013).
 
 The catalog covers: viewing orders and invoices, issuing and cancelling
 invoices, booking payments manually, issuing refunds and credit notes, running
-dunning, managing vouchers, connecting and managing the brand's settlement
+dunning, managing coupons, connecting and managing the brand's settlement
 account, viewing and managing the product catalogue, and exporting
 bookkeeping data. Manual payment booking and settlement account management
 are deliberately separate capabilities — one is day-to-day treasury work, the
 other changes where a brand's money goes. `commerce.shop-manager` (ADR-0045)
-is the shop's own starting role: the two product capabilities plus viewing
-orders, without invoicing, refunds or settlement access.
+is the shop's own starting role: the two product capabilities, the waiting-room settings and viewing
+orders, without invoicing, refunds or settlement access. Brand commerce
+settings (`commerce.manage-brand-settings`) are brand-holdable; settlement
+accounts and bookkeeping stay operator-only. Console credit-note PDFs follow
+`commerce.view-invoices`.
 
 ## Mail
 

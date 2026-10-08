@@ -386,13 +386,12 @@ it('403s an unsigned request for a credit note document', function (): void {
 });
 
 /**
- * An operator admin, optionally holding `ViewOrders` — the permission
- * `Admin\CreditNoteDocumentController` gates on (Commerce has no separate
- * "view credit notes" capability; the order admin page already lists
- * credit notes under this same gate). `$host` must be unique per call:
+ * An operator admin, optionally holding `ViewInvoices` — the capability
+ * `Admin\CreditNoteDocumentController` reads through `CreditNotesQuery`, the
+ * same one invoice PDFs use. `$host` must be unique per call:
  * `operators.admin_host` is unique (.ai/rules/tests.md).
  */
-function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): User
+function creditNoteDocOperatorAdmin(string $host, bool $withViewInvoices = true): User
 {
     // The brand the test made already belongs to an operator (BrandFactory): the
     // console admin must be that operator's, or the brand is a stranger's and
@@ -405,8 +404,8 @@ function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): 
 
     $permissions = ['platform.access-admin'];
 
-    if ($withViewOrders) {
-        $permissions[] = Permission::ViewOrders->value;
+    if ($withViewInvoices) {
+        $permissions[] = Permission::ViewInvoices->value;
     }
 
     foreach ($permissions as $name) {
@@ -414,7 +413,7 @@ function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): 
     }
 
     $role = Role::query()->create([
-        'name' => $withViewOrders ? 'Operator Admin' : 'Operator Without Orders',
+        'name' => $withViewInvoices ? 'Operator Admin' : 'Operator Without Invoices',
         'guard_name' => 'web',
         'brand_id' => $operator->getKey(),
     ]);
@@ -428,7 +427,7 @@ function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): 
     return $admin;
 }
 
-it('lets an operator with ViewOrders download the sealed credit note document', function (): void {
+it('lets an operator with ViewInvoices download the sealed credit note document', function (): void {
     $brand = $this->withBrand();
     Storage::fake('invoices');
     Mail::fake();
@@ -445,7 +444,7 @@ it('lets an operator with ViewOrders download the sealed credit note document', 
         ->assertHeader('content-disposition', 'attachment; filename='.$note->credit_note_number.'.pdf');
 });
 
-it('403s an operator without ViewOrders on the admin credit note document route', function (): void {
+it('403s an operator without ViewInvoices on the admin credit note document route', function (): void {
     $brand = $this->withBrand();
     Storage::fake('invoices');
     Mail::fake();
@@ -454,7 +453,7 @@ it('403s an operator without ViewOrders on the admin credit note document route'
     (new GenerateCreditNoteDocument($note->id, $brand->id))
         ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
-    $admin = creditNoteDocOperatorAdmin('admin.credit-note-docs-forbidden.test', withViewOrders: false);
+    $admin = creditNoteDocOperatorAdmin('admin.credit-note-docs-forbidden.test', withViewInvoices: false);
 
     $this->actingAs($admin)
         ->get('http://admin.credit-note-docs-forbidden.test/admin/credit-notes/'.$note->refresh()->getKey().'/document')

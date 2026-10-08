@@ -27,7 +27,7 @@ final class UpdateWaitingRoomSettings implements AuthorizesRows, AuthorizingActi
 
     public static function capability(): BackedEnum
     {
-        return Permission::ManageProducts;
+        return Permission::ManageWaitingRoom;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool

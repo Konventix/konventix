@@ -13,10 +13,9 @@ use Konventix\Platform\Authorization\Query;
 
 /**
  * The credit notes whose archived PDF a person may download from the
- * console (ADR-0031, ADR-0048 point 2). `ViewOrders` for now, the permission
- * `CreditNoteDocumentController` gated on because Commerce had no separate
- * credit-note capability; Task 9 of the ADR-0015 conversion moves it to
- * `ViewInvoices` (spec §5.2). A credit note of another brand is absent, so
+ * console (ADR-0031, ADR-0048 point 2). Gated on `ViewInvoices`, the
+ * capability invoice PDFs use: ADR-0045's Shop Manager, which views orders
+ * but does not invoice, does not download credit notes (spec §5.2). A credit note of another brand is absent, so
  * `findOrFail()` answers 404.
  *
  * Argument `[0]` is the list of brand ULIDs (the console passes
@@ -30,7 +29,7 @@ final class CreditNotesQuery implements Query
 {
     public static function capability(): BackedEnum
     {
-        return Permission::ViewOrders;
+        return Permission::ViewInvoices;
     }
 
     public function for(Actor $actor, mixed ...$arguments): Builder

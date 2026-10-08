@@ -150,7 +150,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
     /**
      * ADR-0045: the shop's own starting point — viewing and managing the
-     * catalogue plus the orders it produces, without every other Commerce
+     * catalogue and its waiting room plus the orders it produces, without every other Commerce
      * capability (invoicing, refunds, settlement accounts) a shop manager
      * has no business touching.
      *
@@ -164,6 +164,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'Shop Manager',
                 Permission::ViewProducts,
                 Permission::ManageProducts,
+                Permission::ManageWaitingRoom,
                 Permission::ViewOrders,
             ),
         ];

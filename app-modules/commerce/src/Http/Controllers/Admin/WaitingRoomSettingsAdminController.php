@@ -22,8 +22,8 @@ use Konventix\Platform\Models\Brand;
  * through `WaitingRoomSettingsQuery` (403 before 404), then
  * `UpdateWaitingRoomSettings` is dispatched; the dispatcher's brand guard
  * answers 404 for a brand outside the console scope. The capability is
- * `commerce.manage-products` — the one `CommerceWaitingRoomGate::guard()`
- * checks for the operator bypass — until Task 9.
+ * `commerce.manage-waiting-room`; the staff bypass in
+ * `CommerceWaitingRoomGate` stays on `commerce.manage-products`.
  */
 final class WaitingRoomSettingsAdminController
 {

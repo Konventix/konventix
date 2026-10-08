@@ -24,7 +24,9 @@ use Konventix\Platform\Models\Brand;
  * `UpdateCommerceBrandSettings` is dispatched; the dispatcher's brand guard
  * answers 404 for a brand outside the console scope. Deciding how long a
  * chargeback may go unpaid is treasury policy, not day-to-day shop work —
- * the capability is `commerce.manage-settlement-account` until Task 9.
+ * the capability is `commerce.manage-brand-settings`, brand policy a brand
+ * role may hold, unlike the settlement page's operator-only
+ * `commerce.manage-settlement-account`.
  */
 final class CommerceBrandSettingsAdminController
 {

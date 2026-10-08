@@ -16,10 +16,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Streams the archived ZUGFeRD document for an issued credit note
  * (ADR-0031, ADR-0048 point 2) — mirrors `InvoiceDocumentController`. The
- * credit note comes from `CreditNotesQuery` (capability `ViewOrders`, the
- * permission the order page's credit-note list is gated on, since Commerce
- * has no separate "view credit notes" capability; the ADR-0015 conversion
- * moves it to `ViewInvoices` in its permission task), narrowed to the
+ * credit note comes from `CreditNotesQuery` (gated on `ViewInvoices`, the
+ * capability invoice PDFs use: ADR-0045's Shop Manager, which views orders
+ * but does not invoice, does not download credit notes), narrowed to the
  * console scope: a credit note of another brand answers 404.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]

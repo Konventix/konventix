@@ -61,12 +61,12 @@ function waitingRoomConsoleOperator(): array
     $registrar = app(PermissionRegistrar::class);
     $registrar->setPermissionsTeamId($operator->getKey());
 
-    foreach (['platform.access-admin', 'platform.view-brands', 'commerce.manage-products'] as $name) {
+    foreach (['platform.access-admin', 'platform.view-brands', 'commerce.manage-waiting-room'] as $name) {
         PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
     }
 
     $role = Role::query()->create(['name' => 'Console Admin', 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
-    $role->givePermissionTo(['platform.access-admin', 'platform.view-brands', 'commerce.manage-products']);
+    $role->givePermissionTo(['platform.access-admin', 'platform.view-brands', 'commerce.manage-waiting-room']);
 
     $admin = User::factory()->create();
     $admin->assignRole($role);
@@ -768,7 +768,7 @@ it('validates the waiting room settings bounds', function (): void {
         ->assertSessionHasErrors(['admitPerInterval', 'admissionTtlMinutes']);
 });
 
-it('requires commerce.manage-products to save waiting room settings', function (): void {
+it('requires commerce.manage-waiting-room to save waiting room settings', function (): void {
     $operator = Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.waiting-room-perm.test'])->save();
 

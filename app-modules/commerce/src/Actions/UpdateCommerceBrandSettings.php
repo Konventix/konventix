@@ -28,7 +28,7 @@ final class UpdateCommerceBrandSettings implements AuthorizesRows, AuthorizingAc
 
     public static function capability(): BackedEnum
     {
-        return Permission::ManageSettlementAccount;
+        return Permission::ManageBrandSettings;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
