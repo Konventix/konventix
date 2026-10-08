@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\BookManualPayment;
@@ -18,6 +19,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -33,8 +35,6 @@ function manualCheckoutBrand(): Brand
 {
     $brand = test()->withBrand();
     $brand->operator()->associate(Operator::query()->first() ?? Operator::factory()->create())->save();
-    // Until ADR-0080 Task 4 removes the route gate.
-    test()->activateFeature('commerce:shop', $brand);
 
     return $brand;
 }
@@ -126,4 +126,66 @@ it('offers no payment account on the cart page of a manual-only brand, which is 
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('cart/Show')
             ->where('cart.accounts', []));
+});
+
+it('mails a manual cart payer no payment link and no reservation deadline', function (): void {
+    Queue::fake();
+    $brand = manualCheckoutBrand();
+    $user = orderMailsRecipient($brand->getKey());
+    manualCheckoutCart($brand, $user->getKey());
+
+    $this->actingAs($user)->post('/cart/choose', ['account' => SettlementAccount::PROVIDER_MANUAL]);
+    $this->actingAs($user)->post('/cart/checkout', ['account' => SettlementAccount::PROVIDER_MANUAL])
+        ->assertRedirectContains('/my/orders/');
+
+    $job = Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.order-confirmation',
+    )->sole();
+    $payload = $job->message->payload->toArray();
+
+    expect($payload['payUrl'])->toBeNull()
+        ->and($payload['reservationUntil'])->toBeNull();
+});
+
+it('refuses manual posted at checkout after a real account was chosen', function (): void {
+    $brand = manualCheckoutBrand();
+    $user = User::factory()->create();
+    manualCheckoutCart($brand, $user->getKey());
+    $account = cartCheckoutAccount();
+
+    $this->actingAs($user)->post('/cart/choose', ['account' => $account->getKey()])->assertRedirect('/cart/confirm');
+    $this->actingAs($user)->post('/cart/checkout', ['account' => SettlementAccount::PROVIDER_MANUAL])
+        ->assertSessionHasErrors('account');
+
+    expect(Order::query()->count())->toBe(0);
+});
+
+it('refuses manual at checkout once the brand connected an account between the steps', function (): void {
+    $brand = manualCheckoutBrand();
+    $user = User::factory()->create();
+    manualCheckoutCart($brand, $user->getKey());
+
+    $this->actingAs($user)->post('/cart/choose', ['account' => SettlementAccount::PROVIDER_MANUAL])->assertRedirect('/cart/confirm');
+    cartCheckoutAccount();
+
+    $this->actingAs($user)->post('/cart/checkout', ['account' => SettlementAccount::PROVIDER_MANUAL])
+        ->assertSessionHasErrors('account');
+
+    expect(Order::query()->count())->toBe(0);
+});
+
+it('reuses the same order when a manual cart is checked out again', function (): void {
+    $brand = manualCheckoutBrand();
+    $user = User::factory()->create();
+    $cart = manualCheckoutCart($brand, $user->getKey());
+
+    app(PlaceOrderFromCart::class)->handle($cart, null, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+    $again = app(PlaceOrderFromCart::class)->handle($cart->fresh(), null, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    $order = Order::query()->sole();
+
+    expect($order->status)->toBe(OrderStatus::Pending)
+        ->and($again->paymentId)->toBeNull()
+        ->and($again->url)->toContain($order->id);
 });

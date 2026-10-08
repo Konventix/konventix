@@ -127,7 +127,12 @@ final class SendOrderConfirmationOnOrderPlaced
                 // GitLab #5: an unpaid order's confirmation says where to pay
                 // it. `PayLink` owns the rule so this mail and the
                 // payment-failed one cannot point at different places.
-                payUrl: $this->payUrl($event->brandId, $order),
+                // ADR-0080 point 3: a cart checked out as instructed is
+                // booked by a person, and the organizer tells the payer how
+                // to pay — the mail offers no online payment link.
+                payUrl: $event->settlementProvider === SettlementAccount::PROVIDER_MANUAL
+                    ? null
+                    : $this->payUrl($event->brandId, $order),
             ),
             brandId: $event->brandId,
         ));

@@ -64,6 +64,8 @@ function orderMailsOperator(string $brandId, array $permissions = ['commerce.man
 
 it('sends the order confirmation when a cart order is placed, with lines and the reservation window', function (): void {
     $brand = $this->withBrand();
+    // ADR-0080 point 3: only a brand with a hosted checkout has a window.
+    cartCheckoutAccount();
     $payer = orderMailsRecipient($brand->id);
     Queue::fake();
 
