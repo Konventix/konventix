@@ -73,17 +73,59 @@ it('lets a brand override the repayment window, and the deadline follows it', fu
         ->toBe(now()->startOfDay()->addDays(21)->toDateString());
 });
 
-it('reads the setting on the admin host, where no brand is resolved', function (): void {
-    // The settlement-accounts page itself needs the settlement capability.
-    [$admin, $brand] = commerceSettingsOperator(['platform.access-admin', 'commerce.manage-settlement-account']);
+it('shows the payment-window card on the brand edit page, read through the settings Query (#434)', function (): void {
+    // A brand role's view of the console: it may see the brand and save its
+    // settings, and holds nothing of the operator-only settlement route.
+    [$admin, $brand] = commerceSettingsOperator(['platform.access-admin', 'platform.view-brands', 'commerce.manage-brand-settings']);
 
     CommerceBrandSettings::factory()->create(['brand_id' => $brand->id, 'reversal_repayment_days' => 14]);
 
     $this->actingAs($admin)
-        ->get('http://admin.commerce-settings.test/admin/settlement-accounts')
+        ->get('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/edit')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('brands.0.commerceSettings.reversalRepaymentDays', 14));
+            ->component('admin/brands/Edit')
+            ->has('settingsCards', 1)
+            ->where('settingsCards.0.component', 'commerce/admin/CommerceBrandSettingsCard')
+            ->where('settingsCards.0.props.brandId', $brand->id)
+            ->where('settingsCards.0.props.settings.reversalRepaymentDays', 14));
+});
+
+it('leaves the payment-window card off the brand edit page without the brand-settings capability (#434)', function (): void {
+    [$admin, $brand] = commerceSettingsOperator(['platform.access-admin', 'platform.view-brands', 'commerce.manage-settlement-account']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/edit')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('settingsCards', 0));
+});
+
+it('no longer carries the payment window on the settlement-accounts page (#434)', function (): void {
+    [$admin] = commerceSettingsOperator(['platform.access-admin', 'commerce.manage-settlement-account']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.commerce-settings.test/admin/settlement-accounts')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->missing('brands.0.commerceSettings'));
+});
+
+it('lets a brand role with only manage-brand-settings change its own brand, and 404s a sister brand (#434)', function (): void {
+    [, $brand] = commerceSettingsOperator();
+    $sister = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'sister-brand']);
+    $person = brandConsoleUser($brand, ['platform.access-admin', 'commerce.manage-brand-settings']);
+
+    $this->actingAs($person)
+        ->from('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/edit')
+        ->put('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/commerce-settings', ['reversalRepaymentDays' => 21])
+        ->assertRedirect('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/edit');
+
+    expect(app(RepaymentWindow::class)->daysFor($brand->id))->toBe(21);
+
+    $this->actingAs($person)
+        ->put('http://admin.commerce-settings.test/admin/brands/'.$sister->id.'/commerce-settings', ['reversalRepaymentDays' => 30])
+        ->assertNotFound();
+
+    expect(app(RepaymentWindow::class)->daysFor($sister->id))->toBe(RepaymentWindow::DEFAULT_DAYS);
 });
 
 it('saves a new repayment window from the console', function (): void {

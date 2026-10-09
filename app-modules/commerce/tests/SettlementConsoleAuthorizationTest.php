@@ -14,12 +14,10 @@ use Konventix\Commerce\Data\OnSiteDetailsData;
 use Konventix\Commerce\Data\SaveStripeSettingsData;
 use Konventix\Commerce\Data\UpdateSettlementAccountLabelData;
 use Konventix\Commerce\Models\BookkeepingSettings;
-use Konventix\Commerce\Models\CommerceBrandSettings;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\StripeSettings;
 use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
-use Konventix\Commerce\Queries\SettlementBrandSettingsQuery;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -282,7 +280,6 @@ it('asks every money-console Query for its own capability', function (): void {
 
     foreach ([
         [SettlementAccountsQuery::class, []],
-        [SettlementBrandSettingsQuery::class, []],
         [BookkeepingSettingsQuery::class, (string) Operator::factory()->create()->getKey()],
     ] as [$query, $argument]) {
         expect(fn () => $dispatcher->query($query, $argument))->toThrow(AuthorizationDenied::class);
@@ -300,19 +297,6 @@ it('narrows the settlement account Query to the brands it is given', function ()
     expect($dispatcher->query(SettlementAccountsQuery::class, app(ConsoleScope::class)->brandIds())->pluck('id')->all())->toBe([$mine->id])
         ->and($dispatcher->query(SettlementAccountsQuery::class, app(ConsoleScope::class)->brandIds())->find($foreign->id))->toBeNull()
         ->and($dispatcher->query(SettlementAccountsQuery::class, [])->count())->toBe(0);
-});
-
-it('narrows the brand settings Query to the brands it is given', function (): void {
-    [$operator, $admin, $brand] = settlementConsoleSetUp();
-    $foreignBrand = settlementConsoleForeignBrand('scx-foreign-settings');
-    CommerceBrandSettings::factory()->create(['brand_id' => $brand->getKey(), 'reversal_repayment_days' => 14]);
-    CommerceBrandSettings::factory()->create(['brand_id' => $foreignBrand->getKey(), 'reversal_repayment_days' => 30]);
-    settlementConsoleSignIn($operator, $admin);
-
-    $rows = app(ActionDispatcher::class)->query(SettlementBrandSettingsQuery::class, app(ConsoleScope::class)->brandIds())->get();
-
-    expect($rows->pluck('brand_id')->all())->toBe([(string) $brand->getKey()])
-        ->and($rows->first()->reversal_repayment_days)->toBe(14);
 });
 
 it('reads only the signed-in operator\'s bookkeeping settings row', function (): void {

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
 use Konventix\Commerce\Console\BrandsWithoutPayment;
@@ -26,6 +27,7 @@ use Konventix\Commerce\Console\VerifyInvoiceDocuments;
 use Konventix\Commerce\Console\WaitingRoomTick;
 use Konventix\Commerce\Coupons\CommerceCouponQuote;
 use Konventix\Commerce\Coupons\RegistrationCouponOffer;
+use Konventix\Commerce\Data\CommerceBrandSettingsData;
 use Konventix\Commerce\Data\RegistrationCartSettlementData;
 use Konventix\Commerce\Data\RegistrationSettlementData;
 use Konventix\Commerce\Data\ShopProductData;
@@ -85,6 +87,7 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
+use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
@@ -120,12 +123,15 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Features\BrandFeatureRegistry;
+use Konventix\Platform\Features\BrandSettingsCard;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -278,6 +284,39 @@ class CommerceServiceProvider extends ModuleServiceProvider
                         WaitingRoomSettings::forBrand($brand->getKey()),
                     )->toArray(),
                 ],
+            ),
+        );
+    }
+
+    /**
+     * The payment-window (repayment window) card on the brand edit page
+     * (#434, ADR-0057 point 4). It is a brand policy, so it lives where brand
+     * people work, not on the operator-only settlement-accounts page. The
+     * card shows only to a viewer who may save it
+     * (`UpdateCommerceBrandSettings`); the props are read through
+     * `CommerceBrandSettingsQuery`.
+     */
+    protected function registerBrandSettingsCards(): void
+    {
+        $this->app->make(BrandSettingsCardRegistry::class)->register(
+            new BrandSettingsCard(
+                component: 'commerce/admin/CommerceBrandSettingsCard',
+                props: static function (Brand $brand): ?array {
+                    $dispatcher = app(ActionDispatcher::class);
+
+                    if (! $dispatcher->can(UpdateCommerceBrandSettings::class, $brand)) {
+                        return null;
+                    }
+
+                    $row = $dispatcher
+                        ->query(CommerceBrandSettingsQuery::class, [(string) $brand->getKey()])
+                        ->first();
+
+                    return [
+                        'brandId' => $brand->getKey(),
+                        'settings' => CommerceBrandSettingsData::ofRow($row)->toArray(),
+                    ];
+                },
             ),
         );
     }
