@@ -6,6 +6,7 @@ import {
     noVatSmallBusiness,
     orderWithObligationToPay,
     taxNote,
+    withCents,
 } from './purchaseTexts';
 
 /**
@@ -88,5 +89,27 @@ describe('taxNote under the small-business scheme', () => {
         expect(taxNote('gross')).toBe('incl. VAT');
         expect(taxNote('net')).toBe('excl. VAT');
         expect(noVatSmallBusiness()).toBe('no VAT charged (§ 19 UStG)');
+    });
+});
+
+describe('withCents (#446)', () => {
+    it('pads a whole or one-decimal amount to cents', () => {
+        expect(withCents('15')).toBe('15.00');
+        expect(withCents('15.5')).toBe('15.50');
+    });
+
+    it('leaves an amount with cents or more decimals as the server sent it', () => {
+        expect(withCents('15.00')).toBe('15.00');
+        expect(withCents('12.6050')).toBe('12.6050');
+    });
+
+    it('pads the amount displayUnitAmount picks', () => {
+        expect(
+            displayUnitAmount({
+                unitAmountNet: '15',
+                unitAmountGross: '15.00',
+                priceDisplay: 'net',
+            }),
+        ).toBe('15.00');
     });
 });

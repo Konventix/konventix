@@ -124,7 +124,25 @@ export function displayUnitAmount(priced: {
     unitAmountGross: string;
     priceDisplay: 'gross' | 'net';
 }): string {
-    return priced.priceDisplay === 'gross'
-        ? priced.unitAmountGross
-        : priced.unitAmountNet;
+    return withCents(
+        priced.priceDisplay === 'gross'
+            ? priced.unitAmountGross
+            : priced.unitAmountNet,
+    );
+}
+
+/**
+ * A server amount with at least two decimals, so a net price declared as
+ * "15" prints as "15.00" beside a gross "15.00" (#446). String padding only:
+ * the browser still does no arithmetic on money (#3), and an amount with
+ * more decimals (a 4-decimal net unit price) is left as the server sent it.
+ */
+export function withCents(amount: string): string {
+    const [whole, fraction] = amount.split('.');
+
+    if (fraction === undefined) {
+        return `${whole}.00`;
+    }
+
+    return fraction.length < 2 ? `${whole}.${fraction.padEnd(2, '0')}` : amount;
 }
