@@ -211,7 +211,11 @@ it('keeps the reason for a dropped code through an Inertia prefetch until a real
     $this->actingAs($user)->post('/cart/coupons', ['code' => 'WEEKEND'])->assertSessionHasNoErrors();
     $code->coupon->forceFill(['disabled_at' => now()])->save();
 
-    $this->actingAs($user)->get('/cart', ['Purpose' => 'prefetch']);
+    // The prefetch response is cached client-side and shown on the click:
+    // it carries no notice, so the first real render shows it exactly once.
+    $this->actingAs($user)
+        ->get('/cart', ['Purpose' => 'prefetch'])
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.droppedCoupons', []));
 
     $this->actingAs($user)
         ->get('/cart')

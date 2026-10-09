@@ -151,8 +151,18 @@ final class AdmissionGdprHandler implements GdprHandler
             // accepted or refused, with the entry-condition outcomes an
             // accepted one carries (#329 final review M3). The admin who
             // wrote a console row is another person, so no actor here.
+            // Whose scan it was follows `holder_user_id`, as the attendance
+            // read does (#443): a transfer leaves earlier scans with the
+            // person scanned; only a row without a holder falls back to the
+            // admission's current owner.
             'check_ins' => CheckIn::withoutBrandScope()
-                ->whereIn('admission_id', $admissions->modelKeys())
+                ->where(function ($query) use ($subjectId, $admissions): void {
+                    $query->where('holder_user_id', $subjectId)
+                        ->orWhere(function ($query) use ($admissions): void {
+                            $query->whereNull('holder_user_id')
+                                ->whereIn('admission_id', $admissions->modelKeys());
+                        });
+                })
                 ->orderBy('scanned_at')
                 ->orderBy('id')
                 ->get()

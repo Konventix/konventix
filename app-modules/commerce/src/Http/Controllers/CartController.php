@@ -741,9 +741,14 @@ final class CartController
                 array_keys($notice),
                 array_values($notice),
             ));
-        } else {
-            $request->session()->forget($key);
+
+            // The prefetched response is cached by the client and shown on
+            // the click without a new request: it carries no notice, so the
+            // first real render shows it exactly once.
+            return [];
         }
+
+        $request->session()->forget($key);
 
         return array_map(
             static fn (string $code, CouponRefusal $refusal): array => ['code' => $code, 'refusal' => $refusal],
