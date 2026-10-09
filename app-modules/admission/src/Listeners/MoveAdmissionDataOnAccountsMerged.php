@@ -6,6 +6,7 @@ namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventPresence;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
@@ -13,7 +14,8 @@ use Konventix\Platform\Accounts\AccountMergeReport;
 /**
  * #285 (spec B8): the person's tickets move — the ones they hold and the
  * ones they bought, for themselves or for others — with the claim links
- * they used and their presence per event. No event is announced: every
+ * they used, the scans made on them (`check_ins.holder_user_id`, so attendance
+ * follows the person) and their presence per event. No event is announced: every
  * module that projects a holder (Platform's hub access, Resources,
  * Competition) moves its own copy on the same `AccountsMerged`.
  *
@@ -36,6 +38,8 @@ final class MoveAdmissionDataOnAccountsMerged
         $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
         $report->record(self::MODULE, 'Tickets bought', Admission::withoutBrandScope()->where('buyer_user_id', $from)->update(['buyer_user_id' => $to]));
         $report->record(self::MODULE, 'Claimed ticket links', AdmissionClaimLink::withoutBrandScope()->where('claimed_by_user_id', $from)->update(['claimed_by_user_id' => $to]));
+
+        $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
 
         $sharedEvents = EventPresence::withoutBrandScope()->where('user_id', $to)->pluck('event_id')->all();
 

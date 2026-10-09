@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Admission\Actions\RecordCheckIn;
 use Konventix\Admission\Audience\AdmissionEventAttendance;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\CheckInResult;
@@ -78,6 +79,35 @@ it('keeps the attendance after the ticket is revoked, and answers outside the br
     $ticket->forceFill(['state' => AdmissionState::Revoked])->save();
 
     $this->withBrand(Brand::factory()->create());
+
+    expect(app(EventAttendance::class)->attended($guest, $eventId))->toBeTrue();
+});
+
+it('keeps the attendance with the person who was scanned when the ticket changes hands afterwards (#443)', function (): void {
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $scanned = (string) Str::ulid();
+    $newHolder = (string) Str::ulid();
+    $ticket = eventAttendanceTicket($eventId, $scanned);
+
+    $checkIn = app(RecordCheckIn::class)->handle($ticket, $eventId, 'door-1', now());
+    expect($checkIn->fresh()->holder_user_id)->toBe($scanned);
+
+    $ticket->forceFill(['holder_user_id' => $newHolder])->save();
+
+    $attendance = app(EventAttendance::class);
+
+    expect($attendance->attended($scanned, $eventId))->toBeTrue()
+        ->and($attendance->attended($newHolder, $eventId))->toBeFalse();
+});
+
+it('falls back to the current holder for a scan nobody held at the time', function (): void {
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $guest = (string) Str::ulid();
+    $ticket = Admission::factory()->create(['event_id' => $eventId]);
+    eventAttendanceScan($ticket);
+    $ticket->forceFill(['holder_user_id' => $guest])->save();
 
     expect(app(EventAttendance::class)->attended($guest, $eventId))->toBeTrue();
 });

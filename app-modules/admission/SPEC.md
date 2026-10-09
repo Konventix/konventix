@@ -305,7 +305,8 @@ reading either.
   members through Identity; no model crosses.
 - **Attendance, for coupon audiences** (#440) — binds Platform's
   `Audience\EventAttendance` (`Audience\AdmissionEventAttendance`) from standing
-  check-in records, and its `AdmissionEventAudience` contributes holders to
+  check-in records (the person is `check_ins.holder_user_id`, stamped at the scan, so a
+  later transfer does not move attendance), and its `AdmissionEventAudience` contributes holders to
   `EventAudience::userIdsFor()`.
 
 ## Does not own
