@@ -6,10 +6,12 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Coupons\CouponCheck;
+use Konventix\Commerce\Coupons\CouponMissLimiter;
 use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartCouponCode;
@@ -33,6 +35,8 @@ use LogicException;
  * answered as valid and stores nothing. The cart row is locked first
  * (#233's order) so two quick applies cannot both take the next position;
  * a code is a cart write, so the hold slides like on every other.
+ * A refused code counts as a miss and too many lock the payer's code entry
+ * (`CouponMissLimiter`, spec §12).
  */
 final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
 {
@@ -42,6 +46,7 @@ final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
     public function __construct(
         private readonly CartPricing $cartPricing,
         private readonly ValidateCouponCode $validator,
+        private readonly CouponMissLimiter $misses,
     ) {}
 
     public static function capability(): BackedEnum
@@ -56,8 +61,17 @@ final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
         return $cart instanceof Cart && $this->mayActOnCartId($actor, (string) $cart->getKey());
     }
 
+    /**
+     * @throws ValidationException while the payer is locked out of code entry (spec §12)
+     */
     public function handle(Cart $cart, string $code): CouponCheck
     {
+        $payerId = (string) $cart->payer_user_id;
+
+        if ($this->misses->lockedForSeconds($payerId) > 0) {
+            throw ValidationException::withMessages(['code' => $this->misses->message($payerId)]);
+        }
+
         return DB::transaction(function () use ($cart, $code): CouponCheck {
             $locked = $this->lockCart((string) $cart->getKey());
 
@@ -84,6 +98,8 @@ final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
             );
 
             if (! $check->isValid()) {
+                $this->misses->miss((string) $locked->payer_user_id);
+
                 return $check;
             }
 
