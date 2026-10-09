@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('laravel-vue-i18n', () => ({
     trans: (key: string) => key,
+    getActiveLanguage: () => 'de',
 }));
 
 import OfferPrice from './OfferPrice.vue';
@@ -47,19 +48,19 @@ function shown(wrapper: ReturnType<typeof mountPrice>): string {
 describe('OfferPrice', () => {
     it('separates the currency from the §19 note', () => {
         expect(shown(mountPrice({}))).toBe(
-            '15.00 EUR no VAT charged (§ 19 UStG)',
+            '15,00 € no VAT charged (§ 19 UStG)',
         );
     });
 
     it('prints a net amount with cents', () => {
         expect(shown(mountPrice({ smallBusinessScheme: false }, 'net'))).toBe(
-            '15.00 EUR excl. VAT',
+            '15,00 € excl. VAT',
         );
     });
 
     it('keeps amount and currency on one line', () => {
         expect(mountPrice({}).find('.whitespace-nowrap').text()).toBe(
-            '15.00 EUR',
+            '15,00\u00a0€',
         );
     });
 });

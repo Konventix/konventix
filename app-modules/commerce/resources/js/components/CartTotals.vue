@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatMoney } from '@/lib/money';
 import { taxNote } from '@/lib/purchaseTexts';
 
 /**
@@ -23,7 +24,7 @@ defineProps<{
     <div class="flex flex-col gap-1 border-t border-border pt-4">
         <div class="flex items-center justify-between text-sm text-text-muted">
             <span>{{ $t('Subtotal') }}</span>
-            <span>{{ subtotalGross }} {{ currency }}</span>
+            <span>{{ formatMoney(subtotalGross, currency) }}</span>
         </div>
         <div
             v-for="coupon in coupons"
@@ -32,12 +33,12 @@ defineProps<{
             data-test="cart-totals-coupon"
         >
             <span>{{ $t('Discount (:code)', { code: coupon.code }) }}</span>
-            <span>−{{ coupon.discountGross }} {{ currency }}</span>
+            <span>{{ '−' + formatMoney(coupon.discountGross, currency) }}</span>
         </div>
         <div class="flex items-center justify-between font-semibold text-text">
             <span>{{ $t('Total') }}</span>
             <span>
-                {{ totalGross }} {{ currency }}
+                {{ formatMoney(totalGross, currency) }}
                 <span class="font-normal text-text-muted">
                     {{ taxNote('gross', smallBusinessScheme) }}
                 </span>
@@ -45,9 +46,8 @@ defineProps<{
         </div>
         <p v-if="!smallBusinessScheme" class="text-xs text-text-muted">
             {{
-                $t('includes :amount :currency tax', {
-                    amount: totalTax,
-                    currency,
+                $t('includes :amount tax', {
+                    amount: formatMoney(totalTax, currency),
                 })
             }}
         </p>

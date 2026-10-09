@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { displayUnitAmount, taxNote, withCents } from '@/lib/purchaseTexts';
+import { formatMoney } from '@/lib/money';
+import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 
 /**
  * What one offer costs, in words, wherever this module prints a price
@@ -48,7 +49,7 @@ const amount = computed<string | null>(() => {
     }
 
     if (props.endPrice === null) {
-        return withCents(props.price.unitAmountNet);
+        return props.price.unitAmountNet;
     }
 
     return displayUnitAmount({
@@ -69,7 +70,9 @@ const note = computed<string>(() =>
     <span>
         <template v-if="amount !== null">
             <span class="whitespace-nowrap">{{
-                props.endPrice ? `${amount} ${props.endPrice.currency}` : amount
+                props.endPrice
+                    ? formatMoney(amount, props.endPrice.currency)
+                    : amount
             }}</span>
             {{ ' ' }}
             <span class="font-normal text-text-muted">{{ note }}</span>

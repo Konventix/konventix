@@ -26,6 +26,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { formatMoney } from '@/lib/money';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import { bookPayment, index as ordersIndex } from '@/routes/admin/orders';
 import { orderColumns, reversalColumn } from './columns';
@@ -251,8 +252,14 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
                         <span class="font-medium">{{
                             bookingOrder?.invoice?.number ?? bookingOrder?.id
                         }}</span>
-                        ({{ bookingOrder?.totalGross }}
-                        {{ bookingOrder?.currency }}).
+                        ({{
+                            bookingOrder
+                                ? formatMoney(
+                                      bookingOrder.totalGross,
+                                      bookingOrder.currency,
+                                  )
+                                : ''
+                        }}).
                         {{
                             $t(
                                 'Registration will be notified and an on-payment confirmation completes immediately.',

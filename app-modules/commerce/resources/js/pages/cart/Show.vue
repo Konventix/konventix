@@ -6,6 +6,7 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
+import { formatMoney } from '@/lib/money';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { choose as chooseCartAccount } from '@/routes/commerce/cart';
 import {
@@ -206,9 +207,11 @@ const expiresInMinutes = computed<number | null>(() => {
                         }}</span>
                         <span class="text-sm text-text-muted">
                             {{
-                                $t(':amount :currency each', {
-                                    amount: line.unitAmountGross,
-                                    currency: cart.currency,
+                                $t(':amount each', {
+                                    amount: formatMoney(
+                                        line.unitAmountGross,
+                                        cart.currency,
+                                    ),
                                 })
                             }}
                             {{ taxNote('gross', cart.smallBusinessScheme) }}
@@ -284,7 +287,7 @@ const expiresInMinutes = computed<number | null>(() => {
                         <span
                             class="w-20 text-right text-sm font-medium text-text"
                         >
-                            {{ line.lineGross }} {{ cart.currency }}
+                            {{ formatMoney(line.lineGross, cart.currency) }}
                         </span>
 
                         <button

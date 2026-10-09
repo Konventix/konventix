@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ArrowRight } from '@lucide/vue';
+import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { show as showProduct } from '@/routes/commerce/shop';
 
@@ -62,10 +63,14 @@ const props = defineProps<{
                         <span
                             class="text-sm text-text-muted sm:max-w-[45%] sm:text-right"
                         >
-                            <span class="whitespace-nowrap"
-                                >{{ displayUnitAmount(product) }}
-                                {{ props.currency }}</span
-                            >
+                            <span class="whitespace-nowrap">{{
+                                props.currency
+                                    ? formatMoney(
+                                          displayUnitAmount(product),
+                                          props.currency,
+                                      )
+                                    : displayUnitAmount(product)
+                            }}</span>
                             {{
                                 taxNote(
                                     product.priceDisplay,

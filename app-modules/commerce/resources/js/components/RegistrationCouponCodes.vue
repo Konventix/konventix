@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { useRegistrationCouponCodes } from './useRegistrationCouponCodes';
 
 /**
@@ -234,14 +235,13 @@ async function applyTyped(): Promise<void> {
             role="status"
         >
             {{
-                $t(
-                    'Discount −:discount :currency · new total :total :currency',
-                    {
-                        discount: preview.discountGross,
-                        total: preview.totalGross,
-                        currency: props.currency,
-                    },
-                )
+                $t('Discount −:discount · new total :total', {
+                    discount: formatMoney(
+                        preview.discountGross,
+                        props.currency,
+                    ),
+                    total: formatMoney(preview.totalGross, props.currency),
+                })
             }}
         </p>
 

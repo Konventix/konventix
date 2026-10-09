@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
+import { formatMoney } from '@/lib/money';
 import { orderWithObligationToPay, taxNote } from '@/lib/purchaseTexts';
 import { consentListSignature } from '../pay/confirmation';
 import type { ConfirmationSlot } from '../pay/confirmation';
@@ -129,19 +130,21 @@ function checkout(): void {
                     class="flex items-center justify-between"
                 >
                     <span>{{ line.quantity }}× {{ line.label }}</span>
-                    <span
-                        >{{ line.lineGross }} {{ props.summary.currency }}</span
-                    >
+                    <span>{{
+                        formatMoney(line.lineGross, props.summary.currency)
+                    }}</span>
                 </div>
                 <template v-if="props.summary.coupons.length > 0">
                     <div
                         class="mt-2 flex items-center justify-between border-t border-border pt-2 text-text-muted"
                     >
                         <span>{{ $t('Subtotal') }}</span>
-                        <span
-                            >{{ props.summary.subtotalGross }}
-                            {{ props.summary.currency }}</span
-                        >
+                        <span>{{
+                            formatMoney(
+                                props.summary.subtotalGross,
+                                props.summary.currency,
+                            )
+                        }}</span>
                     </div>
                     <div
                         v-for="coupon in props.summary.coupons"
@@ -151,10 +154,13 @@ function checkout(): void {
                         <span>{{
                             $t('Discount (:code)', { code: coupon.code })
                         }}</span>
-                        <span
-                            >−{{ coupon.discountGross }}
-                            {{ props.summary.currency }}</span
-                        >
+                        <span>{{
+                            '−' +
+                            formatMoney(
+                                coupon.discountGross,
+                                props.summary.currency,
+                            )
+                        }}</span>
                     </div>
                 </template>
                 <div
@@ -162,8 +168,12 @@ function checkout(): void {
                 >
                     <span>{{ $t('Total') }}</span>
                     <span
-                        >{{ props.summary.totalGross }}
-                        {{ props.summary.currency }}
+                        >{{
+                            formatMoney(
+                                props.summary.totalGross,
+                                props.summary.currency,
+                            )
+                        }}
                         {{
                             taxNote('gross', props.summary.smallBusinessScheme)
                         }}</span
@@ -171,9 +181,11 @@ function checkout(): void {
                 </div>
                 <p class="text-xs text-text-muted">
                     {{
-                        $t('includes :amount :currency tax', {
-                            amount: props.summary.totalTax,
-                            currency: props.summary.currency,
+                        $t('includes :amount tax', {
+                            amount: formatMoney(
+                                props.summary.totalTax,
+                                props.summary.currency,
+                            ),
                         })
                     }}
                 </p>

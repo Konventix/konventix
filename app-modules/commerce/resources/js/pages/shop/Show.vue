@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
+import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { login } from '@/routes';
 import { store as storeCartLine } from '@/routes/commerce/cart/lines';
@@ -111,7 +112,12 @@ function addToCart(): void {
             </p>
 
             <p class="text-lg font-medium text-text">
-                {{ displayUnitAmount(props.product) }} {{ props.currency }}
+                {{
+                    formatMoney(
+                        displayUnitAmount(props.product),
+                        props.currency,
+                    )
+                }}
                 <span class="text-sm font-normal text-text-muted">
                     {{
                         taxNote(
@@ -145,8 +151,13 @@ function addToCart(): void {
                             — {{ $t('sold out') }}
                         </template>
                         <template v-else>
-                            — {{ variantAmount(variant) }}
-                            {{ props.currency }}
+                            —
+                            {{
+                                formatMoney(
+                                    variantAmount(variant),
+                                    props.currency,
+                                )
+                            }}
                             {{
                                 taxNote(
                                     props.product.priceDisplay,

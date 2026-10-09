@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseAccount } from '@/routes/commerce/pay';
@@ -167,14 +168,21 @@ const lastAttemptFailed = computed(
                         </Link>
                         <template v-else>{{ line.label }}</template>
                     </span>
-                    <span>{{ line.lineGross }} {{ props.order.currency }}</span>
+                    <span>{{
+                        formatMoney(line.lineGross, props.order.currency)
+                    }}</span>
                 </div>
                 <div
                     class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
                 >
                     <span>{{ $t('Total') }}</span>
                     <span
-                        >{{ props.order.totalGross }} {{ props.order.currency }}
+                        >{{
+                            formatMoney(
+                                props.order.totalGross,
+                                props.order.currency,
+                            )
+                        }}
                         {{
                             taxNote('gross', props.order.smallBusinessScheme)
                         }}</span
@@ -182,9 +190,11 @@ const lastAttemptFailed = computed(
                 </div>
                 <p class="text-xs text-text-muted">
                     {{
-                        $t('includes :amount :currency tax', {
-                            amount: props.order.totalTax,
-                            currency: props.order.currency,
+                        $t('includes :amount tax', {
+                            amount: formatMoney(
+                                props.order.totalTax,
+                                props.order.currency,
+                            ),
                         })
                     }}
                 </p>
