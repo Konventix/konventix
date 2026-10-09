@@ -469,7 +469,7 @@
     "This payment was reversed and is owed back until": "Diese Zahlung wurde zurückgebucht und ist erneut fällig bis",
     "This product has a variant still referenced by an order and cannot be deleted.": "Dieses Produkt hat eine Variante, auf die noch eine Bestellung verweist, und kann nicht gelöscht werden.",
     "This registration is waiting in your cart — check out there.": "Diese Anmeldung liegt in deinem Warenkorb — schließe sie dort ab.",
-    "Too many invalid codes. Please try again in :minutes minutes.": "Zu viele ungültige Codes. Bitte versuche es in :minutes Minuten erneut.",
+    "Too many invalid codes. Please try again in :count minute.|Too many invalid codes. Please try again in :count minutes.": "Zu viele ungültige Codes. Bitte versuche es in :count Minute erneut.|Zu viele ungültige Codes. Bitte versuche es in :count Minuten erneut.",
     "Total": "Summe",
     "Total (net)": "Summe (netto)",
     "Transfer": "Umbuchung",

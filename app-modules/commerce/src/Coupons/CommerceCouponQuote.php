@@ -160,7 +160,10 @@ final class CommerceCouponQuote implements CouponQuote
             $check = $this->validator->check($brandId, $code, $userId, $priced, $applied, $base->totalGross);
 
             if (! $check->isValid()) {
-                $this->misses->miss($userId);
+                if ($check->refusal === CouponRefusal::Unknown) {
+                    $this->misses->miss($userId);
+                }
+
                 $refusals[$code] = ($check->refusal ?? CouponRefusal::Unknown)->message();
 
                 continue;

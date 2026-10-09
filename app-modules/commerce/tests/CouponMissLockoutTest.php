@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Coupons\CouponMissLimiter;
@@ -166,4 +168,71 @@ it('counts every refused code of the registration form and locks the cart too', 
     expect(array_values($result->refusals)[0])->toBe('This code is not valid.')
         ->and(array_values($result->refusals)[2])->toContain('Too many invalid codes')
         ->and(app(CouponMissLimiter::class)->lockedForSeconds($userId))->toBeGreaterThan(0);
+});
+
+it('never counts a refusal of a code that exists, however often the form re-prices', function (): void {
+    paidInvoiceBrand();
+    $user = User::factory()->create();
+    $type = RegistrationType::factory()->invoiceSettled()->create();
+    $userId = (string) $user->getKey();
+    $coupon = Coupon::factory()->kind(CouponKind::Percent, '10.00')->create(['name' => 'Big order', 'min_order_gross' => '99999.00']);
+    CouponCode::factory()->forCoupon($coupon)->create(['code' => 'BIGORDER']);
+
+    foreach (range(1, 6) as $i) {
+        $result = RegistrationCouponCodes::quote($type, $userId, ['BIGORDER'], $i);
+        expect(array_values($result->refusals)[0])->not->toContain('Too many invalid codes')->not->toBe('This code is not valid.');
+    }
+
+    expect(app(CouponMissLimiter::class)->lockedForSeconds($userId))->toBe(0);
+});
+
+it('does not count a refused code of the cart that exists either', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->create();
+    missLockoutCart($brand, $user);
+    $coupon = Coupon::factory()->kind(CouponKind::Percent, '10.00')->create(['name' => 'Big order', 'min_order_gross' => '99999.00']);
+    CouponCode::factory()->forCoupon($coupon)->create(['code' => 'BIGORDER']);
+
+    foreach (range(1, 6) as $i) {
+        missLockoutMiss($this, $user, 'BIGORDER');
+    }
+
+    expect(app(CouponMissLimiter::class)->lockedForSeconds((string) $user->getKey()))->toBe(0);
+});
+
+it('says one minute in the singular during the last minute', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->create();
+    missLockoutCart($brand, $user);
+
+    foreach (range(1, 5) as $i) {
+        missLockoutMiss($this, $user, 'NOPE'.$i);
+    }
+
+    $this->travel(14 * 60 + 10)->seconds();
+    $this->actingAs($user)->post('/cart/coupons', ['code' => 'X'])
+        ->assertSessionHasErrors(['code' => 'Too many invalid codes. Please try again in 1 minute.']);
+});
+
+it('locks on a cache store that hands numbers back as strings, like phpredis', function (): void {
+    Cache::extend('stringy', fn () => Cache::repository(new class extends ArrayStore
+    {
+        public function get($key)
+        {
+            $value = parent::get($key);
+
+            return is_int($value) ? (string) $value : $value;
+        }
+    }));
+    config(['cache.stores.stringy' => ['driver' => 'stringy'], 'cache.default' => 'stringy']);
+    app()->forgetInstance(RateLimiter::class);
+    RateLimiter::clearResolvedInstance(RateLimiter::class);
+
+    $limiter = app(CouponMissLimiter::class);
+
+    foreach (range(1, 5) as $i) {
+        $limiter->miss('user-1');
+    }
+
+    expect($limiter->lockedForSeconds('user-1'))->toBeGreaterThan(0)->toBeLessThanOrEqual(900);
 });

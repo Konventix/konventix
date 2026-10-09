@@ -13,6 +13,7 @@ use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Coupons\CouponCheck;
 use Konventix\Commerce\Coupons\CouponMissLimiter;
 use Konventix\Commerce\Coupons\ValidateCouponCode;
+use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartCouponCode;
 use Konventix\Commerce\Models\Coupon;
@@ -98,7 +99,9 @@ final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
             );
 
             if (! $check->isValid()) {
-                $this->misses->miss((string) $locked->payer_user_id);
+                if ($check->refusal === CouponRefusal::Unknown) {
+                    $this->misses->miss((string) $locked->payer_user_id);
+                }
 
                 return $check;
             }

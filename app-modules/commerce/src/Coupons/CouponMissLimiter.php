@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Coupons;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * The short lockout after repeated wrong codes (coupons spec §12): a miss
- * counter per account, apart from the `coupon-apply` request throttle. Every
- * code a person types that is refused is one miss, whatever the reason — an
- * unknown code and somebody else's personal code count alike, so a lockout
- * says nothing about which codes exist. A valid code counts for nothing and
- * resets nothing. Five misses within fifteen minutes lock the account's code
+ * counter per account, apart from the `coupon-apply` request throttle. A miss
+ * is a code that does not exist for this person: `CouponRefusal::Unknown`,
+ * which covers an unknown code and somebody else's personal code alike, so a
+ * lockout says nothing about which codes exist. Refusals of a code that does
+ * exist (expired, exhausted, minimum order, per person, no eligible line, a
+ * switched-off code, ...) reveal nothing to a guesser and recur on every
+ * re-price of a form the buyer already filled in, so they never count. A valid
+ * code counts for nothing and resets nothing. Five misses within fifteen minutes lock the account's code
  * entry for fifteen minutes from the fifth; while locked, even a valid code
  * is turned away unchecked.
  *
@@ -35,9 +37,9 @@ final class CouponMissLimiter
      */
     public function lockedForSeconds(string $userId): int
     {
-        $until = Cache::get($this->lockKey($userId));
+        $lock = $this->lockKey($userId);
 
-        return is_int($until) ? max(0, $until - now()->getTimestamp()) : 0;
+        return RateLimiter::tooManyAttempts($lock, 1) ? max(0, RateLimiter::availableIn($lock)) : 0;
     }
 
     /**
@@ -48,7 +50,7 @@ final class CouponMissLimiter
         $key = $this->missKey($userId);
 
         if (RateLimiter::hit($key, self::WINDOW_SECONDS) >= self::MAX_MISSES) {
-            Cache::put($this->lockKey($userId), now()->getTimestamp() + self::LOCK_SECONDS, self::LOCK_SECONDS);
+            RateLimiter::hit($this->lockKey($userId), self::LOCK_SECONDS);
             RateLimiter::clear($key);
         }
     }
@@ -58,9 +60,10 @@ final class CouponMissLimiter
      */
     public function message(string $userId): string
     {
-        return __('Too many invalid codes. Please try again in :minutes minutes.', [
-            'minutes' => max(1, (int) ceil($this->lockedForSeconds($userId) / 60)),
-        ]);
+        return trans_choice(
+            'Too many invalid codes. Please try again in :count minute.|Too many invalid codes. Please try again in :count minutes.',
+            max(1, (int) ceil($this->lockedForSeconds($userId) / 60)),
+        );
     }
 
     private function missKey(string $userId): string
