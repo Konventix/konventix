@@ -61,6 +61,7 @@ function accountMergeSchemaAllowList(): array
         'competition_participant_profiles.user_id' => 'Competition\'s name read model of the account row itself, projected from UserRegistered / UserProfileUpdated: the closed account\'s name stays on its tombstone (MergeUserAccounts docblock) and the survivor has its own row; rosters point at the survivor once the team members move.',
         'competition_score_entries.rejected_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'competition_score_entries.verified_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'coupon_redemptions.released_by_user_id' => 'Actor column: records who gave the use back, stays on the closed account (spec B8 Stay).',
         'entrance_devices.created_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'game_ops_player_accounts.provider_user_id' => 'The game provider\'s own account id (Steam, Riot...), not a Konventix user.',
         'interaction_comments.moderated_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',

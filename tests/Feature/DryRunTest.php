@@ -12,6 +12,7 @@ use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Agenda\Models\EventSummary as AgendaEventSummary;
+use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
@@ -564,6 +565,17 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ->when($member !== null, fn (Builder $query) => $query->where('payer_user_id', $member->getKey()))
                 ->first(),
             $parameter === 'product' => Product::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
+            // The coupon screens (#440). `konventix:seed` defines no coupon —
+            // a discount is the organiser's own pricing decision, like the
+            // entry condition below — so this walk mints one rather than
+            // never walking the editor, codes, redemptions and CSV at all.
+            $parameter === 'coupon' => Coupon::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first()
+                ?? app(BrandContext::class)->withBrand(
+                    $brand,
+                    fn (): Coupon => Coupon::factory()->create(),
+                ),
             $parameter === 'invoice' => Invoice::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'account' => SettlementAccount::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
@@ -817,8 +829,9 @@ function dryRunIsConsoleRoute(RoutingRoute $route): bool
 
 /**
  * Route names that legitimately redirect rather than answer 200 during the
- * console walk, and why. The template editor's edit screen needs a brand
- * picked in the console shell (`ConsoleSelection`, ADR-0029) — the walk logs
+ * console walk, and why. The template editor's edit screen and the coupon
+ * editor's create screen need a brand picked in the console shell
+ * (`ConsoleSelection`, ADR-0029) — the walk logs
  * in and hits routes directly, never visiting `ConsoleSelectionController`
  * to make a pick, so the session carries no selection and the controller
  * redirects to the index with a toast rather than rendering. That is the
@@ -829,7 +842,7 @@ function dryRunIsConsoleRoute(RoutingRoute $route): bool
  */
 function dryRunConsoleRedirectAllowed(): array
 {
-    return ['admin.messages.templates.edit'];
+    return ['admin.coupons.create', 'admin.messages.templates.edit'];
 }
 
 /**
