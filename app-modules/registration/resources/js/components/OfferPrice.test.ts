@@ -63,4 +63,8 @@ describe('OfferPrice', () => {
             '15,00\u00a0€',
         );
     });
+
+    it('prints the declared net amount with cents when no end price is known', () => {
+        expect(shown(mountPrice(null))).toBe('15,00 excl. VAT');
+    });
 });

@@ -22,6 +22,12 @@ describe('formatMoney (#447)', () => {
         expect(plain(formatMoney('15.00', 'EUR'))).toBe('15,00 €');
     });
 
+    it('localises the bare number when no currency is known', () => {
+        expect(formatMoney('15', null)).toBe('15,00');
+        language.value = 'en';
+        expect(formatMoney('15', undefined)).toBe('15.00');
+    });
+
     it('prints English as €15.00', () => {
         language.value = 'en';
 

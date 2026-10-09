@@ -7,13 +7,13 @@ import { numberLocale } from '@/lib/numberLocale';
  * goes into `Intl` as that string: no Number() conversion, no arithmetic on
  * money in the browser (#3). At least two decimals, up to four so a 4-decimal
  * net unit price is not rounded. An unknown currency code falls back to the
- * plain "amount CODE" form.
+ * plain "amount CODE" form. Without a currency (an end price nobody could
+ * compute yet) the bare number is still localised ("15,00").
  */
-export function formatMoney(amount: string, currency: string): string {
+export function formatMoney(amount: string, currency?: string | null): string {
     try {
         return new Intl.NumberFormat(numberLocale(getActiveLanguage()), {
-            style: 'currency',
-            currency,
+            ...(currency ? { style: 'currency', currency } : {}),
             minimumFractionDigits: 2,
             maximumFractionDigits: 4,
         }).format(
@@ -22,6 +22,6 @@ export function formatMoney(amount: string, currency: string): string {
             amount as unknown as Intl.StringNumericLiteral,
         );
     } catch {
-        return `${amount} ${currency}`;
+        return currency ? `${amount} ${currency}` : amount;
     }
 }

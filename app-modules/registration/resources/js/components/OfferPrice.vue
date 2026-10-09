@@ -70,9 +70,7 @@ const note = computed<string>(() =>
     <span>
         <template v-if="amount !== null">
             <span class="whitespace-nowrap">{{
-                props.endPrice
-                    ? formatMoney(amount, props.endPrice.currency)
-                    : amount
+                formatMoney(amount, props.endPrice?.currency)
             }}</span>
             {{ ' ' }}
             <span class="font-normal text-text-muted">{{ note }}</span>

@@ -64,12 +64,10 @@ const props = defineProps<{
                             class="text-sm text-text-muted sm:max-w-[45%] sm:text-right"
                         >
                             <span class="whitespace-nowrap">{{
-                                props.currency
-                                    ? formatMoney(
-                                          displayUnitAmount(product),
-                                          props.currency,
-                                      )
-                                    : displayUnitAmount(product)
+                                formatMoney(
+                                    displayUnitAmount(product),
+                                    props.currency,
+                                )
                             }}</span>
                             {{
                                 taxNote(
