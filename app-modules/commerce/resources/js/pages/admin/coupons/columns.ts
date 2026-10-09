@@ -3,6 +3,7 @@ import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
 import { formatDate } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { edit as editCoupon } from '@/routes/admin/coupons';
 import { couponStatusLabel } from '../../../lib/labels';
 
@@ -70,7 +71,7 @@ export function couponColumns(): ColumnDef<CouponRow>[] {
                 h(
                     'span',
                     { class: 'tabular-nums' },
-                    `${row.discountGrossSpent} ${row.currency}`,
+                    formatMoney(row.discountGrossSpent, row.currency),
                 ),
         }),
         col.badge<CouponRow>('status', {

@@ -21,6 +21,7 @@ use Konventix\Commerce\Actions\RestoreCartLine;
 use Konventix\Commerce\Cart\ProductPageUrls;
 use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Coupons\CouponCheck;
+use Konventix\Commerce\Coupons\PricedCart;
 use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Data\AddToCartData;
 use Konventix\Commerce\Data\AvailableCouponData;
@@ -209,6 +210,7 @@ final class CartController
                 $priced,
                 $available,
                 $acceptsCodes,
+                $cart === null || $priced === null ? [] : $this->droppedNotice($request, $cart, $priced),
             )->toArray(),
         ]);
     }
@@ -436,7 +438,7 @@ final class CartController
                 ),
                 'droppedCoupons' => array_map(
                     static fn (array $dropped): array => DroppedCouponData::ofDropped($dropped['code'], $dropped['refusal'])->toArray(),
-                    $priced->dropped,
+                    $this->droppedNotice($request, $cart, $priced),
                 ),
                 'lines' => array_values($lines->values()->map(fn (CartLine $line): array => [
                     'label' => $line->label,
@@ -711,6 +713,50 @@ final class CartController
      * Landing on step one, or finishing, clears both halves of what step one
      * collected (D-CPL-07).
      */
+    /**
+     * The codes dropped from this cart that the buyer has not yet seen, with
+     * their reasons (#443). Pricing removes a dead code on the first read, so
+     * a GET that is not a real page view — an Inertia prefetch, a second tab —
+     * would swallow the reason. Every drop is parked in the session and only
+     * a real (non-prefetch) render clears it.
+     *
+     * @return list<array{code: string, refusal: CouponRefusal}>
+     */
+    private function droppedNotice(Request $request, Cart $cart, PricedCart $priced): array
+    {
+        $key = 'commerce.cart.'.$cart->getKey().'.dropped';
+        $notice = [];
+
+        foreach ($request->session()->get($key, []) as $entry) {
+            $notice[$entry['code']] = CouponRefusal::from($entry['refusal']);
+        }
+
+        foreach ($priced->dropped as $dropped) {
+            $notice[$dropped['code']] = $dropped['refusal'];
+        }
+
+        if ($request->header('Purpose') === 'prefetch') {
+            $request->session()->put($key, array_map(
+                static fn (string $code, CouponRefusal $refusal): array => ['code' => $code, 'refusal' => $refusal->value],
+                array_keys($notice),
+                array_values($notice),
+            ));
+
+            // The prefetched response is cached by the client and shown on
+            // the click without a new request: it carries no notice, so the
+            // first real render shows it exactly once.
+            return [];
+        }
+
+        $request->session()->forget($key);
+
+        return array_map(
+            static fn (string $code, CouponRefusal $refusal): array => ['code' => $code, 'refusal' => $refusal],
+            array_keys($notice),
+            array_values($notice),
+        );
+    }
+
     private function forgetCheckoutState(Request $request, Cart $cart): void
     {
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $cart->getKey());

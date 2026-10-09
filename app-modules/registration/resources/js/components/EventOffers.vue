@@ -55,6 +55,16 @@ const props = defineProps<{
 }>();
 
 const headingId = useId();
+
+/*
+ * #446: on a phone the price sits under the name, and from `sm` it stands
+ * beside it in a capped column that wraps. A `shrink-0 whitespace-nowrap`
+ * price grew wider than the card with the §19 UStG note and covered the name.
+ */
+const OFFER_BODY =
+    'flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4';
+const OFFER_NAME = 'flex min-w-0 flex-col gap-0.5 sm:flex-1';
+const OFFER_PRICE = 'text-sm text-text-muted sm:max-w-[45%] sm:text-right';
 </script>
 
 <template>
@@ -74,23 +84,25 @@ const headingId = useId();
                     :href="offer.url"
                     class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat transition hover:border-accent"
                 >
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="font-medium text-text">
-                            {{ offer.name }}
+                    <span :class="OFFER_BODY">
+                        <span :class="OFFER_NAME">
+                            <span class="font-medium break-words text-text">
+                                {{ offer.name }}
+                            </span>
+                            <span
+                                v-if="offer.requiresApproval"
+                                class="text-sm text-text-muted"
+                            >
+                                {{ $t('Reviewed before it is confirmed') }}
+                            </span>
                         </span>
-                        <span
-                            v-if="offer.requiresApproval"
-                            class="text-sm text-text-muted"
-                        >
-                            {{ $t('Reviewed before it is confirmed') }}
-                        </span>
-                    </span>
 
-                    <OfferPrice
-                        :price="offer.price"
-                        :end-price="offer.endPrice"
-                        class="shrink-0 text-sm whitespace-nowrap text-text-muted"
-                    />
+                        <OfferPrice
+                            :price="offer.price"
+                            :end-price="offer.endPrice"
+                            :class="OFFER_PRICE"
+                        />
+                    </span>
 
                     <ArrowRight class="size-4 shrink-0 text-text-muted" />
                 </Link>
@@ -99,30 +111,34 @@ const headingId = useId();
                     v-else
                     class="flex items-center gap-4 rounded-surfaces edge-surfaces-dashed border-border p-4"
                 >
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="font-medium text-text">
-                            {{ offer.name }}
+                    <span :class="OFFER_BODY">
+                        <span :class="OFFER_NAME">
+                            <span class="font-medium break-words text-text">
+                                {{ offer.name }}
+                            </span>
+                            <span class="text-sm text-text-muted">
+                                <template v-if="offer.salesStart">
+                                    {{ $t('Sale starts') }}
+                                    <time :datetime="offer.salesStart">
+                                        {{
+                                            formatDateTime(offer.salesStart, {
+                                                dateStyle: 'long',
+                                            })
+                                        }}
+                                    </time>
+                                </template>
+                                <template v-else>{{
+                                    $t('Not on sale')
+                                }}</template>
+                            </span>
                         </span>
-                        <span class="text-sm text-text-muted">
-                            <template v-if="offer.salesStart">
-                                {{ $t('Sale starts') }}
-                                <time :datetime="offer.salesStart">
-                                    {{
-                                        formatDateTime(offer.salesStart, {
-                                            dateStyle: 'long',
-                                        })
-                                    }}
-                                </time>
-                            </template>
-                            <template v-else>{{ $t('Not on sale') }}</template>
-                        </span>
-                    </span>
 
-                    <OfferPrice
-                        :price="offer.price"
-                        :end-price="offer.endPrice"
-                        class="shrink-0 text-sm whitespace-nowrap text-text-muted"
-                    />
+                        <OfferPrice
+                            :price="offer.price"
+                            :end-price="offer.endPrice"
+                            :class="OFFER_PRICE"
+                        />
+                    </span>
                 </div>
             </li>
         </ul>

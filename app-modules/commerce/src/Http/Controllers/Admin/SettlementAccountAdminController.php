@@ -15,7 +15,6 @@ use Konventix\Commerce\Actions\SaveStripeSettings;
 use Konventix\Commerce\Actions\UpdateSettlementAccountDetails;
 use Konventix\Commerce\Actions\UpdateSettlementAccountLabel;
 use Konventix\Commerce\Data\BankTransferDetailsData;
-use Konventix\Commerce\Data\CommerceBrandSettingsData;
 use Konventix\Commerce\Data\ConnectBankTransferData;
 use Konventix\Commerce\Data\ConnectOnSiteData;
 use Konventix\Commerce\Data\OnSiteDetailsData;
@@ -25,7 +24,6 @@ use Konventix\Commerce\Data\UpdateSettlementAccountLabelData;
 use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
-use Konventix\Commerce\Queries\SettlementBrandSettingsQuery;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
@@ -48,7 +46,7 @@ use Konventix\Platform\Slots\SlotRegistry;
  * route is deliberately not day-to-day treasury work.
  *
  * Dispatcher-only (ADR-0015, Commerce spec §3.1): reads go through
- * `SettlementAccountsQuery` and `SettlementBrandSettingsQuery`, writes through
+ * `SettlementAccountsQuery`, writes through
  * the six settlement Actions, whose capability and row rule the dispatcher
  * checks. Each method opens with a Query, which is the capability check, so a
  * person without it is told 403 before any 422 or 404, as `Gate::authorize`
@@ -85,11 +83,6 @@ class SettlementAccountAdminController
             ->get()
             ->groupBy('brand_id');
 
-        // ADR-0057 point 4: how long a payer has to put back money that was
-        // reversed. A brand that never opened the form has no row; `ofRow()`
-        // answers its defaults.
-        $brandSettings = $dispatcher->query(SettlementBrandSettingsQuery::class, $scope->brandIds())->get()->keyBy('brand_id');
-
         return Inertia::render('admin/settlement-accounts/Index', [
             // #222: this is where an operator switches a brand's selling on,
             // and a brand whose checkout resolves no AGB and no
@@ -115,7 +108,7 @@ class SettlementAccountAdminController
             // selected brand's card comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
             'brands' => $selection->selectedFirst($scope->brands())
-                ->map(function (Brand $brand) use ($accounts, $brandSettings, $offered): array {
+                ->map(function (Brand $brand) use ($accounts, $offered): array {
                     $brandAccounts = $accounts->get((string) $brand->getKey()) ?? collect();
 
                     return [
@@ -129,9 +122,6 @@ class SettlementAccountAdminController
                             SettlementProviders::CONNECTABLE,
                             $brandAccounts->pluck('provider')->all(),
                         )),
-                        'commerceSettings' => CommerceBrandSettingsData::ofRow(
-                            $brandSettings->get((string) $brand->getKey()),
-                        )->toArray(),
                         // ADR-0081 point 3: nothing a payer can choose, so paid
                         // registrations and products cannot be checked out here.
                         'takesNoPayment' => $offered->forBrand((string) $brand->getKey())->isEmpty(),

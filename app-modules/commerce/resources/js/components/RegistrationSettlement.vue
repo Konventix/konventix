@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { CreditCard, FileText, ShoppingCart } from '@lucide/vue';
 import { computed } from 'vue';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { orderStatusLabel } from '../lib/labels';
 
 /**
@@ -93,7 +94,7 @@ const reversed = computed(
             class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <span class="text-lg font-medium">
-                {{ props.cart.totalGross }} {{ props.cart.currency }}
+                {{ formatMoney(props.cart.totalGross, props.cart.currency) }}
             </span>
 
             <p
@@ -200,8 +201,12 @@ const reversed = computed(
             class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <span class="text-lg font-medium">
-                {{ props.settlement.totalGross }}
-                {{ props.settlement.currency }}
+                {{
+                    formatMoney(
+                        props.settlement.totalGross,
+                        props.settlement.currency,
+                    )
+                }}
             </span>
             <span
                 class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"

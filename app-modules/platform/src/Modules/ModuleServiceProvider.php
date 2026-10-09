@@ -59,6 +59,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerHub();
         $this->registerFeatures();
         $this->registerBrandFeatures();
+        $this->registerBrandSettingsCards();
         $this->registerCookies();
         $this->registerBlockTypes();
         $this->registerSubjectTypes();
@@ -276,6 +277,13 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * page's Features card has something to list.
      */
     protected function registerBrandFeatures(): void {}
+
+    /**
+     * Settings cards this module adds to the brand edit page with no
+     * Pennant feature behind them, declared with Platform's
+     * `BrandSettingsCardRegistry` (#434).
+     */
+    protected function registerBrandSettingsCards(): void {}
 
     /**
      * Cookies this module sets on the visitor's device, declared for the

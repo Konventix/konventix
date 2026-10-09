@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ArrowRight } from '@lucide/vue';
+import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { show as showProduct } from '@/routes/commerce/shop';
 
@@ -43,28 +44,38 @@ const props = defineProps<{
                     :href="showProduct(product.slug).url"
                     class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat transition hover:border-accent"
                 >
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="font-medium text-text">
-                            {{ product.name }}
-                        </span>
-                        <span
-                            v-if="product.soldOut"
-                            class="text-sm text-danger"
-                        >
-                            {{ $t('Sold out') }}
-                        </span>
-                    </span>
-
+                    <!-- #446: price under the name on a phone, a capped wrapping column from `sm`. -->
                     <span
-                        class="shrink-0 text-sm whitespace-nowrap text-text-muted"
+                        class="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4"
                     >
-                        {{ displayUnitAmount(product) }} {{ props.currency }}
-                        {{
-                            taxNote(
-                                product.priceDisplay,
-                                product.smallBusinessScheme,
-                            )
-                        }}
+                        <span class="flex min-w-0 flex-col gap-0.5 sm:flex-1">
+                            <span class="font-medium break-words text-text">
+                                {{ product.name }}
+                            </span>
+                            <span
+                                v-if="product.soldOut"
+                                class="text-sm text-danger"
+                            >
+                                {{ $t('Sold out') }}
+                            </span>
+                        </span>
+
+                        <span
+                            class="text-sm text-text-muted sm:max-w-[45%] sm:text-right"
+                        >
+                            <span class="whitespace-nowrap">{{
+                                formatMoney(
+                                    displayUnitAmount(product),
+                                    props.currency,
+                                )
+                            }}</span>
+                            {{
+                                taxNote(
+                                    product.priceDisplay,
+                                    product.smallBusinessScheme,
+                                )
+                            }}
+                        </span>
                     </span>
 
                     <ArrowRight

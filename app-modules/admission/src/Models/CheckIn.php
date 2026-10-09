@@ -22,6 +22,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * its own read model fed by Admission's events — never by reading these
  * tables. Carrying the id here is what lets the emitted events carry it.
  *
+ * `holder_user_id` is who held the ticket at the scan (#443): attendance
+ * belongs to that person and does not move when the ticket is transferred
+ * later. Null on a rejection and on a scan of a ticket nobody held.
+ *
  * `scanned_at` and `synced_at` are separate because the offline client
  * (ADR-0033) buffers: a scan can reach the server minutes or hours after it
  * happened, and the audit trail has to say when the person actually walked in.
@@ -37,6 +41,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $brand_id
  * @property string|null $admission_id
  * @property string|null $registration_id
+ * @property string|null $holder_user_id
  * @property string|null $checkpoint_id
  * @property string|null $device_id
  * @property string|null $actor_user_id
@@ -68,6 +73,7 @@ class CheckIn extends Model
     protected $fillable = [
         'admission_id',
         'registration_id',
+        'holder_user_id',
         'checkpoint_id',
         'device_id',
         'event_day_id',

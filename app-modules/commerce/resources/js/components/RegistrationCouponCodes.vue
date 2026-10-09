@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { useRegistrationCouponCodes } from './useRegistrationCouponCodes';
 
 /**
@@ -79,6 +80,20 @@ onMounted(() =>
 onBeforeUnmount(() =>
     root.value?.closest('form')?.removeEventListener('input', onFormInput),
 );
+
+// Every refusal, not the first: the local one (lines split on \n) or the
+// submission's per-code `couponCodes.N` errors (plus a bare `couponCodes`).
+const messages = computed<string[]>(() => {
+    if (error.value !== null) {
+        return error.value.split('\n');
+    }
+
+    return Object.entries(props.errors)
+        .filter(
+            ([key]) => key === 'couponCodes' || key.startsWith('couponCodes.'),
+        )
+        .map(([, message]) => message);
+});
 
 async function applyTyped(): Promise<void> {
     if (await apply(typed.value)) {
@@ -220,17 +235,21 @@ async function applyTyped(): Promise<void> {
             role="status"
         >
             {{
-                $t(
-                    'Discount −:discount :currency · new total :total :currency',
-                    {
-                        discount: preview.discountGross,
-                        total: preview.totalGross,
-                        currency: props.currency,
-                    },
-                )
+                $t('Discount −:discount · new total :total', {
+                    discount: formatMoney(
+                        preview.discountGross,
+                        props.currency,
+                    ),
+                    total: formatMoney(preview.totalGross, props.currency),
+                })
             }}
         </p>
 
-        <InputError :message="error ?? props.errors.couponCodes" />
+        <InputError
+            v-for="message in messages"
+            :key="message"
+            :message="message"
+            data-test="registration-coupon-error"
+        />
     </div>
 </template>

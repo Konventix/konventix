@@ -19,6 +19,7 @@ use Konventix\Platform\Data\MediaItemData;
 use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Features\BrandFeatureRegistry;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Media\MediaAccess;
@@ -98,7 +99,7 @@ class BrandAdminController
         return to_route('admin.brands.index');
     }
 
-    public function edit(Brand $brand, ModuleGate $gate, MediaLibrary $library, BrandFeatureRegistry $features): Response
+    public function edit(Brand $brand, ModuleGate $gate, MediaLibrary $library, BrandFeatureRegistry $features, BrandSettingsCardRegistry $cards): Response
     {
         Gate::authorize(Permission::ViewBrands->value);
         $this->ensureBrandVisible($brand);
@@ -158,6 +159,9 @@ class BrandAdminController
                     brand: $brand,
                 )->toArray())
                 ->all(),
+            // Cards a module adds without a feature behind them; each module
+            // decides per viewer whether its card shows (#434).
+            'settingsCards' => $cards->for($brand),
         ]);
     }
 

@@ -4,6 +4,7 @@ import { FileText } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { show as showOrder } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
 import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
@@ -89,7 +90,7 @@ function formatPlacedOn(value: string): string {
                             {{ orderStatusLabel(order.status) }}
                         </span>
                         <span class="text-sm font-medium text-text">
-                            {{ order.totalGross }} {{ order.currency }}
+                            {{ formatMoney(order.totalGross, order.currency) }}
                         </span>
                     </span>
 
@@ -124,9 +125,9 @@ function formatPlacedOn(value: string): string {
                                 </Link>
                                 <span v-else>{{ line.label }}</span>
                             </span>
-                            <span
-                                >{{ line.lineGross }} {{ order.currency }}</span
-                            >
+                            <span>{{
+                                formatMoney(line.lineGross, order.currency)
+                            }}</span>
                         </li>
                     </ul>
                 </div>

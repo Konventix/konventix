@@ -43,6 +43,7 @@ type Props = {
     modules: { module: string; active: boolean }[];
     alwaysOn: string[];
     features: Konventix.Platform.Data.BrandFeatureData[];
+    settingsCards: { component: string; props: Record<string, unknown> }[];
 };
 
 const props = defineProps<Props>();
@@ -496,6 +497,21 @@ const alwaysOnModuleNames = computed(() =>
                         resolveRegisteredComponent(entry.settingsComponent)
                     "
                     v-bind="entry.settingsProps ?? {}"
+                />
+            </template>
+
+            <!--
+                A module's settings card with no feature behind it (#434):
+                the module already decided the viewer may see it.
+            -->
+            <template
+                v-for="card in props.settingsCards"
+                :key="`settings-card-${card.component}`"
+            >
+                <component
+                    :is="resolveRegisteredComponent(card.component)"
+                    v-if="resolveRegisteredComponent(card.component)"
+                    v-bind="card.props"
                 />
             </template>
         </div>

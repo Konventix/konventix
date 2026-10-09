@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCalendarDate } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 
 /**
  * "How to pay" for a bank transfer (ADR-0071 point 5, spec §5.1): the
@@ -80,8 +81,12 @@ async function copy(what: string, value: string): Promise<void> {
 
                     <dt class="text-text-muted">{{ $t('Amount') }}</dt>
                     <dd class="font-semibold">
-                        {{ props.instructions.amount }}
-                        {{ props.instructions.currency }}
+                        {{
+                            formatMoney(
+                                props.instructions.amount,
+                                props.instructions.currency,
+                            )
+                        }}
                     </dd>
 
                     <template v-if="props.instructions.dueOn">

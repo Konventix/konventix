@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { formatMoney } from '@/lib/money';
 import { refund } from '@/routes/admin/orders';
 import { refundReasonLabels } from '../../lib/labels';
 
@@ -300,9 +301,11 @@ function returnFocus(): void {
                             value="whole"
                         />
                         {{
-                            $t('The whole order (:amount :currency)', {
-                                amount: order.totalGross,
-                                currency: order.currency,
+                            $t('The whole order (:amount)', {
+                                amount: formatMoney(
+                                    order.totalGross,
+                                    order.currency,
+                                ),
                             })
                         }}
                     </label>
@@ -351,11 +354,13 @@ function returnFocus(): void {
                             <p class="text-sm text-text-muted">
                                 {{
                                     $t(
-                                        ':quantity × :amount :currency net · :rate % VAT',
+                                        ':quantity × :amount net · :rate % VAT',
                                         {
                                             quantity: String(line.quantity),
-                                            amount: line.unitAmountNet,
-                                            currency: order.currency,
+                                            amount: formatMoney(
+                                                line.unitAmountNet,
+                                                order.currency,
+                                            ),
                                             rate: line.taxRate,
                                         },
                                     )
@@ -490,9 +495,11 @@ function returnFocus(): void {
                         </template>
                         <template v-else>
                             {{
-                                $t('Refund :amount :currency', {
-                                    amount: order.totalGross,
-                                    currency: order.currency,
+                                $t('Refund :amount', {
+                                    amount: formatMoney(
+                                        order.totalGross,
+                                        order.currency,
+                                    ),
                                 })
                             }}
                         </template>

@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
+import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { show as showProduct } from '@/routes/commerce/shop';
 
@@ -92,7 +93,12 @@ const props = defineProps<{
                     </p>
 
                     <span class="mt-auto text-sm font-medium text-text">
-                        {{ displayUnitAmount(product) }} {{ props.currency }}
+                        {{
+                            formatMoney(
+                                displayUnitAmount(product),
+                                props.currency,
+                            )
+                        }}
                         <span class="font-normal text-text-muted">
                             {{
                                 taxNote(

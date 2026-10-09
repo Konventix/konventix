@@ -2,6 +2,7 @@ import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
+import { formatMoney } from '@/lib/money';
 import { edit as editProduct } from '@/routes/admin/products';
 import { priceDisplayLabel } from '../../../lib/labels';
 
@@ -27,7 +28,7 @@ export function productColumns(): ColumnDef<ProductRow>[] {
             label: trans('Price'),
             cell: (row) =>
                 h('span', { class: 'tabular-nums' }, [
-                    h('span', {}, row.unitAmountNet),
+                    h('span', {}, formatMoney(row.unitAmountNet, null)),
                     h(
                         'span',
                         { class: 'ml-1 text-xs text-text-muted' },

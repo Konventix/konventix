@@ -168,9 +168,8 @@ const columns = [
                 ].map((label) => h(Badge, { variant: 'outline' }, () => label)),
             ),
     }),
-    col.number<TypeRow>('price', {
+    col.money<TypeRow>('price', {
         label: trans('Net price'),
-        format: 'money',
     }),
     col.custom<TypeRow>('registrations', {
         label: trans('Registrations'),

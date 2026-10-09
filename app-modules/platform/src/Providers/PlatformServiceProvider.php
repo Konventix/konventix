@@ -43,6 +43,7 @@ use Konventix\Platform\Events\ReportFiled;
 use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
 use Konventix\Platform\Http\Controllers\MediaFileController;
@@ -339,6 +340,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(StorageMigrationRegistry::class);
         $this->app->singleton(CookieRegistry::class);
         $this->app->singleton(BrandFeatureRegistry::class);
+        $this->app->singleton(BrandSettingsCardRegistry::class);
 
         // The default answer to "where is this brand's privacy policy?" is
         // "nowhere" (#184). Compliance binds the real resolver in its own

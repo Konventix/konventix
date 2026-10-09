@@ -42,6 +42,7 @@ final class CommerceCouponQuote implements CouponQuote
         private readonly TaxCalculator $taxCalculator,
         private readonly OperatorSettings $operatorSettings,
         private readonly ActionDispatcher $dispatcher,
+        private readonly CouponMissLimiter $misses,
     ) {}
 
     public function quote(string $brandId, string $userId, array $codes, array $lines): CouponQuoteResult
@@ -149,9 +150,20 @@ final class CommerceCouponQuote implements CouponQuote
         $refusals = [];
 
         foreach ($codes as $code) {
+            // Spec §12: a locked-out account has no code looked up at all.
+            if ($this->misses->lockedForSeconds($userId) > 0) {
+                $refusals[$code] = $this->misses->message($userId);
+
+                continue;
+            }
+
             $check = $this->validator->check($brandId, $code, $userId, $priced, $applied, $base->totalGross);
 
             if (! $check->isValid()) {
+                if ($check->refusal === CouponRefusal::Unknown) {
+                    $this->misses->miss($userId);
+                }
+
                 $refusals[$code] = ($check->refusal ?? CouponRefusal::Unknown)->message();
 
                 continue;

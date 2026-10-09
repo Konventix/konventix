@@ -14,6 +14,7 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { taxNote } from '@/lib/purchaseTexts';
 import { index as myOrders } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
@@ -277,20 +278,25 @@ const billingLines = computed(() => {
                         </Link>
                         <span v-else>{{ line.label }}</span>
                     </span>
-                    <span
-                        >{{ line.listGross ?? line.lineGross }}
-                        {{ props.order.currency }}</span
-                    >
+                    <span>{{
+                        formatMoney(
+                            line.listGross ?? line.lineGross,
+                            props.order.currency,
+                        )
+                    }}</span>
                 </div>
                 <template v-if="props.order.coupons.length > 0">
                     <div
                         class="mt-2 flex items-center justify-between border-t border-border pt-2"
                     >
                         <span>{{ $t('Subtotal') }}</span>
-                        <span
-                            >{{ props.order.subtotalGross }}
-                            {{ props.order.currency }}</span
-                        >
+                        <span>{{
+                            formatMoney(
+                                props.order.subtotalGross ??
+                                    props.order.totalGross,
+                                props.order.currency,
+                            )
+                        }}</span>
                     </div>
                     <div
                         v-for="coupon in props.order.coupons"
@@ -300,10 +306,13 @@ const billingLines = computed(() => {
                         <span>{{
                             $t('Discount (:code)', { code: coupon.code })
                         }}</span>
-                        <span
-                            >−{{ coupon.discountGross }}
-                            {{ props.order.currency }}</span
-                        >
+                        <span>{{
+                            '−' +
+                            formatMoney(
+                                coupon.discountGross,
+                                props.order.currency,
+                            )
+                        }}</span>
                     </div>
                 </template>
                 <div
@@ -311,7 +320,12 @@ const billingLines = computed(() => {
                 >
                     <span>{{ $t('Total') }}</span>
                     <span
-                        >{{ props.order.totalGross }} {{ props.order.currency }}
+                        >{{
+                            formatMoney(
+                                props.order.totalGross,
+                                props.order.currency,
+                            )
+                        }}
                         {{
                             taxNote('gross', props.order.smallBusinessScheme)
                         }}</span
@@ -319,10 +333,15 @@ const billingLines = computed(() => {
                 </div>
                 <p class="text-xs text-text-muted">
                     {{
-                        $t(':net :currency net, includes :tax :currency tax', {
-                            net: props.order.totalNet,
-                            tax: props.order.totalTax,
-                            currency: props.order.currency,
+                        $t(':net net, includes :tax tax', {
+                            net: formatMoney(
+                                props.order.totalNet,
+                                props.order.currency,
+                            ),
+                            tax: formatMoney(
+                                props.order.totalTax,
+                                props.order.currency,
+                            ),
                         })
                     }}
                 </p>

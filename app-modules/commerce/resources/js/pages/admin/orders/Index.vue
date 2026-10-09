@@ -26,6 +26,7 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import { formatMoney } from '@/lib/money';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import { bookPayment, index as ordersIndex } from '@/routes/admin/orders';
 import { orderColumns, reversalColumn } from './columns';
@@ -44,6 +45,7 @@ interface PaginatedOrders {
 
 const props = defineProps<{
     orders: PaginatedOrders;
+    canDownloadDocuments: boolean;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null; view: string | null };
 }>();
@@ -168,7 +170,8 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
     col.actions<OrderListRow>(
         (row) => [
-            ...(row.invoice?.documentReady === true
+            ...(props.canDownloadDocuments &&
+            row.invoice?.documentReady === true
                 ? [
                       {
                           label: 'PDF',
@@ -249,8 +252,14 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
                         <span class="font-medium">{{
                             bookingOrder?.invoice?.number ?? bookingOrder?.id
                         }}</span>
-                        ({{ bookingOrder?.totalGross }}
-                        {{ bookingOrder?.currency }}).
+                        ({{
+                            bookingOrder
+                                ? formatMoney(
+                                      bookingOrder.totalGross,
+                                      bookingOrder.currency,
+                                  )
+                                : ''
+                        }}).
                         {{
                             $t(
                                 'Registration will be notified and an on-payment confirmation completes immediately.',

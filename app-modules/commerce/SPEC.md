@@ -739,7 +739,7 @@ BaFin/ZAG licensing.
   `credit_note_lines.discount_net` the credited share. Codes are entered in
   the cart and, for `invoice`-settled registration types, on the
   registration form through Platform's `Pricing\CouponQuote`, which
-  `Coupons\CommerceCouponQuote` binds. A pay-again order (ADR-0081) for an
+  `Coupons\CommerceCouponQuote` binds. Code entry has a short lockout (#444, `Coupons\CouponMissLimiter`): a code that does not exist for the person (`CouponRefusal::Unknown`) is a miss on the account, five misses in 15 minutes lock entry for 15 minutes (a valid code is turned away unchecked meanwhile), an unknown and a foreign personal code count alike, and every other refusal (expired, exhausted, minimum order, per person, no eligible line, switched off) and accepted codes never count. A pay-again order (ADR-0081) for an
   invoice-type registration prices from the registration's existing
   reservations and never reserves a code twice. A coupon's kind and value
   are locked once one of its uses is spent. A €0 order settles through

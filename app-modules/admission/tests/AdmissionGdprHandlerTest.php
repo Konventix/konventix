@@ -237,3 +237,22 @@ it('exports the check-ins on a holder\'s own tickets with the door-check outcome
     // the attendance rows, which then point at the tombstone only.
     expect(CheckIn::query()->count())->toBe(3);
 });
+
+// #443: whose scan a check-in is follows `check_ins.holder_user_id`, as the
+// attendance read does. After a ticket changed hands the earlier holder's scan
+// stays in their export, not the new holder's; a row without a holder falls
+// back to the ticket's owner.
+it('exports a check-in by the person scanned, not by the ticket\'s current holder', function (): void {
+    $this->withBrand();
+    $previousId = (string) Str::ulid();
+    $currentId = (string) Str::ulid();
+
+    $ticket = Admission::factory()->create(['holder_user_id' => $currentId]);
+    $theirScan = CheckIn::factory()->create(['admission_id' => $ticket->id, 'holder_user_id' => $previousId]);
+    $legacyScan = CheckIn::factory()->create(['admission_id' => $ticket->id, 'holder_user_id' => null]);
+
+    $handler = new AdmissionGdprHandler;
+
+    expect(array_column($handler->exportFor(SubjectRef::forUser($previousId))['check_ins'], 'id'))->toBe([$theirScan->id])
+        ->and(array_column($handler->exportFor(SubjectRef::forUser($currentId))['check_ins'], 'id'))->toBe([$legacyScan->id]);
+});

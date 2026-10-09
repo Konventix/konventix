@@ -90,3 +90,19 @@ describe('taxNote under the small-business scheme', () => {
         expect(noVatSmallBusiness()).toBe('no VAT charged (§ 19 UStG)');
     });
 });
+
+describe('displayUnitAmount', () => {
+    it('chooses the amount the brand displays, as the server sent it', () => {
+        const priced = {
+            unitAmountNet: '15',
+            unitAmountGross: '17.85',
+        };
+
+        expect(displayUnitAmount({ ...priced, priceDisplay: 'net' })).toBe(
+            '15',
+        );
+        expect(displayUnitAmount({ ...priced, priceDisplay: 'gross' })).toBe(
+            '17.85',
+        );
+    });
+});

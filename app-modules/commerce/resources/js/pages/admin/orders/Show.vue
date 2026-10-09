@@ -24,6 +24,7 @@ import {
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import {
@@ -55,6 +56,8 @@ import {
  * index (separate capability, ADR-0013).
  */
 type Props = {
+    /** `commerce.view-invoices`: the PDF downloads answer 403 without it. */
+    canDownloadDocuments: boolean;
     order: {
         id: string;
         brand: string;
@@ -365,22 +368,26 @@ const refundOpen = ref(false);
                 {{
                     unappliedPayment.receivedAt
                         ? $t(
-                              ':provider reported :amount :currency received :time, and this order is not paid.',
+                              ':provider reported :amount received :time, and this order is not paid.',
                               {
                                   provider: unappliedPayment.provider,
-                                  amount: unappliedPayment.amount,
-                                  currency: unappliedPayment.currency,
+                                  amount: formatMoney(
+                                      unappliedPayment.amount,
+                                      unappliedPayment.currency,
+                                  ),
                                   time: formatDateTime(
                                       unappliedPayment.receivedAt,
                                   ),
                               },
                           )
                         : $t(
-                              ':provider reported :amount :currency received at an unknown time, and this order is not paid.',
+                              ':provider reported :amount received at an unknown time, and this order is not paid.',
                               {
                                   provider: unappliedPayment.provider,
-                                  amount: unappliedPayment.amount,
-                                  currency: unappliedPayment.currency,
+                                  amount: formatMoney(
+                                      unappliedPayment.amount,
+                                      unappliedPayment.currency,
+                                  ),
                               },
                           )
                 }}
@@ -432,13 +439,24 @@ const refundOpen = ref(false);
                                         {{ line.quantity }}
                                     </TableCell>
                                     <TableCell align="right">
-                                        {{ line.unitAmountNet }}
+                                        {{
+                                            formatMoney(
+                                                line.unitAmountNet,
+                                                order.currency,
+                                            )
+                                        }}
                                     </TableCell>
                                     <TableCell align="right">
                                         {{ line.taxRate }}
                                     </TableCell>
                                     <TableCell align="right">
-                                        {{ line.listGross ?? line.lineGross }}
+                                        {{
+                                            formatMoney(
+                                                line.listGross ??
+                                                    line.lineGross,
+                                                order.currency,
+                                            )
+                                        }}
                                     </TableCell>
                                 </TableRow>
                                 <TableRow
@@ -455,7 +473,13 @@ const refundOpen = ref(false);
                                         }}
                                     </TableCell>
                                     <TableCell align="right">
-                                        −{{ discount.discountGross }}
+                                        {{
+                                            '−' +
+                                            formatMoney(
+                                                discount.discountGross,
+                                                order.currency,
+                                            )
+                                        }}
                                     </TableCell>
                                 </TableRow>
                             </template>
@@ -471,13 +495,20 @@ const refundOpen = ref(false);
                                 >
                                     {{
                                         $t('+ :amount tax', {
-                                            amount: order.totalTax,
+                                            amount: formatMoney(
+                                                order.totalTax,
+                                                order.currency,
+                                            ),
                                         })
                                     }}
                                 </TableCell>
                                 <TableCell align="right">
-                                    {{ order.totalGross }}
-                                    {{ order.currency }}
+                                    {{
+                                        formatMoney(
+                                            order.totalGross,
+                                            order.currency,
+                                        )
+                                    }}
                                 </TableCell>
                             </TableRow>
                         </TableFooter>
@@ -522,7 +553,10 @@ const refundOpen = ref(false);
                                     invoice.number
                                 }}</span>
                                 <Button
-                                    v-if="invoice.documentReady"
+                                    v-if="
+                                        canDownloadDocuments &&
+                                        invoice.documentReady
+                                    "
                                     as-child
                                     variant="outline"
                                     size="sm"
@@ -544,8 +578,12 @@ const refundOpen = ref(false);
                                 </dd>
                                 <dt>{{ $t('Amount') }}</dt>
                                 <dd class="text-right text-text">
-                                    {{ invoice.totalGross }}
-                                    {{ order.currency }}
+                                    {{
+                                        formatMoney(
+                                            invoice.totalGross,
+                                            order.currency,
+                                        )
+                                    }}
                                 </dd>
                             </dl>
                             <div class="border-t border-border pt-2">
@@ -831,12 +869,15 @@ const refundOpen = ref(false);
                                 </p>
                             </div>
                             <div class="flex items-center gap-2">
-                                <span
-                                    >-{{ note.totalGross }}
-                                    {{ order.currency }}</span
-                                >
+                                <span>{{
+                                    '-' +
+                                    formatMoney(note.totalGross, order.currency)
+                                }}</span>
                                 <Button
-                                    v-if="note.documentReady"
+                                    v-if="
+                                        canDownloadDocuments &&
+                                        note.documentReady
+                                    "
                                     as-child
                                     variant="outline"
                                     size="sm"
@@ -901,7 +942,12 @@ const refundOpen = ref(false);
                                 </p>
                             </TableCell>
                             <TableCell align="right">
-                                {{ payment.amount }} {{ payment.currency }}
+                                {{
+                                    formatMoney(
+                                        payment.amount,
+                                        payment.currency,
+                                    )
+                                }}
                             </TableCell>
                             <TableCell class="text-text-muted">
                                 {{ payment.externalId ?? '—' }}
@@ -983,8 +1029,12 @@ const refundOpen = ref(false);
                                 </Badge>
                             </TableCell>
                             <TableCell align="right">
-                                {{ reversal.amount }}
-                                {{ reversal.currency }}
+                                {{
+                                    formatMoney(
+                                        reversal.amount,
+                                        reversal.currency,
+                                    )
+                                }}
                                 <!-- ADR-0007: the provider's fee is the
                                          organizer's own cost, never a line on
                                          our invoice — and only Stripe
@@ -994,9 +1044,11 @@ const refundOpen = ref(false);
                                     class="text-xs text-text-muted"
                                 >
                                     {{
-                                        $t('+ :amount :currency fee', {
-                                            amount: reversal.feeAmount,
-                                            currency: reversal.currency,
+                                        $t('+ :amount fee', {
+                                            amount: formatMoney(
+                                                reversal.feeAmount,
+                                                reversal.currency,
+                                            ),
                                         })
                                     }}
                                 </p>

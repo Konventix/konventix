@@ -203,6 +203,31 @@ it('removes only codes on the remover\'s own cart', function (): void {
     expect(CartCouponCode::query()->where('cart_id', $cart->id)->exists())->toBeTrue();
 });
 
+it('keeps the reason for a dropped code through an Inertia prefetch until a real page view (#443)', function (): void {
+    $brand = cartCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    cartCouponsCart($brand, $user);
+    $code = cartCouponsCode('WEEKEND', CouponKind::Percent, '10.00');
+    $this->actingAs($user)->post('/cart/coupons', ['code' => 'WEEKEND'])->assertSessionHasNoErrors();
+    $code->coupon->forceFill(['disabled_at' => now()])->save();
+
+    // The prefetch response is cached client-side and shown on the click:
+    // it carries no notice, so the first real render shows it exactly once.
+    $this->actingAs($user)
+        ->get('/cart', ['Purpose' => 'prefetch'])
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.droppedCoupons', []));
+
+    $this->actingAs($user)
+        ->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('cart.droppedCoupons.0.code', 'WEEKEND')
+            ->where('cart.droppedCoupons.0.reason', 'This code has been switched off.'));
+
+    $this->actingAs($user)
+        ->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.droppedCoupons', []));
+});
+
 it('drops a code that went invalid on the next render and says why', function (): void {
     $brand = cartCouponsBrand($this->withBrand());
     $user = User::factory()->create();

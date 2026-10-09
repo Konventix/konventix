@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDataTable } from '@/composables/useDataTable';
 import type { DataTableFilters } from '@/composables/useDataTable';
+import { formatMoney } from '@/lib/money';
 import {
     giveBack as giveBackRoute,
     index as redemptionsIndex,
@@ -99,7 +100,7 @@ const columns: ColumnDef<Row>[] = [
             h(
                 'span',
                 { class: 'tabular-nums' },
-                `${row.discountGross} ${row.currency}`,
+                formatMoney(row.discountGross, row.currency),
             ),
     }),
     col.custom<Row>('state', {

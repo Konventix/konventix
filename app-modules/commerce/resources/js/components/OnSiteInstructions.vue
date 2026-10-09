@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatMoney } from '@/lib/money';
 
 /**
  * "Pay at the entrance" (spec §5.2): the amount, the order number to give
@@ -20,8 +21,12 @@ const props = defineProps<{
             <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
                 <dt class="text-text-muted">{{ $t('Amount') }}</dt>
                 <dd class="font-semibold">
-                    {{ props.instructions.amount }}
-                    {{ props.instructions.currency }}
+                    {{
+                        formatMoney(
+                            props.instructions.amount,
+                            props.instructions.currency,
+                        )
+                    }}
                 </dd>
                 <dt class="text-text-muted">
                     {{ $t('Give this order number at the desk') }}

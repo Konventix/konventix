@@ -90,14 +90,18 @@ final class RegistrationCouponCodes
             return;
         }
 
+        // One error per refused code (`couponCodes.0`, `couponCodes.1`, …):
+        // Inertia's error bag keeps only the first message of a key, so a
+        // list under `couponCodes` would show one refusal out of several.
         $messages = [];
+        $index = 0;
 
         foreach ($result->refusals as $code => $message) {
-            $messages[] = $code.': '.$message;
+            $messages['couponCodes.'.$index++] = $code.': '.$message;
         }
 
-        throw ValidationException::withMessages([
-            'couponCodes' => $messages === [] ? [__('These codes cannot be used here.')] : $messages,
-        ]);
+        throw ValidationException::withMessages(
+            $messages === [] ? ['couponCodes' => __('These codes cannot be used here.')] : $messages,
+        );
     }
 }

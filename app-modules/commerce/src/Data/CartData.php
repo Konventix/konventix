@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Konventix\Commerce\Coupons\PricedCart;
+use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CouponCode;
 use Spatie\LaravelData\Data;
@@ -85,6 +86,7 @@ final class CartData extends Data
      * @param  list<RemovedCartLineData>  $removedLines
      * @param  list<CheckoutAccountData>  $accounts
      * @param  list<AvailableCouponData>  $availableCoupons
+     * @param  list<array{code: string, refusal: CouponRefusal}>|null  $dropped  what the buyer still has to be told; null reads it off `$priced`
      */
     public static function ofCart(
         ?Cart $cart,
@@ -100,6 +102,7 @@ final class CartData extends Data
         ?PricedCart $priced = null,
         array $availableCoupons = [],
         bool $acceptsCodes = false,
+        ?array $dropped = null,
     ): self {
         return new self(
             lines: $lines,
@@ -118,9 +121,9 @@ final class CartData extends Data
                 $priced->appliedCodes,
             ),
             availableCoupons: $availableCoupons,
-            droppedCoupons: $priced === null ? [] : array_map(
-                static fn (array $dropped): DroppedCouponData => DroppedCouponData::ofDropped($dropped['code'], $dropped['refusal']),
-                $priced->dropped,
+            droppedCoupons: array_map(
+                static fn (array $row): DroppedCouponData => DroppedCouponData::ofDropped($row['code'], $row['refusal']),
+                $dropped ?? ($priced === null ? [] : $priced->dropped),
             ),
             acceptsCodes: $acceptsCodes,
             zeroTotal: $priced !== null && $priced->isZeroTotal(),

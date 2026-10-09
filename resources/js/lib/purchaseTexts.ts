@@ -117,7 +117,8 @@ export function deferredSettlementNote(provider: string): string | null {
 /**
  * Which of the two amounts a brand's `price_display` says to print. Both
  * arrive from the server (`ShopProductData`); this only chooses, so the
- * browser never does arithmetic on a price (#3).
+ * browser never does arithmetic on a price (#3). The raw server string is
+ * returned; the caller prints it with `formatMoney()`.
  */
 export function displayUnitAmount(priced: {
     unitAmountNet: string;
