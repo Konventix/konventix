@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,37 +11,48 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\AddProductToCart;
+use Konventix\Commerce\Actions\ApplyCouponCode;
 use Konventix\Commerce\Actions\ChangeCartLineQuantity;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Actions\RemoveCartLine;
+use Konventix\Commerce\Actions\RemoveCouponCode;
 use Konventix\Commerce\Actions\RestoreCartLine;
 use Konventix\Commerce\Cart\ProductPageUrls;
+use Konventix\Commerce\Coupons\CartPricing;
+use Konventix\Commerce\Coupons\CouponCheck;
+use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Data\AddToCartData;
+use Konventix\Commerce\Data\AvailableCouponData;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Data\CartCouponData;
 use Konventix\Commerce\Data\CartData;
 use Konventix\Commerce\Data\CartLineData;
 use Konventix\Commerce\Data\CartLineQuantityData;
 use Konventix\Commerce\Data\CheckoutAccountData;
+use Konventix\Commerce\Data\DroppedCouponData;
 use Konventix\Commerce\Data\RemovedCartLineData;
 use Konventix\Commerce\Enums\CartLineKind;
-use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
+use Konventix\Commerce\Exceptions\CouponRefusedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\Order;
-use Konventix\Commerce\Models\Product;
-use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\CartVariantsQuery;
+use Konventix\Commerce\Queries\MyCartQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
+use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Tax\GermanVat;
-use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Operators\OperatorSettings;
 use LogicException;
@@ -50,9 +60,9 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * The person-owned cart page and its lines (ADR-0047, Task 11), on the
- * brand's own domain behind `ensure-feature:commerce:shop` + `auth`
- * (`routes/web/commerce.php`) — a guest never reaches any of this, and a
- * brand that never switched shopping on 404s before any action runs.
+ * brand's own domain behind `ensure-brand` + `auth`
+ * (`routes/web/commerce.php`) — a guest never reaches any of this, and the
+ * cart is on for every brand (ADR-0080).
  *
  * Brand scoping is `BelongsToBrand`'s global scope throughout: this
  * controller only ever runs on a brand host, unlike the operator console.
@@ -64,15 +74,20 @@ final class CartController
     /** The session scope this path records its choice under. */
     private const string CHOICE_SCOPE = 'cart';
 
+    /** The choice a €0 cart makes instead of an account (spec §8). */
+    private const string NO_PAYMENT = NoPaymentSettlementAdapter::PROVIDER;
+
     /** Where step one's billing fields wait for step two. */
     private const string BILLING_SESSION = 'commerce.checkout.billing';
 
     public function __construct(
-        private readonly TaxCalculator $taxCalculator,
+        private readonly ActionDispatcher $dispatcher,
         private readonly OperatorSettings $operatorSettings,
         private readonly SettlementAdapterRegistry $registry,
         private readonly CheckoutConsentSlots $consentSlots,
         private readonly OfferedSettlementAccounts $offered,
+        private readonly CartPricing $cartPricing,
+        private readonly ValidateCouponCode $coupons,
     ) {}
 
     public function show(Request $request, BrandContext $brandContext): Response|RedirectResponse
@@ -91,7 +106,7 @@ final class CartController
             return $redirect;
         }
 
-        $cart = $this->openCartFor($request);
+        $cart = $this->openCartFor();
         $lines = $cart?->lines()->get() ?? new Collection;
 
         // Step one is also where the choice is un-made (ADR-0066 D-CPL-07):
@@ -107,34 +122,30 @@ final class CartController
             $this->forgetCheckoutState($request, $cart);
         }
 
-        $calculation = $lines->isEmpty() ? null : $this->taxCalculator->calculate(
-            lines: array_values($lines->map(fn (CartLine $line): array => [
-                'label' => $line->label,
-                'quantity' => $line->quantity,
-                'unit_amount_net' => $line->unit_amount_net,
-                'tax_class' => $line->tax_class->value,
-            ])->all()),
-            operatorSmallBusinessScheme: $this->operatorSettings->sellerForBrand($brand->id)->smallBusinessScheme,
-            billingVatId: null,
-            billingCountryCode: null,
-        );
+        // ADR-0079: the one pricing the confirm step and checkout also run —
+        // the live lines, the codes still valid (one that went invalid is
+        // dropped here, with its reason), the discounts, the tax.
+        $priced = $cart === null || $lines->isEmpty() ? null : $this->cartPricing->price($cart);
+        $calculation = $priced?->calculation;
         $totalNet = $calculation === null ? '0.00' : $calculation->totalNet;
         $totalTax = $calculation === null ? '0.00' : $calculation->totalTax;
         $totalGross = $calculation === null ? '0.00' : $calculation->totalGross;
+        $currency = $this->operatorSettings->currencyForBrand($brand->id);
 
-        $variantsById = ProductVariant::query()
-            ->whereIn('id', $lines->where('kind', CartLineKind::Product)->pluck('ref_id'))
+        $variantsById = $this->dispatcher
+            ->query(CartVariantsQuery::class, $lines->where('kind', CartLineKind::Product)->pluck('ref_id')->all())
             ->get()
             ->keyBy('id');
         $productUrls = app(ProductPageUrls::class)->forVariantIds($variantsById->keys());
 
-        $lineData = array_values($lines->values()->map(function (CartLine $line, int $index) use ($calculation, $variantsById, $productUrls): CartLineData {
-            $calculatedLine = $calculation === null ? null : $calculation->lines[$index];
+        $lineData = array_values($lines->values()->map(function (CartLine $line) use ($priced, $variantsById, $productUrls): CartLineData {
             $variant = $line->kind === CartLineKind::Product ? $variantsById->get($line->ref_id) : null;
 
             return CartLineData::ofLine(
                 $line,
-                $calculatedLine !== null ? $calculatedLine->lineGross : $line->unit_amount_net,
+                // The list price (spec §11): the subtotal adds these up and
+                // each code's row takes its share off.
+                $priced?->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
                 $variant === null ? null : $variant->remaining() + $line->quantity,
                 url: match ($line->kind) {
                     CartLineKind::Product => $productUrls[$line->ref_id] ?? null,
@@ -157,6 +168,16 @@ final class CartController
             ),
         )->all());
 
+        // D-CPN-08 / D-CPN-14: personal codes are offered, not applied; the
+        // field itself shows only where typing a code could help.
+        $appliedIds = $priced === null ? [] : array_map(static fn (CouponCode $code): string => (string) $code->getKey(), $priced->appliedCodes);
+        $available = $priced === null ? [] : array_values($this->coupons
+            ->availablePersonalCodes($brand->id, (string) $request->user()->getAuthIdentifier())
+            ->reject(static fn (CouponCode $code): bool => in_array((string) $code->getKey(), $appliedIds, true))
+            ->map(static fn (CouponCode $code): AvailableCouponData => AvailableCouponData::ofCode($code, $currency))
+            ->all());
+        $acceptsCodes = $priced !== null && ($available !== [] || $this->coupons->acceptsSharedCodes($brand->id));
+
         // No legal text on this page since ADR-0066: the list depends on the
         // provider, and the provider is chosen here (spec §6.3). What the
         // payer is agreeing to is named on `cart/Confirm`, together with the
@@ -169,7 +190,7 @@ final class CartController
                 $totalNet,
                 $totalTax,
                 $totalGross,
-                $this->operatorSettings->currencyForBrand($brand->id),
+                $currency,
                 array_values($this->offeredAccounts($brand->id, $cart)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
                     $account,
                     $this->registry->forProvider($account->provider),
@@ -177,13 +198,17 @@ final class CartController
                 // §33 UStDV vs §14 Abs. 4 UStG (#4): the same figure
                 // `PlaceOrderFromCart::guardBillingAddress()` checks at
                 // submit time, shown here so the page can ask for the
-                // address up front rather than only after a 422.
+                // address up front rather than only after a 422 — after
+                // coupons, since that is what is paid.
                 GermanVat::requiresBillingAddress($totalGross),
                 // What the price label may claim (#244): the treatment this
                 // very preview resolved, not a zero total. `billingVatId`
                 // is null above, so §19 is the only thing that can move it
                 // here — and an empty cart is no Kleinunternehmer.
                 $calculation !== null && $calculation->treatment === TaxTreatment::SmallBusiness,
+                $priced,
+                $available,
+                $acceptsCodes,
             )->toArray(),
         ]);
     }
@@ -196,17 +221,13 @@ final class CartController
         // Published only — an operator's draft product must not be
         // addable to a cart just because its variant id leaked somehow;
         // the shop itself never links to one.
-        $variant = ProductVariant::query()
-            ->whereKey($data->variantId)
-            ->whereHas('product', function (Builder $query): Builder {
-                /** @var Builder<Product> $query */
-                return $query->published();
-            })
+        $variant = $this->dispatcher
+            ->query(CartVariantsQuery::class, [$data->variantId], true)
             ->firstOrFail();
-        $cart = OpenCart::for($brand->id, (string) $request->user()->getAuthIdentifier());
+        $cart = $this->dispatcher->dispatch(OpenCart::class, $brand->id, (string) $request->user()->getAuthIdentifier());
 
         try {
-            app(AddProductToCart::class)->handle($cart, $variant, $data->quantity);
+            $this->dispatcher->dispatch(AddProductToCart::class, $cart, $variant, $data->quantity);
         } catch (StockExhaustedException) {
             throw ValidationException::withMessages([
                 'quantity' => __('Not enough stock remains.'),
@@ -216,12 +237,12 @@ final class CartController
         return back();
     }
 
-    public function updateLine(CartLineQuantityData $data, Request $request, string $line): RedirectResponse
+    public function updateLine(CartLineQuantityData $data, string $line): RedirectResponse
     {
-        $cartLine = $this->cartLineFor($request, $line);
+        $cartLine = $this->cartLineFor($line);
 
         try {
-            app(ChangeCartLineQuantity::class)->handle($cartLine, $data->quantity);
+            $this->dispatcher->dispatch(ChangeCartLineQuantity::class, $cartLine, $data->quantity);
         } catch (StockExhaustedException) {
             throw ValidationException::withMessages([
                 'quantity' => __('Not enough stock remains.'),
@@ -242,9 +263,9 @@ final class CartController
      * everything it held until the window closes, so this request no longer
      * cancels anything. `RemoveCartLine`'s docblock has the whole shape.
      */
-    public function destroyLine(Request $request, string $line): RedirectResponse
+    public function destroyLine(string $line): RedirectResponse
     {
-        app(RemoveCartLine::class)->handle($this->cartLineFor($request, $line));
+        $this->dispatcher->dispatch(RemoveCartLine::class, $this->cartLineFor($line));
 
         return back();
     }
@@ -259,9 +280,50 @@ final class CartController
      * to somebody else, or whose window has already closed simply 404s —
      * which is also what makes a double-tapped undo harmless.
      */
-    public function restoreLine(Request $request, string $line): RedirectResponse
+    public function restoreLine(string $line): RedirectResponse
     {
-        app(RestoreCartLine::class)->handle($this->removedCartLineFor($request, $line));
+        $this->dispatcher->dispatch(RestoreCartLine::class, $this->removedCartLineFor($line));
+
+        return back();
+    }
+
+    /**
+     * Applies a typed or offered code to the payer's open cart (spec §6).
+     * A refusal is an error on `code`, worded by `CouponRefusal::message()`
+     * — never naming the coupon a code would have reached. Throttled by
+     * `coupon-apply` (route file).
+     */
+    public function storeCoupon(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:64'],
+        ]);
+
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
+
+        /** @var CouponCheck $check */
+        $check = $this->dispatcher->dispatch(ApplyCouponCode::class, $cart, (string) $validated['code']);
+
+        if (! $check->isValid()) {
+            throw ValidationException::withMessages([
+                'code' => ($check->refusal ?? CouponRefusal::Unknown)->message(),
+            ]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Code applied.')]);
+
+        return back();
+    }
+
+    /**
+     * The ✕ beside an applied code. Resolved through the payer's own open
+     * cart, so a code id from somebody else's cart removes nothing.
+     */
+    public function destroyCoupon(string $couponCode): RedirectResponse
+    {
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
+
+        $this->dispatcher->dispatch(RemoveCouponCode::class, $cart, $couponCode);
 
         return back();
     }
@@ -278,24 +340,38 @@ final class CartController
     public function choose(Request $request): SymfonyResponse
     {
         $validated = $request->validate([
-            'account' => ['required', 'ulid'],
+            'account' => ['required', 'string', 'max:32'],
             'billingAddressLine' => ['nullable', 'string', 'max:255'],
             'billingPostalCode' => ['nullable', 'string', 'max:16'],
             'billingCity' => ['nullable', 'string', 'max:255'],
             'billingCountryCode' => ['nullable', 'string', 'size:2'],
         ]);
 
-        $cart = $this->cartForCheckout($request);
+        $cart = $this->cartForCheckout();
 
-        $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
+        // Spec §8: a cart a coupon took to €0 picks "no payment needed"
+        // instead of an account — and only such a cart may.
+        if ($validated['account'] === self::NO_PAYMENT) {
+            if (! $this->cartIsFree($cart)) {
+                throw ValidationException::withMessages([
+                    'account' => __('Choose one of the offered payment options.'),
+                ]);
+            }
 
-        if ($account === null) {
-            throw ValidationException::withMessages([
-                'account' => __('Choose one of the offered payment options.'),
-            ]);
+            $accountId = self::NO_PAYMENT;
+        } else {
+            $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
+
+            if ($account === null) {
+                throw ValidationException::withMessages([
+                    'account' => __('Choose one of the offered payment options.'),
+                ]);
+            }
+
+            $accountId = (string) $account->getKey();
         }
 
-        $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), (string) $account->getKey());
+        $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), $accountId);
         $request->session()->put($this->billingKey($cart), [
             'billingAddressLine' => $validated['billingAddressLine'] ?? null,
             'billingPostalCode' => $validated['billingPostalCode'] ?? null,
@@ -322,32 +398,25 @@ final class CartController
             return $redirect;
         }
 
-        $cart = $this->openCartFor($request);
+        $cart = $this->openCartFor();
 
         if ($cart === null) {
             return redirect()->route('commerce.cart.show');
         }
 
         $lines = $cart->lines()->get();
-        $account = $this->confirmedAccountFor($request, $cart);
+        $noPayment = $this->choseNoPayment($request, $cart);
+        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart);
 
-        // No provider on record (a direct link, a cleared session), or an
-        // empty cart: back to step one, which is where both are fixed.
-        if ($account === null || $lines->isEmpty()) {
+        // No provider on record (a direct link, a cleared session), an empty
+        // cart, or "no payment needed" for a cart that costs money again (a
+        // code dropped since step one): back to step one, which fixes all three.
+        if (($account === null && ! $noPayment) || $lines->isEmpty() || ($noPayment && ! $this->cartIsFree($cart))) {
             return redirect()->route('commerce.cart.show');
         }
 
-        $calculation = $this->taxCalculator->calculate(
-            lines: array_values($lines->map(fn (CartLine $line): array => [
-                'label' => $line->label,
-                'quantity' => $line->quantity,
-                'unit_amount_net' => $line->unit_amount_net,
-                'tax_class' => $line->tax_class->value,
-            ])->all()),
-            operatorSmallBusinessScheme: $this->operatorSettings->sellerForBrand($brand->id)->smallBusinessScheme,
-            billingVatId: null,
-            billingCountryCode: null,
-        );
+        $priced = $this->cartPricing->price($cart);
+        $calculation = $priced->calculation;
 
         return Inertia::render('cart/Confirm', [
             'summary' => [
@@ -359,18 +428,31 @@ final class CartController
                 'totalNet' => $calculation->totalNet,
                 'totalTax' => $calculation->totalTax,
                 'totalGross' => $calculation->totalGross,
-                'lines' => array_values($lines->values()->map(fn (CartLine $line, int $index): array => [
+                // ADR-0079 / spec §11: list prices, then one row per code.
+                'subtotalGross' => $priced->subtotalGross,
+                'coupons' => array_map(
+                    static fn (CouponCode $code): array => CartCouponData::ofCode($code, $priced->discountGrossForCoupon((string) $code->coupon_id))->toArray(),
+                    $priced->appliedCodes,
+                ),
+                'droppedCoupons' => array_map(
+                    static fn (array $dropped): array => DroppedCouponData::ofDropped($dropped['code'], $dropped['refusal'])->toArray(),
+                    $priced->dropped,
+                ),
+                'lines' => array_values($lines->values()->map(fn (CartLine $line): array => [
                     'label' => $line->label,
                     'quantity' => $line->quantity,
-                    'lineGross' => $calculation->lines[$index]->lineGross,
+                    'lineGross' => $priced->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
                 ])->all()),
             ],
-            'account' => CheckoutAccountData::ofAccount(
+            'account' => $account === null ? null : CheckoutAccountData::ofAccount(
                 $account,
                 $this->registry->forProvider($account->provider),
             )->toArray(),
+            // Spec §8: "Nothing to pay" and "Complete order" instead of the
+            // provider line and the §312j button text.
+            'zeroTotal' => $noPayment,
             'consentSlots' => $this->consentSlots->contributions(
-                $this->bindingContextForCart($cart, $lines, $account->provider),
+                $this->bindingContextForCart($cart, $lines, $account->provider ?? self::NO_PAYMENT),
             ),
             'startUrl' => route('commerce.cart.checkout', absolute: false),
             'backUrl' => route('commerce.cart.show', absolute: false),
@@ -392,24 +474,26 @@ final class CartController
             return $redirect;
         }
 
-        $cart = $this->cartForCheckout($request);
+        $cart = $this->cartForCheckout();
 
         // The provider the confirmation step actually rendered its list
         // against (ADR-0066 §6.3 point 3). Without one there is nothing this
         // POST could be a declaration about, and the payer goes back to the
         // cart to choose.
-        $account = $this->confirmedAccountFor($request, $cart);
+        $noPayment = $this->choseNoPayment($request, $cart);
+        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart);
+        $provider = $account === null ? self::NO_PAYMENT : $account->provider;
 
         // Nothing usable on record: refused the way any other rejected form
         // field is, with an error on `account` on the page that can fix it.
-        if ($account === null) {
+        if ($account === null && ! $noPayment) {
             throw ValidationException::withMessages([
                 'account' => __('Choose one of the offered payment options.'),
             ]);
         }
 
         $lines = $cart->lines()->get();
-        $context = $this->bindingContextForCart($cart, $lines, $account->provider);
+        $context = $this->bindingContextForCart($cart, $lines, $provider);
         $consentSlots = $this->consentSlots->contributions($context);
 
         // "Zahlungspflichtig bestellen" concludes the contract, so the
@@ -426,13 +510,15 @@ final class CartController
         // *before* the outstanding-consent gate above — exactly the ordering
         // GitLab #205 fixed.
         $validated = $request->validate($this->consentSlots->declarationRequired($consentSlots)
-            ? ['account' => ['required', 'ulid'], 'accept_terms' => ['accepted']]
-            : ['account' => ['required', 'ulid']]);
+            ? ['account' => ['required', 'string', 'max:32'], 'accept_terms' => ['accepted']]
+            : ['account' => ['required', 'string', 'max:32']]);
 
         // The posted account has to be the remembered one: a POST naming
         // another provider is a declaration about a list this payer was
         // never shown (D-CPL-07).
-        if ($validated['account'] !== (string) $account->getKey()) {
+        $expectedAccount = $account === null ? self::NO_PAYMENT : (string) $account->getKey();
+
+        if ($validated['account'] !== $expectedAccount) {
             throw ValidationException::withMessages([
                 'account' => __('The payment option changed. Please confirm the documents for the option you picked.'),
             ]);
@@ -472,7 +558,7 @@ final class CartController
 
         if ($this->consentSlots->declarationRequired($consentSlots)) {
             $bag = $context['bindingContext'];
-            $bag['settlement_provider'] = $account->provider;
+            $bag['settlement_provider'] = $provider;
             $acceptedAt = now()->toIso8601String();
 
             $declare = function (Order $order) use ($request, $cart, $bag, $acceptedAt): void {
@@ -502,7 +588,8 @@ final class CartController
         // resolves it once it has placed or reused one. Absolute on
         // purpose: the URL leaves this host for the provider's session.
         try {
-            $redirect = app(PlaceOrderFromCart::class)->handle(
+            $redirect = $this->dispatcher->dispatch(
+                PlaceOrderFromCart::class,
                 $cart,
                 $account,
                 fn (Order $order): string => route('commerce.mine.show', ['order' => $order->getKey()]),
@@ -511,6 +598,19 @@ final class CartController
             );
         } catch (CartCheckoutRefusedException $e) {
             abort(409, $e->getMessage());
+        } catch (CouponRefusedException $e) {
+            // Spec §6: a code that can no longer be used sends the buyer back
+            // to the cart, which re-prices without it — never a higher charge
+            // than the confirm page showed. The choice goes too: the new total
+            // may need a different one (a €0 cart that costs money again).
+            $this->forgetCheckoutState($request, $cart);
+
+            Inertia::flash('toast', ['type' => 'warning', 'message' => __('The code :code can no longer be used: :reason', [
+                'code' => $e->couponCode,
+                'reason' => $e->refusal->message(),
+            ])]);
+
+            return redirect()->route('commerce.cart.show');
         }
 
         // The choice and the address have done their work. A payer who
@@ -562,6 +662,22 @@ final class CartController
         return $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $chosen);
     }
 
+    /**
+     * Step one recorded "no payment needed" (spec §8) — the `none` choice a
+     * €0 cart makes instead of an account.
+     */
+    private function choseNoPayment(Request $request, Cart $cart): bool
+    {
+        return $this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey()) === self::NO_PAYMENT;
+    }
+
+    /** A non-empty cart whose priced total is €0 (spec §8). */
+    private function cartIsFree(Cart $cart): bool
+    {
+        return $cart->lines()->exists()
+            && bccomp($this->cartPricing->price($cart)->calculation->totalGross, '0', 2) <= 0;
+    }
+
     private function billingKey(Cart $cart): string
     {
         return self::BILLING_SESSION.'.'.$cart->getKey();
@@ -603,8 +719,8 @@ final class CartController
 
     /**
      * The payer's own open cart, or null — the cart page's empty state
-     * when there is none. Never a bare `Cart::find()`: another payer's
-     * cart, on this same brand, must never resolve here.
+     * when there is none. `MyCartQuery` shows a payer only their own
+     * cart, so another payer's cart on this same brand never resolves here.
      *
      * Open only. A cart already `checked_out` is not shown here even while
      * its hold is alive (review 6 finding 1): this page's quantity and
@@ -614,12 +730,9 @@ final class CartController
      * instead — `CheckoutController::showOrder()` and `/pay/order/{order}`
      * (#5).
      */
-    private function openCartFor(Request $request): ?Cart
+    private function openCartFor(): ?Cart
     {
-        return Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->first();
+        return $this->dispatcher->query(MyCartQuery::class)->first();
     }
 
     /**
@@ -627,13 +740,9 @@ final class CartController
      * or a retried request must still find the cart `PlaceOrderFromCart`'s
      * own idempotent branch resumes, not 404 the second attempt.
      */
-    private function cartForCheckout(Request $request): Cart
+    private function cartForCheckout(): Cart
     {
-        return Cart::query()
-            ->whereIn('status', [CartStatus::Open, CartStatus::CheckedOut])
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->latest('updated_at')
-            ->firstOrFail();
+        return $this->dispatcher->query(MyCartQuery::class, true)->firstOrFail();
     }
 
     /**
@@ -641,12 +750,9 @@ final class CartController
      * never a bare `CartLine::findOrFail()`, which would let another
      * payer's line resolve on this brand.
      */
-    private function cartLineFor(Request $request, string $line): CartLine
+    private function cartLineFor(string $line): CartLine
     {
-        $cart = Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->firstOrFail();
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
 
         return $cart->lines()->findOrFail($line);
     }
@@ -656,12 +762,9 @@ final class CartController
      * side of the `removed_at` filter: only a line the payer removed and
      * has not yet lost can be put back.
      */
-    private function removedCartLineFor(Request $request, string $line): CartLine
+    private function removedCartLineFor(string $line): CartLine
     {
-        $cart = Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $request->user()->getAuthIdentifier())
-            ->firstOrFail();
+        $cart = $this->dispatcher->query(MyCartQuery::class)->firstOrFail();
 
         return $cart->removedLines()->findOrFail($line);
     }

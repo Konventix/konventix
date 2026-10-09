@@ -35,6 +35,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $label
  * @property int $quantity
  * @property numeric-string $unit_amount_net
+ * @property numeric-string $discount_net
  * @property TaxClass $tax_class
  * @property numeric-string $tax_rate
  * @property numeric-string $line_net
@@ -50,6 +51,16 @@ class CreditNoteLine extends Model
     /** @use HasFactory<CreditNoteLineFactory> */
     use HasFactory, HasUlids;
 
+    /**
+     * ADR-0079: the credited units' share of the order line's discount —
+     * Task 7 writes it; zero for every older line.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'discount_net' => '0.00',
+    ];
+
     protected $fillable = [
         'credit_note_id',
         'order_line_id',
@@ -57,6 +68,7 @@ class CreditNoteLine extends Model
         'label',
         'quantity',
         'unit_amount_net',
+        'discount_net',
         'tax_class',
         'tax_rate',
         'line_net',
@@ -97,6 +109,54 @@ class CreditNoteLine extends Model
     }
 
     /**
+     * What earlier credit notes already credited of each order line — units,
+     * net, VAT and allowance share — keyed by `order_line_id` (spec §7). The
+     * credit that reaches a line's last unit takes exactly what is left of
+     * each, so a discounted line's credits sum to what it charged. Same
+     * brand-scoped escape hatch as `creditedQuantitiesFor()`.
+     *
+     * @param  list<string>  $orderLineIds
+     * @return array<string, array{quantity: int, net: numeric-string, tax: numeric-string, discount: numeric-string}>
+     */
+    public static function creditedTotalsFor(string $brandId, array $orderLineIds): array
+    {
+        if ($orderLineIds === []) {
+            return [];
+        }
+
+        $totals = [];
+
+        $rows = self::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('order_line_id', $orderLineIds)
+            ->selectRaw('order_line_id, sum(quantity) as credited_quantity, sum(line_net) as credited_net, sum(line_tax) as credited_tax, sum(discount_net) as credited_discount')
+            ->groupBy('order_line_id')
+            ->toBase()
+            ->get();
+
+        foreach ($rows as $row) {
+            $totals[(string) $row->order_line_id] = [
+                'quantity' => (int) $row->credited_quantity,
+                'net' => self::money($row->credited_net),
+                'tax' => self::money($row->credited_tax),
+                'discount' => self::money($row->credited_discount),
+            ];
+        }
+
+        return $totals;
+    }
+
+    /**
+     * A summed decimal column as a two-place decimal string.
+     *
+     * @return numeric-string
+     */
+    private static function money(mixed $sum): string
+    {
+        return is_numeric($sum) ? bcadd((string) $sum, '0', 2) : '0.00';
+    }
+
+    /**
      * @return BelongsTo<CreditNote, $this>
      */
     public function creditNote(): BelongsTo
@@ -122,6 +182,7 @@ class CreditNoteLine extends Model
             'quantity' => 'integer',
             'tax_class' => TaxClass::class,
             'unit_amount_net' => 'decimal:2',
+            'discount_net' => 'decimal:2',
             'tax_rate' => 'decimal:2',
             'line_net' => 'decimal:2',
             'line_tax' => 'decimal:2',

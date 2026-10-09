@@ -27,6 +27,7 @@ final class CreditedLineData extends Data
      * @param  numeric-string  $lineNet
      * @param  numeric-string  $lineTax
      * @param  numeric-string  $lineGross
+     * @param  numeric-string  $discountNet  the credited units' share of the line's coupon allowance, spec §7
      */
     public function __construct(
         public readonly string $orderLineId,
@@ -39,6 +40,7 @@ final class CreditedLineData extends Data
         public readonly string $lineNet,
         public readonly string $lineTax,
         public readonly string $lineGross,
+        public readonly string $discountNet = '0.00',
     ) {}
 
     /**
@@ -59,6 +61,7 @@ final class CreditedLineData extends Data
             'line_net' => $this->lineNet,
             'line_tax' => $this->lineTax,
             'line_gross' => $this->lineGross,
+            'discount_net' => $this->discountNet,
         ];
     }
 }

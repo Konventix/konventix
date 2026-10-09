@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\IssueCreditNote;
-use Konventix\Commerce\Actions\SendCreditNoteMail;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
 use Konventix\Commerce\Documents\CreditNoteDocumentRenderer;
@@ -22,6 +21,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Mail\TemplatedMail;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -85,7 +85,7 @@ it('renders, archives and seals a hybrid ZUGFeRD credit note document exactly on
     $note = creditNoteDocNote(creditNoteDocOrder());
 
     $job = new GenerateCreditNoteDocument($note->id, $brand->id);
-    $job->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+    $job->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $note->refresh();
 
@@ -105,7 +105,7 @@ it('renders, archives and seals a hybrid ZUGFeRD credit note document exactly on
 
     // Replay must not rewrite the archived document (GoBD).
     $sealedHash = $note->document_sha256;
-    $job->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+    $job->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     expect($note->refresh()->document_sha256)->toBe($sealedHash);
 });
@@ -120,7 +120,7 @@ it('codes the document as a credit note referencing the invoice it corrects, wit
     $note = app(IssueCreditNote::class)->handle($order, IssueCreditNote::REASON_REFUND);
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($note->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);
@@ -162,7 +162,7 @@ it('renders no invoice reference when the credit note carries none', function ()
     ]);
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($note->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);
@@ -187,7 +187,7 @@ it('mails the sealed credit note once, with the attachment and the Erstattung wo
     ));
 
     $job = new GenerateCreditNoteDocument($note->id, $brand->id);
-    $job->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+    $job->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     expect($note->refresh()->document_path)->not->toBeNull();
 
@@ -208,7 +208,7 @@ it('mails the sealed credit note once, with the attachment and the Erstattung wo
     });
 
     // Replay must not double-send.
-    $job->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+    $job->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     Mail::assertSentCount(1);
 });
@@ -234,7 +234,7 @@ it('mails the Umbuchung wording for a transfer credit note, without the refund-p
     );
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail) use ($note): bool {
         if (! str_contains($mail->envelope()->subject, $note->credit_note_number)) {
@@ -278,7 +278,7 @@ it('mails the Stornierung wording for a cancellation credit note, without the re
     );
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail) use ($note): bool {
         if (! str_contains($mail->envelope()->subject, $note->credit_note_number)) {
@@ -311,7 +311,7 @@ it('skips the credit note mail without failing when the billing party has no ema
     ));
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     expect($note->refresh()->document_path)->not->toBeNull();
     Mail::assertNothingSent();
@@ -328,7 +328,7 @@ it('lets the owning payer download their credit note document via the signed rou
 
     $note = creditNoteDocNote($order);
     (new GenerateCreditNoteDocument($note->id, $order->brand_id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $url = URL::temporarySignedRoute(
         'commerce.my.credit-note.document',
@@ -355,7 +355,7 @@ it('404s another user who follows a valid signed credit note link that is not th
 
     $note = creditNoteDocNote($order);
     (new GenerateCreditNoteDocument($note->id, $order->brand_id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $url = URL::temporarySignedRoute(
         'commerce.my.credit-note.document',
@@ -378,7 +378,7 @@ it('403s an unsigned request for a credit note document', function (): void {
 
     $note = creditNoteDocNote($order);
     (new GenerateCreditNoteDocument($note->id, $order->brand_id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $this->actingAs($payer)
         ->get('/my/credit-notes/'.$note->refresh()->getKey().'/document')
@@ -386,15 +386,17 @@ it('403s an unsigned request for a credit note document', function (): void {
 });
 
 /**
- * An operator admin, optionally holding `ViewOrders` — the permission
- * `Admin\CreditNoteDocumentController` gates on (Commerce has no separate
- * "view credit notes" capability; the order admin page already lists
- * credit notes under this same gate). `$host` must be unique per call:
+ * An operator admin, optionally holding `ViewInvoices` — the capability
+ * `Admin\CreditNoteDocumentController` reads through `CreditNotesQuery`, the
+ * same one invoice PDFs use. `$host` must be unique per call:
  * `operators.admin_host` is unique (.ai/rules/tests.md).
  */
-function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): User
+function creditNoteDocOperatorAdmin(string $host, bool $withViewInvoices = true): User
 {
-    $operator = Operator::factory()->create();
+    // The brand the test made already belongs to an operator (BrandFactory): the
+    // console admin must be that operator's, or the brand is a stranger's and
+    // the download answers 404 (ADR-0015 brand isolation).
+    $operator = Operator::query()->first() ?? Operator::factory()->create();
     $operator->forceFill(['admin_host' => $host])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -402,8 +404,8 @@ function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): 
 
     $permissions = ['platform.access-admin'];
 
-    if ($withViewOrders) {
-        $permissions[] = Permission::ViewOrders->value;
+    if ($withViewInvoices) {
+        $permissions[] = Permission::ViewInvoices->value;
     }
 
     foreach ($permissions as $name) {
@@ -411,7 +413,7 @@ function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): 
     }
 
     $role = Role::query()->create([
-        'name' => $withViewOrders ? 'Operator Admin' : 'Operator Without Orders',
+        'name' => $withViewInvoices ? 'Operator Admin' : 'Operator Without Invoices',
         'guard_name' => 'web',
         'brand_id' => $operator->getKey(),
     ]);
@@ -425,14 +427,14 @@ function creditNoteDocOperatorAdmin(string $host, bool $withViewOrders = true): 
     return $admin;
 }
 
-it('lets an operator with ViewOrders download the sealed credit note document', function (): void {
+it('lets an operator with ViewInvoices download the sealed credit note document', function (): void {
     $brand = $this->withBrand();
     Storage::fake('invoices');
     Mail::fake();
 
     $note = creditNoteDocNote(creditNoteDocOrder());
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $admin = creditNoteDocOperatorAdmin('admin.credit-note-docs-ok.test');
 
@@ -442,16 +444,16 @@ it('lets an operator with ViewOrders download the sealed credit note document', 
         ->assertHeader('content-disposition', 'attachment; filename='.$note->credit_note_number.'.pdf');
 });
 
-it('403s an operator without ViewOrders on the admin credit note document route', function (): void {
+it('403s an operator without ViewInvoices on the admin credit note document route', function (): void {
     $brand = $this->withBrand();
     Storage::fake('invoices');
     Mail::fake();
 
     $note = creditNoteDocNote(creditNoteDocOrder());
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
-    $admin = creditNoteDocOperatorAdmin('admin.credit-note-docs-forbidden.test', withViewOrders: false);
+    $admin = creditNoteDocOperatorAdmin('admin.credit-note-docs-forbidden.test', withViewInvoices: false);
 
     $this->actingAs($admin)
         ->get('http://admin.credit-note-docs-forbidden.test/admin/credit-notes/'.$note->refresh()->getKey().'/document')
@@ -506,7 +508,7 @@ it('states the line\'s own VAT rate on a partial credit note (#7)', function ():
         ->toBe((string) $note->total_gross);
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($note->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);
@@ -589,7 +591,7 @@ it('states one tax group per rate on a partial credit note of a mixed-rate invoi
     );
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($note->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);
@@ -691,7 +693,7 @@ it('keeps the summary position for a credit note that names no lines (#7)', func
     $note = creditNoteDocNote(creditNoteDocOrder());
 
     (new GenerateCreditNoteDocument($note->id, $brand->id))
-        ->handle(app(CreditNoteDocumentRenderer::class), app(SendCreditNoteMail::class));
+        ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($note->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);

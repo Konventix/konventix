@@ -35,4 +35,14 @@ final class CommerceBrandSettingsData extends Data
     {
         return new self(reversalRepaymentDays: $settings->reversal_repayment_days);
     }
+
+    /**
+     * The page's per-brand value: the saved row, or the model's defaults for
+     * a brand that never opened the form (what `CommerceBrandSettings::forBrand()`
+     * handed back before the settlement page read through a Query).
+     */
+    public static function ofRow(?CommerceBrandSettings $settings): self
+    {
+        return self::ofModel($settings ?? new CommerceBrandSettings);
+    }
 }

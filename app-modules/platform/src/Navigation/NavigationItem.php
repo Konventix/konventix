@@ -51,6 +51,10 @@ class NavigationItem
      *                              still follows `$module`
      * @param  bool  $operatorLevel  an admin entry of a gateable module whose page is the operator's, not a
      *                               brand's (API tokens): the console's module gate (#420) leaves it alone
+     * @param  (Closure(): bool)|null  $visible  whether the entry has something to show for *this* request ("Shop" only
+     *                                           with a published product, ADR-0080). A closure for the same reason as
+     *                                           `$badge`: resolved per request, after every other filter, and it must
+     *                                           resolve its own scoped bindings when it runs
      */
     public function __construct(
         public readonly string $module,
@@ -65,7 +69,17 @@ class NavigationItem
         public readonly ?Closure $badge = null,
         public readonly ?string $group = null,
         public readonly bool $operatorLevel = false,
+        public readonly ?Closure $visible = null,
     ) {}
+
+    /**
+     * Whether this request should see the entry, on top of module,
+     * permission and feature. Never called at boot, like `badgeCount()`.
+     */
+    public function isVisible(): bool
+    {
+        return $this->visible === null || ($this->visible)() === true;
+    }
 
     /**
      * The badge count for this request, or null when the entry carries no

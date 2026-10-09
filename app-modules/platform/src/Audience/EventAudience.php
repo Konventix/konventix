@@ -55,6 +55,27 @@ final class EventAudience
         return $this->eventIds[$key] = $ids;
     }
 
+    /**
+     * Everyone who belongs to the event, once, sorted (coupons spec §9).
+     * Not memoised: a list this long is asked for once, by a console
+     * request, and a per-request memo would only hold it in memory.
+     *
+     * @return list<string>
+     */
+    public function userIdsFor(string $eventId): array
+    {
+        $ids = [];
+
+        foreach ($this->contributors as $contributor) {
+            array_push($ids, ...$contributor->userIdsFor($eventId));
+        }
+
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+
+        return $ids;
+    }
+
     private function ask(string $userId, string $eventId): bool
     {
         foreach ($this->contributors as $contributor) {

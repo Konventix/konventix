@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * The undo behind #219's window: a soft-removed registration line goes back
@@ -32,9 +38,22 @@ use Konventix\Commerce\Models\CartLine;
  * write. No variant is involved — a product line is never soft-removed
  * (`RemoveCartLine`).
  */
-final class RestoreCartLine
+final class RestoreCartLine implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksCartPayer;
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $line = $arguments[0] ?? null;
+
+        return $line instanceof CartLine && $this->mayActOnCartId($actor, (string) $line->cart_id);
+    }
 
     public function handle(CartLine $line): void
     {

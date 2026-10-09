@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Actions\SendClaimLink;
+use Konventix\Admission\Audience\AdmissionEventAttendance;
 use Konventix\Admission\Audience\AdmissionEventAudience;
 use Konventix\Admission\Audience\AdmissionHolderAudience;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
@@ -77,6 +78,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Contracts\AdmittedAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Platform\Audience\EventAttendance;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\BrandCreated;
@@ -160,6 +162,10 @@ class AdmissionServiceProvider extends ModuleServiceProvider
 
         // D-AUD-01: Platform's EventAudience asks every tagged contributor.
         $this->app->tag([AdmissionEventAudience::class], EventAudience::TAG);
+
+        // Coupons spec §5: "was checked in at event X" is a door fact, and
+        // this module owns the door.
+        $this->app->bind(EventAttendance::class, AdmissionEventAttendance::class);
     }
 
     /**

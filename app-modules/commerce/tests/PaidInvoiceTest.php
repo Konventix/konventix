@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\IssueInvoice;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
-use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PaymentSnapshotData;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
@@ -24,6 +23,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Mail\TemplatedMail;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\OperatorSettings;
@@ -283,7 +283,7 @@ it('archives a paid ZUGFeRD document with the prepaid amount, payment means 48 f
     expect($invoice->locale)->toBe('de');
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $invoice->refresh();
     expect($invoice->document_path)->not->toBeNull()
@@ -350,7 +350,7 @@ it('pins payment means 58 (SEPA credit transfer) for a manual bank-transfer paym
         ->and($invoice->paid_via)->toBe('Bank transfer / manual');
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($invoice->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);

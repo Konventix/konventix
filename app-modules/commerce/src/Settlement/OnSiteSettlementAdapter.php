@@ -6,8 +6,12 @@ namespace Konventix\Commerce\Settlement;
 
 use Konventix\Commerce\Actions\StartDeferredSettlement;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\Concerns\SettlesDeferredPaymentByBooking;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
 
 /**
  * Pay at the entrance (Abendkasse, Vor-Abendkasse), ADR-0071: the order
@@ -19,11 +23,14 @@ final class OnSiteSettlementAdapter implements ProvidesDeferredSettlement, Settl
 {
     use SettlesDeferredPaymentByBooking;
 
-    public function __construct(private readonly StartDeferredSettlement $start) {}
+    public function __construct(private readonly ActionDispatcher $dispatcher) {}
 
     public function startSettlement(SettlementAccount $account, Order $order): CheckoutRedirect
     {
-        $payment = $this->start->handle($account, $order, null);
+        /** @var Payment $payment */
+        $payment = $this->dispatcher
+            ->as(app(ActorContext::class)->current() ?? Actor::system('commerce:deferred-start'))
+            ->dispatch(StartDeferredSettlement::class, $account, $order, null);
 
         return new CheckoutRedirect(
             paymentId: $payment->id,

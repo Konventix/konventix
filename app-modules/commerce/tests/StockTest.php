@@ -119,7 +119,7 @@ it('syncs commerce.view-products and commerce.manage-products as permission rows
         ->and(PermissionRow::query()->where('name', Permission::ManageProducts->value)->exists())->toBeTrue();
 });
 
-it('materializes commerce.shop-manager with exactly its three grants plus console entry', function (): void {
+it('materializes commerce.shop-manager with exactly its four grants plus console entry', function (): void {
     $brand = Brand::factory()->create(['slug' => 'stock-shop-manager']);
 
     app(MaterializeDefaultRoles::class)->handle($brand);
@@ -133,6 +133,7 @@ it('materializes commerce.shop-manager with exactly its three grants plus consol
         ->and($role->name)->toBe('Shop Manager')
         ->and($role->permissions->pluck('name')->sort()->values()->all())->toBe([
             Permission::ManageProducts->value,
+            Permission::ManageWaitingRoom->value,
             Permission::ViewOrders->value,
             Permission::ViewProducts->value,
             // #163 D-CON-06: Platform appends console entry to every brand default.

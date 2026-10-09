@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
@@ -195,4 +196,32 @@ it('confirms a booked transfer whose invoice is withheld for a missing address, 
         ->and($payload['amount'])->toBe('300.00')
         ->and($payload['orderNumberShort'])->toBe(SettlementInstructions::orderReference($order))
         ->and(receivedMailPushed('commerce.invoice-paid'))->toBe(0);
+});
+
+it('sends no payment-received mail for a free order, even when its invoice was created a second before it was marked paid', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $order = deferredInvoiceOrder(payer: $payer);
+    $paidAt = now();
+    // The €0 path creates the invoice and marks it paid in one transaction; both
+    // columns are whole seconds, so a second boundary between the two writes makes
+    // `created_at < paid_at` hold.
+    Invoice::factory()->forOrder($order)->create([
+        'paid_at' => $paidAt,
+        'paid_provider' => 'none',
+        'created_at' => $paidAt->copy()->subSecond(),
+    ]);
+
+    event(new OrderPaid(
+        orderId: $order->id,
+        brandId: $order->brand_id,
+        settlesType: 'registration',
+        settlesId: $order->settles_id,
+        amountPaid: '0.00',
+        currency: 'EUR',
+        paidAt: $paidAt->toIso8601String(),
+        settlementMethod: SettlementAccount::PROVIDER_NONE,
+    ));
+
+    expect(receivedMailPushed('commerce.payment-received'))->toBe(0);
 });

@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\InvoiceNumberRange;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Environment\DeploymentEnvironment;
 use Konventix\Platform\Models\Brand;
 
@@ -26,8 +32,20 @@ use Konventix\Platform\Models\Brand;
  * range row from then on, where a later settings UI can edit it (it only
  * ever applies to the *next* year's row — issued numbers never change).
  */
-final class DrawInvoiceNumber
+final class DrawInvoiceNumber implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueInvoices;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, (string) ($arguments[0] ?? ''));
+    }
+
     public function __construct(private readonly DeploymentEnvironment $environment) {}
 
     public function handle(string $brandId): string

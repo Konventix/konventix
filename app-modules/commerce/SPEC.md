@@ -33,9 +33,10 @@ BaFin/ZAG licensing.
   operator console for both lives at `/admin/products`
   (`ProductAdminController`), gated on `commerce.view-products`/
   `commerce.manage-products`. The public storefront is `/shop` and
-  `/shop/{slug}` (`ShopController`), behind the per-brand `commerce:shop`
-  feature (ADR-0047) with no module gate — a brand that never switches it on
-  404s both routes. Only published products are listed; a sold-out one
+  `/shop/{slug}` (`ShopController`), on every brand (ADR-0080:
+  the shop is no longer a feature, there is no switch and no module gate; the
+  navigation entry and the welcome mail's shop link appear once the brand has
+  a published product). Only published products are listed; a sold-out one
   (every variant at `remaining() === 0`) still shows, badged, rather than
   disappearing. The product page's buy button posts straight to
   `commerce.cart.lines.store`; a guest sees a sign-in link in its place.
@@ -129,7 +130,7 @@ BaFin/ZAG licensing.
   by raising `stock_capacity`, not a consequence of the money moving back.
 
   **The cart page and its checkout** (ADR-0047 point 4, Task 11), on the
-  brand's own domain behind `ensure-feature:commerce:shop` + `auth`
+  brand's own domain behind `auth` (every brand has a cart, ADR-0080)
   (`CartController`): `GET /cart` (`commerce.cart.show`) lists the payer's
   open cart, a tax preview of its totals, and one settlement-account button
   per offered account (ADR-0046) — an empty state linking to `/shop` when
@@ -158,6 +159,35 @@ BaFin/ZAG licensing.
   fifteen-minute sweep has not reached yet still holds its stock, so
   checking it out is settling a reservation that is genuinely still in
   force; the sweep, not the clock, is the authority.
+  **No payer-facing manual option** (ADR-0081): a brand without any payment
+  option cannot check out paid items. Its cart says so, its organizers see a
+  warning on the settlement page, and `commerce:brands-without-payment` lists
+  such brands.
+  **The settlement route (ADR-0081).** The route of a pending order is its
+  open payment row (hosted provider, `bank_transfer`, `on_site`, legacy
+  `manual`) or its invoice; brand configuration decides only what is offered
+  at the moment of choice. `SettlementAccount::PERSON_SETTLED_PROVIDERS`
+  (`bank_transfer`, `on_site`, `manual`) names the rows a person settles.
+  **The clock rule:** a pending order is on the clock exactly when it has no
+  open person-settled payment and no invoice (`Order::scopeOnTheClock()`;
+  `PaymentWindow::policyFor()`). Both sweeps, the pay pages and the mails
+  read only the order, never the brand's current accounts. `BookManualPayment`
+  settles a pending person-settled row through `RecordPaymentSuccess`. The
+  migration `2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php`
+  gave pending *registration* orders without a payment row and invoice, at
+  brands without hosted checkout, a pending `manual` row.
+  **Cancellation and withdrawal:** every automatic cancellation emits
+  `OrderCancelled` with a reason (and `OrderLineCancelled` per line for a
+  cart order); `ExpireCarts` emits `payment_window_expired`. Cancelling or
+  rejecting a registration withdraws its live cart line, or a pending order
+  settling only it (`registration_cancelled`); a mixed cart order stays
+  pending and the case is logged. `CancelUnpaidReversals` skips an order
+  with a pending person-settled repayment. One payable per registration: a
+  live/undo-window cart line, a pending cart order line or a pending legacy
+  direct order. The guard applies only to a re-request (`RequestSettlementAgain`,
+  the registrant's "Pay now" after a lapsed payable, see Registration's SPEC
+  on `payment_window_expired`); a priced amendment's delta always gets its
+  own line.
   The topbar badges the "Cart" nav entry from the shared `cart.count` prop
   (`HandleInertiaRequests`, resolved through Commerce's own `CartSummary`
   service so the host layer never reads a `Cart` row itself).
@@ -455,7 +485,7 @@ BaFin/ZAG licensing.
   **A partial refund is expressed by picking lines and quantities**
   (D-0.8.2-1, #7) — never by typing a gross sum, and the form has no amount
   field. `Data\CreditNoteLineSelectionData` is the pick;
-  `Actions\ResolveCreditNoteLines` computes each line's net, VAT and gross
+  `Refunds\ResolveCreditNoteLines` computes each line's net, VAT and gross
   through `TaxCalculator::lineAtRate()` at the line's **own snapshotted
   rate** (ADR-0017), never a re-resolution of its `TaxClass`; and
   `IssueCreditNote` writes both the totals and the lines themselves onto
@@ -698,7 +728,29 @@ BaFin/ZAG licensing.
   statement. The payer chooses which account settles their order;
   `settlement_method` on the settlement events is always the provider, and
   the events also carry the account id.
-- **Vouchers and discount codes**, their rules and their redemption records.
+- **Coupons** (ADR-0079, #440): discount codes — shared, generated
+  single-use and personal (bound to an account, D-CPN-07) — with targets
+  (events, registration types, products, variants), an optional audience
+  (`EventAudience`, Platform's `EventAttendance`), limits, and one
+  redemption row per use (`reserved` → `spent` → `released`). A discount is
+  a line allowance: `order_lines.unit_amount_net` stays the list price,
+  `discount_net` is what coupons took off and `line_net` what was charged;
+  `order_line_discounts` says which redemption took how much, and
+  `credit_note_lines.discount_net` the credited share. Codes are entered in
+  the cart and, for `invoice`-settled registration types, on the
+  registration form through Platform's `Pricing\CouponQuote`, which
+  `Coupons\CommerceCouponQuote` binds. A pay-again order (ADR-0081) for an
+  invoice-type registration prices from the registration's existing
+  reservations and never reserves a code twice. A coupon's kind and value
+  are locked once one of its uses is spent. A €0 order settles through
+  provider `none`. Managed in the console (`admin/coupons`,
+  `commerce.manage-coupons`) and the Token API
+  (`/v1/brands/{brand}/coupons…`); the owner sees their codes, with a
+  derived state (`switched_off` when the code or its coupon is disabled or
+  archived), on My account → Coupons. On an account merge the survivor keeps
+  a code it already holds for a coupon and the closed account's duplicate is
+  reported as a conflict (`MoveCommerceDataOnAccountsMerged`). Stored-value
+  gift vouchers are not coupons (coupons spec §13).
 - **Bookkeeping exports** for the tax advisor (ADR-0040): a DATEV
   Buchungsstapel plus a readable journal, one export per operator and month,
   all of the operator's brands in one file (D-COM-05), invoices and credit
@@ -754,7 +806,8 @@ implemented and their payloads are the contract.
 | `InvoiceOverdue` | An issued invoice passes its due date with its order unpaid. Emitted **once per invoice**, not once per sweep — the sweep runs daily and re-emitting would make one unpaid invoice a daily notification about the same fact | `invoice_id`, `invoice_number`, `order_id`, `brand_id`, `total_gross`, `currency`, `due_on`, `days_overdue`, `detected_at` | implemented |
 | `DunningLevelRaised` | An overdue invoice reached the next days-overdue threshold. Commerce declares *that* a level was reached; Messaging decides what a level means to a recipient — the same split D-CNT-08 draws for announcements, which is why no mail is sent from here | `invoice_id`, `invoice_number`, `order_id`, `brand_id`, `level`, `days_overdue`, `raised_at`, `billing_name`, `billing_email` (nullable — the contact may have no account), `total_gross`, `currency`, `due_on` (billing scalars added for ADR-0041 point 8: Messaging's listener must not read this module's models) | implemented |
 | `CreditNoteIssued` | A credit note was issued against an order. `reason_code` distinguishes a refund (ADR-0037) from a post-invoice transfer (ADR-0036) — a transfer is immediately followed by a new invoice for the same amount, so treating it as a refund would double-count | `credit_note_id`, `credit_note_number`, `order_id`, `invoice_id`, `brand_id`, `total_gross`, `currency`, `reason_code`, `issued_at` | implemented |
-| `VoucherRedeemed` (proposed) | A voucher is applied to an order | `voucher_id`, `order_id`, `discount_amount`, `currency`, `redeemed_at` |
+| `CouponRedeemed` (#440) | A coupon use became `spent` — the order carrying it was paid (a €0 order settles itself) | `coupon_id`, `coupon_code_id`, `redemption_id`, `order_id`, `brand_id`, `discount_net`, `discount_gross`, `currency`, `redeemed_at` |
+| `CouponRedemptionReleased` (#440) | A reserved or spent use came back — the order was never paid or was cancelled for `payment_window_expired`, `registration_cancelled` or `reversal_unpaid`, refunded in full, the registration or waitlist offer ended before an order, or an organiser gave it back | `coupon_id`, `coupon_code_id`, `redemption_id`, `order_id` (nullable), `brand_id`, `discount_net`, `discount_gross`, `currency`, `released_at`, `reason` |
 | `StockExhausted` | A `ProductVariant`'s `remaining()` reaches zero from a `consumeStock()` call — the transition into sold-out, not every purchase against an already-exhausted variant | `variant_id`, `product_id`, `brand_id`, `exhausted_at` |
 | `CartExpired` (ADR-0047) | The sweep moves an open cart past `expires_at` to `expired`, after every one of its lines has been released or announced | `cart_id`, `brand_id`, `payer_user_id`, `expired_at` |
 | `RegistrationLinePlacedInCart` (ADR-0047, #210) | `PlaceRegistrationLineInCart` took a registration's `instant` settlement into the registrant's cart instead of placing an order — on the placement that creates the line, never on the idempotent replay. **Registration consumes this** to store the hold's deadline on its own row, so its confirmation mail can name the cart and say how long the reservation lasts without reading `cart_lines` | `cart_id`, `brand_id`, `registration_id`, `request_key`, `hold_expires_at` |
@@ -772,9 +825,13 @@ maintains from them.
 
 | Event | Owning module | Why |
 |---|---|---|
-| `RegistrationSettlementRequested` | Registration | Create the order (and, for `settlement: invoice`, the invoice) from the lines and billing party in the payload — without reading a single Registration model. Lines carry the declared tax *class*; the rate and treatment (reverse charge, §19 UStG) are resolved here at settlement time (ADR-0017, ADR-0030) and snapshotted onto the order lines. **Cart line when shop + instant, else order (ADR-0047, Task 10):** an `instant` settlement on a brand with `commerce:shop` active becomes one `registration`-kind `CartLine` in the registrant's own cart instead — the registration already exists and already holds its quota, only where the money settles changes; every other case (`invoice`, or the feature off) still gets the direct order this listener always produced |
+| `RegistrationSettlementRequested` | Registration | Create the order (and, for `settlement: invoice`, the invoice) from the lines and billing party in the payload — without reading a single Registration model. Lines carry the declared tax *class*; the rate and treatment (reverse charge, §19 UStG) are resolved here at settlement time (ADR-0017, ADR-0030) and snapshotted onto the order lines. **Every `instant` settlement is a cart line (ADR-0047 point 3 as amended by ADR-0080):** an `instant` settlement becomes one `registration`-kind `CartLine` in the registrant's own cart, on every brand — the registration already exists and already holds its quota, only where the money settles changes; an `invoice` settlement still gets the direct order this listener always produced |
 | `RegistrationCancelled` (proposed) | Registration | Cancel the open order, or issue a credit note if an invoice was already issued |
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | The registration bought fewer units, so the money for exactly those goes back — see the refund section above. Queued `afterCommit` so a refusal in Admission, whose listener runs synchronously inside Registration's transaction, drops this job before it is pushed. No order (a `free` or `external` registration, ADR-0026) and an order that is not `paid` are both no-ops: the reduction stands either way |
+| `RegistrationCancelled` / `RegistrationRejected` (#440) | Registration | `ReleaseCouponRedemptionsOnRegistrationEnded`: release a reservation held for the registration before any order |
+| `WaitlistOfferExpired` (#440) | Registration | `ReleaseCouponRedemptionsOnWaitlistOfferExpired`: release the entry's reservations |
+| `WaitlistEntryConverted` (#440) | Registration | `MoveCouponReservationsOnWaitlistEntryConverted`: move the entry's reservations to the registration |
+| `OrderPaid` / `OrderCancelled` / `OrderRefunded` (own events, #440) | Commerce | `SpendCouponRedemptionsOnOrderPaid`, `ReleaseCouponRedemptionsOnOrderCancelled` (only for `payment_window_expired`, `registration_cancelled`, `reversal_unpaid`), `ReleaseCouponRedemptionsOnOrderRefunded` (a whole refund releases a spent use) |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler, which must reconcile deletion with statutory invoice retention |
 | `AdmissionCheckedIn` / `AdmissionCheckInCancelled` | Admission | Maintain the checked-in read model that blocks a refund on a checked-in admission (ADR-0037, D-COM-15). A cancelled check-in lifts the block only when `remains_checked_in` is false |
 | `BrandCreated` (proposed) | Platform | Initialize the brand's invoice number range and its (unconnected) settlement account |
@@ -787,13 +844,17 @@ data, not code (ADR-0013).
 
 The catalog covers: viewing orders and invoices, issuing and cancelling
 invoices, booking payments manually, issuing refunds and credit notes, running
-dunning, managing vouchers, connecting and managing the brand's settlement
+dunning, managing coupons, connecting and managing the brand's settlement
 account, viewing and managing the product catalogue, and exporting
 bookkeeping data. Manual payment booking and settlement account management
 are deliberately separate capabilities — one is day-to-day treasury work, the
 other changes where a brand's money goes. `commerce.shop-manager` (ADR-0045)
-is the shop's own starting role: the two product capabilities plus viewing
-orders, without invoicing, refunds or settlement access.
+is the shop's own starting role: the two product capabilities, the waiting-room settings and viewing
+orders, without invoicing, refunds or settlement access. Brand commerce
+settings (`commerce.manage-brand-settings`) are brand-holdable; settlement
+accounts and bookkeeping stay operator-only. Console credit-note PDFs follow
+`commerce.view-invoices`. `commerce.manage-coupons` covers the coupon console and
+the Token API's coupon endpoints and is in no default role.
 
 ## Mail
 
@@ -801,10 +862,11 @@ ADR-0048 point 3: the module that owns an event owns its mail — every key
 below is a Commerce listener calling Messaging's `SendMessage` (never a
 Messaging-owned trigger). Money in a payload is a preformatted string
 (`"35.70"` + a separate `currency` field); dates are `d.m.Y`/`d.m.Y H:i`
-strings, never Carbon. `commerce.operations` is the one topic Commerce
-declares (`registerMessageTopics()`) — suppressible and digestable, though
+strings, never Carbon. `commerce.operations` and `commerce.coupons` are the topics Commerce
+declares (`registerMessageTopics()`); `commerce.operations` is suppressible and digestable, though
 both current triggers send `urgent: true` for an immediate nudge rather than
-the topic's own 30-minute coalescing window.
+the topic's own 30-minute coalescing window. `commerce.coupons` ("My coupons":
+in-app + mail default, push opt-in) is suppressible, not digestable.
 
 | Key | Trigger | Recipient | Topic |
 |---|---|---|---|
@@ -818,6 +880,7 @@ the topic's own 30-minute coalescing window.
 | `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
 | `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
 | `commerce.payment-reversed` / `commerce.payment-reversed-manual` | `SendPaymentReversedMailOnPaymentReversed` on `PaymentReversed`, only for an order now `payment_reversed` (ADR-0057 point 8): `-manual` where there is no pay link (a cart order). Both carry the amount, the reason, the `repay_due_on` deadline and, when the brand has a live `bank_transfer` row, its bank details with the order reference (#188) | The order's payer | — |
+| `commerce.coupon-issued` | `IssuePersonalCouponCodesJob` (via `Coupons\CouponIssuedNotices`), only with "Notify recipients" ticked on the issue screen; once per newly issued code | The code's owner | `commerce.coupons` |
 | `commerce.operations-notice` | `NotifyOperatorsOnStockExhausted` on `StockExhausted`; `NotifyOperatorsOnPaymentFailed` on `PaymentFailed` | Every `commerce.manage-products` holder on the brand (`Platform\Permissions\PermissionHolders`) | `commerce.operations` |
 
 `ProviderLabels` returns German labels ('Überweisung / manuell', 'Testzahlung') stored in
@@ -877,7 +940,8 @@ ADR-0003 enforcement point 3):
   the unbound policies only.
 
 Slots this module **fills**: `registration.mine.show` (what a registration
-cost and whether it is settled) and `event.landing` (`ShopLandingCard`, what
+cost and whether it is settled), `registration.coupons` (`commerce/RegistrationCouponCodes`, #440: one component, mode `field` — the code field and
+"Available for you" on an `invoice` type's form — or `hint` — the personal coupons an `instant` registrant holds for the event, redeemed in the cart; props from `Coupons\RegistrationCouponOffer`) and `event.landing` (`ShopLandingCard`, what
 a visitor can buy for this edition).
 
 ## The checkout has two steps (ADR-0066 §6.3, D-CPL-07)
@@ -911,6 +975,17 @@ status step one would have shown. The cart is the exception — step one there
 simply leads straight on.
 
 `EXEMPTION_NOTICE` is unchanged and still not a policy.
+
+**Authorization (ADR-0015, converted in 0.23.0, #427).** Every write is an
+authorising Action reached through `ActionDispatcher` or from another Action;
+every read a controller makes is a `Query`. Console Actions check the brand
+against the resolved console scope (`Actions/Concerns/ChecksConsoleBrand`),
+buyer Actions and Queries declare `Capability::Authenticated` and check the
+payer (`Actions/Concerns/ChecksPayer`) — a row that is not the buyer's is a
+404. Webhooks, sweeps, listeners and jobs dispatch as named system actors
+(`commerce:webhook-stripe`, `commerce:dunning`, …). Projection listeners,
+`MoveCommerceDataOnAccountsMerged` and the waiting-room store write directly
+by design. `tests/AuthorizationArchitectureTest.php` pins it.
 
 ## Activation
 

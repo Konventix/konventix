@@ -303,6 +303,10 @@ reading either.
   event on that brand, each once — crew included, revoked and expired not,
   check-in irrelevant. Messaging narrows the ids to the brand's active
   members through Identity; no model crosses.
+- **Attendance, for coupon audiences** (#440) — binds Platform's
+  `Audience\EventAttendance` (`Audience\AdmissionEventAttendance`) from standing
+  check-in records, and its `AdmissionEventAudience` contributes holders to
+  `EventAudience::userIdsFor()`.
 
 ## Does not own
 

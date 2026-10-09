@@ -8,12 +8,14 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\Concerns\GuardsCheckedInAdmissions;
+use Konventix\Commerce\Actions\HandUnpaidReversalToDunning;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Throwable;
 
 /**
@@ -67,13 +69,17 @@ final class CancelUnpaidReversals extends Command
 
     protected $description = 'Cancel orders whose reversed payment went unpaid past its deadline (Commerce, ADR-0057).';
 
-    public function handle(CancelOrderForUnpaidReversal $cancel): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
+        $system = $dispatcher->as(Actor::system('commerce:cancel-unpaid-reversals'));
         $cancelled = 0;
         $heldForDunning = 0;
 
         $query = Order::withoutBrandScope()
             ->where('status', OrderStatus::PaymentReversed)
+            // ADR-0081 (D-SRO-07): a repayment the payer is settling by transfer
+            // or at the door waits for a person, like any other.
+            ->whereNotExists(Order::personSettledPaymentExists())
             ->orderBy('id');
 
         $brandId = $this->option('brand');
@@ -94,13 +100,13 @@ final class CancelUnpaidReversals extends Command
 
             try {
                 if ($this->checkedInRegistrationId($order) !== null) {
-                    $this->handToDunning($order, $reversal);
+                    $system->dispatch(HandUnpaidReversalToDunning::class, $order, $reversal);
                     $heldForDunning++;
 
                     continue;
                 }
 
-                $cancel->handle($order);
+                $system->dispatch(CancelOrderForUnpaidReversal::class, $order);
                 $cancelled++;
             } catch (Throwable $e) {
                 // A payer who put the money back between the read above and
@@ -156,59 +162,5 @@ final class CancelUnpaidReversals extends Command
             ->whereNotNull('repay_due_on')
             ->orderByDesc('occurred_at')
             ->first();
-    }
-
-    /**
-     * The invoice enters the dunning ladder as of the deadline it missed,
-     * not as of today: the days-overdue thresholds
-     * (`RaiseDunningLevel::LEVEL_THRESHOLDS`) should count from when the
-     * money was due back.
-     *
-     * **Written over whatever stood there (#196.)** `overdue_at` has two
-     * authors — this sweep and `RaiseDunningLevel`, which stamps `now()` the
-     * first time it finds an invoice past its due date — and picking the
-     * invoice only `whereNull('overdue_at')` meant an order that had already
-     * been dunned before it was paid online kept that first date. The payer
-     * then held a reversal mail promising seven days while the next morning's
-     * sweep counted them as long overdue and raised the ladder. The
-     * repayment deadline is the later fact about the same debt, so it wins;
-     * re-running the sweep writes the same `repay_due_on` again, which is why
-     * overwriting stays idempotent.
-     *
-     * The ladder goes back to zero with it (review nit 9): a fresh deadline
-     * that resumed at the old level would skip its own first reminder and
-     * open with the step the previous, unrelated overdue period had reached.
-     */
-    private function handToDunning(Order $order, PaymentReversal $reversal): void
-    {
-        $invoice = Invoice::withoutBrandScope()
-            ->where('brand_id', $order->brand_id)
-            ->where('order_id', $order->id)
-            ->latest('issued_on')
-            ->first();
-
-        if ($invoice === null || $reversal->repay_due_on === null) {
-            return;
-        }
-
-        // The level goes back with the date (fix round 1, review nit 9). The
-        // payer holds a mail promising a fresh window; resuming the ladder at
-        // the step the *old* overdue date had reached would skip the first,
-        // gentlest reminder of the new one and open with a Mahnung.
-        // `overdue_at` stays non-null throughout, so `InvoiceOverdue` is
-        // still emitted once per invoice and this is not a second "went
-        // overdue" announcement.
-        $invoice->forceFill([
-            'overdue_at' => $reversal->repay_due_on,
-            'dunning_level' => 0,
-            'dunning_raised_at' => null,
-        ])->save();
-
-        Log::info('Unpaid reversal left as a receivable: the admission was already used (ADR-0057 point 4).', [
-            'order_id' => $order->id,
-            'brand_id' => $order->brand_id,
-            'invoice_id' => $invoice->id,
-            'repay_due_on' => $reversal->repay_due_on->toDateString(),
-        ]);
     }
 }

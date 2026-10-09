@@ -28,6 +28,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * writes them; a pre-cart order line, like every order Commerce created
  * before this task, carries neither.
  *
+ * `discount_net` (ADR-0079) is what coupons took off this line; `unit_amount_net`
+ * stays the list price and `line_net = round(unit × quantity) − discount_net` is
+ * what was charged. Per-coupon rows are `OrderLineDiscount`.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $order_id
@@ -37,6 +41,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $settles_ref
  * @property int $quantity
  * @property numeric-string $unit_amount_net
+ * @property numeric-string $discount_net
  * @property TaxClass $tax_class
  * @property numeric-string $tax_rate
  * @property numeric-string $line_net
@@ -63,6 +68,10 @@ class OrderLine extends Model
      */
     protected $attributes = [
         'binding_context' => null,
+        // ADR-0079: undiscounted unless a coupon says otherwise — and
+        // readable straight after a create that never named it (strict
+        // models).
+        'discount_net' => '0.00',
     ];
 
     protected $fillable = [
@@ -73,6 +82,7 @@ class OrderLine extends Model
         'settles_ref',
         'quantity',
         'unit_amount_net',
+        'discount_net',
         'tax_class',
         'tax_rate',
         'line_net',
@@ -102,6 +112,7 @@ class OrderLine extends Model
             'quantity' => 'integer',
             'tax_class' => TaxClass::class,
             'unit_amount_net' => 'decimal:2',
+            'discount_net' => 'decimal:2',
             'tax_rate' => 'decimal:2',
             'line_net' => 'decimal:2',
             'line_tax' => 'decimal:2',

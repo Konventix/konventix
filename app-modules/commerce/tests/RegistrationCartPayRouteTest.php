@@ -9,8 +9,9 @@ use Konventix\Identity\Models\User;
 
 /**
  * A4 (#210): `/pay/registration/{ulid}` is the pay page for a registration
- * whose settlement became an order (ADR-0039). With `commerce:shop` on, an
- * `instant` settlement becomes a cart line instead (ADR-0047 point 3), and
+ * whose settlement became an order (ADR-0039). An
+ * `instant` settlement becomes a cart line instead (ADR-0080: the cart is on
+ * for every brand), and
  * this route answered a blank 404 to the one link the registrant was given.
  * It now hands the payer on to the place the money is actually paid.
  */
@@ -27,7 +28,6 @@ function payRouteRegistrantWithCartLine(): array
 
 it('redirects the pay page to the cart when the registration settled into a cart line', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     [$registrationId, $payer] = payRouteRegistrantWithCartLine();
 
     $this->actingAs($payer)
@@ -37,7 +37,6 @@ it('redirects the pay page to the cart when the registration settled into a cart
 
 it('redirects a checkout start to the cart when the registration settled into a cart line', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
     [$registrationId, $payer] = payRouteRegistrantWithCartLine();
 
     $this->actingAs($payer)
@@ -60,7 +59,6 @@ it('sends a registration with neither an order nor a live cart line back to its 
 
 it('sends the payer back with the same sentence once the cart line\'s reservation has lapsed', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $payer = User::factory()->create();
     $registrationId = (string) Str::ulid();

@@ -522,7 +522,10 @@ it('leaves a bank-transfer brand\'s registration order payable however old it is
     // No hosted account at all — the sweep never touches such an order
     // (`ExpireRegistrationOrders`, fix round 1), so the page must not claim
     // a deadline the brand never set.
+    // ADR-0081: the order's own record of that route is a pending `manual`
+    // payment, not the brand's lack of accounts.
     [$registrationId, $order] = checkoutPageOrder(stripeConnected: false);
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
 
     $order->forceFill(['created_at' => now()->subWeek()])->save();
 

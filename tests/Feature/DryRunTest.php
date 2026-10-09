@@ -12,6 +12,7 @@ use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Agenda\Models\EventSummary as AgendaEventSummary;
+use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
@@ -163,9 +164,10 @@ function dryRunSkippedRoutes(): array
         // mints one directly.
         'data-requests.public.download' => 'needs a mailed archive token',
 
-        // Same shape: the signature *is* the authorization, minted during a
-        // render that established ownership (see MyInvoiceDocumentController).
-        // A URL built from route parameters alone cannot carry one.
+        // Same shape: the signature is half of the authorization (the other
+        // half is the payer, `MyInvoicesQuery`), minted during a render that
+        // established ownership (see MyInvoiceDocumentController). A URL
+        // built from route parameters alone cannot carry one.
         // `RegistrationSettlementSlotTest` follows a real minted link.
         'commerce.my.invoice.document' => 'needs a signed download link',
         // Same reason as above (see MyCreditNoteDocumentController).
@@ -500,9 +502,9 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'slug' && $name === 'policies.show' => Policy::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->value('slug'),
-            // The public shop 404s behind `ensure-feature:commerce:shop`
-            // (ADR-0047), so this only resolves for a brand the demo seed
-            // switched the feature on for — the LAN archetype.
+            // The shop is on for every brand (ADR-0080); the slug only
+            // resolves for a brand with a published product — the LAN
+            // archetype.
             $parameter === 'slug' && $name === 'commerce.shop.show' => Product::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->published()
@@ -563,6 +565,17 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ->when($member !== null, fn (Builder $query) => $query->where('payer_user_id', $member->getKey()))
                 ->first(),
             $parameter === 'product' => Product::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
+            // The coupon screens (#440). `konventix:seed` defines no coupon —
+            // a discount is the organiser's own pricing decision, like the
+            // entry condition below — so this walk mints one rather than
+            // never walking the editor, codes, redemptions and CSV at all.
+            $parameter === 'coupon' => Coupon::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first()
+                ?? app(BrandContext::class)->withBrand(
+                    $brand,
+                    fn (): Coupon => Coupon::factory()->create(),
+                ),
             $parameter === 'invoice' => Invoice::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'account' => SettlementAccount::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
@@ -816,8 +829,9 @@ function dryRunIsConsoleRoute(RoutingRoute $route): bool
 
 /**
  * Route names that legitimately redirect rather than answer 200 during the
- * console walk, and why. The template editor's edit screen needs a brand
- * picked in the console shell (`ConsoleSelection`, ADR-0029) — the walk logs
+ * console walk, and why. The template editor's edit screen and the coupon
+ * editor's create screen need a brand picked in the console shell
+ * (`ConsoleSelection`, ADR-0029) — the walk logs
  * in and hits routes directly, never visiting `ConsoleSelectionController`
  * to make a pick, so the session carries no selection and the controller
  * redirects to the index with a toast rather than rendering. That is the
@@ -828,7 +842,7 @@ function dryRunIsConsoleRoute(RoutingRoute $route): bool
  */
 function dryRunConsoleRedirectAllowed(): array
 {
-    return ['admin.messages.templates.edit'];
+    return ['admin.coupons.create', 'admin.messages.templates.edit'];
 }
 
 /**
@@ -846,19 +860,13 @@ function dryRunConsoleRedirectTargets(): array
 }
 
 /**
- * Route-name prefixes gated behind a per-brand feature with no module gate
- * behind it (ADR-0047), and the feature name that gates them.
+ * Route-name prefixes gated behind a per-brand feature or a module gate (ADR-0047), and the feature name that gates them.
  *
  * @return array<string, string>
  */
 function dryRunFeatureGatedRoutePrefixes(): array
 {
     return [
-        'commerce.shop.' => 'commerce:shop',
-        // The cart (Task 11) sits behind the same feature the shop itself
-        // needs — a brand that never switched shopping on has no cart to
-        // walk either.
-        'commerce.cart.' => 'commerce:shop',
         // The holding page (Task 13) sits behind its own feature, off for
         // both seeded archetypes — walking it here would only prove the
         // 404 `EnsureFeatureIsActive` already gives, not a working page.
@@ -879,16 +887,25 @@ function dryRunFeatureGatedRoutePrefixes(): array
 
 /**
  * Whether a route is reachable *at all* for this brand — distinct from
- * whether the demo seeded something to point its parameters at. The shop
- * 404s behind `commerce:shop`, which the seed switches on only for the LAN
- * archetype (same as Competition's module gate is on only for it): a trade
- * fair simply does not carry a shop, and that is the gate working, not a
- * screen the seed forgot to fill in. Walking the route against a brand with
- * the feature off would only prove the 404 `BrandFeaturesTest` already
- * covers.
+ * whether the demo seeded something to point its parameters at. A
+ * gateable module (Competition) or an opt-in feature (the waiting room) is
+ * off for a brand that never switched it on, and that is the gate working,
+ * not a screen the seed forgot to fill in. Walking the route against a brand
+ * with the feature off would only prove the 404 `BrandFeaturesTest` already
+ * covers. The shop and the cart are not among them (ADR-0080).
  */
 function dryRunIsReachableForBrand(RoutingRoute $route, Brand $brand): bool
 {
+    // The shop is on for every brand (ADR-0080), but a product page needs a
+    // product to point at: the trade fair's dataset sells none (the demo
+    // seeds merch for the LAN archetype only), so there is nothing for the
+    // route's {slug} to name there. Only this route, only when the brand has
+    // no published product; the LAN brand still crawls its product page.
+    if ($route->getName() === 'commerce.shop.show'
+        && ! Product::withoutBrandScope()->where('brand_id', $brand->getKey())->published()->exists()) {
+        return false;
+    }
+
     foreach (dryRunFeatureGatedRoutePrefixes() as $prefix => $feature) {
         if (str_starts_with((string) $route->getName(), $prefix)) {
             return Feature::for($brand)->active($feature);

@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Settlement\Concerns;
 
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Models\Order;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use RuntimeException;
 
 /**
@@ -58,7 +60,12 @@ trait SettlesDeferredPaymentByBooking
             ));
         }
 
-        app(RecordPaymentSuccess::class)->handle($payment);
+        // `RecordPaymentSuccess` is system-only by design: provider and
+        // settlement truth is recorded by a system actor. The person booking
+        // is authorised and audited by the enclosing console Action.
+        $actor = Actor::system('commerce:deferred-booking');
+
+        app(ActionDispatcher::class)->as($actor)->dispatch(RecordPaymentSuccess::class, $payment);
 
         return $order->refresh();
     }

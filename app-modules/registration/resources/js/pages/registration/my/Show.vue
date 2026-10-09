@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { computed } from 'vue';
+import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { show as showEvent } from '@/routes/event';
@@ -15,7 +16,8 @@ import {
 /**
  * One of the registrant's own registrations. Deliberately a record rather
  * than a console: it shows what was agreed and what state it is in, and
- * offers no action, because every action a registrant has over a confirmed
+ * offers no action but one — "Pay now", when the payment time of a
+ * confirmed registration ran out (ADR-0081) — because every other action a registrant has over a confirmed
  * registration — amendment, transfer, cancellation (ADR-0036) — is an
  * organizer-side Action with no self-service path yet. A button that opened
  * a support ticket in disguise would be worse than none.
@@ -57,6 +59,7 @@ const props = defineProps<{
     billing: Billing | null;
     grants: Grant[];
     slots: SlotContribution[];
+    payAgainUrl: string | null;
 }>();
 
 const statusTone: Record<string, string> = {
@@ -183,6 +186,23 @@ const confirmedLabel = computed(() =>
                     >
                 </li>
             </ul>
+        </section>
+
+        <section
+            v-if="props.payAgainUrl"
+            class="flex flex-col items-start gap-3"
+            aria-labelledby="registration-pay-again"
+        >
+            <p id="registration-pay-again" class="text-sm">
+                {{
+                    $t(
+                        'Your payment time ran out. Your registration stands — pay now to settle it.',
+                    )
+                }}
+            </p>
+            <Button @click="router.post(props.payAgainUrl)">
+                {{ $t('Pay now') }}
+            </Button>
         </section>
 
         <template v-for="slot in props.slots" :key="slot.component">

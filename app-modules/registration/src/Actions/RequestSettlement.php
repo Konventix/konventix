@@ -105,6 +105,7 @@ final class RequestSettlement
         ?array $lines = null,
         bool $enforcesSalesWindow = false,
         ?PriceDeclarationData $price = null,
+        bool $payAgain = false,
     ): void {
         $price ??= $registrationType->price_declaration;
 
@@ -164,6 +165,7 @@ final class RequestSettlement
                 'entry_condition_ids' => $this->entryConditionIdsFor($registrationType),
                 'registration_id' => $registration->id,
             ],
+            payAgain: $payAgain,
         ));
     }
 

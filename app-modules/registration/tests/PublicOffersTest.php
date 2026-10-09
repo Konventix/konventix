@@ -358,7 +358,6 @@ function shopIndexOffers(AssertableInertia $page): array
 
 it('offers a public registration type on the shop, named by its event', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([
@@ -390,7 +389,6 @@ it('offers a public registration type on the shop, named by its event', function
 
 it('keeps a type whose sale is over off the shop and announces one whose sale is ahead', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([
@@ -424,7 +422,6 @@ it('keeps a type whose sale is over off the shop and announces one whose sale is
 
 it('never advertises a token-only type on the shop, nor another brand\'s', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([
@@ -437,7 +434,6 @@ it('never advertises a token-only type on the shop, nor another brand\'s', funct
     RegistrationType::factory()->forEvent($event->getKey())->inviteOnly()->create();
 
     $other = $this->withBrand(Brand::factory()->create());
-    $this->activateFeature('commerce:shop', $other);
     $theirEvent = Event::factory()->published()->create();
     RegistrationType::factory()->forEvent($theirEvent->getKey())->create();
     $this->withBrand($brand);
@@ -449,7 +445,6 @@ it('never advertises a token-only type on the shop, nor another brand\'s', funct
 
 it('drops the offers of an archived event from the shop', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([
@@ -482,7 +477,6 @@ it('drops the offers of an archived event from the shop', function (): void {
  */
 it('never lists the offers of an event that is still a draft', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->create();
     // Exactly what `ProjectEventSummary::handleCreated()` writes for a
@@ -502,7 +496,6 @@ it('never lists the offers of an event that is still a draft', function (): void
 
 it('lists them once the event is published', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->create();
     EventSummary::query()->create([
@@ -538,7 +531,6 @@ it('lists them once the event is published', function (): void {
  */
 it('keeps selling on both public surfaces after the event is unpublished back to announced', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     $summary = EventSummary::query()->create([
@@ -580,7 +572,6 @@ it('keeps selling on both public surfaces after the event is unpublished back to
  */
 it('lists the offers of a merely announced event', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->create();
     EventSummary::query()->create([
@@ -615,7 +606,6 @@ it('lists the offers of a merely announced event', function (): void {
  */
 it('carries a Commerce-computed gross amount for every priced offer on the shop', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([
@@ -655,7 +645,6 @@ it('carries a Commerce-computed gross amount for every priced offer on the shop'
 
 it('leaves a free offer without a price untouched on the shop', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([
@@ -687,7 +676,6 @@ it('leaves a free offer without a price untouched on the shop', function (): voi
  */
 it('never lists an unlisted event on the shop, though its landing page still sells it', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create(['visibility' => EventVisibility::Unlisted]);
     EventSummary::query()->create([
@@ -715,7 +703,6 @@ it('never lists an unlisted event on the shop, though its landing page still sel
  */
 it('drops offers off the shop when the event is made unlisted, and brings them back', function (): void {
     $brand = $this->withBrand();
-    $this->activateFeature('commerce:shop', $brand);
 
     $event = Event::factory()->published()->create();
     EventSummary::query()->create([

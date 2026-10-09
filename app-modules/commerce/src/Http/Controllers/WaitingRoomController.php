@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Data\WaitingRoomStatusData;
-use Konventix\Commerce\Models\WaitingRoomSettings;
+use Konventix\Commerce\WaitingRoom\AdmissionPace;
 use Konventix\Commerce\WaitingRoom\TicketCookie;
 use Konventix\Commerce\WaitingRoom\TicketHandoff;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
@@ -43,7 +43,7 @@ final class WaitingRoomController
      * the back button) is sent straight on to where it was heading;
      * showing them a queue position they no longer have would be a lie.
      */
-    public function show(Request $request, BrandContext $brandContext): Response|RedirectResponse
+    public function show(Request $request, BrandContext $brandContext, AdmissionPace $pace): Response|RedirectResponse
     {
         $brand = $brandContext->current();
         abort_if($brand === null, 404);
@@ -69,12 +69,10 @@ final class WaitingRoomController
             return redirect()->route('commerce.shop.index');
         }
 
-        $settings = WaitingRoomSettings::forBrand($brandId);
-
         return Inertia::render('waiting-room/Show', [
             'position' => $position,
             'depth' => $this->store->depth($brandId),
-            'admitPerInterval' => $settings->admit_per_interval,
+            'admitPerInterval' => $pace->perInterval($brandId),
             'intervalSeconds' => 5,
         ]);
     }

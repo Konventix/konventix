@@ -14,7 +14,9 @@ import {
 } from '@/routes/commerce/cart/lines';
 import { index as shopIndex } from '@/routes/commerce/shop';
 import CartBillingFields from '../../components/CartBillingFields.vue';
+import CartCoupons from '../../components/CartCoupons.vue';
 import CartRemovedLines from '../../components/CartRemovedLines.vue';
+import CartTotals from '../../components/CartTotals.vue';
 
 /**
  * The person-owned cart (ADR-0047, Task 11): line list with quantity
@@ -38,6 +40,10 @@ import CartRemovedLines from '../../components/CartRemovedLines.vue';
  * A removed registration line leaves the list and the totals but is not
  * cancelled; it waits in `cart.removedLines` until the buyer puts it back or
  * the cart's own hold runs out.
+ *
+ * ADR-0079: `CartCoupons` (codes, the field, "Available for you") sits
+ * between the lines and `CartTotals` (list subtotal, one row per code,
+ * total). A €0 cart (`cart.zeroTotal`) is Task 5's.
  */
 type CartLine = Konventix.Commerce.Data.CartLineData;
 type Cart = Konventix.Commerce.Data.CartData;
@@ -300,31 +306,22 @@ const expiresInMinutes = computed<number | null>(() => {
 
             <InputError :id="cartQuantity.errorId" :message="quantityError" />
 
-            <div class="flex flex-col gap-1 border-t border-border pt-4">
-                <div
-                    class="flex items-center justify-between text-sm text-text-muted"
-                >
-                    <span>{{ $t('Subtotal') }}</span>
-                    <span>{{ cart.totalNet }} {{ cart.currency }}</span>
-                </div>
-                <div
-                    class="flex items-center justify-between text-sm text-text-muted"
-                >
-                    <span>{{ $t('Tax') }}</span>
-                    <span>{{ cart.totalTax }} {{ cart.currency }}</span>
-                </div>
-                <div
-                    class="flex items-center justify-between font-semibold text-text"
-                >
-                    <span>{{ $t('Total') }}</span>
-                    <span>
-                        {{ cart.totalGross }} {{ cart.currency }}
-                        <span class="font-normal text-text-muted">
-                            {{ taxNote('gross', cart.smallBusinessScheme) }}
-                        </span>
-                    </span>
-                </div>
-            </div>
+            <CartCoupons
+                :coupons="cart.coupons"
+                :available-coupons="cart.availableCoupons"
+                :dropped-coupons="cart.droppedCoupons"
+                :accepts-codes="cart.acceptsCodes"
+                :currency="cart.currency"
+            />
+
+            <CartTotals
+                :subtotal-gross="cart.subtotalGross"
+                :coupons="cart.coupons"
+                :total-tax="cart.totalTax"
+                :total-gross="cart.totalGross"
+                :currency="cart.currency"
+                :small-business-scheme="cart.smallBusinessScheme"
+            />
 
             <!--
                 #4: German VAT law (§14 Abs. 4 UStG) needs a postal address
@@ -347,11 +344,11 @@ const expiresInMinutes = computed<number | null>(() => {
                 before the order is placed, not only in the confirmation.
             -->
             <p class="text-sm text-text-muted">
-                {{ fulfilmentNote(cart.accounts.length > 0) }}
+                {{ fulfilmentNote(cart.accounts.length > 0 || cart.zeroTotal) }}
             </p>
 
             <div
-                v-if="cart.accounts.length > 0"
+                v-if="cart.accounts.length > 0 && !cart.zeroTotal"
                 class="flex flex-col items-start gap-2"
             >
                 <Button
@@ -372,6 +369,26 @@ const expiresInMinutes = computed<number | null>(() => {
                         )
                     }}
                 </p>
+
+                <InputError
+                    :id="accountField.errorId"
+                    :message="accountError"
+                />
+            </div>
+
+            <!--
+                Spec §8: a cart a coupon took to €0 has nothing to pay and
+                picks no provider; the confirmation step still lists the
+                texts and takes the one accept control.
+            -->
+            <div v-if="cart.zeroTotal" class="flex flex-col items-start gap-2">
+                <Button
+                    :disabled="startingAccount === 'none'"
+                    :aria-describedby="accountField.describedBy(accountError)"
+                    @click="choose('none')"
+                >
+                    {{ $t('Continue — no payment needed') }}
+                </Button>
 
                 <InputError
                     :id="accountField.errorId"

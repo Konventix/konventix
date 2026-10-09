@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Data;
 
 use Illuminate\Support\Facades\URL;
 use Konventix\Commerce\Cart\ProductPageUrls;
+use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
@@ -79,7 +80,7 @@ final class MyOrderData extends Data
      *
      * @param  list<CreditNote>  $creditNotes
      */
-    public static function ofOrder(Order $order, ?Invoice $invoice, array $creditNotes = []): self
+    public static function ofOrder(Order $order, ?Invoice $invoice, array $creditNotes = [], ?OrderDiscounts $discounts = null): self
     {
         $firstLine = $order->lines->first();
 
@@ -129,7 +130,11 @@ final class MyOrderData extends Data
                 ['invoice' => $invoice->getKey()],
                 absolute: false,
             ),
-            lines: array_values($order->lines->map(fn (OrderLine $line): MyOrderLineData => MyOrderLineData::ofLine($line, $productUrls))->all()),
+            lines: array_values($order->lines->map(fn (OrderLine $line): MyOrderLineData => MyOrderLineData::ofLine(
+                $line,
+                $productUrls,
+                $discounts?->grossForLine((string) $line->getKey()) ?? '0.00',
+            ))->all()),
             creditNotes: array_map(
                 fn (CreditNote $creditNote): MyCreditNoteData => MyCreditNoteData::ofCreditNote($creditNote),
                 $creditNotes,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,10 @@ use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\RepaymentWindow;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Permissions\PermissionHolders;
 use RuntimeException;
 
@@ -68,9 +73,19 @@ use RuntimeException;
  * All reads escape BrandScope explicitly (ADR-0010): this runs on the
  * stateless api surface, where no brand is resolved from the host.
  */
-final class RecordPaymentReversal
+final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
 {
     use LocksMoneyRowsInOneOrder;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::IssueRefunds;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     public function __construct(
         private readonly RepaymentWindow $window,
@@ -413,7 +428,7 @@ final class RecordPaymentReversal
     }
 
     /**
-     * The inverse of `RecordPaymentSuccess::emitOrderLineSettled`, and for
+     * The inverse of `OrderLineSettlements::emitFor`, and for
      * the same reason: only a cart order settles more than one thing at
      * once, so only it needs a per-line event to say which of them were
      * unsettled. A `product`-kind line is Commerce's own business —

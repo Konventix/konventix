@@ -11,10 +11,8 @@ import { show as showProduct } from '@/routes/commerce/shop';
  * register for — so the call to action is in the first paint rather than
  * a fetch behind it.
  *
- * `commerce:shop` gates this slot entry itself (see
- * `CommerceServiceProvider::registerSlots()`), so by the time this
- * component renders the feature is already on; it renders nothing only
- * when the brand simply has no published product for this event.
+ * The shop is on every brand (ADR-0080), so this component renders nothing
+ * only when the brand simply has no published product for this event.
  */
 type Product = Konventix.Commerce.Data.ShopProductData;
 

@@ -121,3 +121,69 @@ export function refundReasonLabels(): Record<
 export function refundReasonLabel(reason: string): string {
     return (refundReasonLabels() as Record<string, string>)[reason] ?? reason;
 }
+
+export function couponStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        active: trans('Active'),
+        scheduled: trans('Not yet valid'),
+        expired: trans('Expired'),
+        switched_off: trans('Switched off'),
+        archived: trans('Archived'),
+    };
+
+    return labels[status] ?? status;
+}
+
+export function couponKindLabel(kind: string): string {
+    const labels: Record<string, string> = {
+        percent: trans('Percent off'),
+        amount_per_unit: trans('Amount off each'),
+        amount_per_order: trans('Amount off the order'),
+        target_price: trans('Fixed price each'),
+    };
+
+    return labels[kind] ?? kind;
+}
+
+export function couponTargetKindLabel(kind: string): string {
+    const labels: Record<string, string> = {
+        event: trans('Event'),
+        registration_type: trans('Registration type'),
+        product: trans('Product'),
+        product_variant: trans('Product variant'),
+    };
+
+    return labels[kind] ?? kind;
+}
+
+export function couponAudienceRuleLabel(rule: string): string {
+    const labels: Record<string, string> = {
+        event_audience: trans('Belongs to the event'),
+        event_attended: trans('Was checked in at the event'),
+    };
+
+    return labels[rule] ?? rule;
+}
+
+export function couponRedemptionStateLabel(state: string): string {
+    const labels: Record<string, string> = {
+        reserved: trans('Reserved'),
+        spent: trans('Used'),
+        released: trans('Given back'),
+    };
+
+    return labels[state] ?? state;
+}
+
+/** A personal coupon code's own state on "My coupons" (#440), not its coupon's. */
+export function myCouponCodeStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        usable: trans('Usable'),
+        upcoming: trans('Upcoming'),
+        used: trans('Used'),
+        switched_off: trans('Switched off'),
+        expired: trans('Expired'),
+    };
+
+    return labels[status] ?? status;
+}

@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Commerce\Cart\BrandShopCatalogue;
+use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Commerce\Console\BrandsWithoutPayment;
 use Konventix\Commerce\Console\CancelUnpaidReversals;
 use Konventix\Commerce\Console\ExpireCartsCommand;
 use Konventix\Commerce\Console\ExpireRegistrationOrdersCommand;
@@ -21,6 +24,8 @@ use Konventix\Commerce\Console\ReportInvoiceRetention;
 use Konventix\Commerce\Console\RunDunningSweep;
 use Konventix\Commerce\Console\VerifyInvoiceDocuments;
 use Konventix\Commerce\Console\WaitingRoomTick;
+use Konventix\Commerce\Coupons\CommerceCouponQuote;
+use Konventix\Commerce\Coupons\RegistrationCouponOffer;
 use Konventix\Commerce\Data\RegistrationCartSettlementData;
 use Konventix\Commerce\Data\RegistrationSettlementData;
 use Konventix\Commerce\Data\ShopProductData;
@@ -28,9 +33,12 @@ use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
+use Konventix\Commerce\Events\CouponRedeemed;
+use Konventix\Commerce\Events\CouponRedemptionReleased;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
@@ -45,20 +53,28 @@ use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDefer
 use Konventix\Commerce\Listeners\CreateOrderOnSettlementRequested;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
 use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
+use Konventix\Commerce\Listeners\Metrics\RecordCouponMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
+use Konventix\Commerce\Listeners\MoveCouponReservationsOnWaitlistEntryConverted;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentFailed;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnRegistrationEnded;
+use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnWaitlistOfferExpired;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
+use Konventix\Commerce\Listeners\SpendCouponRedemptionsOnOrderPaid;
 use Konventix\Commerce\Listeners\UnprojectCheckInOnAdmissionCheckInCancelled;
+use Konventix\Commerce\Listeners\WithdrawPayableOnRegistrationEnded;
 use Konventix\Commerce\Metrics\CommerceGauges;
 use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Commerce\Models\Cart;
@@ -75,6 +91,7 @@ use Konventix\Commerce\Settlement\ManualSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
+use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
@@ -87,6 +104,7 @@ use Konventix\Commerce\Settlement\Unzer\SdkUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerSettlementAdapter;
 use Konventix\Commerce\Storage\InvoiceStorageMigration;
+use Konventix\Commerce\Targets\ProductTargetProvider;
 use Konventix\Commerce\Targets\SettlementProviderTargetProvider;
 use Konventix\Commerce\Tax\TaxCalculator;
 use Konventix\Commerce\WaitingRoom\ArrayWaitingRoomStore;
@@ -102,6 +120,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
@@ -115,13 +134,19 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
+use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
+use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
+use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
+use Konventix\Registration\Events\WaitlistEntryConverted;
+use Konventix\Registration\Events\WaitlistOfferExpired;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
 use Stripe\StripeClient;
@@ -150,7 +175,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
     /**
      * ADR-0045: the shop's own starting point — viewing and managing the
-     * catalogue plus the orders it produces, without every other Commerce
+     * catalogue and its waiting room plus the orders it produces, without every other Commerce
      * capability (invoicing, refunds, settlement accounts) a shop manager
      * has no business touching.
      *
@@ -164,6 +189,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'Shop Manager',
                 Permission::ViewProducts,
                 Permission::ManageProducts,
+                Permission::ManageWaitingRoom,
                 Permission::ViewOrders,
             ),
         ];
@@ -185,10 +211,23 @@ class CommerceServiceProvider extends ModuleServiceProvider
     /**
      * The PSP webhook throttle (#71, #178): limit, key and refusal live in
      * `WebhookThrottle`, which explains why each is what it is.
+     *
+     * `coupon-apply` (coupons spec §12): applying a code — on the cart, and
+     * in the invoice-type registration preview — is the one place a code
+     * can be guessed, so it is slow for an account: ten a minute, keyed by
+     * user id (every route is behind `auth`). The address only gets a
+     * generous ceiling (120 a minute): a LAN venue's attendees share one
+     * public address, and a tight per-address bucket would throttle the
+     * whole hall.
      */
     private function configureRateLimiting(): void
     {
         RateLimiter::for(WebhookThrottle::LIMITER, fn (Request $request): Limit => app(WebhookThrottle::class)->limit($request));
+
+        RateLimiter::for('coupon-apply', static fn (Request $request): array => [
+            Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
+            Limit::perMinute(120)->by('coupon-apply:ip:'.(string) $request->ip()),
+        ]);
     }
 
     /**
@@ -203,29 +242,23 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * ADR-0047: Commerce is Core and cannot be switched off, so the shop and
-     * the waiting room in front of it are per-brand Pennant features instead
-     * of module gates. Both default to off — a brand opts in explicitly.
+     * ADR-0047 point 5: Commerce is Core and cannot be switched off, so the
+     * waiting room in front of the shop and the registration forms is a
+     * per-brand Pennant feature instead of a module gate, off until a brand
+     * opts in. The shop itself stopped being one (ADR-0080).
      */
     protected function registerFeatures(): void
     {
-        Feature::define('commerce:shop', fn (): bool => false);
         Feature::define('commerce:waiting-room', fn (): bool => false);
     }
 
     /**
-     * Declares the two features above with Platform's `BrandFeatureRegistry`
+     * Declares the feature above with Platform's `BrandFeatureRegistry`
      * so the brand page's Features card has something to list.
      */
     protected function registerBrandFeatures(): void
     {
         $this->app->make(BrandFeatureRegistry::class)->register(
-            new BrandFeature(
-                name: 'commerce:shop',
-                label: 'Shop',
-                description: 'A person-owned cart settles registrations and goods in one order.',
-                module: self::moduleName(),
-            ),
             new BrandFeature(
                 name: 'commerce:waiting-room',
                 label: 'Waiting room',
@@ -281,6 +314,23 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // made (`ReduceRegistrationQuantity`'s docblock).
         Event::listen(RegistrationQuantityReduced::class, RefundUnitsOnRegistrationQuantityReduced::class);
 
+        // ADR-0081: an ended registration can no longer be paid.
+        Event::listen(RegistrationCancelled::class, WithdrawPayableOnRegistrationEnded::class);
+        Event::listen(RegistrationRejected::class, WithdrawPayableOnRegistrationEnded::class);
+
+        // Spec §7: a coupon use's life follows its order, registration and
+        // waitlist entry (ADR-0079). R9 decides which cancellations release.
+        Event::listen(OrderPaid::class, SpendCouponRedemptionsOnOrderPaid::class);
+        Event::listen(OrderCancelled::class, ReleaseCouponRedemptionsOnOrderCancelled::class);
+        Event::listen(OrderRefunded::class, ReleaseCouponRedemptionsOnOrderRefunded::class);
+        Event::listen(RegistrationCancelled::class, ReleaseCouponRedemptionsOnRegistrationEnded::class);
+        Event::listen(RegistrationRejected::class, ReleaseCouponRedemptionsOnRegistrationEnded::class);
+        Event::listen(WaitlistOfferExpired::class, ReleaseCouponRedemptionsOnWaitlistOfferExpired::class);
+
+        // Spec §6: a converted waitlist entry's codes follow it to the
+        // registration, before its settlement request is placed.
+        Event::listen(WaitlistEntryConverted::class, MoveCouponReservationsOnWaitlistEntryConverted::class);
+
         // The ADR-0037 read model. D-COM-15 forbids Commerce querying
         // Admission's tables, so this projection is the *only* way the refund
         // guard can know a registration was used.
@@ -332,6 +382,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         // ADR-0059: Commerce's own metrics, from its own events.
         Event::listen([OrderPlaced::class, OrderPaid::class, OrderCancelled::class], RecordOrderMetrics::class);
+        Event::listen([CouponRedeemed::class, CouponRedemptionReleased::class], RecordCouponMetrics::class);
         Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
     }
@@ -373,6 +424,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // webhook, never in `CommerceMetrics::WEBHOOK_PROVIDERS`.
             $registry->register(SettlementAccount::PROVIDER_BANK_TRANSFER, BankTransferSettlementAdapter::class);
             $registry->register(SettlementAccount::PROVIDER_ON_SITE, OnSiteSettlementAdapter::class);
+            // Spec §8: a €0 order settles without a provider — never offered,
+            // never a connected account, only ever written by PlaceOrderFromCart.
+            $registry->register(SettlementAccount::PROVIDER_NONE, NoPaymentSettlementAdapter::class);
 
             return $registry;
         });
@@ -440,6 +494,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // `ensure-waiting-room` alias, never this binding directly.
         $this->app->bind(WaitingRoomGate::class, CommerceWaitingRoomGate::class);
 
+        // Platform's contract, Commerce's catalogue (ADR-0080) — Identity's
+        // welcome mail and this module's own "Shop" entry ask it whether a
+        // brand has anything to show.
+        $this->app->bind(ShopCatalogue::class, BrandShopCatalogue::class);
+
         // Platform's contract, Commerce's arithmetic (#234, D-COM-20) — the
         // same inversion, one line down. A module with a public price to
         // print resolves `EndPriceCalculator` and never imports
@@ -448,6 +507,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // a fresh instance per resolution cannot carry one request's brand
         // into the next under Octane.
         $this->app->bind(EndPriceCalculator::class, TaxCalculatorEndPrices::class);
+
+        // Platform's contract, Commerce's coupons (coupons spec §6, #440) —
+        // the invoice-type registration form previews and reserves codes
+        // through it without importing Commerce. `bind` for the reason above.
+        $this->app->bind(CouponQuote::class, CommerceCouponQuote::class);
     }
 
     /**
@@ -479,7 +543,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // sweep that silently fails to register would look like "no invoices
         // are overdue" rather than like a bug.
         if ($this->app->runningInConsole()) {
-            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class]);
+            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -521,8 +585,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             $schedule->command('commerce:expire-carts')->everyFifteenMinutes()->withoutOverlapping();
 
             // The same question for an order that never had a cart (#131):
-            // a brand without `commerce:shop` places a direct registration
-            // order straight from the settlement request, and nothing swept
+            // a direct registration order placed straight from the
+            // settlement request (the shape before ADR-0080) had no cart, and nothing swept
             // it, so an unpaid `instant` registration held its quota
             // forever. Same cadence and same window as the sweep above,
             // because it is the same deadline seen from the other side.
@@ -717,6 +781,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     </tbody>
                     </table>
+                    @if ($subtotalGross)
+                    <p>Zwischensumme: {{ $subtotalGross }} {{ $currency }}</p>
+                    @foreach ($coupons as $coupon)
+                    <p>Rabatt ({{ $coupon['code'] }}): −{{ $coupon['discountGross'] }} {{ $currency }}</p>
+                    @endforeach
+                    @endif
                     <p>Gesamt: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
                     @if ($reservationUntil)
                     <p>Deine Reservierung gilt bis {{ $reservationUntil }} — schließ die
@@ -747,6 +817,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     </tbody>
                     </table>
+                    @if ($subtotalGross)
+                    <p>Subtotal: {{ $subtotalGross }} {{ $currency }}</p>
+                    @foreach ($coupons as $coupon)
+                    <p>Discount ({{ $coupon['code'] }}): −{{ $coupon['discountGross'] }} {{ $currency }}</p>
+                    @endforeach
+                    @endif
                     <p>Total: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
                     @if ($reservationUntil)
                     <p>Your reservation holds until {{ $reservationUntil }} — please
@@ -765,9 +841,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'orderNumberShort' => 'A1B2C3',
                 'placedAt' => '28.08.2026',
                 'lines' => [
-                    ['label' => 'Tagesticket', 'quantity' => 2, 'lineGross' => '25.00'],
+                    ['label' => 'Tagesticket', 'quantity' => 2, 'lineGross' => '30.00'],
                 ],
                 'currency' => 'EUR',
+                'subtotalGross' => '30.00',
+                'coupons' => [
+                    ['code' => 'FRUEHBUCHER', 'discountGross' => '5.00'],
+                ],
                 'totalGross' => '25.00',
                 'reservationUntil' => '28.08.2026 18:00',
                 'ordersUrl' => 'https://example.test/my/orders',
@@ -1348,6 +1428,58 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'url' => 'https://example.test/admin/products',
             ],
         ));
+
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.coupon-issued',
+            subjects: [
+                'de' => 'Dein Rabattcode: {{ $couponName }}',
+                'en' => 'Your coupon code: {{ $couponName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>für dich gibt es einen persönlichen Rabatt: <strong>{{ $couponName }}</strong> – {{ __($summary, $summaryValues) }}.</p>
+                    <p>Dein Code: <strong>{{ $code }}</strong></p>
+                    @isset($validUntil)
+                    <p>Er gilt bis zum {{ $validUntil }}.</p>
+                    @endisset
+                    <p>Löse ihn im Warenkorb ein. Er ist an dein Konto gebunden und funktioniert nur für dich.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Deine Rabatte ansehen</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hi {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>here is a personal discount for you: <strong>{{ $couponName }}</strong> – {{ __($summary, $summaryValues) }}.</p>
+                    <p>Your code: <strong>{{ $code }}</strong></p>
+                    @isset($validUntil)
+                    <p>It is valid until {{ $validUntil }}.</p>
+                    @endisset
+                    <p>Apply it in your cart. It is bound to your account and works only for you.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">See your coupons</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'recipientName' => 'Erika',
+                'couponName' => 'Summer LAN regulars',
+                'summary' => ':percent % off',
+                'summaryValues' => ['percent' => '15'],
+                'code' => 'K7M2QX9TPA',
+                'validUntil' => '31.12.2026',
+                'url' => 'https://lan.example.test/my/coupons',
+            ],
+        ));
     }
 
     /**
@@ -1374,6 +1506,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
             suppressible: true,
             digestable: true,
             audience: TopicAudience::Operator,
+        ));
+
+        // Coupons spec §10 (#440): a personal code was issued to you. Push
+        // is offered and off until the person turns it on — a discount is
+        // never urgent — and the topic is suppressible: the footer of every
+        // mail links to `/settings/notifications` (R1). Not digestable: the
+        // code is the content.
+        $this->app->make(TopicRegistry::class)->register(new Topic(
+            key: 'commerce.coupons',
+            label: 'My coupons',
+            defaultChannels: [Channel::InApp, Channel::Mail],
+            suppressible: true,
+            digestable: false,
+            optInChannels: [Channel::Push],
         ));
     }
 
@@ -1410,8 +1556,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
                 if ($order === null) {
                     // No order is no longer the same as nothing to pay:
-                    // with `commerce:shop` on, an `instant` settlement is a
-                    // cart line instead (ADR-0047 point 3, #210). Free
+                    // an `instant` settlement is a cart line instead
+                    // (ADR-0080, #210). Free
                     // settlement creates neither, and both null is then the
                     // correct and common answer (ADR-0026).
                     return [
@@ -1507,17 +1653,26 @@ class CommerceServiceProvider extends ModuleServiceProvider
                         ->all(),
                 ];
             },
-            feature: 'commerce:shop',
             order: 20,
+        );
+
+        // Coupons spec §6: the code field and "Available for you" on an
+        // invoice-settled type's registration form. `static` for the reason
+        // above; the props class is resolved per render.
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'registration.coupons',
+            module: 'commerce',
+            component: 'commerce/RegistrationCouponCodes',
+            props: static fn (array $context): array => app(RegistrationCouponOffer::class)->propsFor($context),
+            order: 10,
         );
     }
 
     /**
      * The cart's answer to "where is this registration paid" (#210).
      *
-     * With `commerce:shop` on, `CreateOrderOnSettlementRequested` routes
-     * every `instant` settlement into the registrant's cart instead of
-     * placing an order (ADR-0047 point 3). Until this existed the slot read
+     * `CreateOrderOnSettlementRequested` routes every `instant` settlement
+     * into the registrant's cart instead of placing an order (ADR-0080). Until this existed the slot read
      * "no order" as "nothing to show", so a registration with a live cart
      * line rendered an empty page while its twenty-minute hold ran out —
      * exactly what the operator hit on dev.
@@ -1588,10 +1743,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $registry = $this->app->make(NavigationRegistry::class);
 
-        // The brand topbar's own entry (ADR-0047): gated on the feature, not
-        // a permission — anyone browsing the brand's own domain may shop,
-        // whether signed in or not, so this is visible or not purely on
-        // whether the brand switched `commerce:shop` on.
+        // The brand topbar's own entry (ADR-0047, ADR-0080 point 4): no
+        // permission — anyone browsing the brand's own domain may shop,
+        // signed in or not — and shown once the brand has a published
+        // product, so a brand that sells only registrations shows no empty
+        // shop. The page itself answers on every brand.
         $registry->add(
             new NavigationItem(
                 module: 'commerce',
@@ -1600,14 +1756,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 icon: 'shopping-bag',
                 order: 30,
                 area: NavigationItem::AREA_BRAND,
-                feature: 'commerce:shop',
+                visible: static function (): bool {
+                    $brandId = app(BrandContext::class)->id();
+
+                    return $brandId !== null && app(ShopCatalogue::class)->hasPublishedProducts($brandId);
+                },
             ),
         );
 
-        // The cart (ADR-0047, Task 11) — right after "Shop", gated on the
-        // same feature. `HandleInertiaRequests`' `cart.count` prop is what
-        // badges this entry; the item itself is visible or not purely on
-        // whether the brand switched shopping on, the same as "Shop".
+        // The cart (ADR-0047 Task 11, ADR-0080 point 4) — right after
+        // "Shop", shown once the signed-in person's cart holds live lines:
+        // `CartSummary`'s count, which `HandleInertiaRequests` also shares
+        // as the badge.
         $registry->add(
             new NavigationItem(
                 module: 'commerce',
@@ -1616,7 +1776,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 icon: 'shopping-cart',
                 order: 31,
                 area: NavigationItem::AREA_BRAND,
-                feature: 'commerce:shop',
+                visible: static fn (): bool => app(CartSummary::class)->countFor(request()) > 0,
             ),
         );
 
@@ -1668,6 +1828,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
             ),
         );
 
+        $registry->add(
+            new NavigationItem(
+                module: 'commerce',
+                label: 'Coupons',
+                url: '/admin/coupons',
+                icon: 'ticket-percent',
+                order: 28,
+                permission: Permission::ManageCoupons->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
         // The account menu (ADR-0044). No `permission`, and none is missing:
         // the menu renders only for a signed-in user and the controller
         // authorizes on ownership, which is not a capability anybody holds.
@@ -1678,6 +1850,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/my/orders',
                 icon: 'receipt',
                 order: 20,
+                area: NavigationItem::AREA_ACCOUNT,
+            ),
+        );
+
+        // #440: My account → Coupons, beside My orders and for the same
+        // reason without a permission: the Query authorizes on ownership.
+        // Shown to every signed-in member; the page says so when they hold none.
+        $registry->add(
+            new NavigationItem(
+                module: 'commerce',
+                label: 'My coupons',
+                url: '/my/coupons',
+                icon: 'badge-percent',
+                order: 21,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );
@@ -1695,5 +1881,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         $this->app->make(TargetDirectory::class)->register(
             $this->app->make(SettlementProviderTargetProvider::class),
         );
+
+        // Coupons spec §9: products and variants as coupon targets.
+        $this->app->make(TargetDirectory::class)->register(new ProductTargetProvider);
     }
 }

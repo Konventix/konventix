@@ -6,11 +6,13 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\PlaceOrderFromSettlementRequest;
+use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\InvoiceIssued;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Jobs\GenerateInvoiceDocument;
+use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Platform\Models\Brand;
@@ -214,7 +216,7 @@ it('suppresses VAT under the operator §19 election through the chain', function
         ->and($order->total_tax)->toBe('0.00');
 });
 
-it('creates an order but no invoice for instant settlement', function (): void {
+it('creates a cart line but no order or invoice for instant settlement', function (): void {
     attachOperator($this->withBrand());
     Queue::fake();
 
@@ -226,10 +228,11 @@ it('creates an order but no invoice for instant settlement', function (): void {
 
     $registration = app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), exhibitorSubmission());
 
-    $order = Order::query()->where('settles_id', $registration->id)->firstOrFail();
+    $line = CartLine::query()->where('kind', CartLineKind::Registration)->where('ref_id', $registration->id)->sole();
 
-    expect($order->total_gross)->toBe('35.70')
-        ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse();
+    expect($line->unit_amount_net)->toBe('30.00')
+        ->and(Order::query()->where('settles_id', $registration->id)->exists())->toBeFalse()
+        ->and(Invoice::query()->count())->toBe(0);
 
     Queue::assertNotPushed(GenerateInvoiceDocument::class);
 });

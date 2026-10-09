@@ -16,10 +16,12 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Operations\AdminUrl;
-use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Permissions\PermissionHolders;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use RuntimeException;
@@ -48,8 +50,10 @@ use Throwable;
  * D-0.8.2-1 that is said the way every partial credit note says it: **this
  * line, this many units** (`CreditNoteLineSelectionData`), handed to
  * `RefundOrder`, which resolves it through `ResolveCreditNoteLines` and
- * `TaxCalculator::lineAtRate()` — `removedUnits × unit_amount_net` plus tax
- * at the **line's own** `tax_rate`, never a re-resolution of the tax class,
+ * `TaxCalculator::lineAtRate()` — the removed units' pro-rated share of
+ * `line_net` (`unit_amount_net × units` for an undiscounted line) plus tax at
+ * the **line's own** `tax_rate` (see `ResolveCreditNoteLines::previewLine()`),
+ * never a re-resolution of the tax class,
  * because the rate is a settlement-time snapshot (ADR-0017) and an order
  * refunded next year must be refunded at the rate it was charged at.
  *
@@ -102,8 +106,8 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
     public const string REASON_QUANTITY_REDUCED = 'registration-quantity-reduced';
 
     public function __construct(
-        private readonly RefundOrder $refundOrder,
-        private readonly TaxCalculator $taxCalculator,
+        private readonly ActionDispatcher $dispatcher,
+        private readonly ResolveCreditNoteLines $resolveCreditNoteLines,
         private readonly AuditRecorder $auditRecorder,
         private readonly SendMessage $sendMessage,
         private readonly PermissionHolders $permissionHolders,
@@ -130,20 +134,18 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 
         $units = min($event->removedUnits, $line->quantity);
 
-        $credited = $this->taxCalculator->lineAtRate(
-            label: $line->label,
-            quantity: $units,
-            unitAmountNet: (string) $line->unit_amount_net,
-            taxClass: $line->tax_class,
-            taxRate: (string) $line->tax_rate,
-        );
+        // The pro-rated price the buyer paid for these units (spec §7) — the
+        // same rule `RefundOrder` resolves the selection with below, so the
+        // audit entry and the operator notice name the amount that moves.
+        $credited = $this->resolveCreditNoteLines->previewLine($line, $units);
 
         if ($credited->lineGross === '0.00') {
             return;
         }
 
         try {
-            $this->refundOrder->handle(
+            $this->dispatcher->as(Actor::system('commerce:quantity-reduced'))->dispatch(
+                RefundOrder::class,
                 order: $order,
                 reasonCode: self::REASON_QUANTITY_REDUCED,
                 reasonNote: $event->reasonCode,

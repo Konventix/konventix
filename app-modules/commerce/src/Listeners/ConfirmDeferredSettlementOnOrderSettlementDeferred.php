@@ -7,9 +7,12 @@ namespace Konventix\Commerce\Listeners;
 use Konventix\Commerce\Actions\IssueInvoiceAtPlacement;
 use Konventix\Commerce\Actions\SendSettlementInstructions;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
+use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * What a deferred start owes the payer (ADR-0071 point 5, spec §5):
@@ -38,8 +41,7 @@ use Konventix\Commerce\Settlement\SettlementInstructions;
 final class ConfirmDeferredSettlementOnOrderSettlementDeferred
 {
     public function __construct(
-        private readonly IssueInvoiceAtPlacement $issueAtPlacement,
-        private readonly SendSettlementInstructions $mails,
+        private readonly ActionDispatcher $dispatcher,
         private readonly SettlementInstructions $instructions,
     ) {}
 
@@ -51,8 +53,10 @@ final class ConfirmDeferredSettlementOnOrderSettlementDeferred
             return;
         }
 
+        $system = $this->dispatcher->as(Actor::system('commerce:settlement-deferred'));
+
         if ($event->provider === SettlementAccount::PROVIDER_ON_SITE) {
-            $this->mails->confirmOnSite($order);
+            $system->dispatch(SendSettlementInstructions::class, $order, SendSettlementInstructions::CONFIRM_ON_SITE);
 
             return;
         }
@@ -62,7 +66,8 @@ final class ConfirmDeferredSettlementOnOrderSettlementDeferred
         }
 
         $hadInvoice = $this->instructions->openInvoiceOf($order) !== null;
-        $invoice = $this->issueAtPlacement->handle($order);
+        /** @var Invoice|null $invoice */
+        $invoice = $system->dispatch(IssueInvoiceAtPlacement::class, $order);
 
         // Fresh, or not sealed yet: `SendInvoiceMail` sends the confirmation
         // with the PDF once `GenerateInvoiceDocument` has archived it.
@@ -70,6 +75,6 @@ final class ConfirmDeferredSettlementOnOrderSettlementDeferred
             return;
         }
 
-        $this->mails->confirmBankTransfer($order);
+        $system->dispatch(SendSettlementInstructions::class, $order, SendSettlementInstructions::CONFIRM_BANK_TRANSFER);
     }
 }

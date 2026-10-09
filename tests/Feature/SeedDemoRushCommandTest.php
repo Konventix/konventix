@@ -41,7 +41,6 @@ it('seeds the rush brand, its capped ticket and 1,200 members', function () {
     $brand = Brand::query()->firstWhere('slug', 'rush');
     expect($brand)->not->toBeNull()
         ->and($brand->domains()->value('host'))->toBe('rush.localhost')
-        ->and(Feature::for($brand)->active('commerce:shop'))->toBeTrue()
         ->and(Feature::for($brand)->active('commerce:waiting-room'))->toBeTrue();
 
     $type = RegistrationType::withoutBrandScope()->where('brand_id', $brand->getKey())->firstWhere('name', 'Rush ticket');

@@ -12,16 +12,20 @@ use InvalidArgumentException;
 use Konventix\Commerce\Actions\RecordPaymentFailure;
 use Konventix\Commerce\Actions\RecordPaymentReversal;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
+use Konventix\Commerce\Actions\RecordProviderTransactionId;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
-use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
-use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\WebhookOrdersQuery;
+use Konventix\Commerce\Queries\WebhookPaymentsQuery;
 use Konventix\Commerce\Settlement\MinorUnits;
+use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeWebhookEvents;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Observability\Metrics;
 use Stripe\Event as StripeEvent;
 use Stripe\Exception\SignatureVerificationException;
@@ -71,9 +75,7 @@ class StripeWebhookController
     public function __invoke(
         Request $request,
         StripeCredentials $credentials,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-        RecordPaymentReversal $recordReversal,
+        ActionDispatcher $dispatcher,
     ): JsonResponse {
         $secret = $credentials->webhookSecret();
 
@@ -98,18 +100,22 @@ class StripeWebhookController
             return response()->json(['error' => 'invalid signature'], 400);
         }
 
+        // Only a verified delivery acts, and it acts as the webhook: every
+        // write below is audited as `commerce:webhook-stripe` (ADR-0015).
+        $system = $dispatcher->as(Actor::system('commerce:webhook-stripe'));
+
         // `StripeWebhookEvents::ALL` is the same list the operator console
         // tells an operator to subscribe the endpoint to, and the tunnel
         // script forwards (#161) — the arms below are that list, so a new
         // event cannot be handled here without becoming visible there.
         return match ($event->type) {
             StripeWebhookEvents::CheckoutSessionCompleted,
-            StripeWebhookEvents::CheckoutSessionAsyncPaymentSucceeded => $this->settled($event, $recordSuccess, $recordReversal),
-            StripeWebhookEvents::CheckoutSessionAsyncPaymentFailed => $this->failed($event, $recordFailure, 'async_payment_failed'),
-            StripeWebhookEvents::CheckoutSessionExpired => $this->failed($event, $recordFailure, 'checkout_expired', expired: true),
-            StripeWebhookEvents::ChargeDisputeCreated => $this->disputeCreated($event, $recordReversal),
-            StripeWebhookEvents::ChargeDisputeClosed => $this->disputeClosed($event, $recordReversal),
-            StripeWebhookEvents::ChargeRefunded => $this->chargeRefunded($event, $recordReversal),
+            StripeWebhookEvents::CheckoutSessionAsyncPaymentSucceeded => $this->settled($event, $system),
+            StripeWebhookEvents::CheckoutSessionAsyncPaymentFailed => $this->failed($event, $system, 'async_payment_failed'),
+            StripeWebhookEvents::CheckoutSessionExpired => $this->failed($event, $system, 'checkout_expired', expired: true),
+            StripeWebhookEvents::ChargeDisputeCreated => $this->disputeCreated($event, $system),
+            StripeWebhookEvents::ChargeDisputeClosed => $this->disputeClosed($event, $system),
+            StripeWebhookEvents::ChargeRefunded => $this->chargeRefunded($event, $system),
             default => response()->json(['received' => true]),
         };
     }
@@ -152,13 +158,10 @@ class StripeWebhookController
         app(Metrics::class)->increment('stripe_webhook_rejected_total', ['reason' => $reason]);
     }
 
-    private function settled(
-        StripeEvent $event,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentReversal $recordReversal,
-    ): JsonResponse {
+    private function settled(StripeEvent $event, ActionDispatcher $system): JsonResponse
+    {
         $session = $event->data->object;
-        $payment = $this->paymentFor($session);
+        $payment = $this->paymentFor($system, $session);
 
         if ($payment === null) {
             return response()->json(['received' => true]);
@@ -167,15 +170,15 @@ class StripeWebhookController
         // The money identifier behind the session, needed for refunds —
         // recorded even while unpaid, so the async success only flips state.
         if (is_string($session->payment_intent ?? null)) {
-            $payment->forceFill(['provider_transaction_id' => $session->payment_intent])->save();
+            $system->dispatch(RecordProviderTransactionId::class, $payment, $session->payment_intent);
         }
 
         if (($session->payment_status ?? 'unpaid') !== 'unpaid') {
-            $recordSuccess->handle($payment);
+            $system->dispatch(RecordPaymentSuccess::class, $payment);
 
             // Only now — with the intent stored and the payment settled —
             // can a reversal that arrived first be correlated at all (#235).
-            $this->catchUpOnReversals($payment, $recordReversal);
+            $this->catchUpOnReversals($payment, $system);
         }
 
         return response()->json(['received' => true]);
@@ -211,7 +214,7 @@ class StripeWebhookController
      * payment carrying an open dispute must not answer that question for the
      * refund the event was about.
      */
-    private function catchUpOnReversals(Payment $payment, RecordPaymentReversal $recordReversal): bool
+    private function catchUpOnReversals(Payment $payment, ActionDispatcher $system): bool
     {
         try {
             $reversals = app(StripeReversalCatchUp::class)->reversalsFor($payment);
@@ -233,7 +236,8 @@ class StripeWebhookController
                 $refundsRecorded++;
             }
 
-            $recordReversal->handle(
+            $system->dispatch(
+                RecordPaymentReversal::class,
                 payment: $payment,
                 kind: $reversal['kind'],
                 status: $reversal['status'],
@@ -261,14 +265,14 @@ class StripeWebhookController
 
     private function failed(
         StripeEvent $event,
-        RecordPaymentFailure $recordFailure,
+        ActionDispatcher $system,
         string $reasonCode,
         bool $expired = false,
     ): JsonResponse {
-        $payment = $this->paymentFor($event->data->object);
+        $payment = $this->paymentFor($system, $event->data->object);
 
         if ($payment !== null) {
-            $recordFailure->handle($payment, $reasonCode, expired: $expired);
+            $system->dispatch(RecordPaymentFailure::class, $payment, $reasonCode, expired: $expired);
         }
 
         return response()->json(['received' => true]);
@@ -280,13 +284,13 @@ class StripeWebhookController
      * `return`, final at once (ADR-0057 point 1). Every other status opens
      * a `dispute` the provider decides later.
      */
-    private function disputeCreated(StripeEvent $event, RecordPaymentReversal $recordReversal): JsonResponse
+    private function disputeCreated(StripeEvent $event, ActionDispatcher $system): JsonResponse
     {
         $lost = ($event->data->object->status ?? null) === 'lost';
 
         return $this->recordDispute(
             $event,
-            $recordReversal,
+            $system,
             $lost ? ReversalKind::Return : ReversalKind::Dispute,
             $lost ? ReversalStatus::Final : ReversalStatus::Open,
         );
@@ -305,7 +309,7 @@ class StripeWebhookController
      * row `charge.dispute.created` had written standing for ever, the same
      * defect #249 filed against the sweep.
      */
-    private function disputeClosed(StripeEvent $event, RecordPaymentReversal $recordReversal): JsonResponse
+    private function disputeClosed(StripeEvent $event, ActionDispatcher $system): JsonResponse
     {
         $reported = $event->data->object->status ?? null;
         $status = is_string($reported)
@@ -314,7 +318,7 @@ class StripeWebhookController
 
         return $status === null
             ? response()->json(['received' => true])
-            : $this->recordDispute($event, $recordReversal, ReversalKind::Dispute, $status);
+            : $this->recordDispute($event, $system, ReversalKind::Dispute, $status);
     }
 
     /**
@@ -328,12 +332,12 @@ class StripeWebhookController
      */
     private function recordDispute(
         StripeEvent $event,
-        RecordPaymentReversal $recordReversal,
+        ActionDispatcher $system,
         ReversalKind $kind,
         ReversalStatus $status,
     ): JsonResponse {
         $dispute = $event->data->object;
-        $payment = $this->paymentForTransaction($dispute);
+        $payment = $this->paymentForTransaction($system, $dispute);
         $reference = $dispute->id ?? null;
 
         if ($payment === null || ! is_string($reference)) {
@@ -348,7 +352,8 @@ class StripeWebhookController
             return response()->json(['received' => true]);
         }
 
-        $recordReversal->handle(
+        $system->dispatch(
+            RecordPaymentReversal::class,
             payment: $payment,
             kind: $kind,
             status: $status,
@@ -384,18 +389,19 @@ class StripeWebhookController
      * here for a wave and could not fire: under READ COMMITTED the row and
      * the status become visible in the same instant.
      */
-    private function chargeRefunded(StripeEvent $event, RecordPaymentReversal $recordReversal): JsonResponse
+    private function chargeRefunded(StripeEvent $event, ActionDispatcher $system): JsonResponse
     {
         $charge = $event->data->object;
-        $payment = $this->paymentForTransaction($charge);
+        $payment = $this->paymentForTransaction($system, $charge);
 
         if ($payment === null) {
             return response()->json(['received' => true]);
         }
 
-        // Escapes BrandScope explicitly (ADR-0010): webhooks arrive on the
-        // stateless api surface, where no brand is resolved from the host.
-        $order = Order::withoutBrandScope()->find($payment->order_id);
+        // Escapes BrandScope explicitly (ADR-0010) inside the Query: webhooks
+        // arrive on the stateless api surface, where no brand is resolved
+        // from the host.
+        $order = $system->query(WebhookOrdersQuery::class)->find($payment->order_id);
 
         if ($order === null || $order->status !== OrderStatus::Paid) {
             return response()->json(['received' => true]);
@@ -412,7 +418,7 @@ class StripeWebhookController
             // refund (fix round 1, review finding 3). Asking the seam for
             // the refund list is what makes them agree, and it is the same
             // question `settled()` and the reconciliation ask.
-            if ($this->catchUpOnReversals($payment, $recordReversal)) {
+            if ($this->catchUpOnReversals($payment, $system)) {
                 return response()->json(['received' => true]);
             }
 
@@ -438,7 +444,8 @@ class StripeWebhookController
             return response()->json(['received' => true]);
         }
 
-        $recordReversal->handle(
+        $system->dispatch(
+            RecordPaymentReversal::class,
             payment: $payment,
             kind: ReversalKind::ExternalRefund,
             status: ReversalStatus::Final,
@@ -496,12 +503,12 @@ class StripeWebhookController
         return is_int($timestamp) ? Carbon::createFromTimestampUTC($timestamp) : Carbon::now();
     }
 
-    private function paymentFor(object $session): ?Payment
+    private function paymentFor(ActionDispatcher $system, object $session): ?Payment
     {
         $sessionId = $session->id ?? null;
 
         return is_string($sessionId)
-            ? Payment::forProviderPayment(SettlementAccount::PROVIDER_STRIPE, $sessionId)
+            ? $system->query(WebhookPaymentsQuery::class, SettlementProviders::STRIPE)->where('external_id', $sessionId)->first()
             : null;
     }
 
@@ -510,14 +517,16 @@ class StripeWebhookController
      * settlement. The charge id is tried second for an account that
      * predates that column being filled.
      */
-    private function paymentForTransaction(object $object): ?Payment
+    private function paymentForTransaction(ActionDispatcher $system, object $object): ?Payment
     {
         foreach ([$object->payment_intent ?? null, $object->charge ?? null] as $candidate) {
             if (! is_string($candidate)) {
                 continue;
             }
 
-            $payment = Payment::forProviderTransaction(SettlementAccount::PROVIDER_STRIPE, $candidate);
+            $payment = $system->query(WebhookPaymentsQuery::class, SettlementProviders::STRIPE)
+                ->where('provider_transaction_id', $candidate)
+                ->first();
 
             if ($payment !== null) {
                 return $payment;

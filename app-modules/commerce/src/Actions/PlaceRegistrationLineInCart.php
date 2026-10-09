@@ -4,14 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Exceptions\SaleWindowClosedException;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A registration joins the cart by submitting first (ADR-0047 point 3): an
@@ -85,10 +95,37 @@ use Konventix\Commerce\Models\CartLine;
  * restored — a queued retry is the same intent arriving twice, not the
  * buyer asking for the line back, and only the buyer's own undo puts it
  * back (`RestoreCartLine`).
+ *
+ * ADR-0081 (D-SRO-05): a registration never has two payables. After the
+ * idempotency lookup, a live line for the registration in any open cart of
+ * the payer is returned as it stands, and a pending order line that already
+ * settles it means it is being paid — nothing is placed and the result is
+ * null. Only a line that expired (its cart no longer open) makes room for a
+ * new one.
+ *
+ * The guard runs only for a "Pay now" re-request (`$payAgain`, carried by
+ * `RegistrationSettlementRequested::$payAgain`). Any other request — above
+ * all a priced amendment's delta on a registration whose original line is
+ * still in the cart or whose order is still pending — is a charge of its
+ * own and always gets its line.
  */
-final class PlaceRegistrationLineInCart
+final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAction
 {
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Placed in the registrant's cart on their behalf by
+     * `commerce:settlement-requested`; no person ever dispatches it.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     /**
      * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>  $lines
@@ -103,8 +140,9 @@ final class PlaceRegistrationLineInCart
         ?string $saleStartsAt = null,
         ?string $saleEndsAt = null,
         array $bindingContext = [],
-    ): CartLine {
-        $cart = OpenCart::for($brandId, $registrantUserId);
+        bool $payAgain = false,
+    ): ?CartLine {
+        $cart = app(OpenCart::class)->handle($brandId, $registrantUserId);
 
         $existing = CartLine::query()
             ->where('cart_id', $cart->getKey())
@@ -121,12 +159,47 @@ final class PlaceRegistrationLineInCart
 
         $this->guardSaleWindow($registrationId, $saleStartsAt, $saleEndsAt);
 
-        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext): CartLine {
+        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext, $payAgain): ?CartLine {
             // The parent row first, before anything writes `cart_lines`
             // (#233): `OpenCart::for()` above ran outside this transaction,
             // so two concurrent settlement requests of one buyer are both
             // holding this same cart.
             $this->lockCart($cart->getKey());
+
+            // ADR-0081: one payable per registration, checked under the lock
+            // so a concurrent second press sees the first one's line. A line
+            // anywhere in an open cart is the payable — one inside its undo
+            // window too, the buyer can restore it. A pending order that
+            // settles the registration (cart-checkout order line or legacy
+            // direct order) means it is being paid.
+            if ($payAgain) {
+                // Live line first: a removed one (undo window) sorts after.
+                $live = CartLine::withoutBrandScope()
+                    ->where('kind', CartLineKind::Registration)
+                    ->where('ref_id', $registrationId)
+                    ->whereHas('cart', fn ($carts) => $carts->withoutGlobalScopes()->where('status', CartStatus::Open))
+                    ->orderByRaw('removed_at is not null')
+                    ->first();
+
+                if ($live !== null) {
+                    return $live;
+                }
+
+                $beingPaid = OrderLine::withoutBrandScope()
+                    ->where('settles_kind', CartLineKind::Registration->value)
+                    ->where('settles_ref', $registrationId)
+                    ->whereHas('order', fn ($orders) => $orders->withoutGlobalScopes()->where('status', OrderStatus::Pending))
+                    ->exists()
+                    || Order::withoutBrandScope()
+                        ->where('settles_type', 'registration')
+                        ->where('settles_id', $registrationId)
+                        ->where('status', OrderStatus::Pending)
+                        ->exists();
+
+                if ($beingPaid) {
+                    return null;
+                }
+            }
 
             $first = $lines[0];
 
@@ -171,6 +244,10 @@ final class PlaceRegistrationLineInCart
 
             return $cartLine;
         });
+
+        if ($cartLine === null || $cartLine->request_key !== $requestKey) {
+            return $cartLine;
+        }
 
         event(new RegistrationLinePlacedInCart(
             cartId: $cart->getKey(),

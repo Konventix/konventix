@@ -16,6 +16,7 @@ use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Shop\ShopCatalogue;
 use Laravel\Fortify\Features;
 
 /**
@@ -159,6 +160,25 @@ it('sends identity.welcome on its own topic when a user is verified', function (
     $payload = $pushed[0]->message->payload->toArray();
     expect($payload['brandName'])->toBe($brand->name);
     expect($payload['shopUrl'])->toBeNull();
+});
+
+it('links the shop in the welcome mail once the brand has something in it', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    app()->instance(ShopCatalogue::class, new class implements ShopCatalogue
+    {
+        public function hasPublishedProducts(string $brandId): bool
+        {
+            return true;
+        }
+    });
+
+    $user = User::factory()->unverified()->create();
+    event(new Verified($user));
+
+    $payload = authMailPushed('identity.welcome')[0]->message->payload->toArray();
+
+    expect($payload['shopUrl'])->toEndWith('/shop');
 });
 
 it('logs a warning and sends nothing when no brand can be resolved for the welcome mail', function (): void {

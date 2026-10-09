@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Closes #219's undo window at checkout: the buyer is paying for what is
@@ -38,9 +44,27 @@ use Konventix\Commerce\Models\CartLine;
  * Idempotent: the lines are gone afterwards, so a replayed checkout finds
  * nothing to resolve.
  */
-final class ResolveRemovedCartLines
+final class ResolveRemovedCartLines implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksPayer;
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * The cart's payer, or the system acting for them. `PlaceOrderFromCart`
+     * calls this inside the checkout and keeps calling `->handle()`; the rule
+     * is for a future direct dispatch.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $cart = $arguments[0] ?? null;
+
+        return $this->mayActAsPayer($actor, $cart instanceof Cart ? $cart->payer_user_id : null);
+    }
 
     public function handle(Cart $cart): void
     {

@@ -41,4 +41,15 @@ final class StaffingEventAudience implements EventAudienceContributor
             ->map(static fn (mixed $id): string => (string) $id)
             ->all());
     }
+
+    public function userIdsFor(string $eventId): array
+    {
+        return array_values(Assignment::withoutBrandScope()
+            ->whereIn('state', self::COUNTING)
+            ->whereIn('shift_id', Shift::withoutBrandScope()->where('event_id', $eventId)->select('id'))
+            ->distinct()
+            ->pluck('user_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
 }

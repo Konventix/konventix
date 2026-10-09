@@ -29,7 +29,8 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function productsOperator(array $permissions = ['platform.access-admin', 'commerce.view-products', 'commerce.manage-products']): array
 {
-    $operator = Operator::factory()->create();
+    // Reuse the operator of the brand TestCase::setUp() made: console Queries narrow to the scope (ADR-0015).
+    $operator = Operator::query()->first() ?? Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.products.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -401,7 +402,7 @@ it('404s a brand user saving a sibling brand\'s waiting room', function (): void
     [$operator] = commerceOperator();
     $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
     $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
-    $user = brandConsoleUser($a, ['platform.access-admin', 'commerce.manage-products']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'commerce.manage-waiting-room']);
 
     $this->actingAs($user)
         ->put("http://admin.commerce.test/admin/brands/{$b->getKey()}/waiting-room", ['admitPerInterval' => 10, 'admissionTtlMinutes' => 15])

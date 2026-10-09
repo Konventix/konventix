@@ -131,6 +131,8 @@
 
 ## Backlog (Phase 2 — release scope, invoice-settled registrations are a definition-of-done item)
 
+- [ ] Retire `ExpireRegistrationOrders` and the order-first branch of `/pay/registration/{ulid}` once no pending direct `instant` order remains (ADR-0080 spec §3.4). (The older note that a later-connected hosted account makes manual orders sweepable is closed: the route is the order's own payment row, ADR-0081.)
+
 - [ ] A reverse-charged order's buyer-facing label. `GermanVat` resolves
       `TaxTreatment::ReverseCharge` for a billing party holding a VAT ID in
       another member state, and the invoice prints the statutory note — but
@@ -258,7 +260,7 @@
 - [x] Partial credit notes with line-level tax (#7, D-0.8.2-1, release
       0.8.2). A partial credit note is expressed as **lines and
       quantities**, never a gross sum: `Data\CreditNoteLineSelectionData`,
-      `Actions\ResolveCreditNoteLines`, `TaxCalculator::lineAtRate()` (the
+      `Refunds\ResolveCreditNoteLines`, `TaxCalculator::lineAtRate()` (the
       calculator's own arithmetic at the line's *snapshotted* rate, so
       ADR-0017 is not re-resolved and there is one rounding policy), and
       `credit_note_lines` as the snapshot the document renders from.
@@ -295,7 +297,10 @@
       daily `commerce:cancel-unpaid-reversals` sweep once `repay_due_on`
       has passed, or from an operator cancelling by hand before it — and
       its per-line counterpart `OrderLineCancelled` for a cart order.
-- [ ] Vouchers.
+- [x] Coupons — discount codes, shared, generated and personal (ADR-0079,
+      0.23.0, #440).
+- [ ] Gift vouchers: stored value, sold and redeemed as a payment method
+      (coupons spec §13). Not scheduled.
 - [ ] GoBD retention lifecycle for the `invoices` disk: the archive must
       survive brand deletion, operator changes, and storage migrations for
       ten years (ADR-0031 names the requirement; only the write-once
@@ -480,7 +485,7 @@
       order the page would 404) so the `registration.mine.show` slot links
       the invoice number, an "Order details" link and a checked-out cart's
       order; `MyOrderLineData.productUrl` beside `registrationUrl`, resolved
-      by `Cart\ProductPageUrls` (published product, `commerce:shop` on —
+      by `Cart\ProductPageUrls` (published product, `commerce:shop` (retired, ADR-0080) on —
       the two conditions `shop.show` answers under), and both pay pages now
       render that Data shape instead of inline line arrays; `CartLineData.url`
       links each cart line. `MyOrderDetailTest`, `RegistrationSettlementSlotTest`,
@@ -673,7 +678,7 @@
       (`konventix:seed --rush`, additive, skips the interactive archetype
       prompts on its own) seeds a "Rush" brand on `rush.localhost`: one
       event, one `instant`/`on_payment` capacity-300 ticket ("Rush
-      ticket"), one 200-unit shop item ("Rush shirt"), `commerce:shop` +
+      ticket"), one 200-unit shop item ("Rush shirt"), `commerce:shop` (retired, ADR-0080) +
       `commerce:waiting-room` on, `admit_per_interval` 100, and 1,200
       login-ready members (`rush+{n}@konventix.test` / `password`).
       Checkout needed a PSP-less path to "start" at all:
@@ -870,14 +875,14 @@
 - [x] Slice 24b (ADR-0047, Task 10), a registration joins the cart —
       `CreateOrderOnSettlementRequested` now branches on `RegistrationSettlementRequested`
       instead of always placing an order: an `instant` settlement request on a
-      brand with `commerce:shop` active goes to the new
+      brand with `commerce:shop` (retired, ADR-0080) active goes to the new
       `PlaceRegistrationLineInCart` (`OpenCart::for()` the registrant's own
       cart, one `registration`-kind line per settlement request — idempotent
       on `(cart, kind, request_key)` via `cart_lines_request_key_unique`,
       `quantity` fixed at 1 with `unit_amount_net` the sum of every request
       line's own net, `label`/`tax_class` from the first line — a
       registration always settles as one line). `invoice` settlements, and
-      every settlement on a brand with the feature off, still get the
+      every settlement on a brand with the feature off (a path ADR-0080 retired), still get the
       direct order this listener always produced;
       `PlaceOrderFromSettlementRequest`'s lines now carry
       `settles_kind => 'registration'`/`settles_ref` (Task 9's columns) so a
@@ -933,7 +938,7 @@
 
 - [x] Slice 24a (ADR-0047), the public shop — a brand's catalogue gets a
       storefront: `/shop` lists every published product and `/shop/{slug}`
-      shows one, both behind the per-brand `commerce:shop` feature Task 5
+      shows one, both behind the per-brand `commerce:shop` (retired, ADR-0080) feature Task 5
       introduced (`ensure-feature:commerce:shop` — a brand that never
       switched it on 404s both routes, the middleware's own default). Brand
       scoping is the ordinary `BelongsToBrand` global scope, not an admin-

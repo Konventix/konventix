@@ -22,7 +22,7 @@ use Spatie\Permission\PermissionRegistrar;
 /**
  * @return array{0: User, 1: Brand}
  */
-function commerceSettingsOperator(array $permissions = ['platform.access-admin', 'commerce.manage-settlement-account']): array
+function commerceSettingsOperator(array $permissions = ['platform.access-admin', 'commerce.manage-brand-settings']): array
 {
     $operator = Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.commerce-settings.test'])->save();
@@ -74,7 +74,8 @@ it('lets a brand override the repayment window, and the deadline follows it', fu
 });
 
 it('reads the setting on the admin host, where no brand is resolved', function (): void {
-    [$admin, $brand] = commerceSettingsOperator();
+    // The settlement-accounts page itself needs the settlement capability.
+    [$admin, $brand] = commerceSettingsOperator(['platform.access-admin', 'commerce.manage-settlement-account']);
 
     CommerceBrandSettings::factory()->create(['brand_id' => $brand->id, 'reversal_repayment_days' => 14]);
 
@@ -127,7 +128,7 @@ it('refuses a window outside one to sixty days', function (): void {
     expect(app(RepaymentWindow::class)->daysFor($brand->id))->toBe(RepaymentWindow::DEFAULT_DAYS);
 });
 
-it('403s an admin without the settlement-account capability', function (): void {
+it('403s an admin without the brand-settings capability', function (): void {
     [$admin, $brand] = commerceSettingsOperator(['platform.access-admin']);
 
     $this->actingAs($admin)

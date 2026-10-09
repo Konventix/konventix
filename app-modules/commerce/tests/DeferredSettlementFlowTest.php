@@ -7,7 +7,6 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Models\Admission;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
-use Konventix\Commerce\Actions\StartDeferredSettlement;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
@@ -17,8 +16,8 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\GrantKind;
@@ -46,10 +45,9 @@ beforeEach(function (): void {
 
 function deferredFlowBrand(): Brand
 {
-    $brand = test()->withBrand();
-    $brand->operator()->associate(Operator::factory()->create())->save();
-
-    return $brand;
+    // The brand keeps the operator it was made with: the console admin of
+    // `commerceOperator()` is that operator's (ADR-0015 brand isolation).
+    return test()->withBrand();
 }
 
 /**
@@ -88,13 +86,12 @@ function deferredFlowCancelOnStart(Order $order): void
     app()->bind(OnSiteSettlementAdapter::class, function () use ($order): OnSiteSettlementAdapter {
         Order::withoutBrandScope()->whereKey($order->id)->update(['status' => OrderStatus::Cancelled->value]);
 
-        return new OnSiteSettlementAdapter(app(StartDeferredSettlement::class));
+        return new OnSiteSettlementAdapter(app(ActionDispatcher::class));
     });
 }
 
 it('takes an on-site cart order from checkout through booking to a confirmed, seated, admitted registration', function (): void {
     $brand = deferredFlowBrand();
-    $this->activateFeature('commerce:shop', $brand);
     $this->activateModule('resources', $brand);
     [, $admin] = commerceOperator();
     $user = User::factory()->create();

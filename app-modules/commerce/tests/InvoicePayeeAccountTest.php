@@ -7,7 +7,6 @@ use horstoeko\zugferd\ZugferdDocumentPdfReader;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Actions\IssueInvoice;
-use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Data\BankTransferDetailsData;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PayeeAccountData;
@@ -17,6 +16,7 @@ use Konventix\Commerce\Jobs\GenerateInvoiceDocument;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use Konventix\Platform\Operators\OperatorSettings;
 
@@ -119,7 +119,7 @@ it('states SEPA credit transfer, the payee account, the reference and the due da
     $invoice = invoicePayeeIssue(invoicePayeeOrder());
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     $bytes = Storage::disk('invoices')->get($invoice->refresh()->document_path);
     $reader = ZugferdDocumentPdfReader::readAndGuessFromContent($bytes);

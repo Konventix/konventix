@@ -7,7 +7,7 @@ namespace Konventix\Commerce\Http\Controllers\Admin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,25 +15,37 @@ use Konventix\Commerce\Actions\AddBillingAddressToOrder;
 use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\RefundOrder;
+use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
-use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
 use Konventix\Commerce\Models\CreditNote;
-use Konventix\Commerce\Models\CreditNoteLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Queries\OrderCreditedLinesQuery;
+use Konventix\Commerce\Queries\OrderCreditNotesQuery;
+use Konventix\Commerce\Queries\OrderInvoicesQuery;
+use Konventix\Commerce\Queries\OrderLineDiscountsQuery;
+use Konventix\Commerce\Queries\OrderLinesQuery;
+use Konventix\Commerce\Queries\OrderPaymentsQuery;
+use Konventix\Commerce\Queries\OrderReversalsQuery;
+use Konventix\Commerce\Queries\OrdersQuery;
+use Konventix\Commerce\Queries\OrdersToBookQuery;
+use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
+use Konventix\Commerce\Queries\OrdersToRefundQuery;
 use Konventix\Commerce\Tax\GermanVat;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -43,20 +55,30 @@ use RuntimeException;
 /**
  * Operator console: orders and their invoices (ADR-0029). Route middleware
  * already requires the admin host, auth and `platform.access-admin`;
- * per-operation capabilities are checked here.
+ * per-operation capabilities are checked by the Queries and Actions it dispatches.
  *
  * Orders are brand-owned (ADR-0010); the admin host hardens `BrandScope` to
  * nothing (ADR-0029), so the index spans every brand through the explicit
  * `withoutBrandScope()` escape hatch deliberately.
+ *
+ * Dispatcher-only (ADR-0015, spec Part D): reads go through the Queries of
+ * `Konventix\Commerce\Queries`, writes through `BookManualPayment`,
+ * `AddBillingAddressToOrder`, `CancelOrderForUnpaidReversal` and `RefundOrder`,
+ * whose capability and row rule the dispatcher checks. Each write finds its
+ * order through the Query that carries the write's own capability, so the 403
+ * comes first.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class OrderAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
     {
-        Gate::authorize(Permission::ViewOrders->value);
+        $brandIds = $scope->brandIds();
+        // The Query first: it is the capability check, so a person without
+        // `ViewOrders` is told 403 before anything is read.
+        $rows = $dispatcher->query(OrdersQuery::class, $brandIds);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
@@ -80,19 +102,19 @@ class OrderAdminController
         // A filter, not a tab: this list already speaks in toolbar selects.
         $view = $this->resolveFilters($request, ['view' => ['reversals']])['view'];
 
-        $orders = Order::withoutBrandScope()
+        $orders = $rows
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->when($view === 'reversals', fn ($query) => $query->where(
                 fn ($inner) => $inner
-                    ->whereIn('id', $this->reversalQuery()->select('order_id'))
-                    ->orWhereIn('id', Payment::withoutBrandScope()->unapplied()->select('order_id')),
+                    ->whereIn('id', $this->openReversals($dispatcher->query(OrderReversalsQuery::class, $brandIds))->select('order_id'))
+                    ->orWhereIn('id', $dispatcher->query(OrderPaymentsQuery::class, $brandIds)->unapplied()->select('order_id')),
             ))
-            ->when($request->filled('search'), function ($query) use ($request): void {
+            ->when($request->filled('search'), function ($query) use ($request, $dispatcher, $brandIds): void {
                 $term = '%'.$request->string('search')->trim().'%';
 
-                $query->where(function ($inner) use ($term): void {
+                $query->where(function ($inner) use ($term, $dispatcher, $brandIds): void {
                     $inner->where('settles_id', 'ilike', $term)
-                        ->orWhereIn('id', Invoice::withoutBrandScope()
+                        ->orWhereIn('id', $dispatcher->query(OrderInvoicesQuery::class, $brandIds)
                             ->where('invoice_number', 'ilike', $term)
                             ->select('order_id'));
                 });
@@ -103,25 +125,24 @@ class OrderAdminController
 
         $orderIds = $orders->getCollection()->pluck('id');
 
-        $invoices = Invoice::withoutBrandScope()
+        $invoices = $dispatcher->query(OrderInvoicesQuery::class, $brandIds)
             ->whereIn('order_id', $orderIds)
             ->get()
             ->keyBy('order_id');
 
-        $providerByOrder = Payment::latestProviderByOrder($orderIds);
+        $providerByOrder = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), $orderIds);
 
         // Read for every view, not only the reversals one: a reversed order
         // has to name its deadline wherever it is listed (ADR-0057 point 3).
-        // Both escape BrandScope per query, not just on the parent
-        // (`.ai/rules/app-modules-src.md`), and both are keyed by order so
-        // the rows stay two queries rather than two per row.
-        $reversalsByOrder = $this->reversalQuery()
+        // Both are keyed by order so the rows stay two queries rather than
+        // two per row.
+        $reversalsByOrder = $this->openReversals($dispatcher->query(OrderReversalsQuery::class, $brandIds))
             ->whereIn('order_id', $orderIds)
             ->orderByDesc('occurred_at')
             ->get()
             ->groupBy('order_id');
 
-        $unappliedByOrder = Payment::withoutBrandScope()
+        $unappliedByOrder = $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
             ->unapplied()
             ->whereIn('order_id', $orderIds)
             ->orderByDesc('received_at')
@@ -177,40 +198,46 @@ class OrderAdminController
 
     /**
      * One order end to end: lines, invoice, payment attempts and credit
-     * notes. Every related query escapes BrandScope explicitly — relation
-     * calls would silently re-apply it on the admin host (ADR-0029).
+     * notes. Every related read is its own Query, scoped to the console's brands.
      */
-    public function show(string $order, ConsoleScope $scope): Response
+    public function show(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
     {
-        Gate::authorize(Permission::ViewOrders->value);
+        $brandIds = $scope->brandIds();
 
         /** @var Order $model */
-        $model = Order::withoutBrandScope()->findOrFail($order);
+        $model = $dispatcher->query(OrdersQuery::class, $brandIds)->findOrFail($order);
 
         /** @var Invoice|null $invoice */
-        $invoice = Invoice::withoutBrandScope()->where('order_id', $model->getKey())->first();
+        $invoice = $dispatcher->query(OrderInvoicesQuery::class, $brandIds)->where('order_id', $model->getKey())->first();
 
-        $provider = Payment::latestProviderByOrder([$model->getKey()])->get($model->getKey());
+        $provider = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
 
         // ADR-0057 point 9 / #6: a succeeded payment on an order that is not
         // paid. What to do about it is the operator's decision, so the page
         // states the fact and offers no button.
         /** @var Payment|null $unapplied */
-        $unapplied = Payment::withoutBrandScope()
+        $unapplied = $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
             ->unapplied()
             ->where('order_id', $model->getKey())
             ->orderByDesc('received_at')
             ->first();
 
-        $lines = OrderLine::withoutBrandScope()
+        $lines = $dispatcher->query(OrderLinesQuery::class, $brandIds)
             ->where('order_id', $model->getKey())
             ->orderBy('position')
             ->get();
 
-        $creditedQuantities = CreditNoteLine::creditedQuantitiesFor(
+        $creditedQuantities = $this->creditedQuantities(
+            $dispatcher,
+            $brandIds,
             $model->brand_id,
             array_values($lines->map(fn (OrderLine $line): string => (string) $line->getKey())->all()),
         );
+
+        // Spec §9: each line's coupon allowances and codes.
+        $discounts = OrderDiscounts::ofRows($dispatcher->query(OrderLineDiscountsQuery::class, $brandIds)
+            ->whereIn('order_line_discounts.order_line_id', $lines->modelKeys())
+            ->get());
 
         return Inertia::render('admin/orders/Show', [
             'order' => [
@@ -261,6 +288,7 @@ class OrderAdminController
                 ->map(fn (OrderLine $line): array => OrderCreditLineData::ofLine(
                     $line,
                     $creditedQuantities[$line->getKey()] ?? 0,
+                    $discounts->forLine((string) $line->getKey()),
                 )->toArray())
                 ->values()
                 ->all(),
@@ -279,7 +307,7 @@ class OrderAdminController
                     'vatId' => $invoice->billing_party->vatId,
                 ],
             ],
-            'payments' => Payment::withoutBrandScope()
+            'payments' => $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
                 ->where('order_id', $model->getKey())
                 ->orderByDesc('created_at')
                 ->get()
@@ -300,7 +328,7 @@ class OrderAdminController
             // included: the console is where an operator reconstructs what
             // the provider did, and a won dispute is part of that story —
             // unlike the index list, which shows only what is still owed.
-            'reversals' => PaymentReversal::withoutBrandScope()
+            'reversals' => $dispatcher->query(OrderReversalsQuery::class, $brandIds)
                 ->where('order_id', $model->getKey())
                 ->orderByDesc('occurred_at')
                 ->get()
@@ -310,7 +338,7 @@ class OrderAdminController
             'unappliedPayment' => $unapplied === null
                 ? null
                 : UnappliedPaymentData::ofPayment($unapplied)->toArray(),
-            'creditNotes' => CreditNote::withoutBrandScope()
+            'creditNotes' => $dispatcher->query(OrderCreditNotesQuery::class, $brandIds)
                 ->where('order_id', $model->getKey())
                 ->orderByDesc('created_at')
                 ->get()
@@ -334,15 +362,12 @@ class OrderAdminController
      * the money for good. A withdrawn one moved no money and is no task,
      * which is why the list is a status pair rather than "all rows".
      *
-     * Escapes BrandScope on its own, per `.ai/rules/app-modules-src.md`:
-     * the admin host hardens the scope to nothing and a subquery is no
-     * exception.
-     *
+     * @param  Builder<PaymentReversal>  $reversals  `OrderReversalsQuery`'s builder
      * @return Builder<PaymentReversal>
      */
-    private function reversalQuery(): Builder
+    private function openReversals(Builder $reversals): Builder
     {
-        return PaymentReversal::withoutBrandScope()
+        return $reversals
             ->whereIn('status', [ReversalStatus::Open->value, ReversalStatus::Final->value])
             // A refund the console itself made (#247) is a decision an
             // operator took, not money to act on: it carries the provider's
@@ -352,22 +377,68 @@ class OrderAdminController
     }
 
     /**
+     * Which provider settled each of these orders, keyed by order id: the
+     * latest succeeded payment per order (ADR-0046) — the same lookup
+     * `Payment::latestProviderByOrder()` makes, run on the scoped builder.
+     *
+     * @param  Builder<Payment>  $payments  `OrderPaymentsQuery`'s builder
+     * @param  iterable<string>  $orderIds
+     * @return Collection<string, string>
+     */
+    private function providersByOrder(Builder $payments, iterable $orderIds): Collection
+    {
+        return $payments
+            ->whereIn('order_id', $orderIds)
+            ->where('status', PaymentStatus::Succeeded)
+            ->orderByDesc('received_at')
+            ->get()
+            ->unique('order_id')
+            ->pluck('provider', 'order_id');
+    }
+
+    /**
+     * What is already credited per order line (#7, D-0.8.2-1) — the same
+     * sum `CreditNoteLine::creditedQuantitiesFor()` makes, run on the
+     * scoped builder and pinned to the order's own brand.
+     *
+     * @param  list<string>  $brandIds
+     * @param  list<string>  $orderLineIds
+     * @return array<string, int>
+     */
+    private function creditedQuantities(ActionDispatcher $dispatcher, array $brandIds, string $brandId, array $orderLineIds): array
+    {
+        if ($orderLineIds === []) {
+            return [];
+        }
+
+        /** @var array<string, int> $credited */
+        $credited = $dispatcher->query(OrderCreditedLinesQuery::class, $brandIds)
+            ->forBrand($brandId)
+            ->whereIn('order_line_id', $orderLineIds)
+            ->selectRaw('order_line_id, sum(quantity) as credited')
+            ->groupBy('order_line_id')
+            ->pluck('credited', 'order_line_id')
+            ->map(fn (mixed $quantity): int => (int) $quantity)
+            ->all();
+
+        return $credited;
+    }
+
+    /**
      * Book a manual payment — an organizer marking a bank transfer as
      * received (SPEC.md "Owns"). Deliberately a separate capability from
      * order viewing (ADR-0013).
      */
-    public function bookPayment(string $order, BookManualPayment $bookManualPayment): RedirectResponse
+    public function bookPayment(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::BookManualPayment->value);
-
         /** @var Order $model */
-        $model = Order::withoutBrandScope()->findOrFail($order);
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
 
         // The Action's refusals — not pending, or settled outside this
         // instance (#295) — become a form error rather than a 500, the
         // shape `cancelReversed()` uses.
         try {
-            $bookManualPayment->handle($model);
+            $dispatcher->dispatch(BookManualPayment::class, $model);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
@@ -396,15 +467,14 @@ class OrderAdminController
     public function addBillingAddress(
         string $order,
         AddOrderBillingAddressData $data,
-        AddBillingAddressToOrder $addBillingAddressToOrder,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
     ): RedirectResponse {
-        Gate::authorize(Permission::IssueInvoices->value);
-
         /** @var Order $model */
-        $model = Order::withoutBrandScope()->findOrFail($order);
+        $model = $dispatcher->query(OrdersToInvoiceQuery::class, $scope->brandIds())->findOrFail($order);
 
         try {
-            $addBillingAddressToOrder->handle($model, $data);
+            $dispatcher->dispatch(AddBillingAddressToOrder::class, $model, $data);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['billing' => $e->getMessage()]);
         }
@@ -430,15 +500,13 @@ class OrderAdminController
      * `payment_reversed` order can be cancelled this way — becomes a form
      * error rather than a 500, the shape `CommentController::store` uses.
      */
-    public function cancelReversed(string $order, Request $request, CancelOrderForUnpaidReversal $cancel): RedirectResponse
+    public function cancelReversed(string $order, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::BookManualPayment->value);
-
         /** @var Order $model */
-        $model = Order::withoutBrandScope()->findOrFail($order);
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
 
         try {
-            $cancel->handle($model, (string) $request->user()->getAuthIdentifier());
+            $dispatcher->dispatch(CancelOrderForUnpaidReversal::class, $model, (string) $request->user()->getAuthIdentifier());
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
@@ -516,12 +584,11 @@ class OrderAdminController
         string $order,
         Request $request,
         RefundOrderData $data,
-        RefundOrder $refundOrder,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
     ): RedirectResponse {
-        Gate::authorize(Permission::IssueRefunds->value);
-
         /** @var Order $model */
-        $model = Order::withoutBrandScope()->findOrFail($order);
+        $model = $dispatcher->query(OrdersToRefundQuery::class, $scope->brandIds())->findOrFail($order);
 
         $announcementFailed = false;
 
@@ -532,7 +599,8 @@ class OrderAdminController
         $unapplied = $model->status === OrderStatus::Cancelled;
 
         try {
-            $refundOrder->handle(
+            $dispatcher->dispatch(
+                RefundOrder::class,
                 order: $model,
                 reasonCode: $data->reasonCode->value,
                 reasonNote: $data->reasonNote,

@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Listeners;
 
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CouponCode;
+use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\Order;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
@@ -23,6 +25,12 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * with its usual events — nothing is released inside the merge
  * transaction, and a preview's rollback has nothing to undo. Every other
  * cart (open elsewhere, expired, checked out) moves.
+ *
+ * Coupons (#440): redemptions follow the payer, so per-person limits count
+ * the survivor's uses from both accounts. A personal code moves unless the
+ * survivor already holds a code of the same coupon (one per owner and
+ * coupon, `coupon_codes` unique) — that one stays on the closed account
+ * and the clash is reported.
  */
 final class MoveCommerceDataOnAccountsMerged
 {
@@ -60,6 +68,29 @@ final class MoveCommerceDataOnAccountsMerged
             ->where(fn ($query) => $query
                 ->where('status', '!=', CartStatus::Open->value)
                 ->orWhereNotIn('brand_id', $survivorOpenBrands))
+            ->update(['payer_user_id' => $to]));
+
+        $survivorCouponIds = CouponCode::withoutBrandScope()
+            ->where('owner_user_id', $to)
+            ->pluck('coupon_id')
+            ->all();
+
+        $clashing = CouponCode::withoutBrandScope()
+            ->where('owner_user_id', $from)
+            ->whereIn('coupon_id', $survivorCouponIds)
+            ->count();
+
+        for ($i = 0; $i < $clashing; $i++) {
+            $report->conflict(self::MODULE, 'Personal coupon code for the same coupon', "The surviving account keeps its own code; the closed account's code stays with the closed account.");
+        }
+
+        $report->record(self::MODULE, 'Personal coupon codes', CouponCode::withoutBrandScope()
+            ->where('owner_user_id', $from)
+            ->whereNotIn('coupon_id', $survivorCouponIds)
+            ->update(['owner_user_id' => $to]));
+
+        $report->record(self::MODULE, 'Coupon redemptions', CouponRedemption::withoutBrandScope()
+            ->where('payer_user_id', $from)
             ->update(['payer_user_id' => $to]));
     }
 }

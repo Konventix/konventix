@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Data\ShopProductData;
+use Konventix\Commerce\Http\Controllers\Concerns\ReadsAsViewer;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Queries\PublishedProductsQuery;
 use Konventix\Commerce\Tax\TaxCalculator;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\OperatorSettings;
@@ -16,15 +20,22 @@ use Konventix\Platform\Slots\SlotRegistry;
 
 /**
  * The brand's public shop (ADR-0047, Task 8), resolved on the brand's own
- * domain. Route middleware already requires the `commerce:shop` feature
- * (`ensure-feature:commerce:shop`) — a brand that never switched it on
- * 404s before either action runs (`EnsureFeatureIsActive`).
+ * domain. The shop is on for every brand (ADR-0080): route middleware
+ * only requires a resolved brand (`ensure-brand`), so an unknown host 404s
+ * before either action runs.
  *
- * Brand scoping is `BelongsToBrand`'s global scope: this is a brand host,
- * so unlike the operator console nothing here escapes it (ADR-0010).
+ * Dispatcher-only (ADR-0015): products are read through
+ * `PublishedProductsQuery`, which carries the published + brand rule. The
+ * shop is open to visitors, so a visitor reads as the `commerce:public`
+ * system actor (`ReadsAsViewer`) and a signed-in person as themselves; both
+ * see the same rows. Brand scoping stays `BelongsToBrand`'s global scope:
+ * this is a brand host, so unlike the operator console nothing here escapes
+ * it (ADR-0010).
  */
 final class ShopController
 {
+    use ReadsAsViewer;
+
     public function __construct(
         private readonly MediaLibrary $media,
         private readonly TaxCalculator $taxCalculator,
@@ -32,11 +43,12 @@ final class ShopController
         private readonly SlotRegistry $slots,
     ) {}
 
-    public function index(BrandContext $brandContext): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, BrandContext $brandContext): Response
     {
-        $products = Product::query()
-            ->published()
-            ->with('variants')
+        $brandId = $this->brandId($brandContext);
+
+        $products = $this->reader($request, $dispatcher)
+            ->query(PublishedProductsQuery::class, $brandId)
             ->orderBy('name')
             ->get();
 
@@ -45,7 +57,7 @@ final class ShopController
         return Inertia::render('shop/Index', [
             // The brand's own (#234): a public page prints no hardcoded
             // currency symbol, here or in a contributed offer's end price.
-            'currency' => $this->operatorSettings->currencyForBrand($this->brandId($brandContext)),
+            'currency' => $this->operatorSettings->currencyForBrand($brandId),
             'products' => $products
                 ->map(fn (Product $product): array => ShopProductData::ofModel(
                     $product,
@@ -84,16 +96,22 @@ final class ShopController
      * `tests/Feature/DryRunTest.php`'s per-route-name `slug` resolver tell
      * this route apart from those.
      */
-    public function show(string $slug, BrandContext $brandContext): Response
+    public function show(Request $request, ActionDispatcher $dispatcher, string $slug, BrandContext $brandContext): Response
     {
-        $product = Product::query()->published()->where('slug', $slug)->with('variants')->first();
+        $brandId = $this->brandId($brandContext);
+
+        /** @var Product|null $product */
+        $product = $this->reader($request, $dispatcher)
+            ->query(PublishedProductsQuery::class, $brandId)
+            ->where('slug', $slug)
+            ->first();
 
         abort_if($product === null, 404);
 
         $smallBusinessScheme = $this->smallBusinessScheme($brandContext);
 
         return Inertia::render('shop/Show', [
-            'currency' => $this->operatorSettings->currencyForBrand($this->brandId($brandContext)),
+            'currency' => $this->operatorSettings->currencyForBrand($brandId),
             'product' => ShopProductData::ofModel(
                 $product,
                 $this->imageUrl($product),

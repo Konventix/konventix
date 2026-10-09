@@ -113,7 +113,7 @@ final class SettlementAdminTestFakeUnzer implements UnzerApi
 /**
  * @return array{0: User, 1: Brand}
  */
-function settlementAdminOperator(array $permissions = ['platform.access-admin', 'commerce.manage-settlement-account']): array
+function settlementAdminOperator(array $permissions = ['platform.access-admin', 'commerce.manage-settlement-account', 'commerce.manage-brand-settings']): array
 {
     $operator = Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.settlement.test'])->save();

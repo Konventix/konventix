@@ -6,19 +6,23 @@ namespace Konventix\Commerce\Http\Controllers;
 
 use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Queries\MyInvoicesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The registrant's own copy of an issued invoice.
+ * The payer's own copy of an issued invoice.
  *
- * Authorization is the signature on the URL, not a check in here, and that
- * is the point rather than a shortcut: Commerce cannot tell whether this
- * account owns this invoice without reading Registration's tables (ADR-0004
- * forbids it, and it is the same boundary that leaves this module without a
- * GDPR handler). The link is minted by
- * `RegistrationSettlementData::ofOrder()` during a render that has already
- * established ownership, and expires, so the decision is made once by the
- * module entitled to make it.
+ * Two factors, since the ADR-0015 conversion (spec §5.1): the signature on
+ * the URL (minted by `RegistrationSettlementData::ofOrder()` during a render
+ * that has established ownership, and expiring) **and** ownership, enforced
+ * by `MyInvoicesQuery` — only invoices of the signed-in person's own orders
+ * exist for this controller, so a signed link forwarded to anyone else
+ * answers 404, exactly like the credit-note download beside it. Before the
+ * conversion the signature was the only gate and any signed-in account on
+ * the brand could open a forwarded link; the reason (Commerce cannot ask
+ * Registration who owns an invoice, ADR-0004) never applied, because the
+ * order's payer is Commerce's own column (ADR-0044).
  *
  * `auth` still applies: a signed link that leaked would otherwise be a
  * password-less document, and an invoice carries a billing address.
@@ -29,10 +33,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class MyInvoiceDocumentController
 {
-    public function __invoke(string $invoice): StreamedResponse
+    public function __invoke(ActionDispatcher $dispatcher, string $invoice): StreamedResponse
     {
         /** @var Invoice $model */
-        $model = Invoice::query()->findOrFail($invoice);
+        $model = $dispatcher->query(MyInvoicesQuery::class)->findOrFail($invoice);
 
         abort_if($model->document_path === null, 404, 'The invoice document has not been generated yet.');
 

@@ -19,8 +19,8 @@ use Konventix\Registration\Models\RegistrationType;
 
 /**
  * GitLab #131, the Registration half: a direct `instant` registration order
- * on a brand without the shop feature held its quota forever when nobody
- * paid. Commerce's `commerce:expire-registration-orders` sweep now cancels
+ * with no cart line behind it (an `invoice` settlement, or a pending order
+ * from before ADR-0080) held its quota forever when nobody paid. Commerce's `commerce:expire-registration-orders` sweep now cancels
  * such an order past the carts' own payment window and emits `OrderCancelled`
  * with reason `payment_window_expired`; this is the module that has to act on
  * it, or the sweep changes an order status and releases nothing.

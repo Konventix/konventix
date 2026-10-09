@@ -3,7 +3,7 @@
 // — a capacity-300 instant-settlement ticket, a 200-unit shop item, and a
 // waiting room in front of both. Each VU is one arrival: log in, hit the
 // ticket form, queue, get admitted, submit the ticket (which lands in the
-// cart, since the type is `instant` and `commerce:shop` is on), buy the
+// cart, since the type is `instant`; the cart is on for every brand), buy the
 // shirt, check out.
 //
 // Every request goes straight to `laravel.test` on the compose network
@@ -234,8 +234,8 @@ export default function () {
     res = get(redirectTo);
     check(res, { 'ticket form reachable once admitted': (r) => r.status === 200 });
 
-    // 6. POST the registration form. `instant` settlement + `commerce:shop`
-    // on lands the ticket straight in the cart (RegistrationController)
+    // 6. POST the registration form. `instant` settlement
+    // lands the ticket straight in the cart (RegistrationController)
     // rather than placing a direct order — every field is nullable
     // (SubmitRegistrationData), so an empty submission is a complete one.
     res = post(REGISTER_PATH, { organizationName: '' }, { 'X-XSRF-TOKEN': xsrfToken() });

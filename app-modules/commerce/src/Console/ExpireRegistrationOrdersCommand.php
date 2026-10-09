@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Console;
 
 use Illuminate\Console\Command;
 use Konventix\Commerce\Actions\ExpireRegistrationOrders;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Scheduled every fifteen minutes beside `commerce:expire-carts`
@@ -28,11 +30,13 @@ final class ExpireRegistrationOrdersCommand extends Command
 
     protected $description = 'Cancel direct registration orders never paid inside the payment window (Commerce, #131).';
 
-    public function handle(ExpireRegistrationOrders $expire): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
         $brandId = $this->option('brand');
 
-        $cancelled = $expire->handle(is_string($brandId) && $brandId !== '' ? $brandId : null);
+        /** @var int $cancelled */
+        $cancelled = $dispatcher->as(Actor::system('commerce:expire-registration-orders'))
+            ->dispatch(ExpireRegistrationOrders::class, is_string($brandId) && $brandId !== '' ? $brandId : null);
 
         $this->components->info("Cancelled {$cancelled} unpaid registration order(s).");
 

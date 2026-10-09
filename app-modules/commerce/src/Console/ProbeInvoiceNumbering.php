@@ -9,6 +9,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\DrawInvoiceNumber;
 use Konventix\Commerce\Models\InvoiceNumberRange;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Environment\DeploymentEnvironment;
 use Konventix\Platform\Models\Brand;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
@@ -87,10 +89,10 @@ final class ProbeInvoiceNumbering extends Command
      */
     private function runAsWorker(string $brandId, int $draws): int
     {
-        $drawInvoiceNumber = $this->laravel->make(DrawInvoiceNumber::class);
+        $dispatcher = $this->laravel->make(ActionDispatcher::class)->as(Actor::system('commerce:probe-invoice-numbering'));
 
         for ($i = 0; $i < $draws; $i++) {
-            $this->output->writeln($this->drawOnce($drawInvoiceNumber, $brandId));
+            $this->output->writeln($this->drawOnce($dispatcher, $brandId));
         }
 
         return self::SUCCESS;
@@ -108,11 +110,11 @@ final class ProbeInvoiceNumbering extends Command
      * `DrawInvoiceNumber`'s own comment names — the action leaves it to the
      * caller, and here the caller is this probe.
      */
-    private function drawOnce(DrawInvoiceNumber $drawInvoiceNumber, string $brandId): string
+    private function drawOnce(ActionDispatcher $dispatcher, string $brandId): string
     {
         for ($attempt = 1; ; $attempt++) {
             try {
-                return DB::transaction(static fn (): string => $drawInvoiceNumber->handle($brandId));
+                return (string) DB::transaction(static fn (): mixed => $dispatcher->dispatch(DrawInvoiceNumber::class, $brandId));
             } catch (QueryException $exception) {
                 if ($attempt >= self::DRAW_ATTEMPTS) {
                     throw $exception;

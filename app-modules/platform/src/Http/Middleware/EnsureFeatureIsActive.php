@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  * ADR-0047's route enforcement point: a per-brand feature with no module gate
  * behind it. Registered as the `ensure-feature` route middleware alias
  * beside `ensure-module` — a route names the feature it needs, e.g.
- * `ensure-feature:commerce:shop`.
+ * `ensure-feature:commerce:waiting-room`.
  *
  * With no brand resolved (console, queue, admin host) the feature reads as
  * inactive: refusing to act is the safe default, same as ModuleGate.

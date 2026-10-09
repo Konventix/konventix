@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Konventix\Commerce\Coupons\LineDiscount;
 use Konventix\Commerce\Models\OrderLine;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -37,13 +38,25 @@ final class OrderCreditLineData extends Data
         public readonly string $lineGross,
         public readonly int $creditedQuantity,
         public readonly int $remainingQuantity,
+        /** Spec §11: the line before its coupon allowances. */
+        public readonly ?string $listGross = null,
+        /** @var list<array{code: string, discountNet: string, discountGross: string}> */
+        public readonly array $discounts = [],
     ) {}
 
     /**
      * `of*`, never `from*` (.ai/rules/data.md).
+     *
+     * @param  list<LineDiscount>  $discounts
      */
-    public static function ofLine(OrderLine $line, int $creditedQuantity): self
+    public static function ofLine(OrderLine $line, int $creditedQuantity, array $discounts = []): self
     {
+        $discountGross = array_reduce(
+            $discounts,
+            static fn (string $sum, LineDiscount $discount): string => bcadd($sum, $discount->discountGross, 2),
+            '0.00',
+        );
+
         return new self(
             id: $line->getKey(),
             label: $line->label,
@@ -54,6 +67,12 @@ final class OrderCreditLineData extends Data
             lineGross: (string) $line->line_gross,
             creditedQuantity: $creditedQuantity,
             remainingQuantity: max(0, $line->quantity - $creditedQuantity),
+            listGross: bcadd((string) $line->line_gross, $discountGross, 2),
+            discounts: array_map(static fn (LineDiscount $discount): array => [
+                'code' => $discount->code,
+                'discountNet' => $discount->discountNet,
+                'discountGross' => $discount->discountGross,
+            ], $discounts),
         );
     }
 }

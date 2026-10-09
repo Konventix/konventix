@@ -21,8 +21,8 @@ import { orderStatusLabel } from '../lib/labels';
  * correct trade for a document carrying a billing address.
  *
  * `cart` is the second half of the same question (#210): with
- * `commerce:shop` on, an `instant` registration settles into a cart line
- * rather than an order (ADR-0047 point 3), and "no order" then means "pay
+ * an `instant` registration settles into a cart line rather than an order
+ * (ADR-0047 point 3 as amended by ADR-0080), and "no order" then means "pay
  * it in the cart", not "nothing to pay". Exactly one of the two props is
  * ever set — the server picks — and both null still renders nothing, which
  * is the right answer for a free registration.
@@ -31,6 +31,11 @@ import { orderStatusLabel } from '../lib/labels';
  * 2026-09-21, Task 17b): the invoice number and an "Order details" link
  * lead there, and a cart that became an order links that order rather than
  * only the list.
+ *
+ * The expired copy is neutral on purpose (ADR-0081): a lapsed line cancels a
+ * provisional registration but leaves a confirmed one standing with a "Pay
+ * now" block, so this slot says only that the reservation ran out and leaves
+ * the outcome to the registration's own status badge.
  */
 type Settlement = Konventix.Commerce.Data.RegistrationSettlementData;
 type CartSettlement = Konventix.Commerce.Data.RegistrationCartSettlementData;
@@ -127,7 +132,7 @@ const reversed = computed(
             <p v-else class="text-sm text-text-muted" role="status">
                 {{
                     $t(
-                        'Your cart reservation ran out before this registration was paid, so it was released. Register again to take the spot.',
+                        'Your cart reservation ran out before this registration was paid.',
                     )
                 }}
             </p>

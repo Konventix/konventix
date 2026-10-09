@@ -87,6 +87,15 @@ class SettlementAccount extends Model
     public const string PROVIDER_ON_SITE = 'on_site';
 
     /**
+     * Spec §8, D-CPN-12: a €0 order — a coupon took the whole price — settles
+     * without a provider. Never a `SettlementAccount` row: nobody connects
+     * "nothing to pay", and it is never offered. The `Payment` it writes has
+     * `settlement_account_id` null. Not `PROVIDER_NULL`, which stands for "no
+     * PSP connected" and is swapped for a local checkout in testing.
+     */
+    public const string PROVIDER_NONE = 'none';
+
+    /**
      * The providers whose pending payment is waiting for a person rather
      * than a webhook (ADR-0071 point 2). Every sweep, gauge and page that
      * asks "is this order awaiting a deferred settlement?" reads this list.
@@ -96,6 +105,20 @@ class SettlementAccount extends Model
     public const array DEFERRED_PROVIDERS = [
         self::PROVIDER_BANK_TRANSFER,
         self::PROVIDER_ON_SITE,
+    ];
+
+    /**
+     * ADR-0081: the routes a person settles — a transfer booked, a door
+     * payment taken, a legacy order booked by hand. An order with an open
+     * payment on one of these is off the clock: no sweep cancels it. Used
+     * by the clock rule only — `DEFERRED_PROVIDERS` keeps its own meanings.
+     *
+     * @var list<string>
+     */
+    public const array PERSON_SETTLED_PROVIDERS = [
+        self::PROVIDER_BANK_TRANSFER,
+        self::PROVIDER_ON_SITE,
+        self::PROVIDER_MANUAL,
     ];
 
     /**

@@ -14,7 +14,6 @@ use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Actions\RemoveCartLine;
-use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -40,6 +39,7 @@ use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -93,7 +93,6 @@ function cartCheckoutMixedCart(Brand $brand, string $payerUserId, ?string $regis
 
 it('checks out a mixed cart into one order with two lines carrying settles_kind/ref and correct gross totals', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $registrationId = (string) Str::ulid();
     $cart = cartCheckoutMixedCart($brand, $user->getKey(), $registrationId);
@@ -141,7 +140,6 @@ it('checks out a multi-unit registration line at unit times quantity', function 
     // units, the line keeps the per-unit net, and the checkout multiplies
     // it exactly as it does for a product line.
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $registrationId = (string) Str::ulid();
 
@@ -175,7 +173,6 @@ it('checks out a multi-unit registration line at unit times quantity', function 
 
 it('emits CartCheckedOut and OrderPlaced with settlesType cart', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
@@ -194,7 +191,6 @@ it('emits CartCheckedOut and OrderPlaced with settlesType cart', function (): vo
 
 it('emits OrderPaid(settlesType cart) and one OrderLineSettled per line on the webhook-success path', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $registrationId = (string) Str::ulid();
     $cart = cartCheckoutMixedCart($brand, $user->getKey(), $registrationId);
@@ -231,7 +227,6 @@ it('emits OrderPaid(settlesType cart) and one OrderLineSettled per line on the w
  */
 it('issues a Rechnung with the cart\'s billing party once the checkout is paid, and stays at one on replay', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     Storage::fake('invoices');
     Mail::fake();
     $user = User::factory()->create();
@@ -252,7 +247,7 @@ it('issues a Rechnung with the cart\'s billing party once the checkout is paid, 
         ->and($invoice->billing_party->email)->toBe($user->email);
 
     (new GenerateInvoiceDocument($invoice->id, $brand->id))
-        ->handle(app(InvoiceDocumentRenderer::class), app(SendInvoiceMail::class));
+        ->handle(app(InvoiceDocumentRenderer::class), app(ActionDispatcher::class));
 
     Mail::assertSentCount(1);
 
@@ -298,7 +293,6 @@ function cartCheckoutSingleLineCart(Brand $brand, string $payerUserId, string $u
 
 it('refuses to check out a cart whose gross exceeds 250 € with no billing address, naming the missing fields', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     // net 211.00 * 1.19 = 251.09 gross — one cent over the ceiling.
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
@@ -312,7 +306,6 @@ it('refuses to check out a cart whose gross exceeds 250 € with no billing addr
 
 it('checks out a cart over 250 € once a billing address is given', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
     $account = cartCheckoutAccount();
@@ -331,7 +324,6 @@ it('checks out a cart over 250 € once a billing address is given', function ()
 
 it('stays exempt from the address requirement at exactly 250 € gross', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     // net 210.08 * 1.19, rounded to cents = 250.00 gross exactly.
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '210.08');
@@ -345,7 +337,6 @@ it('stays exempt from the address requirement at exactly 250 € gross', functio
 
 it('demands a billing address once a second line pushes a cart past 250 €, even though the first line alone would not', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '150.00');
     CartLine::factory()->forCart($cart)->registration()->create([
@@ -365,7 +356,6 @@ it('demands a billing address once a second line pushes a cart past 250 €, eve
 
 it('drops the address requirement once a line is removed and the cart falls back under 250 €', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     Event::fake([CartLineRemoved::class]);
     $user = User::factory()->create();
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '150.00');
@@ -389,7 +379,6 @@ it('drops the address requirement once a line is removed and the cart falls back
 
 it('422s a cart checkout over 250 € with no billing address, and places no order', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
     $account = cartCheckoutAccount();
@@ -410,7 +399,6 @@ it('422s a cart checkout over 250 € with no billing address, and places no ord
 
 it('checks out over 250 € through the controller once the billing address fields are submitted', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
     $account = cartCheckoutAccount();
@@ -445,7 +433,6 @@ it('checks out over 250 € through the controller once the billing address fiel
  */
 it('hands the provider the placed order\'s own page as the return URL', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
@@ -482,7 +469,6 @@ it('hands the provider the placed order\'s own page as the return URL', function
 
 it('shows billingAddressRequired on the cart page once the total passes 250 €', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
 
@@ -494,7 +480,6 @@ it('shows billingAddressRequired on the cart page once the total passes 250 €'
 
 it('leaves billingAddressRequired false on the cart page under 250 €', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
 
@@ -506,7 +491,6 @@ it('leaves billingAddressRequired false on the cart page under 250 €', functio
 
 it('reuses the pending order on a second checkout of the same cart', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
@@ -529,7 +513,6 @@ it('reuses the pending order on a second checkout of the same cart', function ()
 
 it('refuses to check out an expired cart', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     $cart->forceFill(['status' => CartStatus::Expired])->save();
@@ -543,7 +526,6 @@ it('refuses to check out an expired cart', function (): void {
 
 it('refuses to check out an empty cart', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = Cart::factory()->forPayer($user->getKey())->create();
     $account = cartCheckoutAccount();
@@ -556,7 +538,6 @@ it('refuses to check out an empty cart', function (): void {
 
 it('refuses a non-offered account and creates no order', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     // Never connected/offered.
@@ -570,7 +551,6 @@ it('refuses a non-offered account and creates no order', function (): void {
 
 it('shows the cart page with lines, totals and offered accounts', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
     cartCheckoutAccount();
@@ -588,7 +568,6 @@ it('shows the cart page with lines, totals and offered accounts', function (): v
 
 it('shows the empty state when the payer has no open cart', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
 
     test()->actingAs($user)
@@ -602,7 +581,6 @@ it('shows the empty state when the payer has no open cart', function (): void {
 
 it('adds a product line through the store endpoint', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $variant = cartCheckoutVariant(10);
 
@@ -617,7 +595,6 @@ it('adds a product line through the store endpoint', function (): void {
 
 it('404s the store endpoint for an unpublished product\'s variant and consumes nothing', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     // Not published — the shop itself never links to this variant.
     $product = Product::factory()->create();
@@ -633,7 +610,6 @@ it('404s the store endpoint for an unpublished product\'s variant and consumes n
 
 it('surfaces a quantity error when the store endpoint exhausts stock', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $variant = cartCheckoutVariant(2);
 
@@ -647,7 +623,6 @@ it('surfaces a quantity error when the store endpoint exhausts stock', function 
 
 it('updates a product line quantity through the update endpoint', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $variant = cartCheckoutVariant(10);
     $cart = OpenCart::for($brand->getKey(), $user->getKey());
@@ -663,7 +638,6 @@ it('updates a product line quantity through the update endpoint', function (): v
 
 it('refuses a quantity change on a registration line through the update endpoint', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = OpenCart::for($brand->getKey(), $user->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create();
@@ -675,7 +649,6 @@ it('refuses a quantity change on a registration line through the update endpoint
 
 it('404s a line belonging to another payer\'s cart', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $owner = User::factory()->create();
     $intruder = User::factory()->create();
     $cart = OpenCart::for($brand->getKey(), $owner->getKey());
@@ -688,7 +661,6 @@ it('404s a line belonging to another payer\'s cart', function (): void {
 
 it('removes a product line through the destroy endpoint and releases its stock', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $variant = cartCheckoutVariant(10);
     $cart = OpenCart::for($brand->getKey(), $user->getKey());
@@ -704,7 +676,6 @@ it('removes a product line through the destroy endpoint and releases its stock',
 
 it('soft-removes a registration line through the destroy endpoint and offers it back on the page (#219)', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     Event::fake([CartLineRemoved::class]);
     $user = User::factory()->create();
     $cart = OpenCart::for($brand->getKey(), $user->getKey());
@@ -729,7 +700,6 @@ it('soft-removes a registration line through the destroy endpoint and offers it 
 
 it('puts a removed line back through the restore endpoint, and 404s a second undo', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = OpenCart::for($brand->getKey(), $user->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create();
@@ -750,7 +720,6 @@ it('puts a removed line back through the restore endpoint, and 404s a second und
 
 it('404s the restore endpoint for another payer\'s removed line', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $owner = User::factory()->create();
     $intruder = User::factory()->create();
     $cart = OpenCart::for($brand->getKey(), $owner->getKey());
@@ -765,21 +734,12 @@ it('404s the restore endpoint for another payer\'s removed line', function (): v
 
 it('sends a guest to login', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
 
     test()->get('/cart')->assertRedirect('/login');
 });
 
-it('404s the cart when the brand has not switched the shop feature on', function (): void {
-    $brand = test()->withBrand();
-    $user = User::factory()->create();
-
-    test()->actingAs($user)->get('/cart')->assertNotFound();
-});
-
 it('shares cart.count for a signed-in payer and zero otherwise', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
 
     // A guest sees no count at all.
@@ -799,15 +759,6 @@ it('shares cart.count for a signed-in payer and zero otherwise', function (): vo
     test()->actingAs($user)
         ->get('/')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.count', 2));
-});
-
-it('is zero when the shop feature is off even for a signed-in member with an old cart row', function (): void {
-    $brand = test()->withBrand();
-    $user = User::factory()->create();
-
-    test()->actingAs($user)
-        ->get('/')
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.count', 0));
 });
 
 /*
@@ -843,7 +794,6 @@ function cartCheckoutLegalTexts(): void
 
 it('puts the purchase texts and the withdrawal exemption on the cart confirmation step', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     cartCheckoutLegalTexts();
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
@@ -881,7 +831,6 @@ it('puts the purchase texts and the withdrawal exemption on the cart confirmatio
 
 it('claims no agreement on the cart confirmation step of an instance with no published texts', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
@@ -898,7 +847,6 @@ it('claims no agreement on the cart confirmation step of an instance with no pub
 
 it('refuses a cart checkout that did not accept the terms, and places no order', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     cartCheckoutLegalTexts();
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
@@ -917,7 +865,6 @@ it('refuses a cart checkout that did not accept the terms, and places no order',
 
 it('records one consent per purchase text against the current version when the cart is checked out', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     cartCheckoutLegalTexts();
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
@@ -952,7 +899,6 @@ it('records one consent per purchase text against the current version when the c
 
 it('checks out and records nothing on an instance whose purchase texts are unpublished', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
@@ -973,7 +919,6 @@ it('checks out and records nothing on an instance whose purchase texts are unpub
 it('carries the placed order\'s id on the cart checkout\'s consent event', function (): void {
     Event::fake([CheckoutConsentGiven::class]);
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     cartCheckoutLegalTexts();
     $user = User::factory()->create();
     cartCheckoutMixedCart($brand, $user->getKey());
@@ -995,7 +940,6 @@ it('carries the placed order\'s id on the cart checkout\'s consent event', funct
 
 it('hands the placed order to the before-provider hook, and the reused order on a retry', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $cart = cartCheckoutMixedCart($brand, $user->getKey());
     $account = cartCheckoutAccount();
@@ -1016,7 +960,6 @@ it('hands the placed order to the before-provider hook, and the reused order on 
 
 it('runs no before-provider hook when the checkout is refused before an order exists', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     // net 211.00 * 1.19 = 251.09 gross, over the 250 € ceiling, no address.
     $cart = cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
@@ -1039,7 +982,6 @@ it('runs no before-provider hook when the checkout is refused before an order ex
 
 it('records no consent when the cart checkout is refused before an order exists', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     cartCheckoutLegalTexts();
     $user = User::factory()->create();
     // net 211.00 * 1.19 = 251.09 gross, over the 250 € ceiling, and step
@@ -1067,7 +1009,6 @@ it('records no consent when the cart checkout is refused before an order exists'
  */
 it('links each cart line to its registration or its shop product page', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     $registrationId = (string) Str::ulid();
     cartCheckoutMixedCart($brand, $user->getKey(), $registrationId);
@@ -1098,7 +1039,6 @@ it('links each cart line to its registration or its shop product page', function
  */
 it('links a refused billing field to its message in the rendered cart page', function (): void {
     $brand = cartCheckoutBrand();
-    test()->activateFeature('commerce:shop', $brand);
     $user = User::factory()->create();
     cartCheckoutSingleLineCart($brand, $user->getKey(), '211.00');
 

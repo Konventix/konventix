@@ -18,9 +18,9 @@ use Spatie\Permission\PermissionRegistrar;
 
 /**
  * ADR-0047: a brand feature is a Pennant flag with no module behind it —
- * Commerce is Core and cannot be switched off, so the shop and the waiting
- * room opt in per brand through `commerce:shop`/`commerce:waiting-room`
- * instead. `BrandFeatureRegistry` is the machinery's own answer to "what
+ * Commerce is Core and cannot be switched off, so the waiting room opts
+ * in per brand through `commerce:waiting-room` (the shop did through
+ * `commerce:shop` until ADR-0080). `BrandFeatureRegistry` is the machinery's own answer to "what
  * features exist"; the four module-activation enforcement points (routes,
  * navigation, slots) gain the same filter, keyed by feature instead of
  * module.
@@ -56,11 +56,18 @@ function brandFeaturesOperator(array $permissions = [
     return [$operator, $admin];
 }
 
-it("lists Commerce's two features with labels", function (): void {
+beforeEach(function (): void {
+    // A feature of this test's own: the mechanism (route alias, navigation
+    // and slot filters) is Platform's and must not depend on any module's
+    // feature list (ADR-0080 retired the one these tests used to borrow).
+    Feature::define('platform-test:probe', fn (): bool => false);
+});
+
+it("lists Commerce's waiting room with its label", function (): void {
     $features = collect(app(BrandFeatureRegistry::class)->all());
 
-    expect($features->pluck('name')->all())->toContain('commerce:shop', 'commerce:waiting-room')
-        ->and($features->firstWhere('name', 'commerce:shop')->label)->toBe('Shop')
+    expect($features->pluck('name')->all())->toContain('commerce:waiting-room')
+        ->and($features->pluck('name')->all())->not->toContain('commerce:shop')
         ->and($features->firstWhere('name', 'commerce:waiting-room')->label)->toBe('Waiting room');
 });
 
@@ -73,23 +80,23 @@ it('activates a feature for one brand only and ignores an unknown name', functio
     $this->actingAs($admin)
         ->put("http://admin.brandfeatures.test/admin/brands/{$brand->getKey()}/features", [
             'features' => [
-                'commerce:shop' => true,
+                'commerce:waiting-room' => true,
                 'made:up' => true,
             ],
         ])
         ->assertRedirect();
 
-    expect(Feature::for($brand)->active('commerce:shop'))->toBeTrue()
-        ->and(Feature::for($otherBrand)->active('commerce:shop'))->toBeFalse();
+    expect(Feature::for($brand)->active('commerce:waiting-room'))->toBeTrue()
+        ->and(Feature::for($otherBrand)->active('commerce:waiting-room'))->toBeFalse();
 
     // Switching off again deactivates.
     $this->actingAs($admin)
         ->put("http://admin.brandfeatures.test/admin/brands/{$brand->getKey()}/features", [
-            'features' => ['commerce:shop' => false],
+            'features' => ['commerce:waiting-room' => false],
         ])
         ->assertRedirect();
 
-    expect(Feature::for($brand)->active('commerce:shop'))->toBeFalse();
+    expect(Feature::for($brand)->active('commerce:waiting-room'))->toBeFalse();
 });
 
 it('requires the module-activation capability for the features endpoint', function (): void {
@@ -102,7 +109,7 @@ it('requires the module-activation capability for the features endpoint', functi
 
     $this->actingAs($admin)
         ->put("http://admin.brandfeatures.test/admin/brands/{$brand->getKey()}/features", [
-            'features' => ['commerce:shop' => true],
+            'features' => ['commerce:waiting-room' => true],
         ])
         ->assertForbidden();
 });
@@ -111,12 +118,12 @@ it('404s a route behind an inactive brand feature and 200s once active', functio
     $brand = Brand::factory()->create()->refresh();
     $brand->domains()->create(['host' => 'feature-gate.test', 'is_primary' => true]);
 
-    Route::middleware(['web', 'ensure-feature:commerce:shop'])
+    Route::middleware(['web', 'ensure-feature:platform-test:probe'])
         ->get('/feature-probe', fn (): string => 'ok');
 
     $this->get('http://feature-gate.test/feature-probe')->assertNotFound();
 
-    Feature::for($brand)->activate('commerce:shop');
+    Feature::for($brand)->activate('platform-test:probe');
 
     $this->get('http://feature-gate.test/feature-probe')->assertOk()->assertSee('ok');
 });
@@ -129,12 +136,12 @@ it('hides a navigation item behind an inactive brand feature', function (): void
         module: 'commerce',
         label: 'Shop',
         url: '/shop',
-        feature: 'commerce:shop',
+        feature: 'platform-test:probe',
     ));
 
     expect($registry->visible()->pluck('label')->contains('Shop'))->toBeFalse();
 
-    Feature::for($brand)->activate('commerce:shop');
+    Feature::for($brand)->activate('platform-test:probe');
 
     expect($registry->visible()->pluck('label')->contains('Shop'))->toBeTrue();
 });
@@ -147,12 +154,12 @@ it('skips a slot contribution behind an inactive brand feature', function (): vo
         slot: 'test.brand-feature.slot',
         module: 'commerce',
         component: 'ShopWidget',
-        feature: 'commerce:shop',
+        feature: 'platform-test:probe',
     );
 
     expect($slots->for('test.brand-feature.slot')->pluck('component')->all())->toBe([]);
 
-    Feature::for($brand)->activate('commerce:shop');
+    Feature::for($brand)->activate('platform-test:probe');
 
     expect($slots->for('test.brand-feature.slot')->pluck('component')->all())->toBe(['ShopWidget']);
 });
@@ -180,7 +187,7 @@ it('resolves the brand fresh per call instead of pinning it across an Octane req
         module: 'commerce',
         label: 'Shop',
         url: '/shop',
-        feature: 'commerce:shop',
+        feature: 'platform-test:probe',
     ));
 
     expect($navigation->visible()->pluck('label')->contains('Shop'))->toBeFalse();
@@ -190,7 +197,7 @@ it('resolves the brand fresh per call instead of pinning it across an Octane req
     app()->forgetScopedInstances();
     $this->withBrand($brandB);
 
-    $this->activateFeature('commerce:shop', $brandB);
+    $this->activateFeature('platform-test:probe', $brandB);
     $this->activateModule('competition', $brandB);
 
     expect($navigation->visible()->pluck('label')->contains('Shop'))->toBeTrue()
@@ -203,7 +210,7 @@ it('renders the edit page with feature state', function (): void {
     $brand = Brand::factory()->create(['slug' => 'feat-edit']);
     $brand->domains()->create(['host' => 'feat-edit.brandfeatures.test', 'is_primary' => true]);
 
-    Feature::for($brand)->activate('commerce:shop');
+    Feature::for($brand)->activate('commerce:waiting-room');
 
     $this->actingAs($admin)
         ->get("http://admin.brandfeatures.test/admin/brands/{$brand->getKey()}/edit")
@@ -213,8 +220,8 @@ it('renders the edit page with feature state', function (): void {
 
             $features = collect($page->toArray()['props']['features']);
 
-            expect($features->firstWhere('name', 'commerce:shop'))
-                ->toMatchArray(['name' => 'commerce:shop', 'label' => 'Shop', 'active' => true])
-                ->and($features->firstWhere('name', 'commerce:waiting-room')['active'])->toBeFalse();
+            expect($features->firstWhere('name', 'commerce:waiting-room'))
+                ->toMatchArray(['name' => 'commerce:waiting-room', 'label' => 'Waiting room', 'active' => true])
+                ->and($features->firstWhere('name', 'commerce:shop'))->toBeNull();
         });
 });

@@ -12,6 +12,7 @@ use horstoeko\zugferd\codelists\ZugferdUnitCodes;
 use horstoeko\zugferd\ZugferdDocumentBuilder;
 use horstoeko\zugferd\ZugferdDocumentPdfBuilder;
 use horstoeko\zugferd\ZugferdProfiles;
+use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\CreditNoteLine;
@@ -58,6 +59,7 @@ final class CreditNoteDocumentRenderer
     public function __construct(
         private readonly OperatorDateTimeFormat $dates,
         private readonly Locales $locales,
+        private readonly LineDiscounts $lineDiscounts,
     ) {}
 
     public function render(CreditNote $creditNote): string
@@ -78,15 +80,22 @@ final class CreditNoteDocumentRenderer
             ->get()
             ->all();
 
+        // Spec §11: the codes behind each credited line's allowance share.
+        $discountCodes = $this->lineDiscounts->forLines(
+            (string) $creditNote->brand_id,
+            array_values(array_unique(array_map(static fn (CreditNoteLine $line): string => (string) $line->order_line_id, $lines))),
+        )->codesByLine();
+
         $visualPdf = $this->locales->within($creditNote->locale, fn (): string => Pdf::loadView('commerce::credit-notes.document', [
             'creditNote' => $creditNote,
             'invoice' => $invoice,
             'lines' => $lines,
+            'discountCodes' => $discountCodes,
             'taxGroups' => $this->taxGroups($lines),
             'dates' => $this->dates,
         ])->output());
 
-        $xml = $this->buildFacturX($creditNote, $invoice, $lines);
+        $xml = $this->buildFacturX($creditNote, $invoice, $lines, $discountCodes);
 
         $pdfBuilder = new ZugferdDocumentPdfBuilder($xml, $visualPdf);
 
@@ -95,8 +104,9 @@ final class CreditNoteDocumentRenderer
 
     /**
      * @param  list<CreditNoteLine>  $lines
+     * @param  array<string, list<string>>  $discountCodes
      */
-    private function buildFacturX(CreditNote $creditNote, ?Invoice $invoice, array $lines): ZugferdDocumentBuilder
+    private function buildFacturX(CreditNote $creditNote, ?Invoice $invoice, array $lines, array $discountCodes): ZugferdDocumentBuilder
     {
         $seller = $creditNote->seller;
         $party = $creditNote->billing_party;
@@ -172,6 +182,18 @@ final class CreditNoteDocumentRenderer
                     ->setDocumentPositionQuantity((float) $line->quantity, ZugferdUnitCodes::REC20_PIECE)
                     ->addDocumentPositionTax($category, 'VAT', (float) $line->tax_rate)
                     ->setDocumentPositionLineSummation((float) $line->line_net);
+
+                // Spec §11: the credited units' share of the coupon allowance
+                // (Task 7), stated like the invoice's — BT-146 the list price,
+                // one BG-27 naming the codes, BT-131 the credited net.
+                if (bccomp((string) $line->discount_net, '0', 2) === 1) {
+                    $document->addDocumentPositionAllowanceCharge(
+                        actualAmount: (float) $line->discount_net,
+                        isCharge: false,
+                        reasonCode: '95',
+                        reason: rtrim('Rabatt '.implode(', ', $discountCodes[(string) $line->order_line_id] ?? [])),
+                    );
+                }
             }
 
             // One BG-23 group per rate, which is what makes a mixed-rate

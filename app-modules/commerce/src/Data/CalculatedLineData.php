@@ -24,6 +24,7 @@ final class CalculatedLineData extends Data
      * @param  numeric-string  $lineNet
      * @param  numeric-string  $lineTax
      * @param  numeric-string  $lineGross
+     * @param  numeric-string  $discountNet
      */
     public function __construct(
         public readonly string $label,
@@ -34,5 +35,11 @@ final class CalculatedLineData extends Data
         public readonly string $lineNet,
         public readonly string $lineTax,
         public readonly string $lineGross,
+        /**
+         * ADR-0079: what coupons took off this line, as applied — clamped to
+         * the line's list net, so `lineNet = round(unit × quantity) −
+         * discountNet` holds exactly. `unitAmountNet` stays the list price.
+         */
+        public readonly string $discountNet = '0.00',
     ) {}
 }

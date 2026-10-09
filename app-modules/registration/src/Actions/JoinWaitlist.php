@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Registration\Coupons\RegistrationCouponCodes;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\WaitlistState;
 use Konventix\Registration\Events\WaitlistEntryQueued;
@@ -70,6 +71,24 @@ final class JoinWaitlist
                 'price_declaration' => $registrationType->price_declaration,
                 'queued_at' => now(),
             ]);
+
+            // Coupons spec §6 (#440): a queued invoice-type submission keeps
+            // its codes, reserved against the entry for the one unit the
+            // queue promises (D-REG-12) at the price it pins. Commerce moves
+            // the reservation to the registration on conversion and releases
+            // it when the offer expires. A re-join returned above reserves
+            // nothing twice.
+            if ($data->couponCodes !== [] && RegistrationCouponCodes::appliesTo($registrationType)) {
+                RegistrationCouponCodes::reserve(
+                    $registrationType,
+                    $registrantUserId,
+                    $data->couponCodes,
+                    1,
+                    registrationId: null,
+                    waitlistEntryId: $entry->id,
+                    price: $entry->price_declaration,
+                );
+            }
 
             event(new WaitlistEntryQueued(
                 waitlistEntryId: $entry->id,

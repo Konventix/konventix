@@ -170,8 +170,8 @@ it('offers no invoice link before the document has been generated', function ():
 });
 
 /**
- * A4 (#210): with `commerce:shop` on, an `instant` registration settles into
- * a cart line rather than an order (ADR-0047 point 3) — so "no order" is no
+ * A4 (#210): an `instant` registration settles into a cart line rather
+ * than an order (ADR-0080) — so "no order" is no
  * longer the same answer as "nothing to pay". The slot answers the cart
  * side too, or the registrant's own page shows nothing at all while money
  * is owed.

@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\DunningLevelRaised;
 use Konventix\Commerce\Events\InvoiceOverdue;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The dunning sweep: finds issued invoices past their due date whose order is
@@ -44,7 +50,7 @@ use Konventix\Commerce\Models\Order;
  * invoice that goes unpaid for months settles at the top level instead of
  * escalating forever.
  */
-final class RaiseDunningLevel
+final class RaiseDunningLevel implements AuthorizesRows, AuthorizingAction
 {
     /**
      * Days overdue at which each level is reached. Deliberately conservative:
@@ -54,6 +60,20 @@ final class RaiseDunningLevel
      * @var list<int>
      */
     public const array LEVEL_THRESHOLDS = [7, 21, 42];
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::RunDunning;
+    }
+
+    /**
+     * A sweep over every brand: nobody asks for it by hand, the scheduler
+     * does, as `commerce:dunning`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     /**
      * @return array{overdue: int, raised: int}

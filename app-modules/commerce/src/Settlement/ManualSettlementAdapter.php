@@ -84,6 +84,8 @@ final class ManualSettlementAdapter implements SettlementAdapter
                 settlementAccountId: null,
             ));
 
+            app(OrderLineSettlements::class)->emitFor($order, $payment);
+
             return $order->refresh();
         });
     }

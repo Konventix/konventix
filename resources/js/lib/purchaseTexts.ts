@@ -88,7 +88,7 @@ export function fulfilmentNote(offersPayment: boolean): string {
               'Delivery is by email: your order confirmation, and your ticket where the order contains one, are sent to your email address once the payment is confirmed — within minutes for an online payment, once received for a bank transfer, and at the desk for a payment at the entrance.',
           )
         : trans(
-              'Delivery is by email: your order confirmation is sent to your email address. This organizer has not set up a way to pay online yet and will tell you how to pay; your ticket follows once the payment has been received.',
+              'This organizer has not set up a way to pay yet, so this order cannot be checked out. Please contact the organizer.',
           );
 }
 

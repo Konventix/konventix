@@ -33,14 +33,17 @@ final class MyOrderLineData extends Data
         public readonly ?string $kind,
         public readonly ?string $registrationUrl,
         public readonly ?string $productUrl,
+        /** Spec §11: the line before its coupon allowances; equals `lineGross` without one. */
+        public readonly ?string $listGross = null,
     ) {}
 
     /**
      * `of*`, never `from*` (.ai/rules/data.md).
      *
      * @param  array<string, string>  $productUrls  variant id → product page URL (`Cart\ProductPageUrls`)
+     * @param  numeric-string  $discountGross
      */
-    public static function ofLine(OrderLine $line, array $productUrls = []): self
+    public static function ofLine(OrderLine $line, array $productUrls = [], string $discountGross = '0.00'): self
     {
         return new self(
             label: $line->label,
@@ -53,6 +56,7 @@ final class MyOrderLineData extends Data
             productUrl: $line->settles_kind === 'product' && $line->settles_ref !== null
                 ? ($productUrls[$line->settles_ref] ?? null)
                 : null,
+            listGross: bcadd((string) $line->line_gross, $discountGross, 2),
         );
     }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\Commerce\Targets\ProductTargetProvider;
 use Konventix\Commerce\Targets\SettlementProviderTargetProvider;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Targets\EventTargetProvider;
@@ -33,6 +34,7 @@ it('registers the kinds each owning module contributes', function (): void {
             RegistrationTargetProvider::KIND_TYPE,
             RegistrationTargetProvider::KIND_CONDITION,
             SettlementProviderTargetProvider::KIND,
+            ...ProductTargetProvider::KINDS,
         ]);
 });
 

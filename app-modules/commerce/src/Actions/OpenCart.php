@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Models\Cart;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
- * Finds a payer's open cart, or opens one (ADR-0047, Task 9). No
- * dependencies and no side effects beyond the cart itself, so this is a
- * static doorway rather than an instantiated Action — the shape every
- * caller (a shop controller with a resolved brand, a queue worker, an
- * admin tool with none) actually needs.
+ * Finds a payer's open cart, or opens one (ADR-0047, Task 9). A buyer
+ * Action (ADR-0015, spec §3.2): the capability is `Authenticated` and the
+ * row rule is that a person opens a cart only for themselves; a system
+ * actor (the registration listener's path, through
+ * `PlaceRegistrationLineInCart`) may open one for the registrant. No side
+ * effects beyond the cart itself.
  *
  * `brand_id` is set explicitly on the new row, never from ambient
  * `BrandContext` (ADR-0010): a queue or admin caller has no brand context
@@ -25,12 +32,32 @@ use Konventix\Commerce\Models\Cart;
  * read-then-write race `EnterCompetition`'s `entrants_one_live_per_team`
  * closes. This attempts the insert and, on a lost race, re-reads the cart
  * the other request created rather than treating the conflict as an error.
+ *
+ * `for()` remains as the non-dispatching doorway the existing tests and
+ * in-module callers use; it only delegates to `handle()`.
  */
-final class OpenCart
+final class OpenCart implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksPayer;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsPayer($actor, isset($arguments[1]) ? (string) $arguments[1] : null);
+    }
+
     public static function for(string $brandId, string $payerUserId): Cart
     {
-        $existing = self::findOpen($brandId, $payerUserId);
+        return app(self::class)->handle($brandId, $payerUserId);
+    }
+
+    public function handle(string $brandId, string $payerUserId): Cart
+    {
+        $existing = $this->findOpen($brandId, $payerUserId);
 
         if ($existing !== null) {
             return $existing;
@@ -50,7 +77,7 @@ final class OpenCart
                 $cart->save();
             } catch (QueryException $e) {
                 if (str_contains($e->getMessage(), 'carts_one_open_per_payer')) {
-                    return self::findOpen($brandId, $payerUserId)
+                    return $this->findOpen($brandId, $payerUserId)
                         ?? throw $e;
                 }
 
@@ -61,7 +88,7 @@ final class OpenCart
         });
     }
 
-    private static function findOpen(string $brandId, string $payerUserId): ?Cart
+    private function findOpen(string $brandId, string $payerUserId): ?Cart
     {
         return Cart::withoutBrandScope()
             ->where('brand_id', $brandId)

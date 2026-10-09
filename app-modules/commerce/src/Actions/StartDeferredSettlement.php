@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\OrderLineSettlementDeferred;
@@ -15,6 +17,10 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -32,12 +38,47 @@ use Konventix\Platform\Brands\BrandContext;
  *   `DB::afterCommit()` with the ambient brand restored around them.
  *
  * The order row is locked first, so two concurrent starts serialise on it.
+ *
+ * Authorization (ADR-0015): a buyer Action — the order's payer, or the
+ * system. The adapters dispatch it through the dispatcher as the running
+ * actor (`ActorContext::current()`), falling back to the named system actor
+ * `commerce:deferred-start`, so the gate here is always the Action's own.
  */
-final class StartDeferredSettlement
+final class StartDeferredSettlement implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksPayer;
+
     private const string SETTLES_CART = 'cart';
 
     private const string KIND_REGISTRATION = 'registration';
+
+    /**
+     * A buyer operation (spec D2): there is no permission a payer holds, so
+     * the capability only says "signed in" and `authorize()` carries the rule.
+     */
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Arguments are `handle()`'s: `[$account, $order, $dueOn]`. The payer of
+     * the order starts it — the adapters reach this Action from inside the
+     * buyer's own checkout (`StartOrderPayment`, `PlaceOrderFromCart`) — and
+     * the account must be the order's own brand's. A system actor passes. No
+     * console arm: a console person books an existing pending row, they do
+     * not start one (task 6, ruling 3).
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $account = $arguments[0] ?? null;
+        $order = $arguments[1] ?? null;
+
+        return $account instanceof SettlementAccount
+            && $order instanceof Order
+            && (string) $account->brand_id === (string) $order->brand_id
+            && $this->mayActAsPayer($actor, $order->payer_user_id);
+    }
 
     public function handle(SettlementAccount $account, Order $order, ?CarbonInterface $dueOn): Payment
     {

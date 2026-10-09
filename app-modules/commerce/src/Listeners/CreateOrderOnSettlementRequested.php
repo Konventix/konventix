@@ -6,9 +6,10 @@ namespace Konventix\Commerce\Listeners;
 
 use Konventix\Commerce\Actions\PlaceOrderFromSettlementRequest;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
-use Laravel\Pennant\Feature;
 
 /**
  * The trigger that wakes Commerce from dormancy (SPEC.md "Activation",
@@ -22,14 +23,14 @@ use Laravel\Pennant\Feature;
  * sub-namespace, mirroring Admission's boundary test. Everything past this
  * line sees only the scalar payload.
  *
- * ADR-0047 point 3: an `instant` settlement request joins the registrant's
- * cart as a line instead of placing an order, once the brand's `commerce:
- * shop` feature is on — the registration still exists and still holds its
- * quota, only where the money settles changes. `invoice` settlements, and
- * every settlement on a brand with the feature off, keep the direct order
- * this listener always produced. `Platform`'s `Brand` is the allowed
- * cross-module primitive (`ArchitectureTest`'s allow-list) used only to
- * resolve the feature flag — never for anything else.
+ * ADR-0080 (amending ADR-0047 point 3): every `instant` settlement request
+ * joins the registrant's cart as a line instead of placing an order — the
+ * registration still exists and still holds its quota, only where the money
+ * settles changes. `invoice` settlements keep the direct order. A request
+ * whose brand no longer resolves (it cannot happen for a real submission)
+ * keeps the direct order too, so this listener never throws on a stale
+ * payload. `Platform`'s `Brand` is the allowed cross-module primitive
+ * (`ArchitectureTest`'s allow-list), used only for that existence check.
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`.
  */
@@ -37,19 +38,18 @@ final class CreateOrderOnSettlementRequested
 {
     private const string SETTLEMENT_INSTANT = 'instant';
 
-    private const string SHOP_FEATURE = 'commerce:shop';
-
     public function __construct(
-        private readonly PlaceOrderFromSettlementRequest $placeOrder,
-        private readonly PlaceRegistrationLineInCart $placeInCart,
+        private readonly ActionDispatcher $dispatcher,
     ) {}
 
     public function handle(RegistrationSettlementRequested $event): void
     {
+        $system = $this->dispatcher->as(Actor::system('commerce:settlement-requested'));
         $brand = Brand::query()->find($event->brandId);
 
-        if ($event->settlement === self::SETTLEMENT_INSTANT && $brand !== null && Feature::for($brand)->active(self::SHOP_FEATURE)) {
-            $this->placeInCart->handle(
+        if ($event->settlement === self::SETTLEMENT_INSTANT && $brand !== null) {
+            $system->dispatch(
+                PlaceRegistrationLineInCart::class,
                 brandId: $event->brandId,
                 registrantUserId: $event->registrantUserId,
                 registrationId: $event->registrationId,
@@ -67,12 +67,16 @@ final class CreateOrderOnSettlementRequested
                 // checkout, so the confirmation step can resolve the texts
                 // bound to what is actually being bought.
                 bindingContext: $event->bindingContext,
+                // ADR-0081: only a "Pay now" re-request is held to one
+                // payable; an amendment's delta is its own charge.
+                payAgain: $event->payAgain,
             );
 
             return;
         }
 
-        $this->placeOrder->handle(
+        $system->dispatch(
+            PlaceOrderFromSettlementRequest::class,
             registrationId: $event->registrationId,
             brandId: $event->brandId,
             settlement: $event->settlement,
@@ -83,6 +87,7 @@ final class CreateOrderOnSettlementRequested
             requestKey: $event->requestKey,
             payerUserId: $event->registrantUserId,
             bindingContext: $event->bindingContext,
+            payAgain: $event->payAgain,
         );
     }
 }

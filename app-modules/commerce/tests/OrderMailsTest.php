@@ -64,6 +64,8 @@ function orderMailsOperator(string $brandId, array $permissions = ['commerce.man
 
 it('sends the order confirmation when a cart order is placed, with lines and the reservation window', function (): void {
     $brand = $this->withBrand();
+    // ADR-0080 point 3: only a brand with a hosted checkout has a window.
+    cartCheckoutAccount();
     $payer = orderMailsRecipient($brand->id);
     Queue::fake();
 
@@ -323,6 +325,9 @@ it('names no deadline for a bank-transfer brand, which has none (#131)', functio
     Queue::fake();
 
     $order = Order::factory()->create(['settles_type' => 'registration', 'payer_user_id' => $payer->id]);
+    // ADR-0081: an order waiting for a booking has no deadline — its own
+    // pending `manual` payment says so, not the brand's lack of accounts.
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
 
     event(new PaymentFailed(
         paymentId: (string) Str::ulid(),

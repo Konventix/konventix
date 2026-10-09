@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\GuardsProductVariantReferences;
 use Konventix\Commerce\Data\ProductVariantData;
 use Konventix\Commerce\Data\SaveProductData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 
@@ -26,11 +32,36 @@ use Konventix\Platform\Models\Brand;
  * (`Product::isSoldOut()`'s contract), capacity from the Data object's
  * top-level `stockCapacity`.
  */
-final class SaveProduct
+final class SaveProduct implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsProductVariantReferences;
 
     public function __construct(private readonly MediaLibrary $media) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageProducts;
+    }
+
+    /**
+     * The brand (argument 0) must be one the console scope allows, and an
+     * existing product (argument 1) must belong to that very brand: the
+     * operator's explicit brand choice never moves a product between brands.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brand = $arguments[0] ?? null;
+        $product = $arguments[1] ?? null;
+
+        if (! $brand instanceof Brand || ! $this->mayActOnBrand($actor, (string) $brand->getKey())) {
+            return false;
+        }
+
+        return $product === null
+            || ($this->mayActOnRows($actor, [$product])
+                && (string) ($product->getAttributes()['brand_id'] ?? '') === (string) $brand->getKey());
+    }
 
     public function handle(Brand $brand, ?Product $product, SaveProductData $data): Product
     {

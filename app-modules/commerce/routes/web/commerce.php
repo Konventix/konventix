@@ -18,28 +18,27 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Http\Controllers\CartController;
 use Konventix\Commerce\Http\Controllers\CheckoutController;
+use Konventix\Commerce\Http\Controllers\MyCouponsController;
 use Konventix\Commerce\Http\Controllers\MyCreditNoteDocumentController;
 use Konventix\Commerce\Http\Controllers\MyInvoiceDocumentController;
 use Konventix\Commerce\Http\Controllers\MyOrdersController;
 use Konventix\Commerce\Http\Controllers\ShopController;
 use Konventix\Commerce\Http\Controllers\WaitingRoomController;
 
-// The public shop (ADR-0047, Task 8): a per-brand feature with no module
-// gate behind it, since Commerce itself is Core and cannot be switched off
-// (`registerFeatures()`). `ensure-feature:commerce:shop` 404s both routes
-// for a brand that never opted in — the middleware's own default.
-// `ensure-waiting-room` (ADR-0047 point 5) runs after it: a brand with the
-// shop off never reaches the queue check at all, and one with the shop on
-// but the waiting room off passes straight through — `CommerceWaitingRoomGate`
-// checks `commerce:waiting-room` itself.
-Route::middleware(['ensure-feature:commerce:shop', 'ensure-waiting-room'])->group(function (): void {
+// The public shop (ADR-0047, ADR-0080): on every brand, so the only gate is
+// that a brand is resolved at all — `ensure-brand` 404s both routes on the
+// admin and operator hosts, as the feature gate did. `ensure-waiting-room`
+// (ADR-0047 point 5) runs after it: a brand with the waiting room off passes
+// straight through — `CommerceWaitingRoomGate` checks `commerce:waiting-room`
+// itself.
+Route::middleware(['ensure-brand', 'ensure-waiting-room'])->group(function (): void {
     Route::get('/shop', [ShopController::class, 'index'])->name('commerce.shop.index');
     Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('commerce.shop.show');
 });
 
 // The holding page itself (ADR-0047 point 5, Task 13). Behind its own
 // feature — a brand that never switched the waiting room on 404s here
-// exactly like `/shop` does behind `commerce:shop` — but deliberately
+// exactly like any feature-gated route does — but deliberately
 // NOT behind `ensure-waiting-room`: this page IS the waiting room, so
 // gating it with itself would loop the visitor straight back here. Not
 // behind `auth` either — a guest queues exactly like a signed-in
@@ -49,16 +48,16 @@ Route::middleware(['ensure-feature:commerce:waiting-room'])->group(function (): 
     Route::get('/waiting-room/status', [WaitingRoomController::class, 'status'])->name('commerce.waiting-room.status');
 });
 
-// The person-owned cart and its checkout (ADR-0047, Task 11): behind both
-// the shop's own feature — a brand that never switched shopping on has no
-// cart either — and `auth`, since a cart belongs to a signed-in payer from
-// the moment it is opened (ADR-0044's shape, one step earlier). The feature
-// gate runs first, so an anonymous visitor on a brand with the feature off
-// gets the same 404 the shop routes give, not a login redirect for a page
-// that does not exist. `ensure-waiting-room` sits beside it, same as /shop
-// above — the queue applies to the cart before auth ever redirects a
-// guest to sign in, so a rush is held at the door rather than at login.
-Route::middleware(['ensure-feature:commerce:shop', 'ensure-waiting-room', 'auth'])->group(function (): void {
+// The person-owned cart and its checkout (ADR-0047, Task 11, ADR-0080): on
+// every brand, behind `ensure-brand` and `auth`, since a cart belongs to a
+// signed-in payer from the moment it is opened (ADR-0044's shape, one step
+// earlier). `ensure-brand` runs first, so an anonymous visitor on a host
+// without a brand gets the same 404 the shop routes give, not a login
+// redirect for a page that does not exist. `ensure-waiting-room` sits beside
+// it, same as /shop above — the queue applies to the cart before auth ever
+// redirects a guest to sign in, so a rush is held at the door rather than at
+// login.
+Route::middleware(['ensure-brand', 'ensure-waiting-room', 'auth'])->group(function (): void {
     Route::get('/cart', [CartController::class, 'show'])->name('commerce.cart.show');
     Route::post('/cart/lines', [CartController::class, 'storeLine'])->name('commerce.cart.lines.store');
     Route::patch('/cart/lines/{line}', [CartController::class, 'updateLine'])->name('commerce.cart.lines.update');
@@ -67,6 +66,16 @@ Route::middleware(['ensure-feature:commerce:shop', 'ensure-waiting-room', 'auth'
     // takes it back while the window is open. POST, not DELETE — it
     // restores a row.
     Route::post('/cart/lines/{line}/restore', [CartController::class, 'restoreLine'])->name('commerce.cart.lines.restore');
+    // ADR-0079: codes on the cart (spec §6). Outside the consent group — a
+    // code is no declaration, and the cart page names no legal text.
+    // `coupon-apply` (ten a minute per account, 120 per address, spec §12)
+    // is what makes guessing codes slow; taking one off needs no limit.
+    Route::post('/cart/coupons', [CartController::class, 'storeCoupon'])
+        ->middleware('throttle:coupon-apply')
+        ->name('commerce.cart.coupons.store');
+    Route::delete('/cart/coupons/{couponCode}', [CartController::class, 'destroyCoupon'])
+        ->whereUlid('couponCode')
+        ->name('commerce.cart.coupons.destroy');
     // Two-step checkout (ADR-0066 §6.3, D-CPL-07): the cart page is step
     // one — the lines, the billing fields and the provider choice — and
     // `/cart/confirm` is step two, which is the first page to name a legal
@@ -197,4 +206,11 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/my/orders/{order}', [MyOrdersController::class, 'show'])
         ->whereUlid('order')
         ->name('commerce.mine.show');
+});
+
+// #440: the person's own personal coupon codes (coupons spec §6). Ownership is
+// the Query's, but the page is a brand page: `ensure-brand` runs first, so a
+// host that resolves no brand (admin, api) answers 404 (ADR-0080).
+Route::middleware(['ensure-brand', 'auth'])->group(function (): void {
+    Route::get('/my/coupons', [MyCouponsController::class, 'index'])->name('commerce.my.coupons.index');
 });

@@ -9,8 +9,9 @@ use Konventix\Platform\Models\Brand;
 
 /**
  * One per-brand Pennant feature a module offers with no module gate behind
- * it (ADR-0047) — Commerce's `commerce:shop` is the first: Commerce is Core
- * and cannot be switched off, so the shop opts in per brand on its own. The
+ * it (ADR-0047) — Commerce's `commerce:waiting-room` is the first: Commerce
+ * is Core and cannot be switched off, so the waiting room opts in per brand
+ * on its own. The
  * brand page's Features card renders from this, the same way the cookie
  * dialog renders from `CookieDeclaration`.
  *

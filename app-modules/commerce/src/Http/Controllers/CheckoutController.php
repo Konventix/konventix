@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Http\Controllers;
 
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Commerce\Actions\StartOrderPayment;
 use Konventix\Commerce\Cart\ProductPageUrls;
 use Konventix\Commerce\Data\CheckoutAccountData;
 use Konventix\Commerce\Data\MyOrderLineData;
@@ -20,23 +22,24 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
-use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
-use Konventix\Commerce\Models\Cart;
-use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\MyCartQuery;
+use Konventix\Commerce\Queries\MyOrderPaymentsQuery;
+use Konventix\Commerce\Queries\MyOrderQuery;
+use Konventix\Commerce\Queries\MyRegistrationOrderQuery;
+use Konventix\Commerce\Queries\OthersRegistrationOrdersQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
-use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
-use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -67,6 +70,12 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * named a cart would show, and check out, the wrong one. Naming the order
  * cannot be ambiguous, needs nothing from the cart page, and never touches
  * the reservation the first placement fixed.
+ *
+ * Dispatcher-only since the ADR-0015 conversion: every order, payment and
+ * cart this controller reads comes from a payer-scoped Query, so "the
+ * order's own payer, or 404" is the Queries' row rule rather than a check
+ * here (`MyOrderQuery`, `MyRegistrationOrderQuery`), and starting the
+ * chosen provider's settlement is the `StartOrderPayment` Action.
  */
 class CheckoutController
 {
@@ -83,24 +92,22 @@ class CheckoutController
         private readonly OfferedSettlementAccounts $offered,
     ) {}
 
-    public function show(Request $request, string $registration): Response|RedirectResponse
+    public function show(Request $request, ActionDispatcher $dispatcher, string $registration): Response|RedirectResponse
     {
-        $order = $this->orderFor($registration);
+        $order = $this->orderFor($dispatcher, $registration);
 
-        // #210: with `commerce:shop` on, an `instant` settlement became a
-        // cart line rather than an order (ADR-0047 point 3) and this page has
+        // #210: an `instant` settlement became a cart line
+        // rather than an order (ADR-0080) and this page has
         // nothing to show. Handed on before the consent gate below: the cart
         // is where the payer is going, and `CartController` runs the same
         // gate there — gating a page we are leaving would only send them to
         // the policy and back to a dead end.
         if ($order === null) {
-            return $this->cartHandoff($request, $registration);
+            return $this->cartHandoff($dispatcher, $registration);
         }
 
-        // GitLab #185, before anything of this order is read out: the ULID
-        // is an address, not a key.
-        $this->abortUnlessPayer($request, $order);
-
+        // GitLab #185: `orderFor()` returned this payer's own order only —
+        // the ULID is an address, not a key.
         $redirect = $this->consentRedirect(
             $request,
             // The brand-wide question, deliberately: nothing legal is shown
@@ -120,16 +127,13 @@ class CheckoutController
         // confirmation step had collected against it.
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $order->getKey());
 
-        $latestPayment = Payment::query()
-            ->where('order_id', $order->id)
-            ->latest('created_at')
-            ->first();
+        $latestPayment = $this->latestPaymentFor($dispatcher, $order);
 
         $hold = $this->holdFor($order);
         // Resolved once and used twice — by the refusal and by the prop
         // below (re-review N5).
         $deadlineReversal = $this->payLink->deadlineReversalFor($order);
-        $refusal = $this->refusalReason($order, $hold, deadlineReversal: $deadlineReversal);
+        $refusal = $this->refusalReason($dispatcher, $order, $hold, deadlineReversal: $deadlineReversal);
 
         $accounts = $this->offeredAccounts($order);
 
@@ -178,7 +182,7 @@ class CheckoutController
             // reversed order reads as "owed again until …" rather than as an
             // ordinary unpaid one. Null for every other status.
             'repayDueOn' => $deadlineReversal?->repay_due_on?->toDateString(),
-            ...$this->deferredSettlementProps($order),
+            ...$this->paymentWindow->deferredSettlementProps($order),
         ]);
     }
 
@@ -190,15 +194,13 @@ class CheckoutController
      * confirmation step, which is where the texts that depend on it are
      * resolved and where the one accept control lives.
      */
-    public function choose(Request $request, string $registration): SymfonyResponse
+    public function choose(Request $request, ActionDispatcher $dispatcher, string $registration): SymfonyResponse
     {
-        $order = $this->orderFor($registration);
+        $order = $this->orderFor($dispatcher, $registration);
 
         if ($order === null) {
-            return $this->cartHandoff($request, $registration);
+            return $this->cartHandoff($dispatcher, $registration);
         }
-
-        $this->abortUnlessPayer($request, $order);
 
         $this->chooseAccountFor($request, $order);
 
@@ -210,15 +212,13 @@ class CheckoutController
      * provider chosen in step one, and the one control that accepts them
      * (ADR-0066 §6.3, D-CPL-07).
      */
-    public function confirm(Request $request, string $registration): Response|RedirectResponse
+    public function confirm(Request $request, ActionDispatcher $dispatcher, string $registration): Response|RedirectResponse
     {
-        $order = $this->orderFor($registration);
+        $order = $this->orderFor($dispatcher, $registration);
 
         if ($order === null) {
-            return $this->cartHandoff($request, $registration);
+            return $this->cartHandoff($dispatcher, $registration);
         }
-
-        $this->abortUnlessPayer($request, $order);
 
         $redirect = $this->consentRedirect(
             $request,
@@ -237,12 +237,12 @@ class CheckoutController
         // is no longer offered: back to step one, where the choice is made.
         // Also back there when the order cannot be paid at all, because that
         // is the page that says why.
-        if ($account === null || $this->refusalReason($order, $this->holdFor($order)) !== null) {
+        if ($account === null || $this->refusalReason($dispatcher, $order, $this->holdFor($order)) !== null) {
             return redirect()->route('commerce.pay.show', ['registration' => $registration]);
         }
 
         return Inertia::render('pay/Confirm', [
-            ...$this->confirmationProps($order, $account, single: $accounts->count() === 1),
+            ...$this->confirmationProps($dispatcher, $order, $account, single: $accounts->count() === 1),
             'startUrl' => route('commerce.pay.start', ['registration' => $registration], absolute: false),
             'backUrl' => $accounts->count() === 1
                 ? null
@@ -250,20 +250,18 @@ class CheckoutController
         ]);
     }
 
-    public function start(Request $request, string $registration): SymfonyResponse
+    public function start(Request $request, ActionDispatcher $dispatcher, string $registration): SymfonyResponse
     {
-        $order = $this->orderFor($registration);
+        $order = $this->orderFor($dispatcher, $registration);
 
         // #210, as in `show()`: no order means the money is waiting in the
-        // cart, and the checkout that settles it starts there.
-        if ($order === null) {
-            return $this->cartHandoff($request, $registration);
-        }
-
-        // GitLab #185, before the consent gate and before validation: a
+        // cart, and the checkout that settles it starts there. A registration
+        // whose order is somebody else's is a 404 first (GitLab #185): a
         // stranger may not start a payment on this order, and must not learn
         // from the answer whether it exists.
-        $this->abortUnlessPayer($request, $order);
+        if ($order === null) {
+            return $this->cartHandoff($dispatcher, $registration);
+        }
 
         // GitLab #205: `show()` above is the gate a payer normally meets;
         // this is the one that holds when the version was published between
@@ -285,13 +283,13 @@ class CheckoutController
         // this method also needs the answer for its own hard 409, and
         // asking `Payment::…->exists()` twice per request cost one for
         // nothing.
-        $paymentSucceeded = $this->paymentSucceededFor($order);
+        $paymentSucceeded = $this->paymentSucceededFor($dispatcher, $order);
 
         // Every refusal is settled before validation (review 6 parked nit
         // B): a POST against an order whose window has lapsed has to answer
         // with that fact, not with an `accept_terms` error about a form the
         // page no longer shows.
-        $refusal = $this->refusalReason($order, $this->holdFor($order), $paymentSucceeded);
+        $refusal = $this->refusalReason($dispatcher, $order, $this->holdFor($order), $paymentSucceeded);
 
         // ADR-0057 point 3: a reversal revives the receivable — the sale
         // stands and the amount is owed again, and `RecordPaymentSuccess`
@@ -351,7 +349,8 @@ class CheckoutController
         // payer goes next, and both land them on the order's own page in
         // the end — a hosted provider after its own page, a deferred one at
         // once.
-        $redirect = $this->beginSettlement($account, $order);
+        /** @var CheckoutRedirect $checkout */
+        $checkout = $dispatcher->dispatch(StartOrderPayment::class, $order, $account);
 
         // The choice has done its work. A payer who comes back for another
         // attempt chooses again and is shown the list again — which is the
@@ -359,7 +358,7 @@ class CheckoutController
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $order->getKey());
 
         // A hard redirect out of the SPA to the provider's hosted page.
-        return Inertia::location($redirect->url);
+        return Inertia::location($checkout->url);
     }
 
     /**
@@ -371,9 +370,9 @@ class CheckoutController
      * order id travels in mails and browser history, and a cart order's
      * page names what someone bought. The order's own buyer, or 404.
      */
-    public function showOrder(Request $request, string $order): Response|RedirectResponse
+    public function showOrder(Request $request, ActionDispatcher $dispatcher, string $order): Response|RedirectResponse
     {
-        $model = $this->payableOrderFor($request, $order);
+        $model = $this->payableOrderFor($dispatcher, $order);
 
         $ownPage = $this->registrationPageFor($model);
 
@@ -394,13 +393,13 @@ class CheckoutController
         // Step one clears the choice, exactly as `show()` does.
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $model->getKey());
 
-        $latestPayment = $this->latestPaymentFor($model);
+        $latestPayment = $this->latestPaymentFor($dispatcher, $model);
         $hold = $this->holdFor($model);
         // Once per render (review 6 parked nit C): the answer carries a
         // `Payment::exists()` query, and asking it twice cost one for
         // nothing.
         $deadlineReversal = $this->payLink->deadlineReversalFor($model);
-        $refusal = $this->refusalReason($model, $hold, deadlineReversal: $deadlineReversal);
+        $refusal = $this->refusalReason($dispatcher, $model, $hold, deadlineReversal: $deadlineReversal);
 
         $accounts = $this->offeredAccounts($model);
 
@@ -444,16 +443,16 @@ class CheckoutController
             'repayDueOn' => $deadlineReversal?->repay_due_on?->toDateString(),
             'payable' => $refusal === null,
             'refusalReason' => $refusal,
-            ...$this->deferredSettlementProps($model),
+            ...$this->paymentWindow->deferredSettlementProps($model),
         ]);
     }
 
     /**
      * Step one's submit for the order-addressed pair (ADR-0066 §6.3).
      */
-    public function chooseOrder(Request $request, string $order): SymfonyResponse
+    public function chooseOrder(Request $request, ActionDispatcher $dispatcher, string $order): SymfonyResponse
     {
-        $model = $this->payableOrderFor($request, $order);
+        $model = $this->payableOrderFor($dispatcher, $order);
 
         $ownPage = $this->registrationPageFor($model);
 
@@ -469,9 +468,9 @@ class CheckoutController
     /**
      * Step two for the order-addressed pair.
      */
-    public function confirmOrder(Request $request, string $order): Response|RedirectResponse
+    public function confirmOrder(Request $request, ActionDispatcher $dispatcher, string $order): Response|RedirectResponse
     {
-        $model = $this->payableOrderFor($request, $order);
+        $model = $this->payableOrderFor($dispatcher, $order);
 
         $ownPage = $this->registrationPageFor($model);
 
@@ -492,12 +491,12 @@ class CheckoutController
         $accounts = $this->offeredAccounts($model);
         $account = $this->confirmedAccountFor($request, $model, $accounts);
 
-        if ($account === null || $this->refusalReason($model, $this->holdFor($model)) !== null) {
+        if ($account === null || $this->refusalReason($dispatcher, $model, $this->holdFor($model)) !== null) {
             return redirect()->route('commerce.pay.order.show', ['order' => $model->getKey()]);
         }
 
         return Inertia::render('pay/Confirm', [
-            ...$this->confirmationProps($model, $account, single: $accounts->count() === 1),
+            ...$this->confirmationProps($dispatcher, $model, $account, single: $accounts->count() === 1),
             'startUrl' => route('commerce.pay.order.start', ['order' => $model->getKey()], absolute: false),
             'backUrl' => $accounts->count() === 1
                 ? null
@@ -518,9 +517,9 @@ class CheckoutController
      * minute after the reservation lapsed deserves a sentence rather than
      * an error page.
      */
-    public function startOrder(Request $request, string $order): SymfonyResponse
+    public function startOrder(Request $request, ActionDispatcher $dispatcher, string $order): SymfonyResponse
     {
-        $model = $this->payableOrderFor($request, $order);
+        $model = $this->payableOrderFor($dispatcher, $order);
 
         $ownPage = $this->registrationPageFor($model);
 
@@ -541,7 +540,7 @@ class CheckoutController
         // Before validation (review 6 parked nit B): a POST against an order
         // whose reservation has lapsed answered with an `accept_terms` error
         // about a form this page hides, instead of with the refusal itself.
-        $refusal = $this->refusalReason($model, $this->holdFor($model));
+        $refusal = $this->refusalReason($dispatcher, $model, $this->holdFor($model));
 
         if ($refusal !== null) {
             throw ValidationException::withMessages(['account' => $refusal]);
@@ -562,45 +561,12 @@ class CheckoutController
 
         $this->emitConsent($request, $model, $context, $consentSlots);
 
-        $redirectToProvider = $this->beginSettlement($account, $model);
+        /** @var CheckoutRedirect $checkout */
+        $checkout = $dispatcher->dispatch(StartOrderPayment::class, $model, $account);
 
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $model->getKey());
 
-        return Inertia::location($redirectToProvider->url);
-    }
-
-    /**
-     * Starts the chosen account's settlement: a deferred provider writes its
-     * pending row and answers with the order page (ADR-0071), a hosted one
-     * opens its session with the order page as the return URL (bugfix
-     * round 2026-09-21, Task 3). `offeredAccounts()` only returns accounts
-     * of one of the two shapes, so the 409 is unreachable in practice and
-     * narrows the type for PHPStan.
-     */
-    private function beginSettlement(SettlementAccount $account, Order $order): CheckoutRedirect
-    {
-        $adapter = $this->registry->forProvider($account->provider);
-
-        // The refusal check already passed, but a sweep may cancel the
-        // order before the start takes its lock (final review M3, #357):
-        // the payer reads the same sentence `refusalReason()` gives.
-        if ($adapter instanceof ProvidesDeferredSettlement) {
-            try {
-                return $adapter->startSettlement($account, $order);
-            } catch (OrderNotAwaitingPaymentException) {
-                throw ValidationException::withMessages([
-                    'account' => __('This order is no longer awaiting payment.'),
-                ]);
-            }
-        }
-
-        abort_unless($adapter instanceof ProvidesHostedCheckout, 409, 'This brand takes no online payment.');
-
-        return $adapter->startCheckout(
-            $account,
-            $order,
-            route('commerce.mine.show', ['order' => $order->getKey()]),
-        );
+        return Inertia::location($checkout->url);
     }
 
     /**
@@ -674,7 +640,7 @@ class CheckoutController
      *
      * @return array<string, mixed>
      */
-    private function confirmationProps(Order $order, SettlementAccount $account, bool $single): array
+    private function confirmationProps(ActionDispatcher $dispatcher, Order $order, SettlementAccount $account, bool $single): array
     {
         return [
             'order' => [
@@ -703,37 +669,14 @@ class CheckoutController
             // account never sees step one and the deadline is the payer's
             // to know (#131, ADR-0055 point 4). Stated once, never ticking.
             'holdUntil' => $this->holdFor($order)?->toIso8601String(),
-            'paymentStatus' => $this->latestPaymentFor($order)?->status->value,
+            'paymentStatus' => $this->latestPaymentFor($dispatcher, $order)?->status->value,
             // ADR-0057 point 4: a reversed order is owed back by a day, and
             // that day is what a payer on this page needs, not the hold.
             'repayDueOn' => $this->payLink->deadlineReversalFor($order)?->repay_due_on?->toDateString(),
             // Of the *order*, not of the account chosen here: a payer who
             // ordered by transfer and now switches to a card must not see
             // the transfer's due day stated as a hold (#358).
-            ...$this->deferredSettlementProps($order),
-        ];
-    }
-
-    /**
-     * What a pay page needs to word an order that awaits a transfer or a
-     * door payment (ADR-0071 point 7, #358): `holdUntil` is then the
-     * transfer's due day — shown, never enforced, possibly already past on
-     * an order that is still payable — and must not read as a reservation
-     * that is released. `settlementDueOn` is that day as a calendar date,
-     * null at the entrance; both are null for every other order. The full
-     * instructions stay on the order page.
-     *
-     * @return array{awaitingSettlementVia: string|null, settlementDueOn: string|null}
-     */
-    private function deferredSettlementProps(Order $order): array
-    {
-        $via = $order->pendingDeferredPayment()?->provider;
-
-        return [
-            'awaitingSettlementVia' => $via,
-            'settlementDueOn' => $via === SettlementAccount::PROVIDER_BANK_TRANSFER
-                ? $order->settlement_due_on?->toDateString()
-                : null,
+            ...$this->paymentWindow->deferredSettlementProps($order),
         ];
     }
 
@@ -812,54 +755,18 @@ class CheckoutController
     }
 
     /**
-     * The order this request may pay, or 404. The buyer check is the
-     * authorization (see `showOrder()`).
+     * The order this request may pay, or 404. The Query is the
+     * authorization (see `showOrder()`): it holds only the signed-in
+     * person's own orders.
      */
-    private function payableOrderFor(Request $request, string $order): Order
+    private function payableOrderFor(ActionDispatcher $dispatcher, string $order): Order
     {
         /** @var Order|null $model */
-        $model = Order::query()->with('lines')->whereKey($order)->first();
+        $model = $dispatcher->query(MyOrderQuery::class, $order)->first();
 
         abort_if($model === null, 404);
-        $this->abortUnlessPayer($request, $model);
 
         return $model;
-    }
-
-    /**
-     * Everyone but this order's own payer is refused here (GitLab #185) —
-     * the single rule both addressed pairs apply, so the registration page
-     * and the order page cannot drift apart on who may pay.
-     *
-     * 404 rather than 403, matching `MyCreditNoteDocumentController`: a
-     * stranger learns nothing about whether the id exists, and the payer
-     * whose session expired meets `auth`'s login redirect long before this.
-     *
-     * A null `payer_user_id` refuses everyone. That is an order booked by
-     * hand (`BookManualPayment`) or one placed before ADR-0044 named the
-     * payer: nobody paid for it online and nobody is going to, so there is
-     * no person this page could belong to.
-     *
-     * There is deliberately no "fall back to the registration's owner" arm.
-     * For a registration order the payer *is* the registrant — the
-     * settlement request carries `registrantUserId` and
-     * `CreateOrderOnSettlementRequested` writes it here (ADR-0044,
-     * `PayerOnOrdersTest` pins the whole chain) — and looking the owner up
-     * again would mean Commerce reading Registration's tables, which
-     * ADR-0004 and `RegistrationSettlementRequested`'s own docblock forbid
-     * in as many words.
-     *
-     * The order was read under the brand scope (ADR-0010) — this runs on
-     * the brand host — so another brand's order is already gone before the
-     * payer is compared at all.
-     */
-    private function abortUnlessPayer(Request $request, Order $order): void
-    {
-        abort_unless(
-            $order->payer_user_id !== null
-                && $order->payer_user_id === (string) $request->user()->getAuthIdentifier(),
-            404,
-        );
     }
 
     /**
@@ -900,6 +807,7 @@ class CheckoutController
      * caller also needs for its `repayDueOn` prop (re-review N5).
      */
     private function refusalReason(
+        ActionDispatcher $dispatcher,
         Order $order,
         ?CarbonInterface $hold,
         ?bool $paymentSucceeded = null,
@@ -910,7 +818,7 @@ class CheckoutController
             return __('This order is no longer awaiting payment.');
         }
 
-        if ($paymentSucceeded ?? $this->paymentSucceededFor($order)) {
+        if ($paymentSucceeded ?? $this->paymentSucceededFor($dispatcher, $order)) {
             return __('This order is already settled.');
         }
 
@@ -990,17 +898,21 @@ class CheckoutController
         return $this->paymentWindow->endsFor($order);
     }
 
-    private function latestPaymentFor(Order $order): ?Payment
+    private function latestPaymentFor(ActionDispatcher $dispatcher, Order $order): ?Payment
     {
-        return Payment::query()
-            ->where('order_id', $order->id)
+        /** @var Payment|null $payment */
+        $payment = $dispatcher->query(MyOrderPaymentsQuery::class, $order)
             ->latest('created_at')
             ->first();
+
+        return $payment;
     }
 
-    private function paymentSucceededFor(Order $order): bool
+    private function paymentSucceededFor(ActionDispatcher $dispatcher, Order $order): bool
     {
-        return Payment::query()->where('order_id', $order->id)->where('status', PaymentStatus::Succeeded)->exists();
+        return $dispatcher->query(MyOrderPaymentsQuery::class, $order)
+            ->where('status', PaymentStatus::Succeeded)
+            ->exists();
     }
 
     /**
@@ -1025,41 +937,64 @@ class CheckoutController
     }
 
     /**
-     * The latest order settling this registration: ADR-0036 makes "one
-     * order per registration" false, and the payable one is the newest.
-     * Brand-scoped implicitly — this runs on the brand host.
+     * The payer's own latest order settling this registration: ADR-0036
+     * makes "one order per registration" false, and the payable one is the
+     * newest. Brand-scoped implicitly — this runs on the brand host.
      *
-     * Null rather than a `firstOrFail()` 404 since #210: with
-     * `commerce:shop` on there may be no order at all and the money may
-     * still be owed, in the cart (ADR-0047 point 3). `cartHandoff()` is
-     * what decides between those two.
+     * Null rather than a `firstOrFail()` 404 since #210: there
+     * may be no order at all and the money may still be owed, in the cart
+     * (ADR-0080). `cartHandoff()` is
+     * what decides between that and somebody else's order (#185).
      */
-    private function orderFor(string $registration): ?Order
+    private function orderFor(ActionDispatcher $dispatcher, string $registration): ?Order
     {
-        return Order::query()
-            ->where('settles_type', 'registration')
-            ->where('settles_id', $registration)
-            // The id breaks a same-second tie deterministically (nit 41);
-            // `CommerceServiceProvider`'s settlement slot orders identically
-            // so the two can never name different orders.
+        /** @var Order|null $order */
+        $order = $dispatcher->query(MyRegistrationOrderQuery::class, $registration)->first();
+
+        if ($order === null) {
+            return null;
+        }
+
+        // The payable order is the registration's newest overall, and the
+        // settlement slot picks it that way: when somebody else's order (or
+        // one naming no payer) is newer than the payer's own, this is not
+        // the payer's page, and `cartHandoff()` answers the 404. The two
+        // must never disagree.
+        /** @var Order|null $newestOther */
+        $newestOther = $dispatcher->query(OthersRegistrationOrdersQuery::class, $registration)
             ->latest('created_at')
             ->orderByDesc('id')
             ->first();
+
+        if ($newestOther !== null && (
+            $newestOther->created_at > $order->created_at
+            || ($newestOther->created_at->eq($order->created_at) && $newestOther->id > $order->id)
+        )) {
+            return null;
+        }
+
+        return $order;
     }
 
     /**
-     * Where a registration with no order is paid (#210).
+     * Where a registration with no order of the payer's is paid (#210).
      *
-     * With `commerce:shop` on, an `instant` settlement request became a
-     * cart line rather than an order (ADR-0047 point 3), and this route —
+     * First, a registration whose order is somebody else's, or names no
+     * payer, is the stranger's 404 of GitLab #185 — `orderFor()` cannot tell
+     * that from "no order", and answering the cart's story to a stranger
+     * would turn a 404 into a redirect (`OthersRegistrationOrdersQuery`).
+     *
+     * An `instant` settlement request became a cart line rather than an
+     * order (ADR-0080) — and this route,
      * the one the registrant's mail and the settlement slot used to point
-     * at — answered a blank 404 to a person who wanted to pay. It now hands
+     * at, answered a blank 404 to a person who wanted to pay. It now hands
      * them to the cart, which holds the totals, the consent block and the
      * checkout button.
      *
      * Only a *live* line redirects: an expired or checked-out cart no
      * longer has anything payable here, and sending the payer to an empty
-     * cart would be a second dead end.
+     * cart would be a second dead end. A line still inside its undo window
+     * (#219, `removedLines`) counts as before.
      *
      * Those, and a genuinely unknown registration, go back to the
      * registration page carrying the sentence — not `abort(404, $message)`.
@@ -1071,27 +1006,26 @@ class CheckoutController
      * publish; without them the bare 404 is still better than a redirect to
      * nowhere.
      */
-    private function cartHandoff(Request $request, string $registration): RedirectResponse
+    private function cartHandoff(ActionDispatcher $dispatcher, string $registration): RedirectResponse
     {
-        // Scoped to the caller's own cart (branch review finding 9). This
-        // arm runs *before* `abortUnlessPayer()` — there is no order to
-        // authorize against yet — so without the payer filter any signed-in
-        // account on the brand could hand a stranger's registration ULID to
-        // this route and be told "waiting in your cart", which is #185's
-        // rule ("the ULID addresses, it does not authorize") not applied on
-        // this branch. `PlaceRegistrationLineInCart` opens the cart as
-        // `OpenCart::for($brandId, $registrantUserId)`, so the registrant's
-        // own line is the only one this can ever be about.
-        $payerUserId = (string) $request->user()->getAuthIdentifier();
+        abort_if($dispatcher->query(OthersRegistrationOrdersQuery::class, $registration)->exists(), 404);
 
-        $liveLine = CartLine::query()
+        // Scoped to the caller's own cart (branch review finding 9) by
+        // `MyCartQuery`: any signed-in account on the brand could otherwise
+        // hand a stranger's registration ULID to this route and be told
+        // "waiting in your cart", which is #185's rule ("the ULID addresses,
+        // it does not authorize") not applied on this branch.
+        // `PlaceRegistrationLineInCart` opens the cart for the registrant, so
+        // the registrant's own line is the only one this can ever be about.
+        $registrationLine = fn (Builder $lines): Builder => $lines
             ->where('kind', CartLineKind::Registration)
-            ->where('ref_id', $registration)
-            ->whereIn('cart_id', Cart::query()
-                ->open()
-                ->where('payer_user_id', $payerUserId)
-                ->where('expires_at', '>', now())
-                ->select('id'))
+            ->where('ref_id', $registration);
+
+        $liveLine = $dispatcher->query(MyCartQuery::class)
+            ->where('expires_at', '>', now())
+            ->where(fn (Builder $carts): Builder => $carts
+                ->whereHas('lines', $registrationLine)
+                ->orWhereHas('removedLines', $registrationLine))
             ->exists();
 
         if (! $liveLine) {

@@ -26,6 +26,9 @@ import type { ConfirmationSlot } from '../pay/confirmation';
  * is cleared in the browser too whenever the list underneath it changes —
  * `pay/confirmation.ts` owns that decision and its tests.
  *
+ * A €0 cart (spec §8) arrives with no account: it says "Nothing to pay",
+ * still lists and takes the consents, and the button completes the order.
+ *
  * No dirty guard (ADR-0038): there is no draft state here, only a tick and a
  * button.
  */
@@ -41,9 +44,14 @@ const props = defineProps<{
         totalNet: string;
         totalTax: string;
         totalGross: string;
+        /** ADR-0079 / spec §11: the list-price total and one row per code. */
+        subtotalGross: string;
+        coupons: Konventix.Commerce.Data.CartCouponData[];
+        droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
         lines: { label: string; quantity: number; lineGross: string }[];
     };
-    account: Konventix.Commerce.Data.CheckoutAccountData;
+    account: Konventix.Commerce.Data.CheckoutAccountData | null;
+    zeroTotal: boolean;
     consentSlots: ConfirmationSlot[];
     startUrl: string;
     backUrl: string;
@@ -75,7 +83,10 @@ function checkout(): void {
     placing.value = true;
     router.post(
         props.startUrl,
-        { account: props.account.id, accept_terms: acceptTerms.value },
+        {
+            account: props.account?.id ?? 'none',
+            accept_terms: acceptTerms.value,
+        },
         {
             // A refused `accept_terms` lands on the consent box.
             onError: () => focusFirstInvalid(),
@@ -93,6 +104,20 @@ function checkout(): void {
     >
         <Heading as="h1" :title="$t('Confirm your order')" />
 
+        <p
+            v-for="dropped in props.summary.droppedCoupons"
+            :key="dropped.code"
+            role="status"
+            class="text-sm text-danger"
+        >
+            {{
+                $t('The code :code was removed: :reason', {
+                    code: dropped.code,
+                    reason: dropped.reason,
+                })
+            }}
+        </p>
+
         <Card class="border-border bg-surface">
             <CardHeader>
                 <CardTitle>{{ $t('Order summary') }}</CardTitle>
@@ -108,6 +133,30 @@ function checkout(): void {
                         >{{ line.lineGross }} {{ props.summary.currency }}</span
                     >
                 </div>
+                <template v-if="props.summary.coupons.length > 0">
+                    <div
+                        class="mt-2 flex items-center justify-between border-t border-border pt-2 text-text-muted"
+                    >
+                        <span>{{ $t('Subtotal') }}</span>
+                        <span
+                            >{{ props.summary.subtotalGross }}
+                            {{ props.summary.currency }}</span
+                        >
+                    </div>
+                    <div
+                        v-for="coupon in props.summary.coupons"
+                        :key="coupon.id"
+                        class="flex items-center justify-between text-text-muted"
+                    >
+                        <span>{{
+                            $t('Discount (:code)', { code: coupon.code })
+                        }}</span>
+                        <span
+                            >−{{ coupon.discountGross }}
+                            {{ props.summary.currency }}</span
+                        >
+                    </div>
+                </template>
                 <div
                     class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
                 >
@@ -129,8 +178,13 @@ function checkout(): void {
                     }}
                 </p>
                 <p class="mt-2 border-t border-border pt-2">
-                    {{ $t('Paying with') }}
-                    <strong>{{ props.account.label }}</strong>
+                    <template v-if="props.zeroTotal">
+                        {{ $t('Nothing to pay') }}
+                    </template>
+                    <template v-else-if="props.account">
+                        {{ $t('Paying with') }}
+                        <strong>{{ props.account.label }}</strong>
+                    </template>
                 </p>
             </CardContent>
         </Card>
@@ -151,8 +205,12 @@ function checkout(): void {
                 :aria-describedby="accountField.describedBy(accountError)"
                 @click="checkout()"
             >
-                <CreditCard class="size-4" />
-                {{ orderWithObligationToPay() }}
+                <CreditCard v-if="!props.zeroTotal" class="size-4" />
+                {{
+                    props.zeroTotal
+                        ? $t('Complete order')
+                        : orderWithObligationToPay()
+                }}
             </Button>
 
             <p

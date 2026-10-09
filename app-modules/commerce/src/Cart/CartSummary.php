@@ -7,7 +7,6 @@ namespace Konventix\Commerce\Cart;
 use Illuminate\Http\Request;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Platform\Brands\BrandContext;
-use Laravel\Pennant\Feature;
 
 /**
  * The shared `cart.count` Inertia prop's own doorway (ADR-0047, Task 11):
@@ -20,10 +19,8 @@ use Laravel\Pennant\Feature;
  * the pattern `HandleInertiaRequests` already uses for Platform's own
  * registries).
  *
- * Zero for a guest, off the brand host entirely, or on a brand that never
- * switched `commerce:shop` on — the same three conditions the route
- * middleware itself gates the cart behind, so the badge never counts what
- * the topbar does not also link to.
+ * Zero for a guest or off the brand host entirely — the cart exists on
+ * every brand (ADR-0080), so the count is the person's live lines.
  *
  * `BrandContext` is resolved at call time (`app(BrandContext::class)
  * ->current()`), never constructor-injected (`.ai/rules/providers.md`): it
@@ -47,10 +44,6 @@ final class CartSummary
         $user = $request->user();
 
         if ($user === null) {
-            return 0;
-        }
-
-        if (! Feature::for($brand)->active('commerce:shop')) {
             return 0;
         }
 

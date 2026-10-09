@@ -15,6 +15,12 @@ use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
  * cases: one is day-to-day treasury work, the other changes where a brand's
  * money goes (SPEC.md "Capabilities").
  *
+ * `ManageBrandSettings` is brand policy (how long a reversed payment may go
+ * unpaid) that a brand role may hold, unlike `ManageSettlementAccount`, which
+ * changes where the money goes and stays operator-only. `ManageWaitingRoom`
+ * is the shop's queue tuning, split off `ManageProducts` so it can be granted
+ * on its own. `ManageCoupons` was `ManageVouchers` (renamed before any use).
+ *
  * Picked up by `permissions:sync` (ADR-0013); add a case and re-sync — never
  * create permission rows by hand.
  */
@@ -28,11 +34,13 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case IssueRefunds = 'commerce.issue-refunds';
     case IssueCreditNotes = 'commerce.issue-credit-notes';
     case RunDunning = 'commerce.run-dunning';
-    case ManageVouchers = 'commerce.manage-vouchers';
+    case ManageCoupons = 'commerce.manage-coupons';
     case ManageSettlementAccount = 'commerce.manage-settlement-account';
+    case ManageBrandSettings = 'commerce.manage-brand-settings';
     case ExportBookkeeping = 'commerce.export-bookkeeping';
     case ViewProducts = 'commerce.view-products';
     case ManageProducts = 'commerce.manage-products';
+    case ManageWaitingRoom = 'commerce.manage-waiting-room';
 
     /**
      * Cases only the operator may hold (#163, D-CON-05): never in a brand

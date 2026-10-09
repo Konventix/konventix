@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Removes one line from a cart (ADR-0047, Task 9) — and, since #219, the
@@ -51,9 +57,22 @@ use Konventix\Commerce\Models\ProductVariant;
  * `cart_lines` and still takes the foreign key's share lock on the parent
  * row that `touchExpiry()` then raises.
  */
-final class RemoveCartLine
+final class RemoveCartLine implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksCartPayer;
     use LocksTheCartBeforeItsLines;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $line = $arguments[0] ?? null;
+
+        return $line instanceof CartLine && $this->mayActOnCartId($actor, (string) $line->cart_id);
+    }
 
     public function handle(CartLine $line): void
     {

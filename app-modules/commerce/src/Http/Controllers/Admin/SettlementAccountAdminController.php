@@ -6,11 +6,12 @@ namespace Konventix\Commerce\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\ConnectSettlementAccount;
+use Konventix\Commerce\Actions\DeleteStripeSettings;
 use Konventix\Commerce\Actions\DisconnectSettlementAccount;
+use Konventix\Commerce\Actions\SaveStripeSettings;
 use Konventix\Commerce\Actions\UpdateSettlementAccountDetails;
 use Konventix\Commerce\Actions\UpdateSettlementAccountLabel;
 use Konventix\Commerce\Data\BankTransferDetailsData;
@@ -21,14 +22,15 @@ use Konventix\Commerce\Data\OnSiteDetailsData;
 use Konventix\Commerce\Data\SaveStripeSettingsData;
 use Konventix\Commerce\Data\StripeSetupData;
 use Konventix\Commerce\Data\UpdateSettlementAccountLabelData;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
-use Konventix\Commerce\Models\CommerceBrandSettings;
 use Konventix\Commerce\Models\SettlementAccount;
-use Konventix\Commerce\Models\StripeSettings;
+use Konventix\Commerce\Queries\SettlementAccountsQuery;
+use Konventix\Commerce\Queries\SettlementBrandSettingsQuery;
+use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
+use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
-use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -45,6 +47,13 @@ use Konventix\Platform\Slots\SlotRegistry;
  * `commerce.manage-settlement-account` — changing a brand's settlement
  * route is deliberately not day-to-day treasury work.
  *
+ * Dispatcher-only (ADR-0015, Commerce spec §3.1): reads go through
+ * `SettlementAccountsQuery` and `SettlementBrandSettingsQuery`, writes through
+ * the six settlement Actions, whose capability and row rule the dispatcher
+ * checks. Each method opens with a Query, which is the capability check, so a
+ * person without it is told 403 before any 422 or 404, as `Gate::authorize`
+ * told them.
+ *
  * Two connect shapes: Stripe is a local enablement flag on the one account
  * this instance holds (ADR-0058 point 3) — no Stripe call, no onboarding,
  * no external redirect — while Mollie and Unzer take the brand's own key in
@@ -60,34 +69,26 @@ use Konventix\Platform\Slots\SlotRegistry;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class SettlementAccountAdminController
 {
-    /**
-     * Every provider a brand may still connect (ADR-0046): the five known
-     * providers minus whichever ones already have a live account.
-     *
-     * @var list<string>
-     */
-    private const array PROVIDERS = [
-        SettlementAccount::PROVIDER_STRIPE,
-        SettlementAccount::PROVIDER_MOLLIE,
-        SettlementAccount::PROVIDER_UNZER,
-        SettlementAccount::PROVIDER_BANK_TRANSFER,
-        SettlementAccount::PROVIDER_ON_SITE,
-    ];
-
-    public function index(StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope, ConsoleSelection $selection): Response
+    public function index(ActionDispatcher $dispatcher, StripeCredentials $credentials, SlotRegistry $slots, ConsoleScope $scope, ConsoleSelection $selection, OfferedSettlementAccounts $offered): Response
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        // The Query first: it is the capability check.
+        $accountRows = $dispatcher->query(SettlementAccountsQuery::class, $scope->brandIds());
 
         // ADR-0046: a brand may hold several live accounts at once, one per
         // provider — the console lists them all, ordered the same way
         // `liveAccountsFor()` would (oldest connection first).
-        $accounts = SettlementAccount::withoutBrandScope()
+        $accounts = $accountRows
             ->whereNull('disconnected_at')
             ->orderBy('connected_at')
             ->orderBy('created_at')
             ->orderBy('id')
             ->get()
             ->groupBy('brand_id');
+
+        // ADR-0057 point 4: how long a payer has to put back money that was
+        // reversed. A brand that never opened the form has no row; `ofRow()`
+        // answers its defaults.
+        $brandSettings = $dispatcher->query(SettlementBrandSettingsQuery::class, $scope->brandIds())->get()->keyBy('brand_id');
 
         return Inertia::render('admin/settlement-accounts/Index', [
             // #222: this is where an operator switches a brand's selling on,
@@ -114,7 +115,7 @@ class SettlementAccountAdminController
             // selected brand's card comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
             'brands' => $selection->selectedFirst($scope->brands())
-                ->map(function (Brand $brand) use ($accounts): array {
+                ->map(function (Brand $brand) use ($accounts, $brandSettings, $offered): array {
                     $brandAccounts = $accounts->get((string) $brand->getKey()) ?? collect();
 
                     return [
@@ -125,16 +126,15 @@ class SettlementAccountAdminController
                             ->values()
                             ->all(),
                         'connectableProviders' => array_values(array_diff(
-                            self::PROVIDERS,
+                            SettlementProviders::CONNECTABLE,
                             $brandAccounts->pluck('provider')->all(),
                         )),
-                        // ADR-0057 point 4: how long a payer has to put back
-                        // money that was reversed. It belongs beside the
-                        // accounts the money left through, and `forBrand()`
-                        // answers for a brand that never opened the form.
-                        'commerceSettings' => CommerceBrandSettingsData::ofModel(
-                            CommerceBrandSettings::forBrand((string) $brand->getKey()),
+                        'commerceSettings' => CommerceBrandSettingsData::ofRow(
+                            $brandSettings->get((string) $brand->getKey()),
                         )->toArray(),
+                        // ADR-0081 point 3: nothing a payer can choose, so paid
+                        // registrations and products cannot be checked out here.
+                        'takesNoPayment' => $offered->forBrand((string) $brand->getKey())->isEmpty(),
                     ];
                 })
                 ->values()
@@ -154,9 +154,9 @@ class SettlementAccountAdminController
      * be enabled before the operator has entered the key, and
      * `SettlementAccount::isOffered()` answers it live.
      */
-    public function connectStripe(Request $request, ConnectSettlementAccount $connect, ConsoleScope $scope): RedirectResponse
+    public function connectStripe(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
         $data = $request->validate([
             'brand_id' => ['required', 'ulid', new VisibleBrand],
@@ -180,17 +180,18 @@ class SettlementAccountAdminController
             'statement_descriptor_suffix' => [
                 'nullable',
                 'string',
-                'max:'.SettlementAccount::STATEMENT_DESCRIPTOR_SUFFIX_MAX,
-                'regex:'.SettlementAccount::STATEMENT_DESCRIPTOR_SUFFIX_PATTERN,
+                'max:'.SettlementProviders::STATEMENT_DESCRIPTOR_SUFFIX_MAX,
+                'regex:'.SettlementProviders::STATEMENT_DESCRIPTOR_SUFFIX_PATTERN,
             ],
         ]);
 
         $brand = $scope->brand($data['brand_id']) ?? abort(404);
 
         try {
-            $connect->handle(
-                brandId: (string) $brand->getKey(),
-                provider: SettlementAccount::PROVIDER_STRIPE,
+            $dispatcher->dispatch(
+                ConnectSettlementAccount::class,
+                (string) $brand->getKey(),
+                SettlementProviders::STRIPE,
                 label: 'Stripe',
                 checkoutLabel: $data['checkout_label'] ?? null,
                 statementDescriptorSuffix: $data['statement_descriptor_suffix'] ?? null,
@@ -207,40 +208,14 @@ class SettlementAccountAdminController
     /**
      * Sets or replaces this instance's own Stripe account (ADR-0058
      * point 2). Operator-level, not per brand: Konventix is not a
-     * marketplace, so one instance settles into one Stripe account.
-     *
-     * `updateOrCreate` rather than a partial update — a rotation replaces
-     * the pair, and leaving a stale webhook secret beside a new key would
-     * verify tomorrow's events against yesterday's endpoint.
+     * marketplace, so one instance settles into one Stripe account. The
+     * write and its audit line are `SaveStripeSettings`.
      */
-    public function saveStripeSettings(SaveStripeSettingsData $data, AuditRecorder $auditRecorder, OperatorContext $operator): RedirectResponse
+    public function saveStripeSettings(SaveStripeSettingsData $data, ActionDispatcher $dispatcher, OperatorContext $operator): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
-        StripeSettings::query()->updateOrCreate(
-            ['operator_id' => $operator->id()],
-            [
-                'secret_key' => $data->secretKey,
-                'webhook_secret' => $data->webhookSecret,
-                'publishable_key' => $data->publishableKey,
-            ],
-        );
-
-        // The explicit half of the audit trail (Round 6, D-BATCH): installing
-        // the key every payment on this instance is made with changes no
-        // domain state anybody subscribes to, and is the strongest candidate
-        // in the console for a record of who did it and when. Never the values
-        // — the same "whether, never what" the page props follow, so this
-        // carries only what the console already shows an operator.
-        $auditRecorder->record(
-            action: 'commerce.stripe-settings.saved',
-            subjectId: (string) $operator->id(),
-            context: [
-                'mode' => StripeCredentials::modeOf($data->secretKey),
-                'last_four' => substr($data->secretKey, -4),
-                'publishable_key_set' => $data->publishableKey !== null,
-            ],
-        );
+        $dispatcher->dispatch(SaveStripeSettings::class, (string) $operator->id(), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Stripe account saved.')]);
 
@@ -253,28 +228,20 @@ class SettlementAccountAdminController
      * row is gone — which is exactly the fallback half of ADR-0058
      * point 2, and why clearing is safe to offer.
      */
-    public function clearStripeSettings(AuditRecorder $auditRecorder, OperatorContext $operator): RedirectResponse
+    public function clearStripeSettings(ActionDispatcher $dispatcher, OperatorContext $operator): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
-        StripeSettings::query()->where('operator_id', $operator->id())->delete();
-
-        // Recorded even when there was nothing to delete: an attempt to take
-        // this instance's keys out is worth the same line in the trail as
-        // putting them in.
-        $auditRecorder->record(
-            action: 'commerce.stripe-settings.cleared',
-            subjectId: (string) $operator->id(),
-        );
+        $dispatcher->dispatch(DeleteStripeSettings::class, (string) $operator->id());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Stripe keys cleared — the environment applies again.')]);
 
         return redirect()->route('admin.settlement-accounts.index');
     }
 
-    public function connectMollie(Request $request, ConnectSettlementAccount $connect): RedirectResponse
+    public function connectMollie(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
         $data = $request->validate([
             'brand_id' => ['required', 'ulid', new VisibleBrand],
@@ -282,9 +249,10 @@ class SettlementAccountAdminController
         ]);
 
         try {
-            $connect->handle(
-                brandId: $data['brand_id'],
-                provider: SettlementAccount::PROVIDER_MOLLIE,
+            $dispatcher->dispatch(
+                ConnectSettlementAccount::class,
+                $data['brand_id'],
+                SettlementProviders::MOLLIE,
                 label: 'Mollie',
                 credentials: ['api_key' => $data['api_key']],
             );
@@ -297,9 +265,9 @@ class SettlementAccountAdminController
         return redirect()->route('admin.settlement-accounts.index');
     }
 
-    public function connectUnzer(Request $request, UnzerApi $unzer, ConnectSettlementAccount $connect): RedirectResponse
+    public function connectUnzer(Request $request, UnzerApi $unzer, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
         $data = $request->validate([
             'brand_id' => ['required', 'ulid', new VisibleBrand],
@@ -307,9 +275,11 @@ class SettlementAccountAdminController
         ]);
 
         try {
-            $account = $connect->handle(
-                brandId: $data['brand_id'],
-                provider: SettlementAccount::PROVIDER_UNZER,
+            /** @var SettlementAccount $account */
+            $account = $dispatcher->dispatch(
+                ConnectSettlementAccount::class,
+                $data['brand_id'],
+                SettlementProviders::UNZER,
                 label: 'Unzer',
                 credentials: ['private_key' => $data['private_key']],
             );
@@ -331,19 +301,21 @@ class SettlementAccountAdminController
 
     /**
      * Switches bank transfer on for a brand (ADR-0071 point 1/6): the row
-     * with the brand's own bank account. Validated after the gate, never
-     * before it — the Data object is built from the request inside.
+     * with the brand's own bank account. Validated after the capability
+     * check, never before it — the Data object is built from the request
+     * inside.
      */
-    public function connectBankTransfer(Request $request, ConnectSettlementAccount $connect): RedirectResponse
+    public function connectBankTransfer(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
         $data = ConnectBankTransferData::validateAndCreate($request->all());
 
         try {
-            $connect->handle(
-                brandId: $data->brandId,
-                provider: SettlementAccount::PROVIDER_BANK_TRANSFER,
+            $dispatcher->dispatch(
+                ConnectSettlementAccount::class,
+                $data->brandId,
+                SettlementProviders::BANK_TRANSFER,
                 label: 'Bank transfer',
                 checkoutLabel: $data->checkoutLabel,
                 details: $data->details()->toDetails(),
@@ -360,16 +332,17 @@ class SettlementAccountAdminController
     /**
      * Switches pay at the entrance on for a brand (ADR-0071 point 1).
      */
-    public function connectOnSite(Request $request, ConnectSettlementAccount $connect): RedirectResponse
+    public function connectOnSite(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
+        $this->requireManageSettlementAccounts($dispatcher);
 
         $data = ConnectOnSiteData::validateAndCreate($request->all());
 
         try {
-            $connect->handle(
-                brandId: $data->brandId,
-                provider: SettlementAccount::PROVIDER_ON_SITE,
+            $dispatcher->dispatch(
+                ConnectSettlementAccount::class,
+                $data->brandId,
+                SettlementProviders::ON_SITE,
                 label: 'On site',
                 checkoutLabel: $data->checkoutLabel,
                 details: $data->details()->toDetails(),
@@ -387,47 +360,64 @@ class SettlementAccountAdminController
      * Corrects a deferred row's details in place (ADR-0071 point 6). 404 for
      * a row outside the console scope and for a provider that has none.
      */
-    public function updateDetails(string $account, Request $request, UpdateSettlementAccountDetails $update, ConsoleScope $scope): RedirectResponse
+    public function updateDetails(string $account, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
-
-        $model = SettlementAccount::withoutBrandScope()->findOrFail($account);
-
-        abort_unless($scope->allows($model->brand_id), 404);
+        $model = $this->findAccount($dispatcher, $scope, $account);
 
         $details = match ($model->provider) {
-            SettlementAccount::PROVIDER_BANK_TRANSFER => BankTransferDetailsData::validateAndCreate($request->all()),
-            SettlementAccount::PROVIDER_ON_SITE => OnSiteDetailsData::validateAndCreate($request->all()),
+            SettlementProviders::BANK_TRANSFER => BankTransferDetailsData::validateAndCreate($request->all()),
+            SettlementProviders::ON_SITE => OnSiteDetailsData::validateAndCreate($request->all()),
             default => abort(404),
         };
 
-        $update->handle($model, $details);
+        $dispatcher->dispatch(UpdateSettlementAccountDetails::class, $model, $details);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment details saved.')]);
 
         return back();
     }
 
-    public function disconnect(string $account, DisconnectSettlementAccount $disconnect): RedirectResponse
+    public function disconnect(string $account, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
-
-        $disconnect->handle(SettlementAccount::withoutBrandScope()->findOrFail($account));
+        $dispatcher->dispatch(DisconnectSettlementAccount::class, $this->findAccount($dispatcher, $scope, $account));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Account disconnected — the brand settles manually until a new one is connected.')]);
 
         return redirect()->route('admin.settlement-accounts.index');
     }
 
-    public function updateLabel(string $account, UpdateSettlementAccountLabelData $data, UpdateSettlementAccountLabel $update): RedirectResponse
+    public function updateLabel(string $account, UpdateSettlementAccountLabelData $data, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSettlementAccount->value);
-
-        $update->handle(SettlementAccount::withoutBrandScope()->findOrFail($account), $data);
+        $dispatcher->dispatch(UpdateSettlementAccountLabel::class, $this->findAccount($dispatcher, $scope, $account), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Account details saved.')]);
 
         return back();
+    }
+
+    /**
+     * The page's capability, asked before the request body is looked at: a
+     * person without it gets 403 where the gate used to answer, never a 422.
+     * The empty brand list reads nothing; the call *is* the check.
+     */
+    private function requireManageSettlementAccounts(ActionDispatcher $dispatcher): void
+    {
+        $dispatcher->query(SettlementAccountsQuery::class, []);
+    }
+
+    /**
+     * The account as the console may see it: found through the Query
+     * narrowed to the console scope (the Query checks the capability first,
+     * so 403 precedes 404), 404 for anything outside it.
+     */
+    private function findAccount(ActionDispatcher $dispatcher, ConsoleScope $scope, string $account): SettlementAccount
+    {
+        /** @var SettlementAccount|null $model */
+        $model = $dispatcher->query(SettlementAccountsQuery::class, $scope->brandIds())->find($account);
+
+        abort_if($model === null, 404);
+
+        return $model;
     }
 
     /**
@@ -448,8 +438,8 @@ class SettlementAccountAdminController
             // deferred row's details; every payer-facing prop goes through
             // `CheckoutAccountData`, which has no such field.
             'details' => match ($account->provider) {
-                SettlementAccount::PROVIDER_BANK_TRANSFER => BankTransferDetailsData::ofDetails($account->details ?? [])->toArray(),
-                SettlementAccount::PROVIDER_ON_SITE => OnSiteDetailsData::ofDetails($account->details ?? [])->toArray(),
+                SettlementProviders::BANK_TRANSFER => BankTransferDetailsData::ofDetails($account->details ?? [])->toArray(),
+                SettlementProviders::ON_SITE => OnSiteDetailsData::ofDetails($account->details ?? [])->toArray(),
                 default => null,
             },
         ];

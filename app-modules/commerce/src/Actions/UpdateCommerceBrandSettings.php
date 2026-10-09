@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\CommerceBrandSettingsData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\CommerceBrandSettings;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -16,8 +22,22 @@ use Konventix\Platform\Models\Brand;
  * `CommerceBrandSettings::forBrand()`'s escape hatch is what finds (or
  * seeds) the row this saves onto.
  */
-final class UpdateCommerceBrandSettings
+final class UpdateCommerceBrandSettings implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrandSettings;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brand = $arguments[0] ?? null;
+
+        return $brand instanceof Brand && $this->mayActOnBrand($actor, (string) $brand->getKey());
+    }
+
     public function handle(Brand $brand, CommerceBrandSettingsData $data): CommerceBrandSettings
     {
         return DB::transaction(function () use ($brand, $data): CommerceBrandSettings {

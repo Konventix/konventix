@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\UpdateSettlementAccountLabelData;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Spatie\LaravelData\Optional;
 
 /**
@@ -18,8 +24,20 @@ use Spatie\LaravelData\Optional;
  * An *omitted* descriptor is a third answer again: it leaves the stored one
  * standing, so editing the label alone cannot wipe it.
  */
-final class UpdateSettlementAccountLabel
+final class UpdateSettlementAccountLabel implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSettlementAccount;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(SettlementAccount $account, UpdateSettlementAccountLabelData $data): SettlementAccount
     {
         $attributes = ['checkout_label' => $data->checkoutLabel];

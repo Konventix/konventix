@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
 
 /**
@@ -50,13 +56,25 @@ use RuntimeException;
  * where no brand is resolved from the host — a console command and the
  * operator admin host.
  */
-final class CancelOrderForUnpaidReversal
+final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     /**
      * The reason code both events carry. Registration keys its
      * cancellation listeners on exactly this value (ADR-0057 point 5).
      */
     public const string REASON_REVERSAL_UNPAID = 'reversal_unpaid';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookManualPayment;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(
         private readonly IssueCreditNote $issueCreditNote,

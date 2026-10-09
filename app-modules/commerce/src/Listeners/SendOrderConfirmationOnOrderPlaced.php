@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Listeners;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Data\OrderConfirmationMailData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
@@ -49,6 +50,7 @@ final class SendOrderConfirmationOnOrderPlaced
         // memoises the operator's chosen formats (review finding 6).
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly LineDiscounts $lineDiscounts,
     ) {}
 
     public function handle(OrderPlaced $event): void
@@ -99,6 +101,13 @@ final class SendOrderConfirmationOnOrderPlaced
         $payableUntil = app(PaymentWindow::class)->endsFor($order);
         $zone = $this->brandTimezone->handle($event->brandId);
 
+        // Spec §8: a €0 order settles in the same request that placed it —
+        // there is nothing to pay, no window and no pay link to offer.
+        $settlesWithoutPayment = $event->settlementProvider === SettlementAccount::PROVIDER_NONE;
+
+        // Spec §11: each line at its list price, then one row per code.
+        $discounts = $this->lineDiscounts->forOrder($order);
+
         $this->sendMessage->handle(new SendMessageRequest(
             recipientId: $order->payer_user_id,
             templateKey: 'commerce.order-confirmation',
@@ -113,13 +122,13 @@ final class SendOrderConfirmationOnOrderPlaced
                     ->map(fn (OrderLine $line): array => [
                         'label' => $line->label,
                         'quantity' => $line->quantity,
-                        'lineGross' => (string) $line->line_gross,
+                        'lineGross' => bcadd((string) $line->line_gross, $discounts->grossForLine((string) $line->getKey()), 2),
                     ])
                     ->all()),
                 totalGross: $order->total_gross,
                 currency: $order->currency,
-                paid: $order->status === OrderStatus::Paid,
-                reservationUntil: $payableUntil === null ? null : $this->dates->dateTime($payableUntil, $zone),
+                paid: $settlesWithoutPayment || $order->status === OrderStatus::Paid,
+                reservationUntil: $settlesWithoutPayment || $payableUntil === null ? null : $this->dates->dateTime($payableUntil, $zone),
                 ordersUrl: $this->payerUrls->orders($event->brandId),
                 // The order's own page (Task 9 of the 2026-09-21 bugfix
                 // round): the mail is about this order, so it lands on it.
@@ -127,7 +136,12 @@ final class SendOrderConfirmationOnOrderPlaced
                 // GitLab #5: an unpaid order's confirmation says where to pay
                 // it. `PayLink` owns the rule so this mail and the
                 // payment-failed one cannot point at different places.
-                payUrl: $this->payUrl($event->brandId, $order),
+                payUrl: $settlesWithoutPayment ? null : $this->payUrl($event->brandId, $order),
+                subtotalGross: $discounts->isEmpty() ? null : bcadd((string) $order->total_gross, $discounts->totalGross(), 2),
+                coupons: array_map(
+                    static fn (array $row): array => ['code' => $row['code'], 'discountGross' => $row['discountGross']],
+                    $discounts->perCode(),
+                ),
             ),
             brandId: $event->brandId,
         ));

@@ -63,6 +63,15 @@ Route::middleware(['auth'])->group(function (): void {
             ->name('registration.store');
     });
 
+    // Coupons spec §6 (#440): the form's coupon preview for invoice-settled
+    // types. Outside the gate group above: a preview concludes no contract,
+    // and the waiting room must not redirect a JSON call. `coupon-apply` is
+    // Commerce's limiter (10/min per account and IP), named as a string so
+    // this module imports nothing of Commerce.
+    Route::post('/events/{event_ulid}/register/{type}/coupon-preview', [RegistrationController::class, 'previewCoupons'])
+        ->middleware('throttle:coupon-apply')
+        ->name('registration.coupon-preview');
+
     // The registrant's own registrations, reached from the account menu.
     // No `require-consent` here: reading back what you already agreed to is
     // not a new contract, and a consent wall in front of it would lock a
@@ -72,6 +81,11 @@ Route::middleware(['auth'])->group(function (): void {
 
     Route::get('/my/registrations/{registration}', [MyRegistrationsController::class, 'show'])
         ->name('registration.mine.show');
+
+    // ADR-0081 point 5: a confirmed registration whose payment time ran out
+    // asks for its payable again.
+    Route::post('/my/registrations/{registration}/pay', [MyRegistrationsController::class, 'pay'])
+        ->name('registration.mine.pay');
 
     // Waitlist offer claim (D-REG-12): the offer mail's temporary signed
     // link — signature expiry equals the offer's own; the controller

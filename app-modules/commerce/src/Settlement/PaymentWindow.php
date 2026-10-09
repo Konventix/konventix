@@ -26,36 +26,32 @@ use Konventix\Messaging\Actions\ResolveBrandTimezone;
  * order and records `PaymentUnapplied`, and the money sits stranded until
  * an operator notices (the hazard filed as #231 for the cart sweep).
  *
- * Two kinds of order, two sources for the same fact — unless the payer
- * chose a deferred provider, which comes first:
+ * One rule, read off the order alone (ADR-0081, #438) — never off the
+ * brand's current accounts, which change after the order was placed:
  *
- * - an order that **awaits a deferred settlement** (ADR-0071 point 7: a
- *   pending `bank_transfer` or `on_site` payment) answers the end of the
- *   transfer's due day in the brand's own timezone, or no deadline at all
- *   at the entrance. That deadline is shown to the payer and never
- *   enforced: no sweep cancels such an order, so for it "stops being
- *   payable" below reads "is due".
+ * - an order with an open **person-settled** payment (a pending
+ *   `bank_transfer`, `on_site` or legacy `manual` row) answers the end of
+ *   the transfer's due day in the brand's own timezone, or no deadline at
+ *   all. That deadline is shown to the payer and never enforced: no sweep
+ *   cancels such an order, so for it "stops being payable" below reads
+ *   "is due".
+ * - an **invoiced** order has no window: an invoice is a receivable with
+ *   payment terms (ADR-0031) and the dunning ladder owns it.
  * - a **cart** order's window is its checked-out cart's `expires_at`, set
  *   when the payer was sent to the PSP — and **renewed by a retry**:
  *   `PlaceOrderFromCart` reuses a checked-out cart's still-pending order
  *   and pushes `expires_at` a fresh grace forward every time the payer
  *   starts another attempt, so the deadline this class states is always the
- *   current attempt's (ADR-0047 point 4, `ExpireCarts`, finding 5 — the
- *   docblock here used to claim the opposite). Read whatever the order's status is
- *   — the pay pages check the status separately and a reversed order's
- *   revived receivable must not be refused for a cart that expired long
- *   ago.
+ *   current attempt's (ADR-0047 point 4, `ExpireCarts`). Read whatever the
+ *   order's status is — the pay pages check the status separately and a
+ *   reversed order's revived receivable must not be refused for a cart that
+ *   expired long ago.
  * - a **direct registration** order's window is `MINUTES` from placement,
- *   and only where `ExpireRegistrationOrders` would really take it: the
- *   order is still pending, nobody was invoiced for it (an invoice is a
- *   receivable with payment terms, ADR-0031, and the dunning ladder owns
- *   it), and the brand could have put the payer in front of a hosted
- *   checkout at all. A bank-transfer brand's order has no window: a
- *   transfer takes days and `pay/Show.vue` says so.
+ *   while it is pending.
  *
- * The registration arm is deliberately the sweep's own predicate rather
- * than a restatement of it, so a page can never promise a deadline the
- * sweep does not keep, or hide one it does.
+ * The rules are deliberately the sweeps' own predicate (`Order::onTheClock()`)
+ * rather than a restatement of it, so a page can never promise a deadline
+ * the sweep does not keep, or hide one it does.
  *
  * Stateless apart from the adapter registry — safe as a plain container
  * resolution under Octane.
@@ -77,46 +73,53 @@ final class PaymentWindow
     ) {}
 
     /**
-     * The moment this order stops being payable, or null when it has no
-     * window at all.
+     * ADR-0081: the order's route and the deadline that follows from it.
+     * Read off the order alone — its open payment rows and its invoice —
+     * never off the brand's current accounts, so a brand connecting or
+     * disconnecting a provider cannot move an order on or off the clock.
      *
      * `withoutBrandScope()` throughout (ADR-0010): the mails and the sweep
      * reach this from a queued job and a console command, where no brand is
      * resolved from a host.
      */
-    public function endsFor(Order $order): ?CarbonInterface
+    public function policyFor(Order $order): SettlementPolicy
     {
-        // ADR-0071 point 7: once the payer chose a deferred provider, the
-        // only deadline is the one they were told — the transfer's due day,
-        // or none at the entrance — and it wins over the cart hold and the
-        // sixty-minute window alike. Shown, never enforced.
-        $deferred = $order->pendingDeferredPayment();
+        $personSettled = $order->pendingPersonSettledPayment();
 
-        if ($deferred !== null) {
-            return $deferred->provider === SettlementAccount::PROVIDER_BANK_TRANSFER
-                ? $this->endOfDueDay($order)
-                : null;
-        }
-
-        if ($order->settles_type !== self::SETTLES_REGISTRATION) {
-            return Cart::withoutBrandScope()
-                ->where('checked_out_order_id', $order->getKey())
-                ->first()?->expires_at;
-        }
-
-        if ($order->status !== OrderStatus::Pending || $order->created_at === null) {
-            return null;
+        if ($personSettled !== null) {
+            return new SettlementPolicy(
+                route: $personSettled->provider,
+                endsAt: $personSettled->provider === SettlementAccount::PROVIDER_BANK_TRANSFER ? $this->endOfDueDay($order) : null,
+                enforced: false,
+            );
         }
 
         if (Invoice::withoutBrandScope()->where('order_id', $order->getKey())->exists()) {
-            return null;
+            return new SettlementPolicy(route: 'invoice', endsAt: null, enforced: false);
         }
 
-        if (! $this->brandOffersHostedCheckout($order->brand_id)) {
-            return null;
+        if ($order->settles_type !== self::SETTLES_REGISTRATION) {
+            return new SettlementPolicy(
+                route: 'hosted',
+                endsAt: Cart::withoutBrandScope()->where('checked_out_order_id', $order->getKey())->first()?->expires_at,
+                enforced: true,
+            );
         }
 
-        return $order->created_at->copy()->addMinutes(self::MINUTES);
+        $endsAt = $order->status === OrderStatus::Pending && $order->created_at !== null
+            ? $order->created_at->copy()->addMinutes(self::MINUTES)
+            : null;
+
+        return new SettlementPolicy(route: 'hosted', endsAt: $endsAt, enforced: true);
+    }
+
+    /**
+     * The moment this order stops being payable, or null when it has no
+     * window at all: `policyFor()`'s deadline. The brand is not consulted.
+     */
+    public function endsFor(Order $order): ?CarbonInterface
+    {
+        return $this->policyFor($order)->endsAt;
     }
 
     /**
@@ -162,27 +165,51 @@ final class PaymentWindow
     }
 
     /**
-     * Whether this brand could have put a payer in front of a hosted
-     * checkout at all — the same question `CheckoutController::offeredAccounts()`
-     * asks before it renders a pay button, asked here so no sweep and no
-     * page ever puts a sixty-minute deadline on an order the payer was told
-     * to settle by bank transfer.
+     * What a pay page needs to word an order that awaits a transfer or a
+     * door payment (ADR-0071 point 7, #358): `holdUntil` is then the
+     * transfer's due day — shown, never enforced, possibly already past on
+     * an order that is still payable — and must not read as a reservation
+     * that is released. `settlementDueOn` is that day as a calendar date,
+     * null at the entrance; both are null for every other order. The full
+     * instructions stay on the order page. (Moved here from
+     * `CheckoutController` by the ADR-0015 conversion: a controller names no
+     * model class.)
+     *
+     * @return array{awaitingSettlementVia: string|null, settlementDueOn: string|null}
      */
-    public function brandOffersHostedCheckout(string $brandId): bool
+    public function deferredSettlementProps(Order $order): array
     {
-        return SettlementAccount::liveAccountsFor($brandId)
-            ->contains(fn (SettlementAccount $account): bool => $this->isHostedCheckoutAccount($account));
+        $via = $order->pendingDeferredPayment()?->provider;
+
+        return [
+            'awaitingSettlementVia' => $via,
+            'settlementDueOn' => $via === SettlementAccount::PROVIDER_BANK_TRANSFER
+                ? $order->settlement_due_on?->toDateString()
+                : null,
+        ];
     }
 
     /**
-     * The same question asked of every brand at once, so the sweep can put
-     * the predicate in its `WHERE` instead of streaming every registration
-     * order ever placed and discarding most of them in PHP (whole-branch
-     * review finding 4).
-     *
-     * One query over `settlement_accounts`, which holds a handful of rows
-     * per brand — cheap enough to compute up front, and it lets Postgres
-     * exclude a bank-transfer brand's orders rather than the sweep.
+     * The transfer's due day has fully passed in the brand's own calendar
+     * — the rule of `endOfDueDay()` and `CommerceGauges::deferredOrderRows()`
+     * (today in the brand's zone > due day). The due day itself is not
+     * overdue. Display only: nothing here cancels or closes the order.
+     * (Moved here from `MyOrdersController::isPastDueDay()`.)
+     */
+    public function dueDayHasPassed(Order $order): bool
+    {
+        if ($order->settlement_due_on === null) {
+            return false;
+        }
+
+        return now($this->brandTimezone->handle($order->brand_id))->toDateString()
+            > $order->settlement_due_on->toDateString();
+    }
+
+    /**
+     * Which brands offer a hosted checkout right now — "what is offered",
+     * never a deadline (ADR-0081). Only the backfill migration reads it, to
+     * freeze that answer once.
      *
      * @return list<string>
      */

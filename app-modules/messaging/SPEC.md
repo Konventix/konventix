@@ -53,6 +53,11 @@ scalars and ULIDs, which is exactly what the rule asks for.
   exempt a channel from a digestable topic's digest window.
   `interactions.replies` (in-app default, mail opt-in, digestable mail) is the
   first topic using both.
+  `commerce.coupons` (#440: in-app + mail default, push opt-in) is the
+  first topic whose mail advertises; its opt-out is the same footer link to
+  the preference page every topic mail carries — no one-click endpoint, no
+  `List-Unsubscribe` header (operator ruling 2026-10-08, coupons spec
+  D-CPN-13).
 - **Digest windows and quiet hours** (ADR-0041 point 5): a digestable topic's
   send is written `held` — visible in the log, never dropped — with a
   `hold_until` at the end of its 30-minute window per (recipient, channel);

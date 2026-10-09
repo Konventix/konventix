@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
@@ -101,6 +102,10 @@ final class MyOrderDetailData extends Data
         public readonly ?OnSiteInstructionsData $onSite = null,
         public readonly bool $invoiceFollows = false,
         public readonly bool $settlementOverdue = false,
+        /** Spec §11: the list-price subtotal, null when no coupon applies. */
+        public readonly ?string $subtotalGross = null,
+        /** @var list<array{code: string, discountGross: string}> one row per code */
+        public readonly array $coupons = [],
     ) {}
 
     /**
@@ -123,7 +128,10 @@ final class MyOrderDetailData extends Data
         ?OnSiteInstructionsData $onSite = null,
         bool $settlementOverdue = false,
     ): self {
-        $summary = MyOrderData::ofOrder($order, $invoice, $creditNotes);
+        // Spec §11: list price, one row per code, total. The order was read
+        // through `MyOrderQuery` (owner = actor) before it got here.
+        $discounts = app(LineDiscounts::class)->forOrder($order);
+        $summary = MyOrderData::ofOrder($order, $invoice, $creditNotes, $discounts);
 
         return new self(
             id: $summary->id,
@@ -156,6 +164,11 @@ final class MyOrderDetailData extends Data
                 && ! $bankTransfer->purposeIsInvoiceNumber
                 && $invoice === null,
             settlementOverdue: $settlementOverdue,
+            subtotalGross: $discounts->isEmpty() ? null : bcadd((string) $order->total_gross, $discounts->totalGross(), 2),
+            coupons: array_map(
+                static fn (array $row): array => ['code' => $row['code'], 'discountGross' => $row['discountGross']],
+                $discounts->perCode(),
+            ),
         );
     }
 }

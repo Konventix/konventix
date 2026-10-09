@@ -59,5 +59,9 @@ final class OrderConfirmationMailData extends Data
         public readonly string $ordersUrl,
         public readonly string $orderUrl,
         public readonly ?string $payUrl = null,
+        /** Spec §11: the list-price subtotal, null when no coupon applies. */
+        public readonly ?string $subtotalGross = null,
+        /** @var list<array{code: string, discountGross: string}> one row per code */
+        public readonly array $coupons = [],
     ) {}
 }

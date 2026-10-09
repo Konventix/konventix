@@ -11,13 +11,18 @@ use Illuminate\Support\Carbon;
 use Konventix\Commerce\Actions\RecordPaymentFailure;
 use Konventix\Commerce\Actions\RecordPaymentReversal;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
+use Konventix\Commerce\Actions\RecordProviderTransactionId;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Models\Payment;
-use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\WebhookPaymentsQuery;
+use Konventix\Commerce\Queries\WebhookSettlementAccountsQuery;
+use Konventix\Commerce\Settlement\SettlementProviders;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaymentSnapshot;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Unzer's notification endpoint (ADR-0039's fetch-back model). Unzer
@@ -46,14 +51,11 @@ class UnzerWebhookController
         string $account,
         Request $request,
         UnzerApi $unzer,
-        RecordPaymentSuccess $recordSuccess,
-        RecordPaymentFailure $recordFailure,
-        RecordPaymentReversal $recordReversal,
+        ActionDispatcher $dispatcher,
     ): JsonResponse {
-        $row = SettlementAccount::withoutBrandScope()
-            ->whereKey($account)
-            ->where('provider', SettlementAccount::PROVIDER_UNZER)
-            ->first();
+        $system = $dispatcher->as(Actor::system('commerce:webhook-unzer'));
+
+        $row = $system->query(WebhookSettlementAccountsQuery::class, SettlementProviders::UNZER)->whereKey($account)->first();
         $privateKey = $row?->credentials['private_key'] ?? null;
 
         $paymentId = $request->input('paymentId');
@@ -66,9 +68,8 @@ class UnzerWebhookController
 
         $payment = $snapshot->orderId === null
             ? null
-            : Payment::withoutBrandScope()
+            : $system->query(WebhookPaymentsQuery::class, SettlementProviders::UNZER)
                 ->whereKey($snapshot->orderId)
-                ->where('provider', SettlementAccount::PROVIDER_UNZER)
                 ->where('settlement_account_id', $row->id)
                 ->first();
 
@@ -78,8 +79,8 @@ class UnzerWebhookController
 
         if ($payment->status === PaymentStatus::Pending) {
             match ($snapshot->state) {
-                'completed' => $this->settle($payment, $snapshot->id, $recordSuccess),
-                'canceled' => $recordFailure->handle($payment, 'canceled'),
+                'completed' => $this->settle($payment, $snapshot->id, $system),
+                'canceled' => $system->dispatch(RecordPaymentFailure::class, $payment, 'canceled'),
                 // pending / partly / payment review: nothing this handler
                 // may decide from. `chargeback` on a pending payment is not
                 // a reversal either — nothing settled to reverse.
@@ -93,7 +94,7 @@ class UnzerWebhookController
             || $payment->status === PaymentStatus::Reversed;
 
         if ($settled && $snapshot->state === 'chargeback') {
-            $this->recordChargebacks($payment, $snapshot, $recordReversal);
+            $this->recordChargebacks($payment, $snapshot, $system);
         }
 
         return response()->json(['received' => true]);
@@ -108,10 +109,11 @@ class UnzerWebhookController
     private function recordChargebacks(
         Payment $payment,
         UnzerPaymentSnapshot $snapshot,
-        RecordPaymentReversal $recordReversal,
+        ActionDispatcher $system,
     ): void {
         foreach ($snapshot->chargebacks as $chargeback) {
-            $recordReversal->handle(
+            $system->dispatch(
+                RecordPaymentReversal::class,
                 payment: $payment,
                 kind: ReversalKind::Return,
                 status: ReversalStatus::Final,
@@ -147,12 +149,12 @@ class UnzerWebhookController
         }
     }
 
-    private function settle(Payment $payment, string $unzerPaymentId, RecordPaymentSuccess $recordSuccess): void
+    private function settle(Payment $payment, string $unzerPaymentId, ActionDispatcher $system): void
     {
         // The money identifier for the eventual refund: the Paypage id
         // started the checkout, but refunds cancel the *payment*.
-        $payment->forceFill(['provider_transaction_id' => $unzerPaymentId])->save();
+        $system->dispatch(RecordProviderTransactionId::class, $payment, $unzerPaymentId);
 
-        $recordSuccess->handle($payment);
+        $system->dispatch(RecordPaymentSuccess::class, $payment);
     }
 }

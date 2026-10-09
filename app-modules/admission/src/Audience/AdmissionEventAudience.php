@@ -36,4 +36,16 @@ final class AdmissionEventAudience implements EventAudienceContributor
             ->map(static fn (mixed $id): string => (string) $id)
             ->all());
     }
+
+    public function userIdsFor(string $eventId): array
+    {
+        return array_values(Admission::withoutBrandScope()
+            ->where('event_id', $eventId)
+            ->whereNotNull('holder_user_id')
+            ->whereIn('state', [AdmissionState::Issued, AdmissionState::Assigned])
+            ->distinct()
+            ->pluck('holder_user_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
 }

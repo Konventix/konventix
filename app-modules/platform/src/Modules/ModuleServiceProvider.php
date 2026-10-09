@@ -269,9 +269,9 @@ abstract class ModuleServiceProvider extends ServiceProvider
 
     /**
      * Per-brand features (ADR-0047) this module offers with no module gate
-     * behind them — Commerce's `commerce:shop` is the first: Commerce is
-     * Core and cannot be switched off, so the shop opts in per brand on its
-     * own. A module that defines such a feature (`registerFeatures()`) also
+     * behind them — Commerce's `commerce:waiting-room` is the first:
+     * Commerce is Core and cannot be switched off, so the waiting room opts
+     * in per brand on its own. A module that defines such a feature (`registerFeatures()`) also
      * declares it here with Platform's `BrandFeatureRegistry`, so the brand
      * page's Features card has something to list.
      */

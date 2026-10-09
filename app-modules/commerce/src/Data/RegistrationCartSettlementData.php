@@ -11,7 +11,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The other half of "what does this registration cost, and where do I pay
- * it" (ADR-0047 point 3, #210): with `commerce:shop` on, an `instant`
+ * it" (ADR-0080, #210): an `instant`
  * settlement becomes a cart line instead of an order, so
  * `RegistrationSettlementData`'s order-shaped answer has nothing to report
  * while money is very much owed. This is the cart's answer, rendered by the
@@ -25,9 +25,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   is shown, and never silently extended).
  * - `expired` — the hold lapsed, either because `ExpireCarts` already
  *   swept the cart or because its deadline has passed and the sweep has
- *   not run yet. There is no re-add here; the line's death also cancels the
- *   registration (`CancelPendingRegistrationForCart`), so the honest answer
- *   is what happened, not a button that would re-price a cancelled row.
+ *   not run yet. There is no re-add here, and the copy says only what
+ *   happened. What it means for the registration is Registration's to show:
+ *   the line's death cancels a *provisional* registration
+ *   (`CancelPendingRegistrationForCart`), while a *confirmed* one stands and
+ *   offers "Pay now" (ADR-0081), so the slot must not claim the spot was
+ *   released.
  * - `checkout_started` — the cart became an order (ADR-0047 point 4). That
  *   order settles the *cart*, not this registration, so it is reachable
  *   through `/my/orders` rather than through this registration's own pay

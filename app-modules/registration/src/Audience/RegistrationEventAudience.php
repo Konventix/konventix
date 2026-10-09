@@ -36,4 +36,16 @@ final class RegistrationEventAudience implements EventAudienceContributor
             ->map(static fn (mixed $id): string => (string) $id)
             ->all());
     }
+
+    public function userIdsFor(string $eventId): array
+    {
+        return array_values(Registration::withoutBrandScope()
+            ->where('event_id', $eventId)
+            ->whereNotNull('registrant_user_id')
+            ->where('status', RegistrationStatus::Confirmed)
+            ->distinct()
+            ->pluck('registrant_user_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
 }

@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\AsksThePspBeforeCancelling;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderCancelled;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\HostedPaymentProbe;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
- * The sweep #131 asks for: a *direct* registration order — the one a brand
- * without the `commerce:shop` feature still places straight from an
- * `instant` settlement request (ADR-0047 point 3 hands only shop brands'
- * instant settlements to a cart) — never expired. `ExpireCarts` sweeps
+ * The sweep #131 asks for: a *direct* registration order — the legacy shape an
+ * `instant` settlement request took before ADR-0080 handed every such
+ * settlement to a cart — never expired. `ExpireCarts` sweeps
  * carts and, since ADR-0047 point 4, checked-out carts whose order went
  * unpaid; nothing swept an order that never had a cart at all, so an
  * unpaid `instant` registration held its quota forever.
@@ -29,38 +33,23 @@ use Konventix\Commerce\Settlement\PaymentWindow;
  * coming back. That class is also what tells the payer the deadline exists
  * (whole-branch review finding 2).
  *
- * **Only orders nobody was ever invoiced for.** An `invoice`-settled
- * registration order is a receivable with payment terms (ADR-0031: the
- * document exists and stands); cancelling it an hour after it was issued
- * would undo a debt the payer has days to settle. The dunning ladder
- * (`RunDunningSweep`) owns that one. Filtered on the existence of an
- * `invoices` row rather than on a settlement column, because the order
- * carries no settlement kind — the invoice *is* the record that terms were
- * given.
- *
- * **And only orders that had a hosted payment window to miss** (fix round
- * 1). A sixty-minute deadline is the length of a PSP session, and it is
- * only defensible where there was one. A brand that has connected no
- * settlement account settles through the `manual` provider — `SettlementAccount`
- * calls that the default and "a legitimate permanent choice for organizers
- * who invoice" — so `pay/Show.vue` renders no pay button and tells the payer
- * their details arrive with the confirmation and the ticket follows once the
- * transfer has been received. A transfer takes days. Cancelling that order
- * after an hour would call off a sale against this application's own copy.
- *
- * The discriminator is therefore the brand's settlement accounts, and it is
- * exactly `CheckoutController::offeredAccounts()`'s predicate: at least one
- * live, connected account whose adapter implements `ProvidesHostedCheckout`.
- * That is precisely the population ADR-0047 point 4 reasons about — a cart
- * cannot reach `checked_out` without such an account, which is why
- * `ExpireCarts` never had to ask. Deliberately *not* "the order has a
- * `payments` row": a payer who reached the hosted page and closed the tab
- * before the provider created a session still holds a seat nobody can buy,
- * and that is the case #131 was filed about. Resolved once for the whole
- * sweep and applied as a `WHERE brand_id IN (…)`, so Postgres excludes a
- * bank-transfer brand's orders rather than this loop discarding them on
- * every run for ever (whole-branch review finding 4); the partial index
- * `orders_pending_registration_sweep_index` supports the rest.
+ * **Only orders on the clock (ADR-0081, #438).** `Order::onTheClock()` is
+ * the one rule: a pending order with no open person-settled payment (a
+ * pending `bank_transfer`, `on_site` or `manual` row) and no invoice. An
+ * `invoice`-settled order is a receivable with payment terms (ADR-0031);
+ * the dunning ladder (`RunDunningSweep`) owns it, and cancelling it an hour
+ * after it was issued would undo a debt the payer has days to settle. An
+ * order waiting for a person — a transfer, a door payment, a legacy order
+ * booked by hand — is settled or cancelled by a person, however long it
+ * takes. The brand's settlement accounts are deliberately not consulted:
+ * they change after the order was placed, and a brand connecting Stripe
+ * must not start cancelling orders that were waiting for a booking. Legacy
+ * orders that never got a payment row were given a pending `manual` one by
+ * the ADR-0081 backfill migration. A direct order with no payment row at
+ * all is on the clock (a payer who reached the hosted page and closed the
+ * tab before the provider created a session still holds a seat nobody can
+ * buy — the case #131 was filed about); the partial index
+ * `orders_pending_registration_sweep_index` supports the query.
  *
  * Cancelling emits `OrderCancelled` with reason
  * `payment_window_expired`, the event Registration already consumes
@@ -81,9 +70,8 @@ use Konventix\Commerce\Settlement\PaymentWindow;
  * refuses to settle a cancelled order and records `PaymentUnapplied`
  * (ADR-0057 point 9) so the operator sees the money and decides.
  *
- * **Never an order that awaits a deferred settlement** (ADR-0071 point 7):
- * a pending payment on `bank_transfer` or `on_site` takes the order out of
- * the query and is re-checked under the lock.
+ * The open person-settled payment is re-checked under the lock: the payer
+ * may have chosen a transfer or a door payment since the query.
  *
  * One transaction per order so one bad row never blocks the rest, and
  * every read escapes BrandScope explicitly (ADR-0010): this runs from a
@@ -91,7 +79,7 @@ use Konventix\Commerce\Settlement\PaymentWindow;
  * re-checked under the row lock — a payment may have succeeded between the
  * query and the lock.
  */
-final class ExpireRegistrationOrders
+final class ExpireRegistrationOrders implements AuthorizesRows, AuthorizingAction
 {
     use AsksThePspBeforeCancelling;
 
@@ -109,8 +97,21 @@ final class ExpireRegistrationOrders
 
     private const string SETTLES_REGISTRATION = 'registration';
 
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageProducts;
+    }
+
+    /**
+     * A sweep over every brand: nobody asks for it by hand, the scheduler
+     * does, as `commerce:expire-registration-orders`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
+
     public function __construct(
-        private readonly PaymentWindow $paymentWindow,
         private readonly HostedPaymentProbe $probe,
         private readonly RecordPaymentSuccess $recordSuccess,
     ) {}
@@ -126,37 +127,10 @@ final class ExpireRegistrationOrders
         // turn one scheduled command into hundreds of sequential calls.
         $this->startSweepRun();
 
-        // Resolved once, ahead of the query, and applied *in SQL* (fix round
-        // 2, whole-branch review finding 4). Filtering this in PHP meant a
-        // bank-transfer brand's orders were streamed on every run, skipped,
-        // and streamed again on the next one — they are never cancelled, so
-        // they never leave the result set, and the sweep's working set grew
-        // without bound. One query over `settlement_accounts` lets Postgres
-        // exclude them instead.
-        $hostedBrandIds = $this->paymentWindow->brandIdsOfferingHostedCheckout();
-
-        if ($hostedBrandIds === []) {
-            return 0;
-        }
-
         $query = Order::withoutBrandScope()
-            ->whereIn('brand_id', $hostedBrandIds)
+            ->onTheClock()
             ->where('settles_type', self::SETTLES_REGISTRATION)
-            ->where('status', OrderStatus::Pending)
             ->where('created_at', '<=', now()->subMinutes(self::WINDOW_MINUTES))
-            // ADR-0071 point 7: a person settles a deferred order; no clock
-            // cancels it. A query predicate, never a PSP question.
-            ->notAwaitingDeferredSettlement()
-            ->whereNotExists(function ($sub): void {
-                // Both table names resolved through their models, so a
-                // rename cannot leave half of this subquery behind.
-                $invoices = (new Invoice)->getTable();
-                $orders = (new Order)->getTable();
-
-                $sub->select(DB::raw('1'))
-                    ->from($invoices)
-                    ->whereColumn($invoices.'.order_id', $orders.'.id');
-            })
             ->orderBy('id');
 
         if ($brandId !== null && $brandId !== '') {
@@ -179,9 +153,9 @@ final class ExpireRegistrationOrders
                     ->lockForUpdate()
                     ->first();
 
-                // The payer may have chosen a deferred provider between the
-                // query and this lock.
-                if ($locked === null || $locked->status !== OrderStatus::Pending || $locked->pendingDeferredPayment() !== null) {
+                // The payer may have chosen a person-settled provider between
+                // the query and this lock.
+                if ($locked === null || $locked->status !== OrderStatus::Pending || $locked->pendingPersonSettledPayment() !== null) {
                     return false;
                 }
 

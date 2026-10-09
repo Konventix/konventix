@@ -340,14 +340,6 @@ const holdUntilLabel = computed(() =>
                     :message="accountError"
                 />
             </div>
-
-            <p v-else class="text-sm text-text-muted">
-                {{
-                    $t(
-                        'This organizer has not set up a way to pay online yet — they will tell you how to pay.',
-                    )
-                }}
-            </p>
         </template>
     </div>
 </template>

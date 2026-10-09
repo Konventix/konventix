@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Settlement\Stripe;
 
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
@@ -57,6 +58,7 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
 
     public function __construct(
         private readonly StripeApi $stripe,
+        private readonly LineDiscounts $lineDiscounts,
     ) {}
 
     public function startCheckout(
@@ -361,25 +363,39 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
      * the domain, so the sum of Stripe's lines equals the invoice total to
      * the cent — Stripe is not asked to compute tax again.
      *
+     * Coupons (spec §11): `line_gross` is already the discounted amount; the
+     * description names the codes that lowered it. A line a coupon took to
+     * zero stays on the order and the invoice but not here — the total is
+     * the same without it (spec §8).
+     *
      * @return array<int, array<string, mixed>>
      */
     private function lineItems(Order $order): array
     {
+        $codesByLine = $this->lineDiscounts->forOrder($order)->codesByLine();
+
         // Relation loads re-apply BrandScope on the related model — escape it
         // per relation (.ai/rules): checkout runs where no brand host exists.
         return $order->lines()
             ->withoutGlobalScope(BrandScope::class)
             ->get()
-            ->map(fn (OrderLine $line): array => [
-                'price_data' => [
-                    'currency' => strtolower($order->currency),
-                    'unit_amount' => MinorUnits::fromDecimal($line->line_gross, $order->currency),
-                    'product_data' => [
-                        'name' => $line->label,
+            ->filter(fn (OrderLine $line): bool => bccomp((string) $line->line_gross, '0', 2) === 1)
+            ->map(function (OrderLine $line) use ($order, $codesByLine): array {
+                $productData = ['name' => $line->label];
+
+                if (isset($codesByLine[$line->getKey()])) {
+                    $productData['description'] = __('Discount: :codes', ['codes' => implode(', ', $codesByLine[$line->getKey()])]);
+                }
+
+                return [
+                    'price_data' => [
+                        'currency' => strtolower($order->currency),
+                        'unit_amount' => MinorUnits::fromDecimal($line->line_gross, $order->currency),
+                        'product_data' => $productData,
                     ],
-                ],
-                'quantity' => 1,
-            ])
+                    'quantity' => 1,
+                ];
+            })
             ->values()
             ->all();
     }

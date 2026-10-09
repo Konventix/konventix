@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ConsumesQuotas;
 use Konventix\Registration\Consent\RegistrationConsentSlots;
+use Konventix\Registration\Coupons\RegistrationCouponCodes;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
@@ -45,6 +46,9 @@ use RuntimeException;
  * is a `quantity` form error naming what is left rather than a waitlist
  * entry — the waitlist keeps its one-unit semantics, so only a submission
  * that finds *nothing* left queues.
+ *
+ * An invoice-settled submission reserves its coupon codes through Platform's
+ * `CouponQuote` before any settlement is requested (#440).
  *
  * A waitlist conversion (`$fromWaitlist`) settles at the price the entry
  * pinned at submission rather than the type's current one (D-0.8.2-2, #8) —
@@ -151,6 +155,26 @@ final class SubmitRegistration
             // shown (T-6), then one event per condition and one declaration
             // of the legal texts for Compliance to resolve (D-CPL-10).
             $this->writeEntryConditionAssertions($registration, $registrationType, $conditions, $data, $fromWaitlist !== null);
+
+            // Coupons spec §6 (#440): an invoice-settled type takes its codes
+            // here, reserved against this registration inside this
+            // transaction — a refusal is a `couponCodes` form error and
+            // nothing is created. The order that prices them may come much
+            // later (at approval); the reservation pins the right, Commerce
+            // computes the amount then. A waitlist conversion brings the
+            // entry's reservation along instead (Commerce moves it on
+            // `WaitlistEntryConverted`), so it reserves nothing new. Before
+            // the settlement request below, which may place the order now.
+            if ($fromWaitlist === null && $data->couponCodes !== [] && RegistrationCouponCodes::appliesTo($registrationType)) {
+                RegistrationCouponCodes::reserve(
+                    $registrationType,
+                    (string) $registrantUserId,
+                    $data->couponCodes,
+                    $quantity,
+                    registrationId: $registration->id,
+                    waitlistEntryId: null,
+                );
+            }
 
             if ($fromWaitlist !== null) {
                 $fromWaitlist->forceFill([
