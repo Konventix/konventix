@@ -55,6 +55,8 @@ import {
  * index (separate capability, ADR-0013).
  */
 type Props = {
+    /** `commerce.view-invoices`: the PDF downloads answer 403 without it. */
+    canDownloadDocuments: boolean;
     order: {
         id: string;
         brand: string;
@@ -522,7 +524,10 @@ const refundOpen = ref(false);
                                     invoice.number
                                 }}</span>
                                 <Button
-                                    v-if="invoice.documentReady"
+                                    v-if="
+                                        canDownloadDocuments &&
+                                        invoice.documentReady
+                                    "
                                     as-child
                                     variant="outline"
                                     size="sm"
@@ -836,7 +841,10 @@ const refundOpen = ref(false);
                                     {{ order.currency }}</span
                                 >
                                 <Button
-                                    v-if="note.documentReady"
+                                    v-if="
+                                        canDownloadDocuments &&
+                                        note.documentReady
+                                    "
                                     as-child
                                     variant="outline"
                                     size="sm"

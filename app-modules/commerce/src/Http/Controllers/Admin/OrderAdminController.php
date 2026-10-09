@@ -23,6 +23,7 @@ use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
@@ -46,6 +47,7 @@ use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -191,16 +193,31 @@ class OrderAdminController
                     ],
                 ];
             }),
+            'canDownloadDocuments' => $this->canDownloadDocuments($request),
             'brands' => $this->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view]),
         ]);
     }
 
     /**
+     * Whether the invoice and credit-note PDFs may be offered (#435): their
+     * download controllers read `InvoicesQuery` / `CreditNotesQuery`, both on
+     * `ViewInvoices`, which a person who may see the order (`ViewOrders`)
+     * does not necessarily hold. A Query has no `can()` on the dispatcher, so
+     * the capability is asked of the actor directly.
+     */
+    private function canDownloadDocuments(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user !== null && Actor::fromPrincipal($user)->can(Permission::ViewInvoices);
+    }
+
+    /**
      * One order end to end: lines, invoice, payment attempts and credit
      * notes. Every related read is its own Query, scoped to the console's brands.
      */
-    public function show(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
+    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
     {
         $brandIds = $scope->brandIds();
 
@@ -240,6 +257,7 @@ class OrderAdminController
             ->get());
 
         return Inertia::render('admin/orders/Show', [
+            'canDownloadDocuments' => $this->canDownloadDocuments($request),
             'order' => [
                 'id' => $model->getKey(),
                 'brand' => $scope->brandNames()[$model->brand_id] ?? $model->brand_id,

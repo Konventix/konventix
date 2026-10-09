@@ -44,6 +44,7 @@ interface PaginatedOrders {
 
 const props = defineProps<{
     orders: PaginatedOrders;
+    canDownloadDocuments: boolean;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null; view: string | null };
 }>();
@@ -168,7 +169,8 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
     col.actions<OrderListRow>(
         (row) => [
-            ...(row.invoice?.documentReady === true
+            ...(props.canDownloadDocuments &&
+            row.invoice?.documentReady === true
                 ? [
                       {
                           label: 'PDF',

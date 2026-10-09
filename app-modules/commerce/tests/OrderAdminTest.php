@@ -1505,3 +1505,32 @@ it('shows a brand user only their brand\'s orders', function (): void {
         ->get('http://admin.commerce.test/admin/orders/'.$theirs->getKey())
         ->assertNotFound();
 });
+
+it('offers the invoice and credit-note PDFs only with the view-invoices capability (#435)', function (bool $withInvoices, bool $expected): void {
+    [, $admin] = commerceOperator([
+        'platform.access-admin',
+        'commerce.view-orders',
+        ...($withInvoices ? ['commerce.view-invoices'] : []),
+    ]);
+
+    $this->withBrand();
+    $order = Order::factory()->create();
+    Invoice::factory()->create(['order_id' => $order->id]);
+
+    $this->actingAs($admin)
+        ->get("http://admin.commerce.test/admin/orders/{$order->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/orders/Show')
+            ->where('canDownloadDocuments', $expected));
+
+    $this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/orders/Index')
+            ->where('canDownloadDocuments', $expected));
+})->with([
+    'shop manager (view-orders only)' => [false, false],
+    'with view-invoices' => [true, true],
+]);
