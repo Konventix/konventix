@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -79,6 +79,20 @@ onMounted(() =>
 onBeforeUnmount(() =>
     root.value?.closest('form')?.removeEventListener('input', onFormInput),
 );
+
+// Every refusal, not the first: the local one (lines split on \n) or the
+// submission's per-code `couponCodes.N` errors (plus a bare `couponCodes`).
+const messages = computed<string[]>(() => {
+    if (error.value !== null) {
+        return error.value.split('\n');
+    }
+
+    return Object.entries(props.errors)
+        .filter(
+            ([key]) => key === 'couponCodes' || key.startsWith('couponCodes.'),
+        )
+        .map(([, message]) => message);
+});
 
 async function applyTyped(): Promise<void> {
     if (await apply(typed.value)) {
@@ -231,6 +245,11 @@ async function applyTyped(): Promise<void> {
             }}
         </p>
 
-        <InputError :message="error ?? props.errors.couponCodes" />
+        <InputError
+            v-for="message in messages"
+            :key="message"
+            :message="message"
+            data-test="registration-coupon-error"
+        />
     </div>
 </template>

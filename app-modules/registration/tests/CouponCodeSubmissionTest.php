@@ -109,10 +109,29 @@ it('refuses the submission and creates nothing when a code is refused', function
 
     expect(fn () => app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), couponSubmissionData(['EARLY20'])))
         ->toThrow(function (ValidationException $exception): void {
-            expect($exception->errors())->toBe(['couponCodes' => ['EARLY20: This code has been used up.']]);
+            expect($exception->errors())->toBe(['couponCodes.0' => ['EARLY20: This code has been used up.']]);
         });
 
     expect(Registration::query()->count())->toBe(0);
+});
+
+it('reports every refused code, one error each, not just the first (#443)', function (): void {
+    $this->withBrand();
+    app()->instance(CouponQuote::class, new CouponSubmissionTestQuote(new CouponQuoteResult(
+        ok: false,
+        refusals: ['EARLY20' => 'This code has been used up.', 'OLD10' => 'This code has expired.'],
+        discountGross: '0.00',
+        totalGross: '297.50',
+    )));
+    $type = RegistrationType::factory()->invoiceSettled()->create();
+
+    expect(fn () => app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), couponSubmissionData(['EARLY20', 'OLD10'])))
+        ->toThrow(function (ValidationException $exception): void {
+            expect($exception->errors())->toBe([
+                'couponCodes.0' => ['EARLY20: This code has been used up.'],
+                'couponCodes.1' => ['OLD10: This code has expired.'],
+            ]);
+        });
 });
 
 it('ignores codes on a type that is not invoice-settled — the cart takes those', function (): void {

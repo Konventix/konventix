@@ -10,6 +10,17 @@ export type CouponPreview = {
     totalGross: string;
 };
 
+/** Every refusal of a preview, one `CODE: reason` line each (a re-price can fail several codes at once). */
+export function refusalLines(answer: CouponPreview): string {
+    const entries = Object.entries(answer.refusals);
+
+    if (entries.length === 0) {
+        return trans('This code cannot be used here.');
+    }
+
+    return entries.map(([code, reason]) => `${code}: ${reason}`).join('\n');
+}
+
 /** How long a quantity edit settles before the applied codes are priced again. */
 export const REQUANTIFY_DELAY_MS = 400;
 
@@ -148,9 +159,7 @@ export function useRegistrationCouponCodes(options: {
                 return;
             }
 
-            error.value =
-                Object.values(answer.refusals)[0] ??
-                trans('This code cannot be used here.');
+            error.value = refusalLines(answer);
         }, REQUANTIFY_DELAY_MS);
     }
 

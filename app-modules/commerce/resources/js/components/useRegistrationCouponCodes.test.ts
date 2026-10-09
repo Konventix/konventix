@@ -79,7 +79,7 @@ vi.mock('laravel-vue-i18n', () => ({
         ),
 }));
 
-const { normalizeCouponCode, useRegistrationCouponCodes } =
+const { REQUANTIFY_DELAY_MS, normalizeCouponCode, useRegistrationCouponCodes } =
     await import('./useRegistrationCouponCodes');
 
 let quantityNow = 2;
@@ -142,6 +142,46 @@ describe('useRegistrationCouponCodes', () => {
         expect(await codes.apply('nope')).toBe(false);
         expect(codes.codes.value).toEqual([]);
         expect(codes.error.value).toBe('This code is not valid.');
+    });
+
+    it('names every refused code when a re-price fails several at once', async () => {
+        vi.useFakeTimers();
+
+        try {
+            server.outcome = {
+                kind: 'ok',
+                body: {
+                    ok: true,
+                    refusals: {},
+                    discountGross: '10.00',
+                    totalGross: '287.50',
+                },
+            };
+            const codes = make();
+            await codes.apply('one');
+            await codes.apply('two');
+
+            server.outcome = {
+                kind: 'ok',
+                body: {
+                    ok: false,
+                    refusals: {
+                        ONE: 'This code has expired.',
+                        TWO: 'This code has been used up.',
+                    },
+                    discountGross: '0.00',
+                    totalGross: '297.50',
+                },
+            };
+            codes.requantified();
+            await vi.advanceTimersByTimeAsync(REQUANTIFY_DELAY_MS + 10);
+
+            expect(codes.error.value).toBe(
+                'ONE: This code has expired.\nTWO: This code has been used up.',
+            );
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('refuses a duplicate and a code beyond the limit without asking the server', async () => {
