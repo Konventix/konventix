@@ -6,6 +6,7 @@ import { col } from '@/components/admin/data-table';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariants } from '@/components/ui/badge';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import { show as showOrder } from '@/routes/admin/orders';
 import {
     orderStatusLabel,
@@ -140,7 +141,7 @@ export function orderColumns(): ColumnDef<OrderListRow>[] {
             align: 'right',
             cell: (row) =>
                 h('span', { class: 'tabular-nums' }, [
-                    h('span', {}, `${row.totalGross} ${row.currency}`),
+                    h('span', {}, formatMoney(row.totalGross, row.currency)),
                     h(
                         'span',
                         { class: 'ml-1 text-xs text-text-muted' },
@@ -197,7 +198,7 @@ export function reversalColumn(): ColumnDef<OrderListRow> {
                         h(
                             'span',
                             { class: 'tabular-nums' },
-                            `${reversal.amount} ${reversal.currency}`,
+                            formatMoney(reversal.amount, reversal.currency),
                         ),
                     ]),
                     h(
@@ -239,7 +240,10 @@ export function reversalColumn(): ColumnDef<OrderListRow> {
                                 h(
                                     'span',
                                     { class: 'tabular-nums' },
-                                    `${unapplied.amount} ${unapplied.currency}`,
+                                    formatMoney(
+                                        unapplied.amount,
+                                        unapplied.currency,
+                                    ),
                                 ),
                             ],
                         ),

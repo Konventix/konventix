@@ -9,6 +9,7 @@ import { TableLink, TableNumber } from '@/components/ui/table';
 import { actionsBase, columnBase, customBase } from '@/lib/columnMeta';
 import type { ColumnBaseOptions } from '@/lib/columnMeta';
 import { formatDate, formatDateTime } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import type { RowAction } from '@/lib/rowActions';
 import type { Href } from '@/lib/tableLink';
 
@@ -105,8 +106,7 @@ export const col = {
     number<T>(
         key: Key<T>,
         options: ColumnBaseOptions & {
-            format?: 'int' | 'money' | 'percent';
-            currency?: string;
+            format?: 'int' | 'percent';
         },
     ): ColumnDef<T> {
         return {
@@ -118,8 +118,33 @@ export const col = {
                     value:
                         raw === null || raw === undefined ? null : Number(raw),
                     format: options.format ?? 'int',
-                    currency: options.currency ?? 'EUR',
                 });
+            },
+        };
+    },
+
+    /**
+     * A money amount: the server's decimal string goes into `formatMoney`
+     * as is, never through Number() (money rule #3). The currency comes from
+     * the row when it carries one; without it the bare number is localised.
+     */
+    money<T>(
+        key: Key<T>,
+        options: ColumnBaseOptions & { currency?: (row: T) => string | null },
+    ): ColumnDef<T> {
+        return {
+            ...columnBase<T>('number', key, options, 'right'),
+            cell: ({ row }) => {
+                const raw = row.original[key] as unknown as
+                    string | null | undefined;
+
+                return h(
+                    'span',
+                    { class: 'whitespace-nowrap tabular-nums' },
+                    raw === null || raw === undefined
+                        ? '—'
+                        : formatMoney(raw, options.currency?.(row.original)),
+                );
             },
         };
     },
