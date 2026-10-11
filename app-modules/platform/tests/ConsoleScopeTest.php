@@ -182,11 +182,16 @@ it('offers a user with no console role a log-out button instead of the dashboard
     // GET of the test, so the SSR body is this page's (.ai/rules → tests).
     scopeBrands();
 
-    $this->actingAs(User::factory()->create())
+    $response = $this->actingAs(User::factory()->create())
         ->get('http://admin.op.test/admin')
         ->assertForbidden()
-        ->assertSee('data-test="forbidden-logout"', false)
-        ->assertDontSee('Back to the dashboard');
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('admin/Forbidden'));
+
+    // The props above are checked on every run; the markup needs SSR.
+    $html = inertiaSsrHtmlOrSkip($response);
+
+    expect($html)->toContain('data-test="forbidden-logout"')
+        ->and($html)->not->toContain('Back to the dashboard');
 });
 
 it('treats a user with an operator-scope role and a brand role as an operator user', function (): void {
@@ -215,4 +220,52 @@ it('allows an operator-wide row (no brand) only for an operator user', function 
     expect($scope->allowsRow(null))->toBeFalse()
         ->and($scope->allowsRow($a->getKey()))->toBeTrue()
         ->and($scope->allowsRow($b->getKey()))->toBeFalse();
+});
+
+it('names only the brands in reach: every brand for an operator user, the active one for a brand user', function (): void {
+    [, $admin, $a, $b] = scopeBrands();
+
+    $this->actingAs($admin)->get('http://admin.op.test/admin')->assertOk();
+    expect(app(ConsoleScope::class)->brandNames())->toBe([$a->getKey() => 'Alpha', $b->getKey() => 'Beta']);
+
+    $user = brandConsoleUser($a);
+    brandConsoleUser($b, ['platform.access-admin'], $user);
+    $this->actingAs($user)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $b->getKey()])
+        ->get('http://admin.op.test/admin')
+        ->assertOk();
+
+    expect(app(ConsoleScope::class)->brandNames())->toBe([$b->getKey() => 'Beta']);
+});
+
+it('resolves a guest to the operator\'s brands without picking a kind', function (): void {
+    [$operator, , $a, $b] = scopeBrands();
+
+    $scope = new ConsoleScope;
+    $scope->resolve($operator, null);
+
+    expect($scope->kind())->toBeNull()
+        ->and($scope->isResolved())->toBeFalse()
+        ->and($scope->allBrandsAllowed())->toBeFalse()
+        ->and($scope->brandIds())->toContain($a->getKey(), $b->getKey())
+        ->and($scope->allows($a->getKey()))->toBeTrue()
+        // Nobody to show a picker to.
+        ->and($scope->brandOptions())->toBe([])
+        ->and($scope->brandNames())->toBe([])
+        ->and($scope->brands())->toBeEmpty();
+});
+
+it('reaches nothing before it was ever resolved', function (): void {
+    [, , $a] = scopeBrands();
+
+    $scope = new ConsoleScope;
+
+    expect($scope->isResolved())->toBeFalse()
+        ->and($scope->brandIds())->toBe([])
+        ->and($scope->allows($a->getKey()))->toBeFalse()
+        ->and($scope->allowsRow(null))->toBeFalse()
+        ->and($scope->brand($a->getKey()))->toBeNull()
+        ->and($scope->brandNames())->toBe([])
+        ->and($scope->brandOptions())->toBe([])
+        ->and($scope->heldBrandOptions())->toBe([]);
 });
