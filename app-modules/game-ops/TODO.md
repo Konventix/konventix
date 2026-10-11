@@ -43,8 +43,7 @@ Found while building, not yet done:
       server's details.
 - [x] A retry reuses an open TMT2 match on the same server (and stops
       others) and reconfigures it when the roster or pool changed, but only
-      while TMT2 lists it before the map election (`SCHEDULED`,
-      `WAITING_FOR_CONNECTION`; confirm the names against a real TMT2, #424);
+      while TMT2 lists it before the map election (`ELECTION`, the only state before the maps, per TMT2's source, #424);
       a running match only gets the new webhook headers (#430).
 - [ ] A `PATCH` refusal on a reused match leaves it with the old token (the
       desk's configure anyway heals this); aborting a match on an old server

@@ -70,11 +70,13 @@ final class Tmt2MatchHandler implements MatchHandler
     ];
 
     /**
-     * Listed match states from which TMT2 still accepts a new team or pool
-     * (before the map election starts). Anything else, including a state we do
-     * not know, counts as running: such a match is never PATCHed.
+     * Listed match states in which TMT2 still accepts a new team or pool.
+     * TMT2 knows exactly ELECTION, MATCH_MAP and FINISHED (common/types/match.ts,
+     * `MatchStates`; a new match starts in ELECTION, backend/src/match.ts). The
+     * maps are not played yet in ELECTION only. Anything else, including a
+     * state we do not know, counts as running: such a match is never PATCHed.
      */
-    private const array PRE_ELECTION_STATES = ['SCHEDULED', 'WAITING_FOR_CONNECTION'];
+    private const array PRE_ELECTION_STATES = ['ELECTION'];
 
     public function configure(
         GameOpsConnection $connection,

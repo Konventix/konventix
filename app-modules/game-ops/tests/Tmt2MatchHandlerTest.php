@@ -495,7 +495,7 @@ it('keeps only map names TMT2 can read as a map', function (): void {
 it('reconfigures a reused match whose roster or map pool changed since the first attempt (#424)', function (): void {
     Http::fake([
         TMT2_BASE.'/api/matches?*' => Http::response([tmt2ListedMatch([
-            'state' => 'SCHEDULED',
+            'state' => 'ELECTION',
             'teamB' => ['name' => 'Bravo', 'passthrough' => '01JENTRANTB000000000000000', 'playerSteamIds64' => ['76561198000000099']],
             'mapPool' => ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_vertigo'],
         ])], 200),
@@ -511,7 +511,7 @@ it('reconfigures a reused match whose roster or map pool changed since the first
 });
 
 it('sends a reused match every field its listing does not show (#424)', function (): void {
-    $listed = tmt2ListedMatch(['state' => 'SCHEDULED']);
+    $listed = tmt2ListedMatch(['state' => 'ELECTION']);
     unset($listed['teamA'], $listed['electionSteps']);
 
     Http::fake([
@@ -548,7 +548,7 @@ it('does not reconfigure a not-yet-started match whose pool and steps TMT2 lists
 
     Http::fake([
         TMT2_BASE.'/api/matches?*' => Http::response([tmt2ListedMatch([
-            'state' => 'SCHEDULED',
+            'state' => 'ELECTION',
             'mapPool' => ['de_train', 'de_nuke', 'de_mirage', 'de_inferno', 'de_dust2', 'de_anubis', 'de_ancient'],
             'electionSteps' => $steps,
         ])], 200),
