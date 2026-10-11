@@ -150,16 +150,20 @@ final class ProtectedMedia
      * move, and a crash in between leaves it restricted at keys that still
      * resolve, never public at keys that do not.
      *
-     * Idempotent: an item that is already protected and keyed keeps its keys,
-     * and one whose old keys were checked clean is not looked at again.
+     * Idempotent: an item that is already protected and keyed keeps its keys.
      * It is still checked for a stale public copy at the old library keys —
      * `rekey()` deletes them last, so a delete that failed or a crash after
      * the row moved leaves one, and nothing else would ever look for it
      * again: a public bucket keeps serving it. One `exists()` per key per
      * run buys that retry. Returns whether anything changed (a move, or a
      * stale copy removed); an unknown id is false, not an error.
+     *
+     * `$skipChecked` is for a sweep over many items (`competition:protect-proofs`
+     * on every deploy): an item whose old keys were checked clean is then not
+     * looked at again and costs no storage call (#430). An explicit call
+     * leaves it false and always checks.
      */
-    public function protect(string $mediaId): bool
+    public function protect(string $mediaId, bool $skipChecked = false): bool
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
@@ -171,7 +175,7 @@ final class ProtectedMedia
 
         if ($item->access === MediaAccess::Protected && $keyed) {
             // Checked clean before: no storage call again (#430).
-            if ($item->legacy_keys_checked_at !== null) {
+            if ($skipChecked && $item->legacy_keys_checked_at !== null) {
                 return false;
             }
 

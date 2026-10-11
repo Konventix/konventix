@@ -116,7 +116,7 @@ final class ProtectProofsCommand extends Command
                     continue;
                 }
 
-                if ($media->protect($mediaId)) {
+                if ($media->protect($mediaId, skipChecked: true)) {
                     $protected++;
                 }
             } catch (Throwable $exception) {
