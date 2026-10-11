@@ -115,7 +115,7 @@ async function onCancel(): Promise<void> {
             :aria-controls="expanded ? panelId : undefined"
             @click="expanded = !expanded"
         >
-            <span class="w-28 shrink-0 font-mono text-sm tabular-nums">
+            <span class="min-w-28 shrink-0 font-mono text-sm tabular-nums">
                 {{
                     formatRange(
                         shift.startsAt,

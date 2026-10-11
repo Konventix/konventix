@@ -118,7 +118,25 @@ export function formatRange(
 ): string {
     void locale;
 
-    return `${formatDateTime(startsAt, { ...clock, timeZone: timezone })}–${formatDateTime(endsAt, { ...clock, timeZone: timezone })}`;
+    const range = `${formatDateTime(startsAt, { ...clock, timeZone: timezone })}–${formatDateTime(endsAt, { ...clock, timeZone: timezone })}`;
+
+    return endsOnLaterDay(startsAt, endsAt, timezone) ? `${range} +1` : range;
+}
+
+/** Whether a shift ends on a later calendar day than it starts, on the event's clock. */
+function endsOnLaterDay(
+    startsAt: string,
+    endsAt: string,
+    timezone: string,
+): boolean {
+    const day = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    });
+
+    return day.format(new Date(endsAt)) > day.format(new Date(startsAt));
 }
 
 /**

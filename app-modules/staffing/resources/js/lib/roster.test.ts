@@ -62,6 +62,24 @@ describe('formatRange', () => {
             ),
         ).toBe('18:00–22:00');
     });
+
+    it('marks an end on the next calendar day of the event with +1', () => {
+        expect(
+            formatRange(
+                '2026-11-20T22:00:00+01:00',
+                '2026-11-21T02:00:00+01:00',
+                'Europe/Berlin',
+            ),
+        ).toBe('22:00–02:00 +1');
+        // Same instant range, but both on one day on a Lisbon clock.
+        expect(
+            formatRange(
+                '2026-11-20T22:00:00+01:00',
+                '2026-11-20T23:30:00+01:00',
+                'Europe/Berlin',
+            ),
+        ).toBe('22:00–23:30');
+    });
 });
 
 describe('composeWindow', () => {
