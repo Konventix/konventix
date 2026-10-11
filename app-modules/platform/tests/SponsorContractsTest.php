@@ -46,6 +46,8 @@ it('adds up every counter and keeps one line per counter', function (): void {
 });
 
 it('collects the counters a module tags in the container', function (): void {
+    $baseline = app(SponsorUsage::class)->total('brand', 'sponsor');
+
     app()->bind('sponsor-contracts-test.counter', static fn (): SponsorUsageCounter => new class implements SponsorUsageCounter
     {
         public function label(): string
@@ -61,6 +63,6 @@ it('collects the counters a module tags in the container', function (): void {
     app()->tag(['sponsor-contracts-test.counter'], SponsorUsage::TAG);
     app()->forgetScopedInstances();
 
-    expect(app(SponsorUsage::class)->total('brand', 'sponsor'))->toBe(4)
+    expect(app(SponsorUsage::class)->total('brand', 'sponsor'))->toBe($baseline + 4)
         ->and(collect(app(SponsorUsage::class)->lines('brand', 'sponsor'))->pluck('label')->all())->toContain('Test :count');
 });
