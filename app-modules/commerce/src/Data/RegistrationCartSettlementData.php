@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -61,9 +62,9 @@ final class RegistrationCartSettlementData extends Data
      * static `from*` method through its magic-creation resolver
      * (.ai/rules/data.md).
      */
-    public static function ofCart(Cart $cart, string $currency, string $totalGross): self
+    public static function ofCart(Cart $cart, string $currency, string $totalGross, ?OrderStatus $orderStatus = null): self
     {
-        $status = self::statusOf($cart);
+        $status = self::statusOf($cart, $orderStatus);
 
         return new self(
             status: $status,
@@ -84,9 +85,12 @@ final class RegistrationCartSettlementData extends Data
      * it is, not what the scheduler has got around to. The dev instance in
      * #210 sat in exactly that window.
      */
-    private static function statusOf(Cart $cart): string
+    private static function statusOf(Cart $cart, ?OrderStatus $orderStatus): string
     {
         return match (true) {
+            // A checked-out cart whose order died (cancelled, e.g. the
+            // payment window expired, ADR-0081) is no started checkout.
+            $cart->status === CartStatus::CheckedOut && $orderStatus === OrderStatus::Cancelled => self::STATUS_EXPIRED,
             $cart->status === CartStatus::CheckedOut => self::STATUS_CHECKOUT_STARTED,
             $cart->status === CartStatus::Open && $cart->expires_at->isFuture() => self::STATUS_IN_CART,
             default => self::STATUS_EXPIRED,

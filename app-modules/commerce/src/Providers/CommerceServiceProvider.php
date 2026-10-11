@@ -33,6 +33,8 @@ use Konventix\Commerce\Data\RegistrationSettlementData;
 use Konventix\Commerce\Data\ShopProductData;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CouponRedeemed;
@@ -1593,6 +1595,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     ->orderByDesc('id')
                     ->first();
 
+                // A registration paid through the cart has an order that
+                // settles the *cart* (`settles_type = cart`), so the lookup
+                // above misses it (#288). Once that order has moved past
+                // pending/cancelled it is the registration's settlement and
+                // renders through the same mapping as a direct one.
+                $order ??= self::settledCartOrderFor($context['registrationId']);
+
                 if ($order === null) {
                     // No order is no longer the same as nothing to pay:
                     // an `instant` settlement is a cart line instead
@@ -1749,7 +1758,52 @@ class CommerceServiceProvider extends ModuleServiceProvider
             $cart,
             $settings->currencyForBrand($line->brand_id),
             self::grossOfLine($line, $settings),
+            self::checkedOutOrderOf($cart)?->status,
         );
+    }
+
+    /**
+     * The order a registration's checked-out cart became, if any (#288).
+     */
+    private static function checkedOutOrderFor(string $registrationId): ?Order
+    {
+        $cart = self::cartOfRegistration($registrationId);
+
+        return $cart === null ? null : self::checkedOutOrderOf($cart);
+    }
+
+    private static function checkedOutOrderOf(Cart $cart): ?Order
+    {
+        if ($cart->status !== CartStatus::CheckedOut || $cart->checked_out_order_id === null) {
+            return null;
+        }
+
+        return Order::query()->whereKey($cart->checked_out_order_id)->first();
+    }
+
+    /**
+     * The cart's order when it is past "checkout started" and not dead:
+     * paid, reversed, refunded and the like, which the registration page
+     * must show as a settlement rather than as a started checkout.
+     */
+    private static function settledCartOrderFor(string $registrationId): ?Order
+    {
+        $order = self::checkedOutOrderFor($registrationId);
+
+        return $order !== null && ! in_array($order->status, [OrderStatus::Pending, OrderStatus::Cancelled], true)
+            ? $order
+            : null;
+    }
+
+    private static function cartOfRegistration(string $registrationId): ?Cart
+    {
+        $line = CartLine::query()
+            ->where('kind', CartLineKind::Registration)
+            ->where('ref_id', $registrationId)
+            ->latest('created_at')
+            ->first();
+
+        return $line === null ? null : Cart::query()->whereKey($line->cart_id)->first();
     }
 
     /**

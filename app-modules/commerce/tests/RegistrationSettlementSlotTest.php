@@ -271,6 +271,73 @@ it('points a checked-out cart line at the order it became, and at the payer\'s o
         });
 });
 
+/**
+ * #288: a registration paid through the cart has an order that settles the
+ * cart, not the registration. The slot must follow `checked_out_order_id`
+ * instead of reading "checkout started" off the cart status alone.
+ */
+function checkedOutCartFor(User $user, Registration $registration, Order $order): Cart
+{
+    $cart = Cart::factory()->forPayer($user->getKey())->create();
+    CartLine::factory()->forCart($cart)->registration()->create(['ref_id' => $registration->getKey()]);
+    $order->forceFill(['settles_type' => 'cart', 'settles_id' => $cart->getKey()])->save();
+    $cart->forceFill([
+        'status' => CartStatus::CheckedOut,
+        'checked_out_order_id' => $order->getKey(),
+    ])->save();
+
+    return $cart;
+}
+
+it('shows a cart-paid registration as paid, like a direct one', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->create();
+    $registration = Registration::factory()->create(['registrant_user_id' => $user->getKey()]);
+    $order = Order::factory()->forPayer($user->getKey())->paid()->create();
+    checkedOutCartFor($user, $registration, $order);
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page) use ($order): void {
+            $settlement = settlementProps($page);
+
+            expect($settlement['orderId'])->toBe($order->getKey())
+                ->and($settlement['status'])->toBe('paid')
+                ->and($settlement['payUrl'])->toBeNull()
+                ->and($settlement['orderUrl'])->toBe('/my/orders/'.$order->getKey())
+                ->and(cartSettlementProps($page))->toBeNull();
+        });
+});
+
+it('keeps "checkout started" for a cart whose order is still pending', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->create();
+    $registration = Registration::factory()->create(['registrant_user_id' => $user->getKey()]);
+    checkedOutCartFor($user, $registration, Order::factory()->forPayer($user->getKey())->create());
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertInertia(fn (AssertableInertia $page) => expect(cartSettlementProps($page)['status'])->toBe('checkout_started')
+            ->and(settlementProps($page))->toBeNull());
+});
+
+it('reads a checked-out cart whose order was cancelled as expired', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->create();
+    $registration = Registration::factory()->create(['registrant_user_id' => $user->getKey()]);
+    checkedOutCartFor($user, $registration, Order::factory()->forPayer($user->getKey())->cancelled()->create());
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertInertia(fn (AssertableInertia $page) => expect(cartSettlementProps($page)['status'])->toBe('expired')
+            ->and(cartSettlementProps($page)['ordersUrl'])->toBeNull()
+            ->and(settlementProps($page))->toBeNull());
+});
+
 it('reports no cart settlement when a direct order settles the registration', function (): void {
     $this->withBrand();
 
