@@ -151,3 +151,21 @@ it('keeps the ordinary list free of awaiting-settlement figures', function (): v
     expect($row['pendingProvider'])->toBeNull()
         ->and($row['daysOverdue'])->toBe(0);
 });
+
+it('never lists a stale pending row on a cancelled or paid order, but keeps a payment-reversed one (#359)', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+
+    $open = awaitingOrder(SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-20');
+    $reversed = awaitingOrder(SettlementAccount::PROVIDER_ON_SITE, null, ['status' => OrderStatus::PaymentReversed]);
+    $cancelled = awaitingOrder(SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-01', ['status' => OrderStatus::Cancelled]);
+    $paid = awaitingOrder(SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-01', ['status' => OrderStatus::Paid]);
+
+    $ids = awaitingRows($this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders?view=awaiting-settlement')
+        ->assertOk())->pluck('id');
+
+    expect($ids->all())->toContain($open->id, $reversed->id)
+        ->and($ids->all())->not->toContain($cancelled->id)
+        ->and($ids->all())->not->toContain($paid->id);
+});

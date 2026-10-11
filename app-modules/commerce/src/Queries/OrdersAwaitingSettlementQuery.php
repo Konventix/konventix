@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Queries;
 
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -36,7 +37,10 @@ final class OrdersAwaitingSettlementQuery implements Query
     {
         $provider = $arguments[1] ?? null;
 
-        $orders = app(OrdersQuery::class)->for($actor, ...$arguments)->awaitingDeferredSettlement();
+        $orders = app(OrdersQuery::class)->for($actor, ...$arguments)->awaitingDeferredSettlement()
+            // A stale pending row on a cancelled or paid order is not
+            // waiting for anyone: only an order that can still be settled lists.
+            ->whereIn('orders.status', [OrderStatus::Pending->value, OrderStatus::PaymentReversed->value]);
 
         if (! is_string($provider)) {
             return $orders;
