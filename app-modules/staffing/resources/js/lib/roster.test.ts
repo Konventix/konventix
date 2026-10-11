@@ -128,7 +128,25 @@ describe('composeWindow across a DST change', () => {
             composeWindow('2026-03-29', '02:15', '05:00', 'Europe/Berlin'),
         ).toEqual({
             startsAt: '2026-03-29T03:15:00',
-            endsAt: '2026-03-29T05:00:00',
+            endsAt: '2026-03-29T06:00:00',
+        });
+    });
+
+    it('moves an end the spring change skips on its own', () => {
+        expect(
+            composeWindow('2026-03-29', '00:30', '02:15', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-03-29T00:30:00',
+            endsAt: '2026-03-29T03:15:00',
+        });
+    });
+
+    it('keeps the repeated autumn hour as typed, meaning its first occurrence', () => {
+        expect(
+            composeWindow('2026-10-25', '02:30', '05:00', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-10-25T02:30:00',
+            endsAt: '2026-10-25T05:00:00',
         });
     });
 

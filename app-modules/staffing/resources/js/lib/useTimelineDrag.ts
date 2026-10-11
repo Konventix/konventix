@@ -1,11 +1,6 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
-import {
-    clampMove,
-    clampResize,
-    existingMinutes,
-    snapMinutes,
-} from './timeline';
+import { clampMove, clampResize, existingSpan, snapMinutes } from './timeline';
 import type { Block } from './timeline';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
@@ -196,18 +191,12 @@ export function useTimelineDrag(options: {
 
         // A time a DST change skips (02:15 on the spring-forward Sunday) is not
         // offered: the preview shows the clock that exists, as the server saves it.
-        next = {
-            startMin: existingMinutes(
-                options.date.value,
-                next.startMin,
-                options.tz.value,
-            ),
-            endMin: existingMinutes(
-                options.date.value,
-                next.endMin,
-                options.tz.value,
-            ),
-        };
+        next = existingSpan(
+            options.date.value,
+            next.startMin,
+            next.endMin,
+            options.tz.value,
+        );
 
         if (next.endMin <= next.startMin) {
             return;
@@ -276,6 +265,5 @@ export function useTimelineDrag(options: {
         onPointerUp,
         onPointerCancel,
         swallowClick,
-        endDrag,
     };
 }

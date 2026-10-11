@@ -3,6 +3,9 @@ import {
     clampMove,
     clampResize,
     existingMinutes,
+    existingSpan,
+    existingWindow,
+    landingDate,
     existingWallClock,
     hourBounds,
     layoutDay,
@@ -236,6 +239,51 @@ describe('daylight saving time', () => {
         expect(existingWallClock('2026-10-25T02:30:00', tz)).toBe(
             '2026-10-25T02:30:00',
         );
+    });
+});
+
+describe('a shift across a DST change', () => {
+    it('drags the end along when the start falls into the skipped hour', () => {
+        expect(
+            existingWindow('2026-03-29T02:15:00', '2026-03-29T05:00:00', tz),
+        ).toEqual({
+            startsAt: '2026-03-29T03:15:00',
+            endsAt: '2026-03-29T06:00:00',
+        });
+        expect(existingSpan('2026-03-29', 2 * 60 + 15, 5 * 60, tz)).toEqual({
+            startMin: 3 * 60 + 15,
+            endMin: 6 * 60,
+        });
+    });
+    it('leaves a window that never touches the gap alone', () => {
+        expect(
+            existingWindow('2026-03-29T04:00:00', '2026-03-29T06:00:00', tz),
+        ).toEqual({
+            startsAt: '2026-03-29T04:00:00',
+            endsAt: '2026-03-29T06:00:00',
+        });
+    });
+    it('keeps the repeated hour of the autumn change as typed (first occurrence)', () => {
+        expect(
+            existingWindow('2026-10-25T02:30:00', '2026-10-25T04:00:00', tz),
+        ).toEqual({
+            startsAt: '2026-10-25T02:30:00',
+            endsAt: '2026-10-25T04:00:00',
+        });
+        expect(existingSpan('2026-10-25', 2 * 60 + 30, 4 * 60, tz)).toEqual({
+            startMin: 2 * 60 + 30,
+            endMin: 4 * 60,
+        });
+    });
+});
+
+describe('landingDate', () => {
+    it('is the displayed day for a start within it', () => {
+        expect(landingDate('2026-11-20', 22 * 60)).toBe('2026-11-20');
+    });
+    it('is the next day for a start in the +1 area', () => {
+        expect(landingDate('2026-11-20', 25 * 60)).toBe('2026-11-21');
+        expect(landingDate('2026-11-30', 24 * 60 + 15)).toBe('2026-12-01');
     });
 });
 

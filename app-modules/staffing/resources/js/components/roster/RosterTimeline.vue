@@ -11,6 +11,7 @@ import { dayLabel, formatRange, shiftBody } from '../../lib/roster';
 import { actingShift } from '../../lib/rosterActions';
 import {
     hourBounds,
+    landingDate,
     layoutDay,
     minutesOnDay,
     toWallClock,
@@ -291,10 +292,32 @@ function send(shift: Shift, span: Span): void {
                     router.reload({ only: ['roster'] });
                 }
             },
+            // A start in the +1 area belongs to the next day's grid: follow
+            // the shift there, so it does not vanish from the day it was
+            // dropped on, and say so.
+            onSuccess: () => followToLandingDay(span),
             // Success brought the fresh roster; a refusal or a failed
             // request puts the block back. Either way the preview ends.
             onFinish: () => revert(shift.id),
         },
+    );
+}
+
+function followToLandingDay(span: Span): void {
+    const landing = landingDate(date.value, span.startMin);
+
+    if (landing === date.value) {
+        return;
+    }
+
+    const day = days.value.find((candidate) => candidate.date === landing);
+
+    if (day !== undefined) {
+        date.value = landing;
+    }
+
+    toast.info(
+        trans('The shift now starts on :day.', { day: day?.label ?? landing }),
     );
 }
 
