@@ -20,7 +20,13 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * Competition) moves its own copy on the same `AccountsMerged`.
  *
  * `admission_event_presence` is unique per `(event_id, user_id)`: on an
- * event both accounts were at the survivor's row stays. The token is not
+ * event both accounts were at the survivor's row stays — but a closed
+ * account that is currently *in* (last scan direction `in`) while the
+ * survivor's row is not hands its door state over (direction, scan time,
+ * window, hub access, ticket; the earlier first admission wins), exactly as
+ * Community carries `checked_in`, so the two modules no longer contradict
+ * each other until the next scan (#432-2). The announcement markers are
+ * cleared so the presence sweep announces the carried state. The token is not
  * reissued — it carries no holder identity. Door actor columns
  * (`check_ins.actor_user_id`, `operator_user_id`) and `admission_people`
  * stay.
@@ -41,6 +47,8 @@ final class MoveAdmissionDataOnAccountsMerged
 
         $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
 
+        $this->carryDoorState($from, $to);
+
         $sharedEvents = EventPresence::withoutBrandScope()->where('user_id', $to)->pluck('event_id')->all();
 
         $dropped = EventPresence::withoutBrandScope()
@@ -53,5 +61,35 @@ final class MoveAdmissionDataOnAccountsMerged
         }
 
         $report->record(self::MODULE, 'Event presence', EventPresence::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
+    }
+
+    private function carryDoorState(string $from, string $to): void
+    {
+        $closedIn = EventPresence::withoutBrandScope()->where('user_id', $from)->where('last_direction', 'in')->get();
+
+        foreach ($closedIn as $closed) {
+            $survivor = EventPresence::withoutBrandScope()
+                ->where('user_id', $to)
+                ->where('event_id', $closed->event_id)
+                ->where('last_direction', '!=', 'in')
+                ->first();
+
+            if ($survivor === null) {
+                continue;
+            }
+
+            $survivor->forceFill([
+                'admission_id' => $closed->admission_id,
+                'first_admitted_at' => min($survivor->first_admitted_at, $closed->first_admitted_at),
+                'last_check_in_at' => $closed->last_check_in_at,
+                'last_direction' => 'in',
+                'window_ends_at' => $closed->window_ends_at,
+                'hub_access' => $closed->hub_access,
+                'access_ended_reason' => $closed->access_ended_reason,
+                'day_label' => $closed->day_label,
+                'announced_hub_access' => null,
+                'announced_direction' => null,
+            ])->save();
+        }
     }
 }
