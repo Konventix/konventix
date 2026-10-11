@@ -166,6 +166,7 @@ final class RecordReportedResult
 
         // A tied score the server decided by naming a winner is never settled
         // silently, not even in automatic mode: it waits for the desk (#429).
+        // In `sides_confirm` the sides may still confirm it (both must).
         $tiedWithWinner = $winnerEntrantId !== null && $this->isTied($scores);
 
         if ($mode === GameServerResultMode::Automatic && ! $tiedWithWinner) {
@@ -182,6 +183,8 @@ final class RecordReportedResult
             return true;
         }
 
+        // Past the early returns, `automatic` is only a tied score with a
+        // winner named: like `desk_confirm` it is filed straight to the desk.
         $filer = app(FileServerResult::class);
 
         // Null is either a match that moved on under the lock (false: the
@@ -190,7 +193,7 @@ final class RecordReportedResult
         // disputed or rejected). That one is not filed again, but it is not
         // silent either: a note on the timeline, once (final review I1) —
         // the score line and the winner's entrant id, no personal data.
-        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm || ($mode === GameServerResultMode::Automatic && $tiedWithWinner)) !== null) {
+        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode !== GameServerResultMode::SidesConfirm) !== null) {
             return true;
         }
 
