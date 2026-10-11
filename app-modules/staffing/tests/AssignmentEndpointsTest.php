@@ -217,3 +217,26 @@ it('answers a confirm that loses the race to a decline with an assignment error'
     expect($raced)->toBeTrue()
         ->and($offer->refresh()->state)->not->toBe(AssignmentState::Accepted);
 });
+
+it('words a double placement as being about the other person, and a second release as already done', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $lead] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $role = staffingPublishedRole($summary, headcount: 3);
+    $person = (string) Str::ulid();
+    StafferMembership::query()->create(['user_id' => $person]);
+    $base = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing";
+
+    $this->actingAs($lead)->post("{$base}/roles/{$role->id}/assign", ['userId' => $person])->assertSessionHasNoErrors();
+    $this->actingAs($lead)->post("{$base}/roles/{$role->id}/assign", ['userId' => $person])
+        ->assertSessionHasErrors(['userId' => __('That person already holds a slot on this shift.')]);
+
+    $assignment = Assignment::withoutBrandScope()->where('user_id', $person)->sole();
+    $first = $this->actingAs($lead)->post("{$base}/assignments/{$assignment->id}/release");
+    $released = json_encode($first->getSession()->get('inertia.flash_data'));
+    $second = $this->actingAs($lead)->post("{$base}/assignments/{$assignment->id}/release");
+
+    expect($released)->toContain('Released.')
+        ->and(json_encode($second->getSession()->get('inertia.flash_data')))->toContain('already released');
+});
