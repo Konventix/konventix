@@ -31,6 +31,7 @@ import {
     billingAddress,
     bookPayment,
     cancelReversed,
+    cancelUnpaid,
 } from '@/routes/admin/orders';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
 import {
@@ -58,6 +59,8 @@ import {
 type Props = {
     /** `commerce.view-invoices`: the PDF downloads answer 403 without it. */
     canDownloadDocuments: boolean;
+    /** #442: a pending transfer/door order the user may give up. */
+    canCancelUnpaid: boolean;
     order: {
         id: string;
         brand: string;
@@ -245,6 +248,22 @@ async function submitCancelReversed(): Promise<void> {
     );
 }
 
+async function submitCancelUnpaid(): Promise<void> {
+    if (
+        !(await ask({
+            title: trans(
+                'Cancel this unpaid order? Reserved coupon uses are given back, and where an invoice exists it will be credited. The registration stays and can be paid again.',
+            ),
+            confirmLabel: trans('Cancel unpaid order'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
+    router.post(cancelUnpaid(props.order.id).url, {}, { preserveScroll: true });
+}
+
 /**
  * Two orders can be refunded (#6, ADR-0057 point 9): a paid one, and a
  * cancelled one still holding money nobody could apply — the PSP success
@@ -317,6 +336,14 @@ const refundOpen = ref(false);
                         ? $t('Refund unapplied payment')
                         : $t('Refund order')
                 }}
+            </Button>
+            <Button
+                v-if="canCancelUnpaid"
+                variant="ghost"
+                @click="submitCancelUnpaid"
+            >
+                <XCircle class="size-4 text-danger" />
+                {{ $t('Cancel unpaid order') }}
             </Button>
             <Button
                 v-if="!order.legacy && order.status === 'payment_reversed'"

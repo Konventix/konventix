@@ -14,6 +14,7 @@ use Inertia\Response;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
 use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
+use Konventix\Commerce\Actions\CancelUnpaidOrder;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
@@ -258,6 +259,9 @@ class OrderAdminController
 
         return Inertia::render('admin/orders/Show', [
             'canDownloadDocuments' => $this->canDownloadDocuments($request),
+            // #442: the button follows the Action's own answer for this row.
+            'canCancelUnpaid' => CancelUnpaidOrder::isCancellable($model)
+                && $dispatcher->can(CancelUnpaidOrder::class, $model),
             'order' => [
                 'id' => $model->getKey(),
                 'brand' => $scope->brandNames()[$model->brand_id] ?? $model->brand_id,
@@ -525,6 +529,28 @@ class OrderAdminController
 
         try {
             $dispatcher->dispatch(CancelOrderForUnpaidReversal::class, $model, (string) $request->user()->getAuthIdentifier());
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Order cancelled.')]);
+
+        return back();
+    }
+
+    /**
+     * The operator gives up an unpaid transfer or door-payment order (#442),
+     * which gives its reserved coupon uses back. Same capability as booking
+     * the payment; a paid order or a hosted checkout is refused by the Action
+     * and becomes a form error rather than a 500.
+     */
+    public function cancelUnpaid(string $order, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        /** @var Order $model */
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
+
+        try {
+            $dispatcher->dispatch(CancelUnpaidOrder::class, $model, (string) $request->user()->getAuthIdentifier());
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
