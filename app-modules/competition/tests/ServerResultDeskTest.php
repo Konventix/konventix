@@ -74,6 +74,18 @@ it('records a confirmed server result through the desk, once', function (): void
     Event::assertDispatchedTimes(MatchFinished::class, 1);
 });
 
+it('records a tied knockout score at the desk for the winner the server named (#429)', function (): void {
+    $this->actingAs($this->desk)->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", ['reportId' => serverResultReportId($this->match)])->assertSessionHasNoErrors();
+    event(serverResultReported($this->match, [$this->a => 1, $this->b => 1], $this->b));
+
+    $this->actingAs($this->desk)
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm", ['reportId' => serverResultReportId($this->match)])
+        ->assertSessionHasNoErrors();
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and($this->match->fresh()->winner_entrant_id)->toBe($this->b);
+});
+
 it('rejects a server result with a note and leaves the match to normal reporting', function (): void {
     $this->actingAs($this->desk)
         ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", ['reportId' => serverResultReportId($this->match), 'note' => 'Server crashed in map 2.'])

@@ -59,7 +59,7 @@ final class ConfirmServerResultAtDesk
 
             $this->history->handle($match, MatchHistoryKind::ServerResultConfirmed, new MatchHistoryPayload(scores: $scores), $byUserId);
 
-            return $this->record->handle($match, $scores, $this->winnerFromScores($match, $scores), $byUserId);
+            return $this->record->handle($match, $scores, $this->winnerOfServerReport($match, $report), $byUserId);
         });
     }
 }

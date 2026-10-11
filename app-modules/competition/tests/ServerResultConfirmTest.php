@@ -72,6 +72,20 @@ it('records the server result only once both sides confirmed', function (): void
     Event::assertDispatchedTimes(MatchFinished::class, 1);
 });
 
+it('records a tied knockout map the server decided once both sides confirmed, for the winner it named (#429)', function (): void {
+    app(RejectServerResult::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', (string) serverResultPending($this->match)?->id);
+    event(serverResultReported($this->match, [$this->a => 1, $this->b => 1], $this->b));
+
+    expect(serverResultPending($this->match)?->winner_entrant_id)->toBe($this->b);
+
+    serverConfirmBy($this, $this->a);
+    expect($this->match->fresh()->state)->toBe(MatchState::Scheduled);
+    serverConfirmBy($this, $this->b);
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and($this->match->fresh()->winner_entrant_id)->toBe($this->b);
+});
+
 it('lets nobody but a side\'s roster confirm', function (): void {
     expect(fn () => app(ConfirmServerResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), '01JSTRANGER000000000000000'))
         ->toThrow(ResultSubmissionException::class);

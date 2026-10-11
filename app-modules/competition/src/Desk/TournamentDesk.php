@@ -349,7 +349,7 @@ final class TournamentDesk
 
         return new DeskServerReportData(
             scores: $report->normalisedScores(),
-            winnerEntrantId: $winnerEntrantId,
+            winnerEntrantId: $report->winner_entrant_id ?? $winnerEntrantId,
             reportedAt: $report->created_at?->toIso8601String() ?? '',
         );
     }

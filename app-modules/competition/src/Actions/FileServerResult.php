@@ -79,6 +79,7 @@ final class FileServerResult
                 'reported_by_user_id' => null,
                 'scores' => $scoresByPosition,
                 'proof_media_id' => null,
+                'winner_entrant_id' => $winnerEntrantId,
             ]);
 
             $report->forceFill([
