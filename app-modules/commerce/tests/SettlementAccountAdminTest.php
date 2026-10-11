@@ -840,6 +840,23 @@ it('carries Compliance\'s missing-legal-text warning for a brand that sells with
         });
 });
 
+it('lists legal-text gaps only for the brands in the console scope, never another operator\'s', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'gap-foreign']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.settlement.test/admin/settlement-accounts')
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page) use ($brand, $foreign): void {
+            $notice = collect($page->toArray()['props']['slots'])
+                ->firstWhere('component', 'compliance/CheckoutLegalTextGapNotice');
+            $ids = collect($notice['props']['gaps'])->pluck('brandId')->all();
+
+            expect($ids)->toContain((string) $brand->getKey())
+                ->and($ids)->not->toContain((string) $foreign->getKey());
+        });
+});
+
 it('refuses a settlement account or commerce settings for a brand outside the console scope', function (): void {
     // `manage-settlement-account` is operator-only, so the brand user
     // cannot hold it; a foreign operator's brand is what stays out of reach.
