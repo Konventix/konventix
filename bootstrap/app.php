@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Extensibility\Http\Problems\ProblemRenderer;
+use Konventix\Identity\Http\Middleware\EnsureAccountIsActive;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -107,6 +108,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            // A locked or merged account's live session ends here (#432).
+            EnsureAccountIsActive::class,
             // Locale before Inertia shares it (ADR-0068).
             SetRequestLocale::class,
             HandleAppearance::class,
@@ -125,6 +128,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(
             before: AuthenticatesRequests::class,
             prepend: EnsureOperatorHost::class,
+        );
+
+        // A locked or merged account's session must end before `auth` reads
+        // it; without a priority slot the sorter runs `Authenticate` first
+        // (#432). The web group above carries it.
+        $middleware->prependToPriorityList(
+            before: AuthenticatesRequests::class,
+            prepend: EnsureAccountIsActive::class,
         );
 
         // The entrance device API marks every answer `no-store`, including
