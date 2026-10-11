@@ -23,7 +23,7 @@ Organisers show who backs a competition and what can be won there. A sponsor of 
 ## 3. Data
 
 **Competition**
-- `competition_prizes`: `id` ULID, `brand_id`, `competition_id` (FK `competitions`, cascade), `position` int, `placement` string(60), `prize` string(160), `description` string(500) nullable, `image_media_id` (FK `media_items`, nullable, `restrictOnDelete`, usage recorded via `MediaLibrary::recordUsage/releaseUsage`), `sponsor_id` ULID scalar nullable (no FK — Sponsoring's table), timestamps. Index `(competition_id, position)`.
+- `competition_prizes`: `id` ULID, `brand_id`, `competition_id` (FK `competitions`, cascade), `position` int, `placement` string(60), `prize` string(160), `description` string(500) nullable, `image_media_id` (ULID scalar, nullable — no FK onto Platform's table per ADR-0014; the file is protected by the usage recorded via `MediaLibrary::recordUsage/releaseUsage`), `sponsor_id` ULID scalar nullable (no FK — Sponsoring's table), timestamps. Index `(competition_id, position)`.
 
 **Sponsoring**
 - `competition_sponsors`: `id` ULID, `brand_id`, `competition_id` ULID scalar, `sponsor_id` (FK `sponsors`), `position` int, unique `(competition_id, sponsor_id)`, index on `sponsor_id`.
