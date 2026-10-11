@@ -213,3 +213,34 @@ it('404s a brand user opening an account with no tie to the active brand, and hi
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('memberships', fn ($rows): bool => collect($rows)->pluck('brand')->all() === ['Alpha']));
 });
+
+it('404s a brand user writing to an account with no tie to the active brand', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'uw-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'uw-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users', 'identity.manage-users', 'identity.lock-user', 'identity.unlock-user']);
+
+    $stranger = User::factory()->create(['name' => 'Stranger']);
+    BrandMembership::factory()->create(['user_id' => $stranger->getKey(), 'brand_id' => $b->getKey()]);
+
+    $member = User::factory()->create(['name' => 'Member']);
+    BrandMembership::factory()->create(['user_id' => $member->getKey(), 'brand_id' => $a->getKey()]);
+
+    $base = 'http://admin.useredit.test/admin/users/';
+    $payload = ['name' => 'Renamed', 'email' => $stranger->email, 'locale' => 'en', 'timezone' => 'Europe/Berlin'];
+
+    $this->actingAs($console);
+    $this->put($base.$stranger->getKey(), $payload)->assertNotFound();
+    $this->post($base.$stranger->getKey().'/lock', ['reason' => 'nope'])->assertNotFound();
+    $this->post($base.$stranger->getKey().'/unlock')->assertNotFound();
+    $this->post($base.$stranger->getKey().'/merge/preview', ['email' => $member->email])->assertNotFound();
+    $this->post($base.$stranger->getKey().'/merge', ['email' => $member->email])->assertNotFound();
+
+    expect($stranger->refresh()->name)->toBe('Stranger')
+        ->and($stranger->state)->toBe(AccountState::Active);
+
+    // A member of the active brand is still reachable.
+    $this->post($base.$member->getKey().'/lock', ['reason' => 'abuse'])->assertRedirect();
+    expect($member->refresh()->state)->toBe(AccountState::Locked);
+});

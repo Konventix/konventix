@@ -183,9 +183,10 @@ class UserAdminController
         ]);
     }
 
-    public function update(User $user, AdminUpdateUserData $data, UpdateUserAccount $action): RedirectResponse
+    public function update(User $user, AdminUpdateUserData $data, UpdateUserAccount $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
 
         $action->handle($user, $data);
 
@@ -194,9 +195,10 @@ class UserAdminController
         return to_route('admin.users.edit', $user);
     }
 
-    public function lock(User $user, Request $request, LockUserAccount $action): RedirectResponse
+    public function lock(User $user, Request $request, LockUserAccount $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::LockUser->value);
+        $this->ensureAccountInScope($user, $scope);
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
@@ -209,9 +211,10 @@ class UserAdminController
         return to_route('admin.users.edit', $user);
     }
 
-    public function unlock(User $user, UnlockUserAccount $action): RedirectResponse
+    public function unlock(User $user, UnlockUserAccount $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::UnlockUser->value);
+        $this->ensureAccountInScope($user, $scope);
 
         $action->handle($user);
 
@@ -225,9 +228,10 @@ class UserAdminController
      * would collide — the same transaction, rolled back. `ManageUsers`, like
      * the merge itself: a preview reads across every module's rows.
      */
-    public function previewMerge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request): RedirectResponse
+    public function previewMerge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
 
         /** @var User $operator */
         $operator = $request->user();
@@ -246,9 +250,10 @@ class UserAdminController
      * the same capability `update()`/`lock()` already gate; merging two
      * accounts is account administration, not a new capability of its own.
      */
-    public function merge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request): RedirectResponse
+    public function merge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
 
         /** @var User $operator */
         $operator = $request->user();
@@ -259,5 +264,27 @@ class UserAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Accounts merged.')]);
 
         return to_route('admin.users.edit', $user);
+    }
+
+    /**
+     * An account with no tie to the brand a brand user works in does not
+     * exist for them (404, not 403) — the same guard `edit()` applies, so a
+     * write cannot reach what the page could not show (#370). An operator
+     * user reaches every account.
+     */
+    private function ensureAccountInScope(User $user, ConsoleScope $scope): void
+    {
+        if ($scope->allBrandsAllowed()) {
+            return;
+        }
+
+        $tied = BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
+            || DB::table('model_has_roles')
+                ->where('model_id', $user->getKey())
+                ->where('model_type', $user->getMorphClass())
+                ->whereIn('brand_id', $scope->brandIds())
+                ->exists();
+
+        abort_unless($tied, 404);
     }
 }
