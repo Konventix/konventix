@@ -15,7 +15,11 @@ use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Agenda\Models\AgendaItem;
+use Konventix\Agenda\Models\EventSummary;
+use Konventix\Agenda\Models\Location;
+use Konventix\Agenda\Models\Track;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -63,7 +67,37 @@ final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction
         $item = $arguments[3] ?? null;
 
         return $this->mayActOnBrand($actor, (string) ($arguments[1] ?? ''))
-            && ($item === null || $this->mayActOnRows($actor, [$item]));
+            && ($item === null || $this->mayActOnRows($actor, [$item]))
+            && ($actor->type === ActorType::System || $this->referencesBelongToBrand(
+                (string) ($arguments[0] ?? ''),
+                (string) ($arguments[1] ?? ''),
+                $arguments[2] ?? null,
+            ));
+    }
+
+    /**
+     * The posted event, track and location are plain ULIDs from the browser
+     * (no FK across modules): each must be the posted brand's own, and the
+     * track and location this event's. Escapes `BrandScope` — the editor runs
+     * on the admin host, where the scope reads zero rows (ADR-0029).
+     */
+    private function referencesBelongToBrand(string $eventId, string $brandId, mixed $data): bool
+    {
+        if (! EventSummary::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->exists()) {
+            return false;
+        }
+
+        if (! $data instanceof AgendaItemData) {
+            return true;
+        }
+
+        foreach ([[Track::class, $data->trackId], [Location::class, $data->locationId]] as [$model, $id]) {
+            if ($id !== null && ! $model::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->whereKey($id)->exists()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function handle(string $eventId, string $brandId, AgendaItemData $data, ?AgendaItem $item = null): AgendaItem
