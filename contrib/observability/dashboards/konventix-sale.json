@@ -1949,7 +1949,7 @@
           "range": true
         }
       ],
-      "description": "trigger is cart_expired when the hold ran out and cart_line_removed when the buyer removed the line and let the undo window close (#219, #220).",
+      "description": "trigger is cart_expired when the hold ran out and cart_line_removed when the buyer removed the line and let the undo window close (#219, #220); payment_window_expired and cancelled_unpaid mark a lapsed or organiser-cancelled order.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
