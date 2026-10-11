@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -101,8 +102,14 @@ final class PosController
     {
         $brandIds = $scope->brandIds();
 
+        // `BookPayment`'s own Query (403 before 404), narrowed to the event: an
+        // order that was paid or cancelled meanwhile is still found, so the
+        // Action refuses it under the order lock with a message the cashier
+        // can read, instead of a 404 error page.
         /** @var Order $model */
-        $model = $dispatcher->query(PosOrdersQuery::class, $brandIds, $event)->findOrFail($order);
+        $model = $dispatcher->query(OrdersToBookQuery::class, $brandIds)
+            ->where('event_id', $event)
+            ->findOrFail($order);
 
         $data = $request->validate([
             'method' => ['required', Rule::in([PaymentMethod::Cash->value, PaymentMethod::CardTerminal->value])],
@@ -117,7 +124,7 @@ final class PosController
         $receivedAt = $window->receivedAtOn($model->brand_id, $window->brandToday($model->brand_id)) ?? Date::now();
 
         try {
-            $dispatcher->dispatch(BookPayment::class, $model, $method, $model->total_gross, $receivedAt, $reference, null);
+            $dispatcher->dispatch(BookPayment::class, $model, $method, $model->total_gross, $receivedAt, $reference, null, false);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
@@ -146,11 +153,17 @@ final class PosController
             ->unique()
             ->values();
 
-        $tickets = $registrationIds
-            ->map(fn (string $registrationId): ?IssuedAdmission => $dispatcher
-                ->query(AdmissionForRegistrationQuery::class, $brandIds, $registrationId)
-                ->first())
-            ->filter()
+        // Every admission of every registration (a registration of several
+        // places has several tickets); a registration counts as served once
+        // it has at least one.
+        $perRegistration = $registrationIds->map(fn (string $registrationId): Collection => $dispatcher
+            ->query(AdmissionForRegistrationQuery::class, $brandIds, $registrationId)
+            ->get());
+
+        $served = $perRegistration->filter(fn (Collection $admissions): bool => $admissions->isNotEmpty())->count();
+
+        $tickets = $perRegistration
+            ->flatten(1)
             ->map(fn (IssuedAdmission $admission): array => [
                 'reference' => $admission->ticket_reference,
                 'issuedAt' => $admission->issued_at->toIso8601String(),
@@ -161,7 +174,7 @@ final class PosController
             'paid' => $model->status === OrderStatus::Paid,
             'expected' => $registrationIds->count(),
             'tickets' => $tickets->all(),
-            'ready' => $model->status === OrderStatus::Paid && $tickets->count() >= $registrationIds->count() && $tickets->isNotEmpty(),
+            'ready' => $model->status === OrderStatus::Paid && $served >= $registrationIds->count() && $tickets->isNotEmpty(),
         ]);
     }
 

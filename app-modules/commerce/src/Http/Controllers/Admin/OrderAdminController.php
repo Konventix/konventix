@@ -579,7 +579,7 @@ class OrderAdminController
                 $data->note,
             );
         } catch (RuntimeException $e) {
-            $field = str_contains($e->getMessage(), 'The amount [') ? 'amount' : 'order';
+            $field = $e->getMessage() === __('The amount must equal the order total until partial payments exist.') ? 'amount' : 'order';
 
             throw ValidationException::withMessages([$field => $e->getMessage()]);
         }

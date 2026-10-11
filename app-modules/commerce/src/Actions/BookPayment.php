@@ -79,34 +79,40 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
         CarbonInterface $receivedAt,
         ?string $reference = null,
         ?string $note = null,
+        bool $recordForCancelled = true,
     ): Order {
         // #295: before the status check, which would refuse a legacy order
         // too — but as "not pending", and the operator should read the real
         // reason: the money was taken by Eventula.
         if ($order->isLegacy()) {
-            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); nothing can be booked against it.");
+            throw new RuntimeException(__('The order was settled outside this instance (:source); nothing can be booked against it.', ['source' => (string) $order->legacy_source]));
         }
 
         if ($receivedAt->greaterThan(now()->addMinute())) {
-            throw new RuntimeException('The money cannot have been received in the future.');
+            throw new RuntimeException(__('The money cannot have been received in the future.'));
         }
 
         $reference = $this->blankToNull($reference);
         $note = $this->blankToNull($note);
 
-        return DB::transaction(function () use ($order, $method, $amount, $receivedAt, $reference, $note): Order {
+        return DB::transaction(function () use ($order, $method, $amount, $receivedAt, $reference, $note, $recordForCancelled): Order {
             $locked = Order::withoutBrandScope()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
             // ADR-0057 point 3: a `payment_reversed` order is owed again
             // exactly as a pending one is — the door POS or a bank transfer
             // is one of the ways the money comes back. A cancelled one only
             // records the money (point 9); every other status stays refused.
+            // A caller that hands the goods over against the money (the door
+            // POS) must not take cash for an order that no longer yields
+            // them: it asks for the refusal, decided here under the lock.
+            if ($locked->status === OrderStatus::Cancelled && ! $recordForCancelled) {
+                throw new RuntimeException(__('The order was cancelled in the meantime. Do not take the money.'));
+            }
+
             if (! in_array($locked->status, [OrderStatus::Pending, OrderStatus::PaymentReversed, OrderStatus::Cancelled], true)) {
-                throw new RuntimeException(sprintf(
-                    'Order [%s] is not pending, payment_reversed or cancelled (status: %s) — a payment cannot be booked against it.',
-                    $locked->id,
-                    $locked->status->value,
-                ));
+                throw new RuntimeException($locked->status === OrderStatus::Paid
+                    ? __('The order is already paid. Do not take the money again.')
+                    : __('The order is :status; a payment cannot be booked against it.', ['status' => $locked->status->value]));
             }
 
             // Until #35 builds partial payments on this Action, the booking
@@ -114,11 +120,7 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
             $gross = $locked->total_gross;
 
             if (! preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || ! is_numeric($amount) || bccomp($amount, $gross, 2) !== 0) {
-                throw new RuntimeException(sprintf(
-                    'The amount [%s] must equal the order total [%s] until partial payments exist.',
-                    $amount,
-                    $gross,
-                ));
+                throw new RuntimeException(__('The amount must equal the order total until partial payments exist.'));
             }
 
             // The same money twice (a double click) is not a second
@@ -126,7 +128,7 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
             // guard above cannot catch the repeat. A different amount or
             // reference is a different transfer and is recorded.
             if ($locked->status === OrderStatus::Cancelled && $this->alreadyRecorded($locked, $reference)) {
-                throw new RuntimeException('A payment with the same amount and reference was already recorded for this order.');
+                throw new RuntimeException(__('A payment with the same amount and reference was already recorded for this order.'));
             }
 
             // A cancelled order's deferred rows were expired by the

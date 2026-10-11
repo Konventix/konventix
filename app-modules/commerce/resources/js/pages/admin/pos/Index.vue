@@ -30,7 +30,7 @@ type PosOrder = {
 
 type Booked = {
     order: PosOrder;
-    state: 'confirming' | 'ready' | 'timeout';
+    state: 'confirming' | 'ready' | 'timeout' | 'error';
     tickets: string[];
     startedAt: number;
 };
@@ -51,7 +51,9 @@ const search = ref(props.filters.search ?? '');
 const booked = ref<Record<string, Booked>>({});
 const busy = ref<string | null>(null);
 const errors = ref<Record<string, string>>({});
-const cardFor = ref<string | null>(null);
+const confirmFor = ref<{ id: string; method: 'cash' | 'card_terminal' } | null>(
+    null,
+);
 const reference = ref('');
 const cancelOpen = ref(false);
 
@@ -77,8 +79,11 @@ const referenceInvalid = computed(
     () => reference.value !== '' && !REFERENCE_PATTERN.test(reference.value),
 );
 
-function startCard(order: PosOrder): void {
-    cardFor.value = cardFor.value === order.id ? null : order.id;
+function startConfirm(order: PosOrder, method: 'cash' | 'card_terminal'): void {
+    const same =
+        confirmFor.value?.id === order.id && confirmFor.value.method === method;
+
+    confirmFor.value = same ? null : { id: order.id, method };
     reference.value = '';
 }
 
@@ -109,7 +114,7 @@ function pay(order: PosOrder, method: 'cash' | 'card_terminal'): void {
                     tickets: [],
                     startedAt: Date.now(),
                 };
-                cardFor.value = null;
+                confirmFor.value = null;
                 reference.value = '';
                 startPolling();
             },
@@ -155,17 +160,23 @@ async function poll(): Promise<void> {
                     },
                 );
 
-                if (response.ok) {
-                    const body = await response.json();
+                // A refusal (signed out, no longer allowed, rate limit) will
+                // not change by asking again: say so now instead of at 30 s.
+                if (!response.ok) {
+                    row.state = 'error';
 
-                    if (body.ready) {
-                        row.tickets = body.tickets.map(
-                            (ticket: { reference: string }) => ticket.reference,
-                        );
-                        row.state = 'ready';
+                    return;
+                }
 
-                        return;
-                    }
+                const body = await response.json();
+
+                if (body.ready) {
+                    row.tickets = body.tickets.map(
+                        (ticket: { reference: string }) => ticket.reference,
+                    );
+                    row.state = 'ready';
+
+                    return;
                 }
             } catch {
                 // The next tick asks again.
@@ -212,8 +223,10 @@ onBeforeUnmount(() => {
             "
         />
 
-        <ul v-if="bookedRows.length > 0" class="flex flex-col gap-2">
-            <li
+        <!-- A persistent live region: its content changes, the region itself is
+             never created or removed, so screen readers announce the results. -->
+        <div role="status" class="flex flex-col gap-2" data-test="pos-booked">
+            <div
                 v-for="row in bookedRows"
                 :key="row.order.id"
                 class="rounded-lg border border-border p-4"
@@ -230,7 +243,6 @@ onBeforeUnmount(() => {
                 <p
                     v-if="row.state === 'confirming'"
                     class="mt-2 text-sm text-text-muted"
-                    role="status"
                 >
                     {{ $t('Payment booked, confirming …') }}
                 </p>
@@ -249,9 +261,13 @@ onBeforeUnmount(() => {
                 </div>
                 <p v-else class="mt-2 text-sm text-text-muted">
                     {{
-                        $t(
-                            'The payment is booked, but the ticket is not here yet. Look it up in the attendee list.',
-                        )
+                        row.state === 'error'
+                            ? $t(
+                                  'The payment is booked, but the ticket status could not be checked. Look it up in the attendee list.',
+                              )
+                            : $t(
+                                  'The payment is booked, but the ticket is not here yet. Look it up in the attendee list.',
+                              )
                     }}
                     <Link
                         :href="attendeesIndex(event.id).url"
@@ -260,8 +276,8 @@ onBeforeUnmount(() => {
                         {{ $t('Attendees') }}
                     </Link>
                 </p>
-            </li>
-        </ul>
+            </div>
+        </div>
 
         <p v-if="open.length === 0" class="text-sm text-text-muted">
             {{
@@ -298,28 +314,64 @@ onBeforeUnmount(() => {
                             formatMoney(order.totalGross, order.currency)
                         }}</span>
                         <Button
+                            class="min-h-11"
+                            :variant="
+                                confirmFor?.id === order.id &&
+                                confirmFor.method === 'cash'
+                                    ? 'secondary'
+                                    : 'default'
+                            "
                             :disabled="busy !== null"
                             data-test="pay-cash"
-                            @click="pay(order, 'cash')"
+                            @click="startConfirm(order, 'cash')"
                         >
                             {{ $t('Cash') }}
                         </Button>
                         <Button
+                            class="min-h-11"
                             variant="outline"
                             :disabled="busy !== null"
                             data-test="pay-card"
-                            @click="startCard(order)"
+                            @click="startConfirm(order, 'card_terminal')"
                         >
                             {{ $t('Card (SumUp)') }}
                         </Button>
                     </div>
                 </div>
                 <form
-                    v-if="cardFor === order.id"
+                    v-if="confirmFor?.id === order.id"
                     class="mt-3 flex flex-wrap items-end gap-2"
-                    @submit.prevent="pay(order, 'card_terminal')"
+                    :data-test="`confirm-${confirmFor.method}-form`"
+                    @submit.prevent="pay(order, confirmFor.method)"
                 >
-                    <div class="flex flex-col gap-1">
+                    <p class="w-full text-sm font-medium">
+                        {{
+                            confirmFor.method === 'cash'
+                                ? $t('Take :amount in cash from :buyer?', {
+                                      amount: formatMoney(
+                                          order.totalGross,
+                                          order.currency,
+                                      ),
+                                      buyer: order.buyerName ?? order.reference,
+                                  })
+                                : $t(
+                                      'Book :amount on the card terminal for :buyer?',
+                                      {
+                                          amount: formatMoney(
+                                              order.totalGross,
+                                              order.currency,
+                                          ),
+                                          buyer:
+                                              order.buyerName ??
+                                              order.reference,
+                                      },
+                                  )
+                        }}
+                    </p>
+                    <div
+                        v-if="confirmFor.method === 'card_terminal'"
+                        class="flex flex-col gap-1"
+                    >
                         <label
                             :for="`ref-${order.id}`"
                             class="text-sm text-text-muted"
@@ -335,12 +387,31 @@ onBeforeUnmount(() => {
                     </div>
                     <Button
                         type="submit"
-                        :disabled="busy !== null || referenceInvalid"
-                        data-test="confirm-card"
+                        class="min-h-11"
+                        :disabled="
+                            busy !== null ||
+                            (confirmFor.method === 'card_terminal' &&
+                                referenceInvalid)
+                        "
+                        :data-test="
+                            confirmFor.method === 'cash'
+                                ? 'confirm-cash'
+                                : 'confirm-card'
+                        "
                     >
-                        {{ $t('Book card payment') }}
+                        {{
+                            confirmFor.method === 'cash'
+                                ? $t('Take cash')
+                                : $t('Book card payment')
+                        }}
                     </Button>
-                    <p v-if="referenceInvalid" class="text-sm text-danger">
+                    <p
+                        v-if="
+                            confirmFor.method === 'card_terminal' &&
+                            referenceInvalid
+                        "
+                        class="text-sm text-danger"
+                    >
                         {{ $t('The number has 4 to 12 letters or digits.') }}
                     </p>
                 </form>

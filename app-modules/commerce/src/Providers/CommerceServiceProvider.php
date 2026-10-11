@@ -237,10 +237,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         RateLimiter::for(WebhookThrottle::LIMITER, fn (Request $request): Limit => app(WebhookThrottle::class)->limit($request));
 
-        // The door cash desk (#360): 60 requests a minute per signed-in person,
-        // the budget the console check-in has; its own bucket, so the desk
+        // The door cash desk (#360): 120 requests a minute per signed-in person (search,
+        // booking and reload share it at a busy desk); its own bucket, so the desk
         // and the scanner never starve each other.
-        RateLimiter::for('commerce-pos', static fn (Request $request): Limit => Limit::perMinute(60)
+        RateLimiter::for('commerce-pos', static fn (Request $request): Limit => Limit::perMinute(120)
             ->by('commerce-pos:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
         RateLimiter::for('commerce-pos-poll', static fn (Request $request): Limit => Limit::perMinute(240)

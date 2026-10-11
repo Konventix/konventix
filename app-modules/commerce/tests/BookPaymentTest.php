@@ -135,7 +135,7 @@ it('refuses a legacy order and a paid one', function (): void {
     $paid = Order::factory()->paid()->create();
 
     expect(fn () => commerceBookPayment($legacy))->toThrow(RuntimeException::class, 'settled outside this instance')
-        ->and(fn () => commerceBookPayment($paid))->toThrow(RuntimeException::class, 'cannot be booked');
+        ->and(fn () => commerceBookPayment($paid))->toThrow(RuntimeException::class, 'already paid');
 });
 
 it('records money for a cancelled order as unapplied and leaves the order cancelled', function (): void {

@@ -722,5 +722,19 @@
     "Open: :provider": "Offen: :provider",
     "Open payments: :provider": "Offene Zahlungen: :provider",
     "Orders spanning several events and orders with only products are not counted.": "Bestellungen über mehrere Veranstaltungen und reine Produktbestellungen werden nicht mitgezählt.",
-    "Could not load revenue figures.": "Die Umsatzzahlen konnten nicht geladen werden."
+    "Could not load revenue figures.": "Die Umsatzzahlen konnten nicht geladen werden.",
+    "The order was settled outside this instance (:source); nothing can be booked against it.": "Die Bestellung wurde außerhalb dieser Instanz abgewickelt (:source); darauf kann nichts gebucht werden.",
+    "The money cannot have been received in the future.": "Das Geld kann nicht in der Zukunft eingegangen sein.",
+    "The order was cancelled in the meantime. Do not take the money.": "Die Bestellung wurde inzwischen storniert. Kassiere nicht.",
+    "The order is already paid. Do not take the money again.": "Die Bestellung ist schon bezahlt. Kassiere nicht noch einmal.",
+    "The order is :status; a payment cannot be booked against it.": "Die Bestellung hat den Status :status; darauf kann keine Zahlung gebucht werden.",
+    "The amount must equal the order total until partial payments exist.": "Der Betrag muss der Bestellsumme entsprechen, solange es keine Teilzahlungen gibt.",
+    "A payment with the same amount and reference was already recorded for this order.": "Für diese Bestellung wurde schon eine Zahlung mit gleichem Betrag und gleicher Referenz erfasst.",
+    "The order was settled outside this instance (:source); it cannot be cancelled here.": "Die Bestellung wurde außerhalb dieser Instanz abgewickelt (:source); sie kann hier nicht storniert werden.",
+    "The order is :status; only a pending order can be cancelled as unpaid.": "Die Bestellung hat den Status :status; nur eine offene Bestellung kann als unbezahlt storniert werden.",
+    "The order is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.": "Die Bestellung wartet nicht auf eine Überweisung oder eine Zahlung vor Ort; ein gehosteter Checkout verfällt von selbst.",
+    "Take :amount in cash from :buyer?": "Bar :amount von :buyer kassieren?",
+    "Book :amount on the card terminal for :buyer?": ":amount am Kartenterminal für :buyer buchen?",
+    "Take cash": "Bar kassieren",
+    "The payment is booked, but the ticket status could not be checked. Look it up in the attendee list.": "Die Zahlung ist gebucht, der Ticketstatus konnte aber nicht abgefragt werden. Schau in der Teilnehmerliste nach."
 }

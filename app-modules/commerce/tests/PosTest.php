@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\AdmissionIssued;
@@ -10,6 +11,7 @@ use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
@@ -193,4 +195,92 @@ it('previews the uncollected on-site orders and cancels the confirmed ones', fun
         ->and($reversed->refresh()->status)->toBe(OrderStatus::PaymentReversed);
 
     $this->actingAs($cashier)->post(posUrl('/cancel-uncollected'), [])->assertSessionHasErrors('orderIds');
+});
+
+it('refuses to take cash for an order cancelled between the list and the booking', function (): void {
+    [, $cashier] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = posOrder($brand);
+    $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+    Event::fake([PaymentUnapplied::class]);
+
+    $this->actingAs($cashier)->post(posUrl("/orders/{$order->id}/book"), ['method' => 'cash'])
+        ->assertInvalid(['order' => 'cancelled in the meantime']);
+
+    expect(Payment::withoutBrandScope()->where('order_id', $order->id)->where('status', PaymentStatus::Succeeded->value)->exists())->toBeFalse()
+        ->and($order->refresh()->status)->toBe(OrderStatus::Cancelled);
+    Event::assertNotDispatched(PaymentUnapplied::class);
+});
+
+it('refuses a second booking of an order that is already paid, with a form error and not a 404', function (): void {
+    [, $cashier] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = posOrder($brand);
+
+    $this->actingAs($cashier)->post(posUrl("/orders/{$order->id}/book"), ['method' => 'cash'])->assertSessionHasNoErrors();
+    $this->actingAs($cashier)->post(posUrl("/orders/{$order->id}/book"), ['method' => 'cash'])
+        ->assertInvalid(['order' => 'already paid']);
+
+    expect(Payment::withoutBrandScope()->where('order_id', $order->id)->where('status', PaymentStatus::Succeeded->value)->count())->toBe(1);
+});
+
+it('books a payment_reversed order, which the list shows', function (): void {
+    [, $cashier] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = posOrder($brand);
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+    Payment::withoutBrandScope()->where('order_id', $order->id)->update(['status' => PaymentStatus::Failed->value]);
+
+    $this->actingAs($cashier)->post(posUrl("/orders/{$order->id}/book"), ['method' => 'card_terminal', 'reference' => 'TX12ab34'])
+        ->assertSessionHasNoErrors();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and(Payment::withoutBrandScope()->where('order_id', $order->id)->where('status', PaymentStatus::Succeeded->value)->sole()->method)->toBe(PaymentMethod::CardTerminal);
+});
+
+it("neither lists nor books an order of another brand's event for a brand A operator", function (): void {
+    [, $cashier] = commerceOperator();
+    $brand = $this->withBrand();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey()]);
+    $strangers = posOrder($brand);
+    $strangers->forceFill(['brand_id' => $foreign->id, 'event_id' => '01J00000000000000000000003'])->save();
+
+    $this->actingAs($cashier)->get(posUrl('', '01J00000000000000000000003'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('orders', []));
+    $this->actingAs($cashier)->post(posUrl("/orders/{$strangers->id}/book", '01J00000000000000000000003'), ['method' => 'cash'])->assertNotFound();
+    $this->actingAs($cashier)->getJson(posUrl("/orders/{$strangers->id}/status", '01J00000000000000000000003'))->assertNotFound();
+
+    expect($strangers->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('shows every ticket of every registration of the order in the poll', function (): void {
+    [, $cashier] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = posOrder($brand);
+    $first = OrderLine::withoutBrandScope()->where('order_id', $order->id)->value('settles_ref');
+    $second = (string) Str::ulid();
+    OrderLine::withoutBrandScope()->where('order_id', $order->id)->first()->replicate()->forceFill(['id' => (string) Str::ulid(), 'position' => 99, 'settles_ref' => $second])->save();
+
+    $this->actingAs($cashier)->post(posUrl("/orders/{$order->id}/book"), ['method' => 'cash']);
+
+    $issue = fn (string $registration, string $reference) => event(new AdmissionIssued(
+        admissionId: (string) Str::ulid(),
+        registrationId: $registration,
+        eventId: POS_EVENT,
+        brandId: $brand->id,
+        role: 'participant',
+        holderUserId: null,
+        issuedAt: now()->toIso8601String(),
+        ticketReference: $reference,
+    ));
+
+    $issue($first, 'AA11-AA11');
+    $this->actingAs($cashier)->getJson(posUrl("/orders/{$order->id}/status"))
+        ->assertJson(['ready' => false, 'expected' => 2, 'tickets' => [['reference' => 'AA11-AA11']]]);
+
+    $issue($first, 'AA22-AA22');
+    $issue($second, 'BB11-BB11');
+    $this->actingAs($cashier)->getJson(posUrl("/orders/{$order->id}/status"))
+        ->assertJson(['ready' => true])
+        ->assertJsonCount(3, 'tickets');
 });
