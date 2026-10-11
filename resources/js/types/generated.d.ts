@@ -745,6 +745,7 @@ declare namespace Konventix {
                 readonly lineGross: string;
                 readonly creditedQuantity: number;
                 readonly remainingQuantity: number;
+                readonly stockReleasable: number;
                 readonly listGross: string | null;
                 readonly discounts: {
                     code: string;

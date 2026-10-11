@@ -392,6 +392,8 @@ class OrderAdminController
                 'createdAt' => $model->created_at?->toIso8601String(),
                 // #295: where a sale copied in by hand was really settled,
                 // and its key there — the page hides its money actions.
+                // #190: the sweep's "stock not released" hint, if any.
+                'stockNote' => $model->stock_note === null ? null : __('Stock not released - check handed-out items'),
                 'legacy' => $model->isLegacy() ? [
                     'source' => $model->legacy_source,
                     'reference' => $model->legacy_reference,
@@ -889,6 +891,9 @@ class OrderAdminController
                 // so what the browser showed and what the Gutschrift says
                 // are one computation (#7).
                 creditLines: $data->creditLines(),
+                // #190: product lines the operator ticked as "not handed out
+                // yet"; nothing goes back to stock unless named here.
+                stockReleases: $data->stockReleaseLines(),
             );
         } catch (ProviderRefusedRefundException $e) {
             throw ValidationException::withMessages([

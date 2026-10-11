@@ -83,6 +83,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property CarbonInterface|null $settlement_due_on
  * @property Carbon|null $settlement_reminded_at
  * @property Carbon|null $first_failed_attempt_at
+ * @property string|null $stock_note operator hint left by the unpaid-reversal sweep (#190)
  * @property string|null $legacy_source
  * @property string|null $legacy_reference
  * @property Carbon|null $created_at

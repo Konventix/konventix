@@ -741,5 +741,12 @@
     "Open: payment reversed": "Offen: Zahlung zurückgebucht",
     "The reminder could not be sent. Try again in a moment.": "Die Erinnerung konnte nicht gesendet werden. Versuch es gleich noch einmal.",
     "Showing only the orders of one event.": "Es werden nur die Bestellungen einer Veranstaltung angezeigt.",
-    "Show all events": "Alle Veranstaltungen anzeigen"
+    "Show all events": "Alle Veranstaltungen anzeigen",
+    "Stock": "Bestand",
+    "Stock not released - check handed-out items": "Bestand nicht freigegeben – prüfe, was schon ausgegeben wurde",
+    "Stock is not released by itself, because the goods may already be handed out. Tick the product lines that were not handed out yet to put them back into stock.": "Der Bestand wird nie automatisch freigegeben, weil die Ware schon ausgegeben sein kann. Hak die Produktzeilen an, die noch nicht ausgegeben wurden, um sie zurück in den Bestand zu legen.",
+    ":item (:count): not handed out yet, back to stock": ":item (:count): noch nicht ausgegeben, zurück in den Bestand",
+    "A product line can only be put back into stock once per request.": "Eine Produktzeile kann pro Anfrage nur einmal zurück in den Bestand gelegt werden.",
+    "The line to put back into stock is not a product line of this order.": "Die Zeile, die zurück in den Bestand soll, ist keine Produktzeile dieser Bestellung.",
+    "More units were picked for \":item\" than are left to put back into stock.": "Für „:item“ wurden mehr Stück gewählt, als noch zurück in den Bestand gelegt werden können."
 }

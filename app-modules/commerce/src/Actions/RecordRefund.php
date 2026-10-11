@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
+use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderLineCancelled;
@@ -20,6 +21,7 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -132,6 +134,7 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
     public function __construct(
         private readonly IssueCreditNote $issueCreditNote,
         private readonly RecordOwnRefund $recordOwnRefund,
+        private readonly ReleaseOrderStock $releaseOrderStock,
     ) {}
 
     /**
@@ -147,6 +150,7 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
      * nothing for the operator to act on.
      *
      * @param  list<CreditNoteLineSelectionData>|null  $creditLines  D-0.8.2-1's line-and-quantity selection.
+     * @param  list<StockReleaseSelectionData>|null  $stockReleases  #190: product lines the operator says were not handed out.
      */
     public function handle(
         Order $order,
@@ -159,8 +163,10 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
         ?string $amountNet = null,
         ?string $amountTax = null,
         ?array $creditLines = null,
+        ?array $stockReleases = null,
+        ?string $actorUserId = null,
     ): Order {
-        return DB::transaction(function () use ($order, $reasonCode, $reasonNote, $amount, $payment, $providerReference, $reductionKey, $amountNet, $amountTax, $creditLines): Order {
+        return DB::transaction(function () use ($order, $reasonCode, $reasonNote, $amount, $payment, $providerReference, $reductionKey, $amountNet, $amountTax, $creditLines, $stockReleases, $actorUserId): Order {
             // **The order row is the claim** (blocker 1), and it is the
             // first lock every money path takes (`LocksMoneyRowsInOneOrder`). Everything below
             // writes paperwork that cannot be taken back — a credit note is
@@ -273,6 +279,12 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
             // difference, and it always has been.
             if ($reductionKey === null && ! ($creditLines !== null && ! $whole)) {
                 $order->forceFill(['status' => OrderStatus::Refunded])->save();
+            }
+
+            // #190: stock goes back only for the product lines the operator
+            // named as not handed out; a refund names none by default.
+            if ($stockReleases !== null && $stockReleases !== []) {
+                $this->releaseOrderStock->release($order, $stockReleases, $actorUserId);
             }
 
             $refundedAt = now()->toIso8601String();

@@ -48,6 +48,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property numeric-string $line_tax
  * @property numeric-string $line_gross
  * @property array<string, mixed>|null $binding_context
+ * @property int $stock_released units an operator put back into stock on cancel/refund (#190)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -68,6 +69,7 @@ class OrderLine extends Model
      */
     protected $attributes = [
         'binding_context' => null,
+        'stock_released' => 0,
         // ADR-0079: undiscounted unless a coupon says otherwise — and
         // readable straight after a create that never named it (strict
         // models).
@@ -110,6 +112,7 @@ class OrderLine extends Model
         return [
             'position' => 'integer',
             'quantity' => 'integer',
+            'stock_released' => 'integer',
             'tax_class' => TaxClass::class,
             'unit_amount_net' => 'decimal:2',
             'discount_net' => 'decimal:2',

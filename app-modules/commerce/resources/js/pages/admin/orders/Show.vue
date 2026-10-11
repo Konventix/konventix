@@ -86,6 +86,8 @@ type Props = {
         /** The transfer's due day (Y-m-d), and when the payer was last reminded. */
         settlementDueOn: string | null;
         remindedAt: string | null;
+        /** #190: the sweep left product stock alone; check what was handed out. */
+        stockNote: string | null;
         paidAt: string | null;
         createdAt: string | null;
         /** #4: §14 Abs. 4 UStG applies above GermanVat's small-amount ceiling. */
@@ -406,6 +408,12 @@ const refundOpen = ref(false);
                 {{ $t('Cancel order') }}
             </Button>
         </AdminPageHeader>
+
+        <Alert v-if="order.stockNote">
+            <AlertCircle class="size-4" />
+            <AlertTitle>{{ $t('Stock') }}</AlertTitle>
+            <AlertDescription>{{ order.stockNote }}</AlertDescription>
+        </Alert>
 
         <p v-if="order.remindedAt" class="text-sm text-text-muted">
             {{

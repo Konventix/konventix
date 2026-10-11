@@ -109,10 +109,12 @@ const form = useForm<{
     reasonCode: Konventix.Commerce.Enums.RefundReason | null;
     reasonNote: string | null;
     lines: LineSelection[];
+    stockReleases: LineSelection[];
 }>({
     reasonCode: null,
     reasonNote: null,
     lines: [],
+    stockReleases: [],
 });
 
 /**
@@ -141,6 +143,28 @@ const canPickLines = computed(
         !props.unapplied &&
         props.order.status === 'paid' &&
         creditableLines.value.length > 0,
+);
+
+/**
+ * #190: a paid order's goods may already be handed out, so nothing goes back
+ * to stock unless the operator ticks the line ("not handed out yet"). Unticked
+ * is the default. Keyed by order line id.
+ */
+const backToStock = ref<Record<string, boolean>>({});
+
+const stockLines = computed(() =>
+    props.unapplied || props.order.status !== 'paid'
+        ? []
+        : props.lines.filter((line) => line.stockReleasable > 0),
+);
+
+const stockSelection = computed<LineSelection[]>(() =>
+    stockLines.value
+        .filter((line) => backToStock.value[line.id] === true)
+        .map((line) => ({
+            orderLineId: line.id,
+            quantity: line.stockReleasable,
+        })),
 );
 
 const selection = computed<LineSelection[]>(() =>
@@ -178,6 +202,15 @@ const selectionError = computed(() => {
     return key === undefined ? undefined : errors[key];
 });
 
+const stockError = computed(() => {
+    const errors = form.errors as Record<string, string>;
+    const key = Object.keys(errors).find((name) =>
+        name.startsWith('stockReleases'),
+    );
+
+    return key === undefined ? undefined : errors[key];
+});
+
 function toggleLine(line: RefundableLine, checked: boolean): void {
     if (checked) {
         picked.value = { ...picked.value, [line.id]: line.remainingQuantity };
@@ -206,7 +239,11 @@ function setQuantity(line: RefundableLine, value: string): void {
 // Only while the dialog is open (ADR-0038): a closed dialog's untouched
 // draft is not unsaved work, the same scoping `products/Index.vue` uses.
 useUnsavedChanges(
-    () => props.open && (form.isDirty || selection.value.length > 0),
+    () =>
+        props.open &&
+        (form.isDirty ||
+            selection.value.length > 0 ||
+            stockSelection.value.length > 0),
 );
 
 watch(
@@ -220,6 +257,7 @@ watch(
         form.clearErrors();
         scope.value = 'whole';
         picked.value = {};
+        backToStock.value = {};
     },
 );
 
@@ -234,6 +272,7 @@ function submit(): void {
             ...data,
             reasonNote: data.reasonNote || null,
             lines: scope.value === 'lines' ? selection.value : [],
+            stockReleases: stockSelection.value,
         }))
         .post(refund(props.order.id).url, {
             preserveScroll: true,
@@ -422,6 +461,48 @@ function returnFocus(): void {
                     </div>
                 </div>
 
+                <fieldset v-if="stockLines.length > 0" class="grid gap-2">
+                    <legend class="text-sm font-medium">
+                        {{ $t('Stock') }}
+                    </legend>
+                    <p class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'Stock is not released by itself, because the goods may already be handed out. Tick the product lines that were not handed out yet to put them back into stock.',
+                            )
+                        }}
+                    </p>
+                    <div
+                        v-for="line in stockLines"
+                        :key="line.id"
+                        class="flex items-center gap-3"
+                    >
+                        <Checkbox
+                            :id="`refund-stock-${line.id}`"
+                            :model-value="backToStock[line.id] === true"
+                            @update:model-value="
+                                (value: boolean | 'indeterminate') =>
+                                    (backToStock = {
+                                        ...backToStock,
+                                        [line.id]: value === true,
+                                    })
+                            "
+                        />
+                        <Label :for="`refund-stock-${line.id}`">
+                            {{
+                                $t(
+                                    ':item (:count): not handed out yet, back to stock',
+                                    {
+                                        item: line.label,
+                                        count: String(line.stockReleasable),
+                                    },
+                                )
+                            }}
+                        </Label>
+                    </div>
+                    <InputError :message="stockError" />
+                </fieldset>
+
                 <div class="grid gap-2">
                     <Label for="refund-reason">{{ $t('Reason') }}</Label>
                     <NativeSelect
@@ -505,7 +586,11 @@ function returnFocus(): void {
                         </template>
                     </Button>
                     <span
-                        v-if="form.isDirty || selection.length > 0"
+                        v-if="
+                            form.isDirty ||
+                            selection.length > 0 ||
+                            stockSelection.length > 0
+                        "
                         role="status"
                         class="text-sm text-warning"
                     >
