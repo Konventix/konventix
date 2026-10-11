@@ -71,6 +71,13 @@ final class CompetitionRoomSubject implements RoomSubjectType
         );
     }
 
+    public function brandOf(string $subjectId): ?string
+    {
+        $brandId = Competition::withoutBrandScope()->whereKey($subjectId)->value('brand_id');
+
+        return is_string($brandId) ? $brandId : null;
+    }
+
     public function canRead(Authenticatable $user, string $subjectId): bool
     {
         $competition = $this->visible($subjectId);
@@ -107,6 +114,23 @@ final class CompetitionRoomSubject implements RoomSubjectType
     public function roleOf(Authenticatable $user, string $subjectId): ?string
     {
         return $this->canModerate($user, $subjectId) ? 'staff' : null;
+    }
+
+    public function rolesOf(array $users, string $subjectId): array
+    {
+        if ($this->visible($subjectId) === null) {
+            return [];
+        }
+
+        $roles = [];
+
+        foreach ($users as $user) {
+            if ($this->isStaff($user)) {
+                $roles[$this->userKey($user)] = 'staff';
+            }
+        }
+
+        return $roles;
     }
 
     /**

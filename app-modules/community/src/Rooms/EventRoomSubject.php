@@ -54,6 +54,15 @@ final class EventRoomSubject implements RoomSubjectType
         return ($brandId === null ? $summary : $summary->where('brand_id', $brandId))->exists();
     }
 
+    public function brandOf(string $subjectId): ?string
+    {
+        if (! $this->exists($subjectId)) {
+            return null;
+        }
+
+        return $this->describe($subjectId)->brandId;
+    }
+
     /**
      * Brand: the room's own when one exists (the console and the sweep have
      * no resolved brand), else the brand the event belongs to, else the
@@ -106,5 +115,10 @@ final class EventRoomSubject implements RoomSubjectType
     public function roleOf(Authenticatable $user, string $subjectId): ?string
     {
         return null;
+    }
+
+    public function rolesOf(array $users, string $subjectId): array
+    {
+        return [];
     }
 }

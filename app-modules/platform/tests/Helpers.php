@@ -488,6 +488,11 @@ function roomsFakeSubjectType(
             );
         }
 
+        public function brandOf(string $subjectId): ?string
+        {
+            return $this->exists($subjectId) ? ($this->brandId ?? (string) app(BrandContext::class)->id()) : null;
+        }
+
         public function canRead(Authenticatable $user, string $subjectId): bool
         {
             return $this->listed('read', $user);
@@ -508,6 +513,21 @@ function roomsFakeSubjectType(
             $roles = $this->rules['roles'] ?? [];
 
             return is_array($roles) ? ($roles[(string) $user->getAuthIdentifier()] ?? null) : null;
+        }
+
+        public function rolesOf(array $users, string $subjectId): array
+        {
+            $roles = [];
+
+            foreach ($users as $user) {
+                $role = $this->roleOf($user, $subjectId);
+
+                if ($role !== null) {
+                    $roles[(string) $user->getAuthIdentifier()] = $role;
+                }
+            }
+
+            return $roles;
         }
 
         private function listed(string $rule, Authenticatable $user): bool

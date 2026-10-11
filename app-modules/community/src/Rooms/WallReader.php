@@ -419,18 +419,18 @@ final class WallReader
             return [];
         }
 
-        $roles = [];
+        $authors = [];
 
         foreach ($authorIds as $authorId) {
             $author = Auth::getProvider()->retrieveById($authorId);
-            $role = $author === null ? null : $type->roleOf($author, $room->subject_id);
 
-            if ($role !== null) {
-                $roles[$authorId] = $role;
+            if ($author !== null) {
+                $authors[] = $author;
             }
         }
 
-        return $roles;
+        // One subject read for the whole page (`rolesOf()`), not one per author.
+        return $type->rolesOf($authors, $room->subject_id);
     }
 
     /**
