@@ -8,6 +8,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\FileServerResult;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Desk\TournamentDesk;
 use Konventix\Competition\Enums\GameServerResultMode;
@@ -87,6 +88,18 @@ it('off: only notes the result in the timeline, once', function (): void {
         ->and(serverResultPending($match))->toBeNull()
         ->and(serverResultHistory($match))->toBe(['session_result'])
         ->and($entry->payloadData()->scores)->toBe([1 => 2, 2 => 1]);
+});
+
+it('off: notes the same result again after the match was rescheduled and replayed (#429)', function (): void {
+    ['match' => $match, 'sides' => $sides] = serverResultMatch($this->brand, disciplineMode: 'off');
+    [$a, $b] = array_values($sides);
+
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+    app(ScheduleMatch::class)->handle($match->fresh(), now()->addHour());
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+
+    expect(serverResultHistory($match))->toBe(['session_result', 'rescheduled', 'session_result']);
 });
 
 it('follows the competition\'s override over the discipline\'s default', function (): void {

@@ -86,6 +86,25 @@ it('records a tied knockout map the server decided once both sides confirmed, fo
         ->and($this->match->fresh()->winner_entrant_id)->toBe($this->b);
 });
 
+it('records exactly once when the second confirmation and the desk race, whichever holds the lock first (#429)', function (): void {
+    Event::fake([MatchFinished::class]);
+
+    // A test cannot run two requests at once (every test shares one wrapping
+    // transaction), but it can do what the lock makes of a race: both
+    // requests loaded the match while it was still open, and the one that
+    // gets the lock second works on a stale model.
+    $stale = $this->match->fresh();
+    $second = $this->match->fresh();
+    serverConfirmBy($this, $this->a);
+
+    app(ConfirmServerResult::class)->handle($stale, serverConfirmEntrant($this->b), $this->members[$this->b]);
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and(fn () => app(ConfirmServerResult::class)->handle($second, serverConfirmEntrant($this->b), $this->members[$this->b]))->toThrow(Exception::class)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_confirmed', 'server_result_confirmed', 'recorded']);
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
 it('lets nobody but a side\'s roster confirm', function (): void {
     expect(fn () => app(ConfirmServerResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), '01JSTRANGER000000000000000'))
         ->toThrow(ResultSubmissionException::class);

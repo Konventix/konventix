@@ -123,20 +123,30 @@ final class RecordReportedResult
      */
     private function noteFailure(CompetitionMatch $match, MatchHistoryPayload $payload): void
     {
-        DB::transaction(function () use ($match, $payload): void {
+        $this->noteOnce($match, MatchHistoryKind::SessionFailed, $payload);
+    }
+
+    /**
+     * One timeline row of `$kind`, unless the match's current play-through
+     * (a void or a reschedule starts a new one, #421) already holds the
+     * same note under the lock.
+     */
+    private function noteOnce(CompetitionMatch $match, MatchHistoryKind $kind, MatchHistoryPayload $payload): void
+    {
+        DB::transaction(function () use ($match, $kind, $payload): void {
             $start = app(FileServerResult::class)->playThroughStart($match);
 
             $seen = MatchHistoryEntry::withoutBrandScope()
                 ->where('brand_id', $match->brand_id)
                 ->where('competition_match_id', $match->id)
-                ->where('kind', MatchHistoryKind::SessionFailed->value)
+                ->where('kind', $kind->value)
                 ->when($start !== null, static fn ($query) => $query->where('id', '>', $start))
                 ->lockForUpdate()
                 ->get()
                 ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
 
             if (! $seen) {
-                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionFailed, $payload);
+                app(RecordMatchHistory::class)->handle($match, $kind, $payload);
             }
         });
     }
@@ -194,24 +204,12 @@ final class RecordReportedResult
     }
 
     /**
-     * `off`: what the server said, on the timeline only — once, however often
-     * it is redelivered.
+     * `off`: what the server said, on the timeline only — once per
+     * play-through, however often it is redelivered.
      */
     private function noteOnly(CompetitionMatch $match, MatchHistoryPayload $payload): void
     {
-        DB::transaction(function () use ($match, $payload): void {
-            $seen = MatchHistoryEntry::withoutBrandScope()
-                ->where('brand_id', $match->brand_id)
-                ->where('competition_match_id', $match->id)
-                ->where('kind', MatchHistoryKind::SessionResult->value)
-                ->lockForUpdate()
-                ->get()
-                ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
-
-            if (! $seen) {
-                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionResult, $payload);
-            }
-        });
+        $this->noteOnce($match, MatchHistoryKind::SessionResult, $payload);
     }
 
     private function sameNote(MatchHistoryPayload $stored, MatchHistoryPayload $new): bool
