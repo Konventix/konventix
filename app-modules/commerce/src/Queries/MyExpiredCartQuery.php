@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Queries;
 
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Platform\Authorization\Actor;
@@ -45,6 +46,20 @@ final class MyExpiredCartQuery implements Query
             ->where('payer_user_id', $actor->id)
             ->where('status', CartStatus::Expired)
             ->where('expires_at', '>=', now()->subHours(self::RECENT_HOURS))
+            // A buyer who checked out afterwards (a later cart that reached
+            // checkout, or an order placed since the hold ran out) did not
+            // lose anything: "your reservation expired" would be wrong.
+            ->whereNotExists(fn ($later) => $later->select(DB::raw('1'))
+                ->from('carts as later_carts')
+                ->whereColumn('later_carts.payer_user_id', 'carts.payer_user_id')
+                ->whereColumn('later_carts.brand_id', 'carts.brand_id')
+                ->where('later_carts.status', CartStatus::CheckedOut->value)
+                ->whereColumn('later_carts.created_at', '>', 'carts.created_at'))
+            ->whereNotExists(fn ($orders) => $orders->select(DB::raw('1'))
+                ->from('orders')
+                ->whereColumn('orders.payer_user_id', 'carts.payer_user_id')
+                ->whereColumn('orders.brand_id', 'carts.brand_id')
+                ->whereColumn('orders.created_at', '>', 'carts.expires_at'))
             ->latest('expires_at');
     }
 }
