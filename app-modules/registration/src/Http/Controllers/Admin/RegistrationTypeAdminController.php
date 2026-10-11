@@ -13,6 +13,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -117,7 +118,12 @@ class RegistrationTypeAdminController
             ->get(['event_id', 'name', 'slug'])
             ->keyBy('event_id');
 
-        $brandBases = $brandUrl->basesFor($scope->brands());
+        // Only the brands whose types this page shows: the scope may hold many
+        // more, and each is one more domain row read for nothing (#370).
+        $pageBrandIds = $types->getCollection()->pluck('brand_id')->unique()->all();
+        $brandBases = $brandUrl->basesFor(
+            $scope->brands()->filter(fn (Brand $brand): bool => in_array((string) $brand->getKey(), $pageBrandIds, true)),
+        );
 
         // withCount() re-applies BrandScope on the counted model, which reads
         // zero on this host — escape it per relation (.ai/rules).
