@@ -181,3 +181,21 @@ it('sweeps a closed room that holds only read markers, without touching a room s
 
     expect(RoomRead::withoutBrandScope()->pluck('room_id')->all())->toBe([$open->id]);
 });
+
+it('keeps a marker on a removed line (a tombstone) and exports it (#428)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    [$room, $reader, [$first, $second]] = readMarkerRoom($brand->getKey());
+    $this->actingAs($reader);
+    $second->forceFill(['deleted_at' => now(), 'deleted_by_user_id' => (string) Str::ulid(), 'deleted_reason' => 'Spam'])->save();
+
+    app(ActionDispatcher::class)->as(Actor::fromPrincipal($reader))->dispatch(MarkRoomRead::class, $room, $reader->id, $second->id);
+
+    $export = app(CommunityGdprHandler::class)->exportFor(SubjectRef::forUser($reader->id));
+
+    expect($second->refresh()->isRemoved())->toBeTrue()
+        ->and(RoomRead::withoutBrandScope()->sole()->last_read_message_id)->toBe($second->id)
+        ->and($export['room_reads'])->toHaveCount(1)
+        ->and($export['room_reads'][0]['last_read_message_id'])->toBe($second->id);
+});
