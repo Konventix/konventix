@@ -56,11 +56,13 @@ final class EventRoomSubject implements RoomSubjectType
 
     public function brandOf(string $subjectId): ?string
     {
-        if (! $this->exists($subjectId)) {
-            return null;
-        }
+        // One read of the event's summary, filtered by the resolved brand as
+        // `exists()` is; no description is built.
+        $summary = EventSummary::withoutBrandScope()->where('event_id', $subjectId);
+        $brandId = app(BrandContext::class)->id();
+        $found = ($brandId === null ? $summary : $summary->where('brand_id', $brandId))->value('brand_id');
 
-        return $this->describe($subjectId)->brandId;
+        return is_string($found) ? $found : null;
     }
 
     /**

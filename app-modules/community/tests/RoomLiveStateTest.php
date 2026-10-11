@@ -73,7 +73,7 @@ function communityLiveUnreachable(): void
 }
 
 it('pushes room.locked and room.unlocked on the room channel, without the lock reason', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $spy = communityLiveSpy();
 
@@ -123,7 +123,7 @@ it('pushes room.closed when the event concludes and room.reopened when the clock
 });
 
 it('says the room is still locked when a locked room reopens', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create(['locked_at' => now(), 'closed_at' => now()]);
     $spy = communityLiveSpy();
 
@@ -135,7 +135,7 @@ it('says the room is still locked when a locked room reopens', function (): void
 });
 
 it('sends nothing for a change that is not a lock or a close', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $spy = communityLiveSpy();
 
@@ -145,7 +145,7 @@ it('sends nothing for a change that is not a lock or a close', function (): void
 });
 
 it('holds the room event until the caller\'s own transaction commits', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     Event::fake([RoomStateChanged::class]);
 
     $room = Room::factory()->create();
@@ -163,6 +163,7 @@ it('holds the room event until the caller\'s own transaction commits', function 
 // and an Octane worker may still hold another brand's Reverb credentials.
 it('signs a room change made without a resolved brand with the room brand\'s reverb app', function (): void {
     $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
     $room = Room::factory()->create();
 
     app(BrandBroadcasting::class)->useBrand(Brand::factory()->create());
@@ -178,7 +179,7 @@ it('signs a room change made without a resolved brand with the room brand\'s rev
 });
 
 it('treats subject_closed_at as the other clock: closed when it is set, still closed while either is set, reopened when both are clear', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $spy = communityLiveSpy();
 
@@ -251,7 +252,7 @@ it('pushes room.closed when a match finishes or is cancelled and room.reopened w
 });
 
 it('pushes room.mute.changed to the muted person\'s own user channel, with the reason they are owed', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $userId = (string) Str::ulid();
     $spy = communityLiveSpy();
@@ -270,7 +271,7 @@ it('pushes room.mute.changed to the muted person\'s own user channel, with the r
 });
 
 it('pushes the lift as muted false, and nothing when there was nothing to lift', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $userId = (string) Str::ulid();
 
@@ -290,7 +291,7 @@ it('pushes the lift as muted false, and nothing when there was nothing to lift',
 });
 
 it('reports the strongest mute still in force when a shorter one is added', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $userId = (string) Str::ulid();
     $moderator = (string) Str::ulid();
@@ -307,7 +308,7 @@ it('reports the strongest mute still in force when a shorter one is added', func
 });
 
 it('keeps the mute reason out of the domain event and off the room channel', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     Event::fake([MuteChanged::class]);
 
     $room = Room::factory()->create();
@@ -391,7 +392,7 @@ it('labels the room pushes with the room\'s kind (#428)', function (): void {
 // One answer to "what stops this viewer writing" for the push, the heartbeat
 // and the snapshot (S15-7); the observer asks it without a viewer.
 it('names what stops a writer: closed by the retention clock, then an ended subject (read-only), then locked, then a viewer who may not write', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
 
     $open = Room::factory()->create();
     $locked = Room::factory()->create(['locked_at' => now()]);
@@ -417,7 +418,7 @@ it('names what stops a writer: closed by the retention clock, then an ended subj
 });
 
 it('pushes a lock on a room whose subject has ended with the notice that still holds', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create(['subject_closed_at' => now()]);
     $spy = communityLiveSpy();
 
@@ -431,7 +432,7 @@ it('pushes a lock on a room whose subject has ended with the notice that still h
 // The desk's Action may run inside a larger transaction; if that rolls
 // back, nothing it described happened and nothing may have been pushed.
 it('sends no push for a lock, an unlock or a mute whose outer transaction rolls back', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     $room = Room::factory()->create();
     $userId = (string) Str::ulid();
     $spy = communityLiveSpy();
@@ -480,7 +481,7 @@ it('signs a mute change made without a resolved brand with the room brand\'s rev
 // The unlock and mute Actions dispatch inside DB::afterCommit, where a
 // listener that throws would surface to the desk that already committed.
 it('does not let a failing listener turn a committed mute or lift into an error', function (): void {
-    $this->withBrand();
+    $this->activateModule('community', $this->withBrand());
     Exceptions::fake();
     Event::listen(MuteChanged::class, function (): void {
         throw new RuntimeException('a listener broke');
@@ -496,4 +497,16 @@ it('does not let a failing listener turn a committed mute or lift into an error'
         ->and(RoomMute::query()->where('room_id', $room->id)->count())->toBe(1);
 
     Exceptions::assertReported(RuntimeException::class);
+});
+
+it('saves a close but pushes nothing for a brand whose community module is off (S3c L2)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $room = Room::factory()->create(['subject_id' => $eventId]);
+    $spy = communityLiveSpy();
+
+    event(new EventConcluded(eventId: $eventId, brandId: $brand->getKey(), concludedAt: '2026-10-18T20:00:00+00:00'));
+
+    expect($room->refresh()->closed_at)->not->toBeNull()
+        ->and($spy->sent)->toBe([]);
 });

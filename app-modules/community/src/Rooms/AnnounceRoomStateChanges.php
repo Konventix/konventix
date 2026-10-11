@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Konventix\Community\Enums\RoomTransition;
 use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Models\Room;
+use Konventix\Community\Providers\CommunityServiceProvider;
+use Konventix\Platform\Modules\ModuleGate;
 
 /**
  * Turns a change of `locked_at`, `closed_at` or `subject_closed_at` into
@@ -44,8 +46,10 @@ use Konventix\Community\Models\Room;
  * What the room refuses after the save (`notice`) is `RoomWriteState`'s
  * answer, the one every surface shares (S15-7). Registered in
  * `CommunityServiceProvider::boot()` with `Room::observe()`; not gated on
- * `community` — a room only exists for a brand that used the module, and
- * the paths that touch it are gated themselves.
+ * `community`: the state change itself is saved whatever the module says
+ * (`CloseRoomOnEventClosed` must close a switched-off brand's rooms), but
+ * nothing is *pushed* for a brand whose module is off, so no `room.closed`
+ * goes out and no broadcast is counted for a surface that no longer exists.
  */
 final class AnnounceRoomStateChanges
 {
@@ -69,7 +73,7 @@ final class AnnounceRoomStateChanges
             }
         }
 
-        if ($transitions === []) {
+        if ($transitions === [] || ! app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $room->brand_id)) {
             return;
         }
 
