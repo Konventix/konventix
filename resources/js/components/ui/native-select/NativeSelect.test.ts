@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { defineComponent, h, ref } from 'vue';
+import { renderToString } from '@vue/server-renderer';
+import { createSSRApp, defineComponent, h, ref } from 'vue';
 import NativeSelect from './NativeSelect.vue';
 
 /**
@@ -89,5 +90,100 @@ describe('NativeSelect', () => {
         expect(wrapper.find('select').element.value).toBe('b');
         await wrapper.find('select').setValue('a');
         expect(seen).toEqual(['a']);
+    });
+
+    it('applies v-model.number and .trim without leaking an attribute', async () => {
+        const count = ref<number | string>(1);
+        const text = ref('a');
+        const Host = defineComponent({
+            components: { NativeSelect },
+            setup: () => ({ count, text }),
+            template: `<div>
+                <NativeSelect id="n" v-model.number="count">
+                    <option value="1">one</option>
+                    <option value="2">two</option>
+                </NativeSelect>
+                <NativeSelect id="t" v-model.trim="text">
+                    <option value="a">a</option>
+                    <option value=" b ">b</option>
+                </NativeSelect>
+            </div>`,
+        });
+        const wrapper = mount(Host);
+
+        await wrapper.find('#n').setValue('2');
+        expect(count.value).toBe(2);
+        await wrapper.find('#t').setValue(' b ');
+        expect(text.value).toBe('b');
+        expect(wrapper.find('#n').attributes('modelmodifiers')).toBeUndefined();
+        expect(wrapper.find('#n').attributes('model-modifiers')).toBeUndefined();
+    });
+});
+
+/**
+ * compiler-ssr marks `selected` only on options written next to the v-model,
+ * not on options that arrive through a slot, so a server-rendered brand page
+ * showed the first option until hydration. NativeSelect marks the match
+ * itself on the server.
+ */
+describe('NativeSelect server rendering', () => {
+    const render = (template: string, setup: () => object) =>
+        renderToString(
+            createSSRApp(
+                defineComponent({ components: { NativeSelect }, setup, template }),
+            ),
+        );
+
+    it('marks the option of the bound value, numbers and null included', async () => {
+        const html = await render(
+            `<NativeSelect v-model="chosen">
+                <option :value="1">one</option>
+                <option :value="2">two</option>
+                <option :value="null">none</option>
+            </NativeSelect>`,
+            () => ({ chosen: 2 }),
+        );
+
+        expect(html).toMatch(/<option[^>]*value="2"[^>]*selected/);
+        expect(html).not.toMatch(/value="1"[^>]*selected/);
+
+        const none = await render(
+            `<NativeSelect v-model="chosen">
+                <option :value="1">one</option>
+                <option :value="null">none</option>
+            </NativeSelect>`,
+            () => ({ chosen: null }),
+        );
+
+        expect(none).toMatch(/<option[^>]*selected[^>]*>none/);
+        expect(none).not.toMatch(/<option[^>]*selected[^>]*>one/);
+    });
+
+    it('reaches options inside v-for fragments and optgroups, and multiple', async () => {
+        const html = await render(
+            `<NativeSelect v-model="chosen">
+                <optgroup label="g">
+                    <option v-for="n in items" :key="n" :value="n">{{ n }}</option>
+                </optgroup>
+            </NativeSelect>
+            <NativeSelect v-model="many" multiple>
+                <option v-for="n in items" :key="n" :value="n">m{{ n }}</option>
+            </NativeSelect>`,
+            () => ({ chosen: 3, many: [1, 3], items: [1, 2, 3] }),
+        );
+
+        expect(html).toMatch(/value="3"[^>]*selected[^>]*>3</);
+        expect(html).not.toMatch(/value="2"[^>]*selected/);
+        expect(html).toMatch(/value="1"[^>]*selected[^>]*>m1</);
+        expect(html).toMatch(/value="3"[^>]*selected[^>]*>m3</);
+    });
+
+    it('leaves a select without v-model unmarked', async () => {
+        const html = await render(
+            `<NativeSelect><option value="a">A</option></NativeSelect>`,
+            () => ({}),
+        );
+
+        expect(html).not.toContain('selected');
     });
 });

@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from "vue"
-import { computed, getCurrentInstance } from "vue"
+import type { HTMLAttributes, VNode, VNodeArrayChildren } from "vue"
+import {
+  cloneVNode,
+  computed,
+  Fragment,
+  getCurrentInstance,
+  h,
+  useSlots,
+  useSSRContext,
+} from "vue"
 import { cn } from "@/lib/utils"
 
 /*
@@ -13,11 +21,23 @@ import { cn } from "@/lib/utils"
   `v-model` keeps the typed option values (numbers, null) because the inner
   <select> uses Vue's own select model. Without `v-model` the select is left
   alone, so `:value` + `@change` callers keep working.
+
+  `v-model.number` / `.trim` work: `modelModifiers` is declared (so it never
+  lands on the <select> as an attribute) and Vue's emit applies the modifiers
+  to the value this component emits.
+
+  On the server only, the default slot's <option> VNodes are walked and the
+  one matching the bound value gets `selected`, because compiler-ssr marks
+  `selected` just on options written in the same template as the v-model, not
+  on options that arrive through a slot. The client is untouched: its own
+  vModelSelect selects on mount, and a client-side `selected` would only
+  fight it.
 */
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
   modelValue?: unknown
+  modelModifiers?: { number?: boolean; trim?: boolean }
   class?: HTMLAttributes["class"]
 }>()
 
@@ -38,6 +58,84 @@ function controlled(): boolean {
   return "modelValue" in passed || "model-value" in passed
 }
 
+const slots = useSlots()
+const serverRendering = useSSRContext() !== undefined
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === null || a === undefined || b === null || b === undefined) {
+    return (a ?? null) === (b ?? null)
+  }
+
+  if (typeof a === "object" || typeof b === "object") {
+    return false
+  }
+
+  return String(a) === String(b)
+}
+
+function optionValue(vnode: VNode): unknown {
+  const props = vnode.props ?? {}
+
+  if ("value" in props) {
+    return props.value
+  }
+
+  return typeof vnode.children === "string" ? vnode.children.trim() : undefined
+}
+
+function isChosen(vnode: VNode): boolean {
+  const bound = props.modelValue
+  const value = optionValue(vnode)
+
+  return Array.isArray(bound)
+    ? bound.some((entry) => sameValue(entry, value))
+    : sameValue(bound, value)
+}
+
+function withChildren(vnode: VNode, children: VNodeArrayChildren): VNode {
+  const copy = cloneVNode(vnode)
+
+  copy.children = children
+
+  return copy
+}
+
+function markSelected(nodes: VNodeArrayChildren): VNodeArrayChildren {
+  return nodes.map((node) => {
+    if (Array.isArray(node)) {
+      return markSelected(node)
+    }
+
+    if (typeof node !== "object" || node === null) {
+      return node
+    }
+
+    const vnode = node as VNode
+
+    if (vnode.type === Fragment && Array.isArray(vnode.children)) {
+      return withChildren(vnode, markSelected(vnode.children))
+    }
+
+    if (vnode.type === "optgroup" && Array.isArray(vnode.children)) {
+      return withChildren(vnode, markSelected(vnode.children))
+    }
+
+    if (vnode.type === "option" && isChosen(vnode)) {
+      return cloneVNode(vnode, { selected: true })
+    }
+
+    return vnode
+  })
+}
+
+const Options = () => {
+  const nodes = slots.default?.() ?? []
+
+  return serverRendering && controlled()
+    ? h(Fragment, markSelected(nodes))
+    : h(Fragment, nodes)
+}
+
 const classes = () =>
   cn(
     "h-9 w-full min-w-0 max-w-full truncate rounded-controls edge-controls border-input bg-surface px-3 text-sm text-text shadow-controls outline-none transition-[color,box-shadow]",
@@ -56,7 +154,7 @@ const classes = () =>
     data-slot="native-select"
     :class="classes()"
   >
-    <slot />
+    <Options />
   </select>
   <select
     v-else
