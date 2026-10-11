@@ -81,7 +81,7 @@ it('closes an event room an old pod created without its event id, and only that 
         ->and($match->refresh()->closed_at)->toBeNull();
 });
 
-it('does not close anything while community is off for the brand', function (): void {
+it('closes the rooms of an event that ends after community was switched off for the brand (#428)', function (): void {
     $brand = $this->withBrand();
 
     $eventId = (string) Str::ulid();
@@ -89,7 +89,7 @@ it('does not close anything while community is off for the brand', function (): 
 
     event(new EventConcluded(eventId: $eventId, brandId: $brand->getKey(), concludedAt: '2026-10-18T20:00:00+00:00'));
 
-    expect($room->refresh()->closed_at)->toBeNull();
+    expect($room->refresh()->closed_at?->toIso8601String())->toBe('2026-10-18T20:00:00+00:00');
 });
 
 it('keeps a match room\'s lines for 90 days and a competition room\'s for 30', function (): void {
