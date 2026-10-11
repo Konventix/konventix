@@ -690,5 +690,8 @@
     "Enter a date that is not in the past.": "Gib ein Datum ein, das nicht in der Vergangenheit liegt.",
     "Only an order that waits for a bank transfer has a deadline to extend.": "Nur bei einer Bestellung, die auf eine Überweisung wartet, lässt sich die Frist verlängern.",
     "The order could not be cancelled.": "Die Bestellung konnte nicht storniert werden.",
-    "Loading…": "Wird geladen …"
+    "Loading…": "Wird geladen …",
+    "New prepayment order :reference, :amount, due :date": "Neue Vorkasse-Bestellung :reference, :amount, fällig :date",
+    "New prepayment order :reference, :amount": "Neue Vorkasse-Bestellung :reference, :amount",
+    ":title. The order waits for a bank transfer; book the payment once the money has arrived.": ":title. Die Bestellung wartet auf eine Überweisung; buche die Zahlung, sobald das Geld eingegangen ist."
 }

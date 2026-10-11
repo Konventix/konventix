@@ -77,4 +77,10 @@ enum OperationsNoticeKind: string
      * operator settles it in the provider's dashboard.
      */
     case LegacyPaymentReversal = 'legacy-payment-reversal';
+
+    /**
+     * #359: a payer chose bank transfer, so a new order now waits for money
+     * that a person has to book. Informational; nothing is wrong.
+     */
+    case DeferredOrderPlaced = 'deferred-order-placed';
 }

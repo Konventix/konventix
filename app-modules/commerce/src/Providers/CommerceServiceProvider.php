@@ -62,6 +62,7 @@ use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
 use Konventix\Commerce\Listeners\MoveCouponReservationsOnWaitlistEntryConverted;
+use Konventix\Commerce\Listeners\NotifyOperatorsOnOrderSettlementDeferred;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentFailed;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
@@ -394,6 +395,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // placement (the invoice number is the payment reference) and the
         // payer is told how to pay — both off Commerce's own event.
         Event::listen(OrderSettlementDeferred::class, ConfirmDeferredSettlementOnOrderSettlementDeferred::class);
+        Event::listen(OrderSettlementDeferred::class, NotifyOperatorsOnOrderSettlementDeferred::class);
 
         // ADR-0048 point 3: the module that owns an event owns its mail —
         // a cart checkout's own confirmation, a failed payment explained to
