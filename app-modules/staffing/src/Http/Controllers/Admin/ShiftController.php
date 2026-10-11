@@ -78,7 +78,13 @@ final class ShiftController
 
         // Spec §5: without `manage-shift-roles` the roles must come back
         // exactly as stored — the editor then shows them read-only.
-        if (self::rolesChanged($model, $input)) {
+        // The version first: someone saving from a stale roster is told so,
+        // not that they may not change roles.
+        if (self::rolesChanged($model, $input) && ! Gate::allows(Permission::ManageShiftRoles->value)) {
+            if ($model->version !== (int) $validated['version']) {
+                throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
+            }
+
             Gate::authorize(Permission::ManageShiftRoles->value);
         }
 

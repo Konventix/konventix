@@ -242,3 +242,17 @@ it('lets a planner without manage-shift-roles edit a shift only while its roles 
     'without manage-shift-roles' => [['staffing.manage-shifts'], false],
     'with manage-shift-roles' => [['staffing.manage-shifts', 'staffing.manage-shift-roles'], true],
 ]);
+
+it('answers a stale version before the missing manage-shift-roles capability', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $planner] = staffingConsoleOperator($brand, ['platform.access-admin', 'staffing.view-roster', 'staffing.manage-shifts']);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/shifts/{$shift->id}";
+    $body = [...staffingInput($team->id, roles: [['name' => 'Runner', 'admissionRole' => 'crew', 'requiredHeadcount' => 1]])->toArray(), 'version' => $shift->version + 1];
+
+    $this->actingAs($planner)->put($url, $body)->assertSessionHasErrors('version');
+    $this->actingAs($planner)->put($url, [...$body, 'version' => $shift->version])->assertForbidden();
+});
