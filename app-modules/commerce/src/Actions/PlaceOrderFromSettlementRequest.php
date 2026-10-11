@@ -174,8 +174,8 @@ final class PlaceOrderFromSettlementRequest implements AuthorizesRows, Authorizi
             $order = new Order([
                 'settles_type' => self::SETTLES_REGISTRATION,
                 'settles_id' => $registrationId,
-                // #359 (R3): the registration's event, from the request's own bag.
-                'event_id' => OrderEventLink::eventIdFor([$bindingContext]),
+                // #359 (R3/R7): the registration's event, from Commerce's read model.
+                'event_id' => OrderEventLink::eventIdFor([$registrationId]),
                 'request_key' => $requestKey,
                 'payer_user_id' => $payerUserId,
                 // Snapshotted for every settlement kind (ADR-0048), not just

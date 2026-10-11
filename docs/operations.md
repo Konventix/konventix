@@ -298,9 +298,12 @@ processing activities must reflect whichever option is chosen.
 
 The 0.23.3 migration adds `orders.event_id` and its index only; it moves no
 data, so the deploy stays short on a large `orders` table. Run
+`vendor/bin/sail artisan registration:announce-standing` **first** (it fills
+Commerce's `commerce_registration_events` read model for registrations that
+predate it), then
 `vendor/bin/sail artisan commerce:backfill-order-events` once after the deploy
 (`--chunk=500` sets the batch size). It reads only Commerce's own registration
-order lines (`binding_context.event_id`) and writes in id-ordered chunks, one
+order lines (`settles_ref`, resolved through the `commerce_registration_events` read model) and writes in id-ordered chunks, one
 update per event, so no statement locks more than a chunk. It is safe to
 re-run: it only fills orders whose `event_id` is still empty. Orders whose
 lines predate the binding context, product-only orders and multi-event orders
@@ -456,7 +459,8 @@ the hand-run Eventula import, and since 0.9.1 Admission's
 `admission_registration_summaries`: the attendee list's ticket type and
 registration status; **run it once after the 0.9.1 deploy**, because until it
 has run, a ticket issued before 0.9.1 shows no type and no status in the
-list), `admission:announce-ownership` (door presence, and since
+list; and since 0.23.3 Commerce's `commerce_registration_events`, which
+`commerce:backfill-order-events` needs), `admission:announce-ownership` (door presence, and since
 #330 the ticket half of the competition gate),
 `identity:announce-social-identities`, `agenda:announce-items` (#364;
 `competition_pauses` from flagged programme items, and the tournament

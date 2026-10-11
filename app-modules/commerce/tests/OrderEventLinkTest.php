@@ -10,17 +10,21 @@ use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\RegistrationEvent;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Orders\OrderEventLink;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
+use Konventix\Registration\Events\RegistrationStandingAnnounced;
+use Konventix\Registration\Events\RegistrationSubmitted;
 
 /**
- * #359 (ruling R3): `orders.event_id`, derived from the registration lines'
- * own `binding_context` — Commerce never reads Registration or Event tables
- * (ADR-0004). Helper names prefixed `orderEventLink*` (process-global).
+ * #359 (rulings R3, R7): `orders.event_id`, derived from the registration
+ * lines' own references and Commerce's `commerce_registration_events` read
+ * model — Commerce never reads Registration or Event tables (ADR-0004) nor
+ * the `binding_context` bag (ADR-0066 D-CPL-06). Helper names prefixed `orderEventLink*` (process-global).
  */
 function orderEventLinkBrand(Brand $brand): Brand
 {
@@ -29,9 +33,24 @@ function orderEventLinkBrand(Brand $brand): Brand
     return $brand;
 }
 
+function orderEventLinkKnow(Brand $brand, string $registrationId, string $eventId): void
+{
+    event(new RegistrationSubmitted(
+        registrationId: $registrationId,
+        registrationTypeId: (string) Str::ulid(),
+        eventId: $eventId,
+        brandId: $brand->getKey(),
+        registrantUserId: (string) Str::ulid(),
+        settlement: 'invoice',
+        confirmationGate: 'none',
+        submittedAt: now()->toIso8601String(),
+    ));
+}
+
 function orderEventLinkPlaceLine(Brand $brand, string $payerId, string $eventId): string
 {
     $registrationId = (string) Str::ulid();
+    orderEventLinkKnow($brand, $registrationId, $eventId);
 
     app(PlaceRegistrationLineInCart::class)->handle(
         brandId: $brand->getKey(),
@@ -88,6 +107,7 @@ it('links a direct registration order to its event', function (): void {
     $brand = orderEventLinkBrand($this->withBrand());
     $registrationId = (string) Str::ulid();
     $eventId = (string) Str::ulid();
+    orderEventLinkKnow($brand, $registrationId, $eventId);
 
     event(new RegistrationSettlementRequested(
         registrationId: $registrationId,
@@ -111,43 +131,92 @@ it('links a direct registration order to its event', function (): void {
         termsDays: 14,
         requestedAt: now()->toIso8601String(),
         requestKey: $registrationId,
-        bindingContext: ['event_id' => $eventId, 'registration_id' => $registrationId],
+        bindingContext: ['registration_id' => $registrationId],
     ));
 
     expect(Order::withoutBrandScope()->sole()->event_id)->toBe($eventId);
 });
 
-it('derives the link from registration contexts only', function (): void {
-    $a = (string) Str::ulid();
-    $b = (string) Str::ulid();
+it('derives the link from the read model for the given registrations only', function (): void {
+    $brand = $this->withBrand();
+    [$r1, $r2, $r3, $unknown] = [(string) Str::ulid(), (string) Str::ulid(), (string) Str::ulid(), (string) Str::ulid()];
+    [$a, $b] = [(string) Str::ulid(), (string) Str::ulid()];
+    orderEventLinkKnow($brand, $r1, $a);
+    orderEventLinkKnow($brand, $r2, $a);
+    orderEventLinkKnow($brand, $r3, $b);
 
     expect(OrderEventLink::eventIdFor([]))->toBeNull()
-        ->and(OrderEventLink::eventIdFor([['event_id' => $a], ['event_id' => $a]]))->toBe($a)
-        ->and(OrderEventLink::eventIdFor([['event_id' => $a], ['event_id' => $b]]))->toBeNull()
-        ->and(OrderEventLink::eventIdFor([['event_id' => $a], null]))->toBeNull()
-        ->and(OrderEventLink::eventIdFor([['event_id' => $a], []]))->toBeNull();
+        ->and(OrderEventLink::eventIdFor([$r1, $r2, $r1]))->toBe($a)
+        ->and(OrderEventLink::eventIdFor([$r1, $r3]))->toBeNull()
+        ->and(OrderEventLink::eventIdFor([$r1, $unknown]))->toBeNull()
+        ->and(OrderEventLink::eventIdFor([$r1, null]))->toBeNull();
+});
+
+it('leaves an order unlinked while the read model does not know its registration', function (): void {
+    $brand = orderEventLinkBrand($this->withBrand());
+    $payer = (string) User::factory()->create()->getKey();
+    $registrationId = (string) Str::ulid();
+
+    app(PlaceRegistrationLineInCart::class)->handle(
+        brandId: $brand->getKey(),
+        registrantUserId: $payer,
+        registrationId: $registrationId,
+        requestKey: $registrationId,
+        lines: [['label' => 'Ticket', 'quantity' => 1, 'unit_amount_net' => '10.00', 'tax_class' => 'standard']],
+        bindingContext: ['event_id' => (string) Str::ulid(), 'registration_id' => $registrationId],
+    );
+
+    // The bag names an event, but Commerce does not read it.
+    expect(orderEventLinkCheckout($brand, $payer)->event_id)->toBeNull();
+});
+
+it('projects a registration to its event once, from submission and from the standing backfill', function (): void {
+    $brand = $this->withBrand();
+    $registrationId = (string) Str::ulid();
+    $eventId = (string) Str::ulid();
+
+    orderEventLinkKnow($brand, $registrationId, $eventId);
+    orderEventLinkKnow($brand, $registrationId, $eventId);
+
+    $row = RegistrationEvent::withoutBrandScope()->sole();
+    expect($row->registration_id)->toBe($registrationId)
+        ->and($row->event_id)->toBe($eventId)
+        ->and($row->brand_id)->toBe($brand->getKey());
+
+    $other = (string) Str::ulid();
+    $standingOnly = (string) Str::ulid();
+    event(new RegistrationStandingAnnounced($standingOnly, $other, $brand->getKey(), (string) Str::ulid(), true));
+    event(new RegistrationStandingAnnounced($standingOnly, $other, $brand->getKey(), (string) Str::ulid(), false));
+
+    expect(RegistrationEvent::withoutBrandScope()->count())->toBe(2)
+        ->and(RegistrationEvent::withoutBrandScope()->where('registration_id', $standingOnly)->value('event_id'))->toBe($other);
 });
 
 it('backfills existing orders from their registration lines and leaves the rest null', function (): void {
-    $this->withBrand();
+    $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $known = fn (?string $event = null): string => tap((string) Str::ulid(), fn (string $id) => orderEventLinkKnow($brand, $id, $event ?? $eventId));
+    $line = fn (Order $order, int $position, ?string $ref, string $kind = 'registration', ?array $bag = null) => OrderLine::factory()->forOrder($order)->create([
+        'position' => $position, 'settles_kind' => $kind, 'settles_ref' => $ref, 'binding_context' => $bag,
+    ]);
 
     $single = Order::factory()->create();
-    OrderLine::factory()->forOrder($single)->create(['position' => 1, 'settles_kind' => 'registration', 'binding_context' => ['event_id' => $eventId]]);
+    $line($single, 1, $known());
 
     $multi = Order::factory()->create();
-    OrderLine::factory()->forOrder($multi)->create(['position' => 1, 'settles_kind' => 'registration', 'binding_context' => ['event_id' => $eventId]]);
-    OrderLine::factory()->forOrder($multi)->create(['settles_kind' => 'registration', 'binding_context' => ['event_id' => (string) Str::ulid()], 'position' => 2]);
+    $line($multi, 1, $known());
+    $line($multi, 2, $known((string) Str::ulid()));
 
     $mixed = Order::factory()->create();
-    OrderLine::factory()->forOrder($mixed)->create(['position' => 1, 'settles_kind' => 'registration', 'binding_context' => ['event_id' => $eventId]]);
-    OrderLine::factory()->forOrder($mixed)->create(['position' => 2, 'settles_kind' => 'product']);
+    $line($mixed, 1, $known());
+    $line($mixed, 2, null, 'product');
 
-    $old = Order::factory()->create();
-    OrderLine::factory()->forOrder($old)->create(['position' => 1, 'settles_kind' => 'registration', 'binding_context' => null]);
+    // Unknown registration, even though its bag names the event: never read.
+    $unknown = Order::factory()->create();
+    $line($unknown, 1, (string) Str::ulid(), 'registration', ['event_id' => $eventId]);
 
     $productOnly = Order::factory()->create();
-    OrderLine::factory()->forOrder($productOnly)->create(['position' => 1, 'settles_kind' => 'product']);
+    $line($productOnly, 1, null, 'product');
 
     DB::table('orders')->update(['event_id' => null]);
 
@@ -158,7 +227,7 @@ it('backfills existing orders from their registration lines and leaves the rest 
     expect($event($single))->toBe($eventId)
         ->and($event($mixed))->toBe($eventId)
         ->and($event($multi))->toBeNull()
-        ->and($event($old))->toBeNull()
+        ->and($event($unknown))->toBeNull()
         ->and($event($productOnly))->toBeNull();
 
     // Idempotent: a re-run changes nothing, and never overwrites a set value.

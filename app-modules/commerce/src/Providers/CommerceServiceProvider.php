@@ -73,6 +73,7 @@ use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
 use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
+use Konventix\Commerce\Listeners\ProjectRegistrationEvent;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
@@ -159,6 +160,8 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
+use Konventix\Registration\Events\RegistrationStandingAnnounced;
+use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Events\WaitlistEntryConverted;
 use Konventix\Registration\Events\WaitlistOfferExpired;
 use Laravel\Pennant\Feature;
@@ -392,6 +395,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // guard can know a registration was used.
         Event::listen(AdmissionCheckedIn::class, ProjectCheckInOnAdmissionCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, UnprojectCheckInOnAdmissionCheckInCancelled::class);
+
+        // #359 (R7): which event a registration belongs to, so an order can
+        // be linked to its event without reading the binding-context bag.
+        // The announce event is projection-only (backfill).
+        Event::listen(RegistrationSubmitted::class, [ProjectRegistrationEvent::class, 'handleSubmitted']);
+        Event::listen(RegistrationStandingAnnounced::class, [ProjectRegistrationEvent::class, 'handleStandingAnnounced']);
 
         // #360: the issued-admission read model the POS page polls after a
         // booking. The announce event is projection-only (backfill).

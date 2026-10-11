@@ -245,10 +245,10 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         $order = new Order([
             'settles_type' => self::SETTLES_CART,
             'settles_id' => $cart->id,
-            // #359 (R3): the one event all registration lines share, else null.
+            // #359 (R3/R7): the one event all registration lines share, else null.
             'event_id' => OrderEventLink::eventIdFor(
                 $lines->filter(fn (CartLine $line): bool => $line->kind === CartLineKind::Registration)
-                    ->map(fn (CartLine $line): ?array => $line->binding_context),
+                    ->map(fn (CartLine $line): string => $line->ref_id),
             ),
             'request_key' => $cart->id,
             'payer_user_id' => $cart->payer_user_id,

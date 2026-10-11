@@ -12,10 +12,12 @@ use Konventix\Commerce\Orders\OrderEventLink;
  * Fills `orders.event_id` for orders placed before the column existed
  * (#359/#360, moved out of the migration by #450).
  *
- * Commerce's own data only: the `event_id` inside each registration order
- * line's `binding_context` (ADR-0066 D-CPL-06). Orders whose lines predate
- * that bag, product-only and multi-event orders stay null (ruling R3) —
- * there is no Registration/Event read here (ADR-0004).
+ * Commerce's own data only: each registration order line's `settles_ref`
+ * resolved through the `commerce_registration_events` read model (ruling R7);
+ * the `binding_context` bag is never read (ADR-0066 D-CPL-06). Run
+ * `registration:announce-standing` first so the read model knows registrations
+ * that predate it. Product-only, multi-event and unknown-registration orders
+ * stay null (ruling R3) — there is no Registration/Event read here (ADR-0004).
  *
  * Walks the orders by id in chunks and writes one UPDATE per event per
  * chunk, so no statement locks more than a chunk of rows. Idempotent: it only
@@ -40,19 +42,17 @@ final class BackfillOrderEvents extends Command
             ->chunkById($chunk, function ($orders) use (&$filled): void {
                 $ids = $orders->pluck('id')->all();
 
-                $contexts = DB::table('order_lines')
+                $registrationIds = DB::table('order_lines')
                     ->whereIn('order_id', $ids)
                     ->where('settles_kind', 'registration')
-                    ->get(['order_id', 'binding_context'])
+                    ->get(['order_id', 'settles_ref'])
                     ->groupBy('order_id')
-                    ->map(fn ($lines): array => $lines
-                        ->map(fn ($line): ?array => $line->binding_context === null ? null : json_decode((string) $line->binding_context, true))
-                        ->all());
+                    ->map(fn ($lines): array => $lines->pluck('settles_ref')->all());
 
                 $byEvent = [];
 
-                foreach ($contexts as $orderId => $orderContexts) {
-                    $eventId = OrderEventLink::eventIdFor($orderContexts);
+                foreach ($registrationIds as $orderId => $orderRegistrationIds) {
+                    $eventId = OrderEventLink::eventIdFor($orderRegistrationIds);
 
                     if ($eventId !== null) {
                         $byEvent[$eventId][] = $orderId;
