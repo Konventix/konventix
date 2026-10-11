@@ -33,6 +33,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\MyExpiredCartQuery;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
@@ -743,6 +744,34 @@ it('shares the hold length so pages can name it before anything is added', funct
 
     test()->get('/')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.holdMinutes', Cart::LIFETIME_MINUTES));
+});
+
+it('flags a recently expired cart on the cart page so it is not silently empty', function (): void {
+    $brand = cartCheckoutBrand();
+    $user = User::factory()->create();
+
+    // No cart at all: no flag.
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
+
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    $cart->forceFill(['status' => CartStatus::Expired, 'expires_at' => now()->subHour()])->save();
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', true));
+
+    // Old news is not news.
+    $cart->forceFill(['expires_at' => now()->subHours(MyExpiredCartQuery::RECENT_HOURS + 1)])->save();
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
+
+    // A fresh open cart replaces the notice.
+    $cart->forceFill(['expires_at' => now()->subHour()])->save();
+    app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
 });
 
 it('shares cart.count for a signed-in payer and zero otherwise', function (): void {

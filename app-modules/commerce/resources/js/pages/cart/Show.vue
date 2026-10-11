@@ -153,7 +153,10 @@ function choose(accountId: string): void {
  * hydration cannot mismatch.
  */
 const countdown = useCountdown(() => props.cart.expiresAt);
-const warningMinutes = WARNING_SECONDS / 60;
+// #182: the sweep may have closed the cart while the buyer was away.
+const lapsed = computed(
+    () => countdown.expired.value || props.cart.expiredRecently,
+);
 </script>
 
 <template>
@@ -176,7 +179,7 @@ const warningMinutes = WARNING_SECONDS / 60;
         -->
         <div role="status" class="text-sm">
             <p
-                v-if="countdown.expired.value"
+                v-if="lapsed"
                 class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 text-text shadow-surfaces-flat"
                 data-test="cart-expired"
             >
@@ -203,16 +206,16 @@ const warningMinutes = WARNING_SECONDS / 60;
                 data-test="cart-warning"
             >
                 {{
-                    $tChoice(
-                        '{1} Your cart expires in :count minute. Finish your purchase to keep your reservation.|[0,*] Your cart expires in :count minutes. Finish your purchase to keep your reservation.',
-                        warningMinutes,
+                    $t(
+                        'Your cart expires in less than :minutes minutes. Finish your purchase to keep your reservation.',
+                        { minutes: String(WARNING_SECONDS / 60) },
                     )
                 }}
             </p>
         </div>
 
         <p
-            v-if="cart.lines.length === 0 && !countdown.expired.value"
+            v-if="cart.lines.length === 0 && !lapsed"
             class="text-sm text-text-muted"
         >
             {{ $t('Your cart is empty.') }}
@@ -221,7 +224,7 @@ const warningMinutes = WARNING_SECONDS / 60;
             </Link>
         </p>
 
-        <template v-else-if="!countdown.expired.value">
+        <template v-else-if="!lapsed">
             <p
                 v-if="cart.expiresAt !== null"
                 class="text-sm text-text-muted"

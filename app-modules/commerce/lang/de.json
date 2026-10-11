@@ -650,7 +650,7 @@
     "Reserved for :minutes minutes once in your cart.": "Reserviert für :minutes Minuten, sobald es in deinem Warenkorb liegt.",
     "Your reservation has expired.": "Deine Reservierung ist abgelaufen.",
     "The items in your cart were released so others can get them. Add them to your cart again to continue; availability may have changed.": "Die Artikel in deinem Warenkorb wurden freigegeben, damit andere sie bekommen können. Lege sie erneut in den Warenkorb, um fortzufahren; die Verfügbarkeit kann sich geändert haben.",
-    "{1} Your cart expires in :count minute. Finish your purchase to keep your reservation.|[0,*] Your cart expires in :count minutes. Finish your purchase to keep your reservation.": "{1} Dein Warenkorb läuft in :count Minute ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten.|[0,*] Dein Warenkorb läuft in :count Minuten ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten.",
     "Reserved for you for": "Für dich reserviert:",
-    "The reservation cannot be extended.": "Die Reservierung lässt sich nicht verlängern."
+    "The reservation cannot be extended.": "Die Reservierung lässt sich nicht verlängern.",
+    "Your cart expires in less than :minutes minutes. Finish your purchase to keep your reservation.": "Dein Warenkorb läuft in weniger als :minutes Minuten ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten."
 }

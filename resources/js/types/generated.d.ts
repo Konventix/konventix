@@ -476,6 +476,7 @@ declare namespace Konventix {
                 readonly droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
                 readonly acceptsCodes: boolean;
                 readonly zeroTotal: boolean;
+                readonly expiredRecently: boolean;
             };
             export type CartLineData = {
                 readonly id: string;

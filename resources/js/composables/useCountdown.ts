@@ -45,15 +45,17 @@ export function useCountdown(
     function tick(): void {
         const target = toValue(expiresAt);
 
-        remainingSeconds.value =
-            target === null || target === undefined
-                ? null
-                : Math.max(
-                      0,
-                      Math.ceil(
-                          (new Date(target).getTime() - Date.now()) / 1000,
-                      ),
-                  );
+        if (target === null || target === undefined) {
+            remainingSeconds.value = null;
+            stop();
+
+            return;
+        }
+
+        remainingSeconds.value = Math.max(
+            0,
+            Math.ceil((new Date(target).getTime() - Date.now()) / 1000),
+        );
     }
 
     function stop(): void {
@@ -66,7 +68,11 @@ export function useCountdown(
     function start(): void {
         tick();
 
-        if (timer === null && remainingSeconds.value !== 0) {
+        if (
+            timer === null &&
+            remainingSeconds.value !== null &&
+            remainingSeconds.value !== 0
+        ) {
             timer = setInterval(() => {
                 tick();
 
