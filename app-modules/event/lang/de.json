@@ -62,6 +62,7 @@
     "Empty = 00:00. Times before 12:00 mean the night after this day (03:00 = 3 a.m. after the date).": "Leer = 00:00. Zeiten vor 12:00 meinen die Nacht nach diesem Tag (03:00 = 3 Uhr morgens nach dem Datum).",
     "Ends at": "Endet um",
     "Ends on": "Endet am",
+    "Cash desk": "Kasse",
     "Entrance": "Einlass",
     "Entrance latitude": "Breitengrad des Eingangs",
     "Entrance longitude": "Längengrad des Eingangs",

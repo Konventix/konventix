@@ -12,6 +12,7 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Throwable;
 
 /**
  * How long an unpaid order stays payable, for every kind of order there is
@@ -204,6 +205,44 @@ final class PaymentWindow
 
         return now($this->brandTimezone->handle($order->brand_id))->toDateString()
             > $order->settlement_due_on->toDateString();
+    }
+
+    /**
+     * Today's date (Y-m-d) in the brand's own calendar — the console's
+     * booking dialog prefills the received date with it (#359).
+     */
+    public function brandToday(string $brandId): string
+    {
+        return now($this->brandTimezone->handle($brandId))->toDateString();
+    }
+
+    /**
+     * The instant a booked payment "arrived" when the operator names only a
+     * day: now for the brand's today, noon of that day in the brand's zone
+     * otherwise. Null for a day that is not a date or lies in the brand's
+     * future (#359).
+     */
+    public function receivedAtOn(string $brandId, string $date): ?CarbonInterface
+    {
+        $zone = $this->brandTimezone->handle($brandId);
+
+        try {
+            $day = Carbon::createFromFormat('!Y-m-d', $date, $zone);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if ($day->toDateString() !== $date) {
+            return null;
+        }
+
+        $today = now($zone);
+
+        if ($day->toDateString() > $today->toDateString()) {
+            return null;
+        }
+
+        return $day->toDateString() === $today->toDateString() ? $today : $day->setTime(12, 0);
     }
 
     /**

@@ -26,5 +26,7 @@ final class PaymentSnapshotData extends Data
         public readonly string $paidAt,
         public readonly string $provider,
         public readonly ?string $paymentReference,
+        // #359: the `PaymentMethod` value a person booked, null for PSP money.
+        public readonly ?string $method = null,
     ) {}
 }

@@ -13,6 +13,7 @@ use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Coupons\PricedCart;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\CartCheckedOut;
@@ -24,6 +25,7 @@ use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Orders\OrderEventLink;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
 use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
@@ -243,6 +245,11 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         $order = new Order([
             'settles_type' => self::SETTLES_CART,
             'settles_id' => $cart->id,
+            // #359 (R3/R7): the one event all registration lines share, else null.
+            'event_id' => OrderEventLink::eventIdFor(
+                $lines->filter(fn (CartLine $line): bool => $line->kind === CartLineKind::Registration)
+                    ->map(fn (CartLine $line): string => $line->ref_id),
+            ),
             'request_key' => $cart->id,
             'payer_user_id' => $cart->payer_user_id,
             // ADR-0048: a cart order needs a billing party too — always the

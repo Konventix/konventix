@@ -6,7 +6,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
-use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\ConnectSettlementAccount;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -204,7 +203,7 @@ it('names the provider and the account on the settlement events', function (): v
 
     Event::fake([OrderPaid::class, PaymentReceived::class]);
 
-    app(BookManualPayment::class)->handle($manualOrder);
+    commerceBookPayment($manualOrder);
 
     Event::assertDispatched(
         OrderPaid::class,

@@ -12,9 +12,13 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Admission\Events\AdmissionIssued;
+use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
+use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Commerce\Console\BackfillOrderEvents;
 use Konventix\Commerce\Console\BrandsWithoutPayment;
 use Konventix\Commerce\Console\CancelUnpaidReversals;
 use Konventix\Commerce\Console\ExpireCartsCommand;
@@ -62,11 +66,14 @@ use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
 use Konventix\Commerce\Listeners\MoveCouponReservationsOnWaitlistEntryConverted;
+use Konventix\Commerce\Listeners\NotifyOperatorsOnOrderSettlementDeferred;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentFailed;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
+use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
+use Konventix\Commerce\Listeners\ProjectRegistrationEvent;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
@@ -153,6 +160,8 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
+use Konventix\Registration\Events\RegistrationStandingAnnounced;
+use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Events\WaitlistEntryConverted;
 use Konventix\Registration\Events\WaitlistOfferExpired;
 use Laravel\Pennant\Feature;
@@ -231,6 +240,15 @@ class CommerceServiceProvider extends ModuleServiceProvider
     private function configureRateLimiting(): void
     {
         RateLimiter::for(WebhookThrottle::LIMITER, fn (Request $request): Limit => app(WebhookThrottle::class)->limit($request));
+
+        // The door cash desk (#360): 120 requests a minute per signed-in person (search,
+        // booking and reload share it at a busy desk); its own bucket, so the desk
+        // and the scanner never starve each other.
+        RateLimiter::for('commerce-pos', static fn (Request $request): Limit => Limit::perMinute(120)
+            ->by('commerce-pos:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        RateLimiter::for('commerce-pos-poll', static fn (Request $request): Limit => Limit::perMinute(240)
+            ->by('commerce-pos-poll:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
         RateLimiter::for('coupon-apply', static fn (Request $request): array => [
             Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
@@ -378,6 +396,18 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionCheckedIn::class, ProjectCheckInOnAdmissionCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, UnprojectCheckInOnAdmissionCheckInCancelled::class);
 
+        // #359 (R7): which event a registration belongs to, so an order can
+        // be linked to its event without reading the binding-context bag.
+        // The announce event is projection-only (backfill).
+        Event::listen(RegistrationSubmitted::class, [ProjectRegistrationEvent::class, 'handleSubmitted']);
+        Event::listen(RegistrationStandingAnnounced::class, [ProjectRegistrationEvent::class, 'handleStandingAnnounced']);
+
+        // #360: the issued-admission read model the POS page polls after a
+        // booking. The announce event is projection-only (backfill).
+        Event::listen(AdmissionIssued::class, [ProjectIssuedAdmission::class, 'handleIssued']);
+        Event::listen(AdmissionOwnershipAnnounced::class, [ProjectIssuedAdmission::class, 'handleAnnounced']);
+        Event::listen(AdmissionRevoked::class, [ProjectIssuedAdmission::class, 'handleRevoked']);
+
         // ADR-0048: a paid order gets its Rechnung the moment it is paid —
         // card-paid registrations and every cart order got no document
         // before this.
@@ -394,6 +424,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // placement (the invoice number is the payment reference) and the
         // payer is told how to pay — both off Commerce's own event.
         Event::listen(OrderSettlementDeferred::class, ConfirmDeferredSettlementOnOrderSettlementDeferred::class);
+        Event::listen(OrderSettlementDeferred::class, NotifyOperatorsOnOrderSettlementDeferred::class);
 
         // ADR-0048 point 3: the module that owns an event owns its mail —
         // a cart checkout's own confirmation, a failed payment explained to
@@ -584,7 +615,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // sweep that silently fails to register would look like "no invoices
         // are overdue" rather than like a bug.
         if ($this->app->runningInConsole()) {
-            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class]);
+            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -1578,6 +1609,16 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerSlots(): void
     {
+        // The Event dashboard's money card (#92): fetches its own numbers from
+        // `CommerceStatsController` and renders nothing without `ViewOrders`.
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'event.admin.dashboard',
+            module: 'commerce',
+            component: 'commerce/EventRevenueCard',
+            props: [],
+            order: 30,
+        );
+
         $this->app->make(SlotRegistry::class)->add(
             slot: 'registration.mine.show',
             module: 'commerce',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import RegistrationController from '@/actions/Konventix/Registration/Http/Controllers/RegistrationController';
 import Heading from '@/components/Heading.vue';
@@ -70,6 +70,7 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+const page = usePage();
 
 /** Invoice settlement legally needs the recipient's postal address. */
 const needsBillingAddress = props.settlement === 'invoice';
@@ -236,6 +237,19 @@ const consentRequired = props.consentSlots.some(
                         name="acceptedLegalTexts"
                         :value="acceptedLegalTexts ? '1' : '0'"
                     />
+
+                    <p class="text-sm text-text-muted" data-test="hold-hint">
+                        {{
+                            $t(
+                                'Reserved for :minutes minutes once in your cart.',
+                                {
+                                    minutes: String(
+                                        page.props.cart.holdMinutes,
+                                    ),
+                                },
+                            )
+                        }}
+                    </p>
 
                     <div
                         class="flex items-center gap-4 border-t border-border pt-4"

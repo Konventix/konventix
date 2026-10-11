@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement;
 
+use Konventix\Commerce\Enums\PaymentMethod;
+use Konventix\Commerce\Models\SettlementAccount;
+
 /**
  * The human-readable settlement label a paid invoice and its mail print
  * (ADR-0048) — `OrderPaid::settlementMethod` is the provider's own scalar
@@ -21,6 +24,29 @@ namespace Konventix\Commerce\Settlement;
  */
 final class ProviderLabels
 {
+    /**
+     * The providers a person settles by hand (ADR-0071): the console's
+     * awaiting-settlement filter offers exactly these.
+     *
+     * @return list<string>
+     */
+    public static function deferredProviders(): array
+    {
+        return SettlementAccount::DEFERRED_PROVIDERS;
+    }
+
+    /**
+     * The provider label, followed by the booked method where there is one
+     * (#359): "Bank transfer / manual – Cash".
+     */
+    public static function labelWithMethod(string $provider, ?string $method): string
+    {
+        $label = self::labelFor($provider);
+        $booked = $method === null ? null : PaymentMethod::tryFrom($method);
+
+        return $booked === null ? $label : $label.' – '.$booked->label();
+    }
+
     public static function labelFor(string $provider): string
     {
         return match ($provider) {

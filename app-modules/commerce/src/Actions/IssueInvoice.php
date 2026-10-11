@@ -144,8 +144,9 @@ final class IssueInvoice implements AuthorizesRows, AuthorizingAction
 
             if ($paid !== null) {
                 $attributes['paid_at'] = $paid->paidAt;
-                $attributes['paid_via'] = $this->locales->within($locale, fn (): string => ProviderLabels::labelFor($paid->provider));
+                $attributes['paid_via'] = $this->locales->within($locale, fn (): string => ProviderLabels::labelWithMethod($paid->provider, $paid->method));
                 $attributes['paid_provider'] = $paid->provider;
+                $attributes['paid_method'] = $paid->method;
                 $attributes['payment_reference'] = $paid->paymentReference;
             }
 

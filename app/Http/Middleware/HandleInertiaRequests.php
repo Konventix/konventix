@@ -246,6 +246,8 @@ class HandleInertiaRequests extends Middleware
             // service resolved through `app()`).
             'cart' => [
                 'count' => app(CartSummary::class)->countFor($request),
+                // #182: the hold's length, shown before anything is added.
+                'holdMinutes' => app(CartSummary::class)->holdMinutes(),
             ],
             // What the visitor decided about storage on their device
             // (slice 21b), and what each module declares it stores — the

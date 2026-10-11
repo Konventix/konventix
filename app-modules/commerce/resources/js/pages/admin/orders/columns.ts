@@ -19,6 +19,19 @@ import { repaymentDeadline, reversalKindLabel } from './reversals';
 
 export type OrderRow = {
     id: string;
+    /** The short order reference the payer says at the desk (#359). */
+    reference: string;
+    /** Who owes the order; named only in the awaiting-settlement view. */
+    payerName: string | null;
+    /** The pending deferred payment's provider (#359, awaiting-settlement view). */
+    pendingProvider: string | null;
+    pendingProviderLabel: string | null;
+    /** Calendar date (Y-m-d) the transfer or door payment is due. */
+    settlementDueOn: string | null;
+    /** When the payer was last reminded (ISO instant), or null. */
+    remindedAt: string | null;
+    /** Whole days past the due day in the brand's calendar; 0 when not overdue. */
+    daysOverdue: number;
     settlesType: string;
     settlesId: string;
     status: string;
@@ -27,8 +40,14 @@ export type OrderRow = {
     totalGross: string;
     taxTreatment: string;
     provider: string | null;
+    /** The provider's label and the booked method, if any (#359). */
+    providerLabel: string | null;
+    method: string | null;
+    methodLabel: string | null;
     /** #295: the predecessor system a hand-copied order was paid in. */
     legacySource: string | null;
+    /** Today in the brand's own calendar — the booking dialog's default day (#359). */
+    brandToday: string;
     reversals: OrderReversal[];
     unappliedPayment: UnappliedPayment | null;
     paidAt: string | null;
@@ -130,9 +149,16 @@ export function orderColumns(): ColumnDef<OrderListRow>[] {
                 );
             },
         }),
-        col.text<OrderListRow>('provider', {
+        col.custom<OrderListRow>('provider', {
             label: trans('Provider'),
-            muted: true,
+            cell: (row) =>
+                h(
+                    'span',
+                    { class: 'text-text-muted' },
+                    [row.providerLabel, row.methodLabel]
+                        .filter((part) => part !== null)
+                        .join(' · '),
+                ),
         }),
         col.custom<OrderListRow>('totalGross', {
             label: trans('Total'),
@@ -267,4 +293,60 @@ export function reversalColumn(): ColumnDef<OrderListRow> {
             return h('div', { class: 'flex flex-col gap-2' }, entries);
         },
     });
+}
+
+/**
+ * The awaiting-settlement view's columns (#359): what an operator needs to
+ * chase a pending transfer or door payment, overdue first. The due day is a
+ * calendar date, printed as one (a deadline that moves with the reader is a
+ * bug). The event is not shown: Commerce holds no event name (ADR-0004), only
+ * the id on the order.
+ */
+export function awaitingSettlementColumns(): ColumnDef<OrderListRow>[] {
+    return [
+        col.primary<OrderListRow>('reference', {
+            label: trans('Order reference'),
+            href: (row) => showOrder(row.id),
+        }),
+        col.custom<OrderListRow>('payerName', {
+            label: trans('Buyer'),
+            cell: (row) => h('span', {}, row.payerName ?? '—'),
+        }),
+        col.money<OrderListRow>('totalGross', {
+            label: trans('Amount'),
+            sortable: true,
+            sortKey: 'total_gross',
+            currency: (row) => row.currency,
+        }),
+        col.custom<OrderListRow>('pendingProvider', {
+            label: trans('Provider'),
+            cell: (row) =>
+                h(
+                    'span',
+                    { class: 'text-text-muted' },
+                    row.pendingProviderLabel ?? '—',
+                ),
+        }),
+        col.custom<OrderListRow>('settlementDueOn', {
+            label: trans('Due'),
+            sortable: true,
+            sortKey: 'settlement_due_on',
+            cell: (row) =>
+                h(
+                    'span',
+                    { class: 'whitespace-nowrap' },
+                    formatCalendarDate(row.settlementDueOn) || '—',
+                ),
+        }),
+        col.custom<OrderListRow>('daysOverdue', {
+            label: trans('Days overdue'),
+            align: 'right',
+            cell: (row) =>
+                row.daysOverdue > 0
+                    ? h(Badge, { variant: 'destructive' }, () =>
+                          String(row.daysOverdue),
+                      )
+                    : h('span', { class: 'tabular-nums text-text-muted' }, '0'),
+        }),
+    ];
 }

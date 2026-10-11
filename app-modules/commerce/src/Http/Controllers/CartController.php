@@ -48,6 +48,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Queries\CartVariantsQuery;
 use Konventix\Commerce\Queries\MyCartQuery;
+use Konventix\Commerce\Queries\MyExpiredCartQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
@@ -211,6 +212,8 @@ final class CartController
                 $available,
                 $acceptsCodes,
                 $cart === null || $priced === null ? [] : $this->droppedNotice($request, $cart, $priced),
+                // #182: a buyer back after the sweep sees why, not an empty cart.
+                $cart === null && $this->dispatcher->query(MyExpiredCartQuery::class)->exists(),
             )->toArray(),
         ]);
     }

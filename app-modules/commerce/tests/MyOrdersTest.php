@@ -7,10 +7,13 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 
@@ -167,4 +170,53 @@ it('keeps a working pay link on a reversed cart order, past the checkout hold', 
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('payable', true)
             ->where('refusalReason', null));
+});
+
+it('names provider, method and reference on a paid order, but not an unapplied payment on a cancelled one (#359)', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+
+    $paid = Order::factory()->forPayer($me->getKey())->paid()->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $paid->getKey(), 'provider' => 'on_site', 'method' => PaymentMethod::Cash, 'reference' => 'Quittung 7',
+    ]);
+    $cancelled = Order::factory()->forPayer($me->getKey())->create(['status' => OrderStatus::Cancelled]);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $cancelled->getKey(), 'provider' => 'manual', 'method' => PaymentMethod::BankTransfer,
+    ]);
+
+    $this->actingAs($me)
+        ->get('/my/orders/'.$paid->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('order.paymentProviderLabel', ProviderLabels::labelFor('on_site'))
+            ->where('order.paymentMethodLabel', PaymentMethod::Cash->label())
+            ->where('order.paymentReference', 'Quittung 7'));
+
+    $this->actingAs($me)
+        ->get('/my/orders/'.$cancelled->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('order.paymentProviderLabel', null)
+            ->where('order.paymentMethodLabel', null));
+});
+
+it('takes provider and method from the same latest settling payment (#359)', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+
+    $order = Order::factory()->forPayer($me->getKey())->paid()->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->getKey(), 'provider' => 'manual', 'method' => PaymentMethod::Cash, 'received_at' => now()->subDay(),
+    ]);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->getKey(), 'provider' => 'stripe', 'method' => null, 'received_at' => now(),
+    ]);
+
+    $this->actingAs($me)
+        ->get('/my/orders/'.$order->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('order.paymentProviderLabel', 'Stripe')
+            ->where('order.paymentMethodLabel', null));
 });

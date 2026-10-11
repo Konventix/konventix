@@ -16,6 +16,7 @@ use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventUnpublished;
+use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Models\Event as EventModel;
 use Konventix\Event\Models\EventDay;
@@ -186,17 +187,41 @@ it('re-emits an empty day set for an event that has none, because that is its cu
     Event::assertDispatched(EventDaysChanged::class, fn (EventDaysChanged $e): bool => $e->days === []);
 });
 
-it('does not re-emit VenueAssigned for a venue that is not primary', function (): void {
+it('re-emits VenueAssigned for secondary venues too, the primary last', function (): void {
     $this->withBrand();
     $event = EventModel::factory()->create();
     $secondary = Venue::factory()->create();
+    $primary = Venue::factory()->create();
+    app(AssignVenue::class)->handle($event, $primary, isPrimary: true);
     app(AssignVenue::class)->handle($event, $secondary, isPrimary: false);
 
     Event::fake([EventRescheduled::class, EventDetailsUpdated::class, VenueAssigned::class]);
 
     $this->artisan('event:replay-details', ['--event' => $event->id])->assertSuccessful();
 
-    Event::assertNotDispatched(VenueAssigned::class);
+    Event::assertDispatchedTimes(VenueAssigned::class, 2);
+    Event::assertDispatched(VenueAssigned::class, fn (VenueAssigned $e): bool => $e->venueId === $secondary->id && $e->isPrimary === false);
+    Event::assertDispatched(VenueAssigned::class, fn (VenueAssigned $e): bool => $e->venueId === $primary->id && $e->isPrimary === true);
+});
+
+it('closes each event\'s venues with the full venue id set so read models can prune (#452)', function (): void {
+    $this->withBrand();
+    $event = EventModel::factory()->create();
+    $bare = EventModel::factory()->create();
+    $primary = Venue::factory()->create();
+    $secondary = Venue::factory()->create();
+    app(AssignVenue::class)->handle($event, $primary, isPrimary: true);
+    app(AssignVenue::class)->handle($event, $secondary, isPrimary: false);
+
+    Event::fake([EventRescheduled::class, EventDetailsUpdated::class, VenueAssigned::class, EventVenuesReplayed::class]);
+
+    $this->artisan('event:replay-details')->assertSuccessful();
+
+    Event::assertDispatchedTimes(EventVenuesReplayed::class, 2);
+    Event::assertDispatched(EventVenuesReplayed::class, fn (EventVenuesReplayed $e): bool => $e->eventId === $event->id
+        && $e->brandId === $event->brand_id
+        && collect($e->venueIds)->sort()->values()->all() === collect([$primary->id, $secondary->id])->sort()->values()->all());
+    Event::assertDispatched(EventVenuesReplayed::class, fn (EventVenuesReplayed $e): bool => $e->eventId === $bare->id && $e->venueIds === []);
 });
 
 /**

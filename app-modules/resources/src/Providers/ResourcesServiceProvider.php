@@ -16,6 +16,10 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventVenuesReplayed;
+use Konventix\Event\Events\VenueAssigned;
+use Konventix\Event\Events\VenueUnassigned;
+use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubLink;
@@ -61,6 +65,7 @@ use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
 use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
 use Konventix\Resources\Listeners\ProjectAdmission;
+use Konventix\Resources\Listeners\ProjectEventVenue;
 use Konventix\Resources\Listeners\ProjectEventWindow;
 use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
 use Konventix\Resources\Listeners\ReleaseBookingOnAdmissionRevoked;
@@ -261,6 +266,17 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerSlots(): void
     {
         $slots = $this->app->make(SlotRegistry::class);
+
+        // The Event dashboard's seating card (#92): fetches its own numbers
+        // from `PlanStatsController` and renders nothing without
+        // `ViewResources` or without a published plan.
+        $slots->add(
+            slot: 'event.admin.dashboard',
+            module: 'resources',
+            component: 'resources/EventSeatsCard',
+            props: [],
+            order: 40,
+        );
 
         $slots->add(
             slot: 'registration.type-editor.seating-fields',
@@ -469,6 +485,12 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(EventCreated::class, [ProjectEventWindow::class, 'handleCreated']);
         Event::listen(EventRescheduled::class, [ProjectEventWindow::class, 'handleRescheduled']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventWindow::class, 'handleDetailsUpdated']);
+
+        // The event's venues, for the plan dialog's venue select (#378).
+        Event::listen(VenueAssigned::class, [ProjectEventVenue::class, 'handleAssigned']);
+        Event::listen(VenueUnassigned::class, [ProjectEventVenue::class, 'handleUnassigned']);
+        Event::listen(VenueUpdated::class, [ProjectEventVenue::class, 'handleUpdated']);
+        Event::listen(EventVenuesReplayed::class, [ProjectEventVenue::class, 'handleReplayed']);
 
         // Admissions, for the seat-per-ticket picker (#292 §6.1). Ungated:
         // a read model stays current whether or not a brand seats anybody.

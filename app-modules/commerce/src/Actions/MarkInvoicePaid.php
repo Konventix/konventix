@@ -57,8 +57,9 @@ final class MarkInvoicePaid implements AuthorizesRows, AuthorizingAction
 
             $locked->forceFill([
                 'paid_at' => $paid->paidAt,
-                'paid_via' => $this->locales->within($locked->locale, fn (): string => ProviderLabels::labelFor($paid->provider)),
+                'paid_via' => $this->locales->within($locked->locale, fn (): string => ProviderLabels::labelWithMethod($paid->provider, $paid->method)),
                 'paid_provider' => $paid->provider,
+                'paid_method' => $paid->method,
                 'payment_reference' => $paid->paymentReference,
             ])->save();
 

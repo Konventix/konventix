@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -153,4 +155,93 @@ it('tells the event desk why a type is not offered, when it opens and where to e
         ->and($rows[$open->id]['offer'])->toBe('offered')
         ->and($rows[$open->id]['salesStart'])->toBeNull()
         ->and($rows[$link->id]['editUrl'])->toEndWith('/admin/registration-types/'.$link->id.'/edit');
+});
+
+it('reads a two-quota type by its tightest quota instead of summing the quotas (#92)', function (): void {
+    [, $admin] = registrationStatsOperator();
+
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+
+    $hall = Quota::factory()->withCapacity(100)->consumed(2)->create();
+    $tier = Quota::factory()->withCapacity(5)->consumed(2)->create();
+
+    $type = RegistrationType::factory()->forEvent($eventId)->create();
+    $type->quotas()->attach([$hall->id, $tier->id]);
+
+    Registration::factory()->forType($type)->count(2)->create(['status' => RegistrationStatus::Confirmed]);
+    Registration::factory()->forType($type)->create(['status' => RegistrationStatus::Cancelled]);
+
+    $this->actingAs($admin)
+        ->get("http://admin.regstats.test/admin/events/{$eventId}/registration-stats")
+        ->assertOk()
+        ->assertJsonFragment([
+            'id' => $type->id,
+            'sold' => 2,
+            'capacity' => 5,
+            'remaining' => 3,
+        ]);
+});
+
+it('builds the sales curve per day in the brand timezone with gaps filled and a running total (#92)', function (): void {
+    [, $admin] = registrationStatsOperator();
+
+    $brand = $this->withBrand();
+    BrandMailSettings::factory()->create(['brand_id' => $brand->id, 'timezone' => 'Europe/Berlin']);
+    Carbon::setTestNow('2026-03-13 10:00:00');
+    $eventId = (string) Str::ulid();
+
+    $type = RegistrationType::factory()->forEvent($eventId)->create();
+
+    // 23:30 UTC on the 10th is 00:30 on the 11th in Berlin (UTC+1).
+    foreach (['2026-03-10 22:30:00', '2026-03-10 23:30:00', '2026-03-12 08:00:00'] as $at) {
+        Registration::factory()->forType($type)->create([
+            'status' => RegistrationStatus::Confirmed,
+            'confirmed_at' => Carbon::parse($at, 'UTC'),
+        ]);
+    }
+    // Not confirmed: never on the curve.
+    Registration::factory()->forType($type)->create(['status' => RegistrationStatus::Submitted]);
+
+    $curve = $this->actingAs($admin)
+        ->get("http://admin.regstats.test/admin/events/{$eventId}/registration-stats")
+        ->assertOk()
+        ->json('salesCurve');
+
+    expect($curve['timezone'])->toBe('Europe/Berlin')
+        ->and($curve['days'])->toBe([
+            ['date' => '2026-03-10', 'count' => 1, 'total' => 1],
+            ['date' => '2026-03-11', 'count' => 1, 'total' => 2],
+            ['date' => '2026-03-12', 'count' => 1, 'total' => 3],
+            ['date' => '2026-03-13', 'count' => 0, 'total' => 3],
+        ]);
+
+    Carbon::setTestNow();
+});
+
+it('starts the curve at the first sales window and leaves it empty before the first sale (#92)', function (): void {
+    [, $admin] = registrationStatsOperator();
+
+    $this->withBrand();
+    Carbon::setTestNow('2026-03-13 10:00:00');
+    $eventId = (string) Str::ulid();
+
+    $type = RegistrationType::factory()->forEvent($eventId)->salesWindow(start: '2026-03-11 12:00:00')->create();
+
+    $url = "http://admin.regstats.test/admin/events/{$eventId}/registration-stats";
+
+    expect($this->actingAs($admin)->get($url)->assertOk()->json('salesCurve.days'))->toBe([]);
+
+    $this->withBrand();
+    Registration::factory()->forType($type)->create([
+        'status' => RegistrationStatus::Confirmed,
+        'confirmed_at' => Carbon::parse('2026-03-12 09:00:00', 'UTC'),
+    ]);
+
+    $days = $this->actingAs($admin)->get($url)->assertOk()->json('salesCurve.days');
+
+    expect(collect($days)->pluck('date')->all())->toBe(['2026-03-11', '2026-03-12', '2026-03-13'])
+        ->and(collect($days)->pluck('total')->all())->toBe([0, 1, 1]);
+
+    Carbon::setTestNow();
 });

@@ -63,4 +63,27 @@ trait ChecksConsoleBrand
 
         return true;
     }
+
+    /**
+     * A list of brand ULIDs (the bulk Actions' argument): non-empty, and every
+     * one inside the resolved console scope.
+     */
+    private function mayActOnBrands(Actor $actor, mixed $brandIds): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        if (! is_array($brandIds) || $brandIds === []) {
+            return false;
+        }
+
+        foreach ($brandIds as $brandId) {
+            if (! is_string($brandId) || ! $this->mayActOnBrand($actor, $brandId)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

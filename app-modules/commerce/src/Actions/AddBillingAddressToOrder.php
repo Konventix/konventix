@@ -133,7 +133,8 @@ final class AddBillingAddressToOrder implements AuthorizesRows, AuthorizingActio
                     paid: new PaymentSnapshotData(
                         paidAt: ($locked->paid_at ?? now())->toIso8601String(),
                         provider: $provider,
-                        paymentReference: $payment?->external_id,
+                        paymentReference: $payment === null ? null : ($payment->reference ?? $payment->external_id),
+                        method: $payment?->method?->value,
                     ),
                 );
             }

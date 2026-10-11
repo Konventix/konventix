@@ -381,5 +381,8 @@
     "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
     "Presence at an event": "Anwesenheit bei einem Event",
     "Tickets bought": "Gekaufte Tickets",
-    "Tickets held": "Gehaltene Tickets"
+    "Tickets held": "Gehaltene Tickets",
+    "Checked in / issued": "Eingecheckt / ausgestellt",
+    "Not yet in": "Noch nicht da",
+    "Guest tickets only; crew and revoked tickets are not counted.": "Nur Gästetickets; Crew- und widerrufene Tickets zählen nicht mit."
 }

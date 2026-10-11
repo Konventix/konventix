@@ -220,3 +220,18 @@ it('ignores a policy event for an event it holds no summary for', function (): v
 
     expect(EventSummary::query()->count())->toBe(0);
 });
+
+it('keeps the primary venue label when a secondary VenueAssigned is replayed after it (#378)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $primaryId = (string) Str::ulid();
+    event(registrationEventCreatedEvent($eventId, $brand->id));
+
+    event(new VenueAssigned(eventId: $eventId, venueId: $primaryId, brandId: $brand->id, name: 'Congress Centrum', city: 'Hamburg', isPrimary: true));
+    event(new VenueAssigned(eventId: $eventId, venueId: (string) Str::ulid(), brandId: $brand->id, name: 'Side Room', city: 'Hamburg', isPrimary: false));
+
+    $summary = EventSummary::where('event_id', $eventId)->firstOrFail();
+
+    expect($summary->venue_label)->toBe('Congress Centrum, Hamburg')
+        ->and($summary->venue_id)->toBe($primaryId);
+});

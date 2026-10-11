@@ -476,6 +476,7 @@ declare namespace Konventix {
                 readonly droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
                 readonly acceptsCodes: boolean;
                 readonly zeroTotal: boolean;
+                readonly expiredRecently: boolean;
             };
             export type CartLineData = {
                 readonly id: string;
@@ -670,6 +671,9 @@ declare namespace Konventix {
                     code: string;
                     discountGross: string;
                 }[];
+                readonly paymentProviderLabel: string | null;
+                readonly paymentMethodLabel: string | null;
+                readonly paymentReference: string | null;
             };
             export type MyOrderLineData = {
                 readonly label: string;
@@ -991,13 +995,16 @@ declare namespace Konventix {
                 | 'payment-unapplied'
                 | 'unit-refund-failed'
                 | 'sweep-cancelled-unsettled'
-                | 'legacy-payment-reversal';
+                | 'legacy-payment-reversal'
+                | 'deferred-order-placed';
             export type OrderStatus =
                 | 'pending'
                 | 'paid'
                 | 'cancelled'
                 | 'refunded'
                 | 'payment_reversed';
+            export type PaymentMethod =
+                'bank_transfer' | 'cash' | 'card_terminal' | 'other';
             export type PaymentStatus =
                 'pending' | 'succeeded' | 'failed' | 'expired' | 'reversed';
             export type Permission =
@@ -3686,6 +3693,7 @@ declare namespace Konventix {
                 readonly heightMm: number;
                 readonly unitDisplay: string;
                 readonly snapStep: number;
+                readonly venueId: string | null;
             };
             export type PlanDiffSummaryData = {
                 readonly added: number;
@@ -3706,6 +3714,8 @@ declare namespace Konventix {
                 readonly canReserve: boolean;
                 readonly categories: Konventix.Resources.Data.CategoryData[];
                 readonly occupancy: Konventix.Resources.Data.PlanOccupancyData;
+                readonly venueId: string | null;
+                readonly venues: Konventix.Resources.Data.PlanVenueOptionData[];
             };
             export type PlanElementData = {
                 readonly id: string;
@@ -3767,6 +3777,11 @@ declare namespace Konventix {
                 readonly conflicts: Konventix.Resources.Data.PlanConflictData[];
                 readonly warnings: Konventix.Resources.Data.PlanWarningData[];
                 readonly diff: Konventix.Resources.Data.PlanDiffSummaryData;
+            };
+            export type PlanVenueOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly isPrimary: boolean;
             };
             export type PlanViewData = {
                 readonly id: string;

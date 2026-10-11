@@ -117,7 +117,7 @@ it('takes an on-site cart order from checkout through booking to a confirmed, se
         ->and(Admission::withoutBrandScope()->where('registration_id', $registration->id)->count())->toBe(0);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 

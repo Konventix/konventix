@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\TicketReference;
 
 /**
  * Issues the crew badge behind an accepted shift assignment (D-STF-01).
@@ -71,6 +72,7 @@ final class IssueCrewAdmission
                 role: $role,
                 holderUserId: $userId,
                 issuedAt: $admission->created_at->toIso8601String(),
+                ticketReference: TicketReference::of($admission->id),
             ));
 
             return $admission;

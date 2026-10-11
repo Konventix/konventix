@@ -22,7 +22,9 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * Action writes no version row and emits nothing — there is no document
  * to version yet.
  *
- * `venue_id` stays null in v1 (§4.4: no venue picker). The event must be
+ * `venue_id` is one of the event's venues from Resources' own projection
+ * (#378); omitted, it is the event's primary venue (null when the event has
+ * none). A venue the event does not have is refused. The event must be
  * one this module knows for the brand — the window projection is the only
  * event fact Resources may read (ADR-0004) — and the name is unique per
  * brand and event (§4.4), refused here so the operator sees a field error
@@ -44,6 +46,8 @@ final class CreatePlan implements AuthorizingAction, DryRunSafe
                 ]);
             }
 
+            $venueId = ChangePlanVenue::resolve($brandId, $data->eventId, $data->venueId, useDefault: true);
+
             $taken = Plan::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->where('event_id', $data->eventId)
@@ -60,7 +64,7 @@ final class CreatePlan implements AuthorizingAction, DryRunSafe
             $plan->forceFill([
                 'brand_id' => $brandId,
                 'event_id' => $data->eventId,
-                'venue_id' => null,
+                'venue_id' => $venueId,
                 'name' => $data->name,
                 'floor_label' => $data->floorLabel,
                 'width_mm' => $data->widthMm,

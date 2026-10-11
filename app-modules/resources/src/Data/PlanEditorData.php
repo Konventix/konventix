@@ -22,6 +22,7 @@ final class PlanEditorData extends Data
 {
     /**
      * @param  list<CategoryData>  $categories
+     * @param  list<PlanVenueOptionData>  $venues
      */
     public function __construct(
         public readonly PlanViewData $plan,
@@ -34,5 +35,8 @@ final class PlanEditorData extends Data
         #[DataCollectionOf(CategoryData::class)]
         public readonly array $categories,
         public readonly PlanOccupancyData $occupancy,
+        public readonly ?string $venueId,
+        #[DataCollectionOf(PlanVenueOptionData::class)]
+        public readonly array $venues,
     ) {}
 }

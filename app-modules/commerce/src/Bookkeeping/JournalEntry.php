@@ -40,6 +40,8 @@ final readonly class JournalEntry
         // on the document's order; null when the order isn't settled through
         // a PSP yet (or at all, e.g. a manual booking not yet recorded).
         public ?string $provider = null,
+        // #359: the booked `PaymentMethod` value, null when none was booked.
+        public ?string $method = null,
     ) {}
 
     public function isCreditNote(): bool

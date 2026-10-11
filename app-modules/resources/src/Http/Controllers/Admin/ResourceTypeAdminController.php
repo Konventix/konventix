@@ -74,6 +74,7 @@ class ResourceTypeAdminController
             ->withQueryString();
 
         $eventNames = ResourceEventWindow::withoutBrandScope()
+            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
             ->whereIn('event_id', $types->getCollection()->pluck('event_id')->unique()->all())
             ->pluck('name', 'event_id');
 
@@ -173,6 +174,7 @@ class ResourceTypeAdminController
     private function eventOptions(?string $brandId = null): array
     {
         return array_values(ResourceEventWindow::withoutBrandScope()
+            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
             ->orderBy('name')
             ->get()

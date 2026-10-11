@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     CalendarClock,
+    Banknote,
     DoorOpen,
     Handshake,
     LayoutGrid,
@@ -26,6 +27,7 @@ import { edit as editAgenda } from '@/routes/admin/events/agenda';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { index as entranceIndex } from '@/routes/admin/events/entrance';
 import { edit as editHubLayout } from '@/routes/admin/events/hub';
+import { index as posIndex } from '@/routes/admin/events/pos';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
 import { edit as editEventSponsors } from '@/routes/admin/events/sponsors';
 import { index as staffingIndex } from '@/routes/admin/events/staffing';
@@ -77,7 +79,12 @@ const props = defineProps<{
      * Links out of this page that a capability opens: shown only to an
      * account that holds it, so the button never leads to a 403.
      */
-    can: { attendees: boolean; entrance: boolean; sponsors: boolean };
+    can: {
+        attendees: boolean;
+        entrance: boolean;
+        pos: boolean;
+        sponsors: boolean;
+    };
     slots: SlotContribution[];
 }>();
 
@@ -120,6 +127,7 @@ const links = computed(() =>
             shoutbox: showShoutbox,
             attendees: attendeesIndex,
             entrance: entranceIndex,
+            pos: posIndex,
         },
         labels: {
             edit: trans('Edit'),
@@ -130,6 +138,7 @@ const links = computed(() =>
             shoutbox: trans('Shoutbox'),
             attendees: trans('Attendees'),
             entrance: trans('Entrance'),
+            pos: trans('Cash desk'),
         },
         icons: {
             edit: Pencil,
@@ -139,7 +148,9 @@ const links = computed(() =>
             sponsors: Handshake,
             shoutbox: MessagesSquare,
             attendees: Users,
-            entrance: DoorOpen,
+            entrance: Banknote,
+            DoorOpen,
+            pos: Banknote,
         },
     }),
 );

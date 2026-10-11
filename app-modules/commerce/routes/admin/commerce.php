@@ -12,12 +12,14 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Http\Controllers\Admin\BookkeepingExportController;
 use Konventix\Commerce\Http\Controllers\Admin\CommerceBrandSettingsAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\CommerceStatsController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponCodeAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponRedemptionAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CreditNoteDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\InvoiceDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\OrderAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\PosController;
 use Konventix\Commerce\Http\Controllers\Admin\ProductAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\SettlementAccountAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\WaitingRoomSettingsAdminController;
@@ -50,6 +52,10 @@ Route::get('/coupons/{coupon}/redemptions', [CouponRedemptionAdminController::cl
 Route::post('/coupons/{coupon}/redemptions/{redemption}/give-back', [CouponRedemptionAdminController::class, 'giveBack'])->name('admin.coupons.redemptions.give-back');
 
 Route::get('/orders', [OrderAdminController::class, 'index'])->name('admin.orders.index');
+// #359: the bulk cancel of overdue bank transfers — its preview list and the
+// run. Declared before `/orders/{order}` so the literal path wins.
+Route::get('/orders/overdue-bank-transfers', [OrderAdminController::class, 'overdueBankTransfers'])->name('admin.orders.overdue-bank-transfers');
+Route::post('/orders/cancel-overdue', [OrderAdminController::class, 'cancelOverdue'])->name('admin.orders.cancel-overdue');
 Route::get('/orders/{order}', [OrderAdminController::class, 'show'])->name('admin.orders.show');
 Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPayment'])->name('admin.orders.book-payment');
 // The operator's manual "cancel now" for a reversed order whose payment
@@ -57,6 +63,9 @@ Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPaymen
 // thing automatically, this lets the operator do it earlier.
 Route::post('/orders/{order}/cancel-reversed', [OrderAdminController::class, 'cancelReversed'])->name('admin.orders.cancel-reversed');
 // #442: the operator gives up an unpaid transfer or door-payment order.
+// #359: the operator's reminder (once per day) and a later transfer due day.
+Route::post('/orders/{order}/remind', [OrderAdminController::class, 'remindPayment'])->name('admin.orders.remind');
+Route::post('/orders/{order}/extend-deadline', [OrderAdminController::class, 'extendDeadline'])->name('admin.orders.extend-deadline');
 Route::post('/orders/{order}/cancel-unpaid', [OrderAdminController::class, 'cancelUnpaid'])->name('admin.orders.cancel-unpaid');
 // #73: the operator's refund, the first console surface `RefundOrder` has
 // ever had (ADR-0037). Whole by default; a partial one names invoice lines
@@ -110,3 +119,22 @@ Route::get('/bookkeeping', [BookkeepingExportController::class, 'index'])->name(
 Route::put('/bookkeeping/settings', [BookkeepingExportController::class, 'saveSettings'])->name('admin.bookkeeping.settings');
 Route::get('/bookkeeping/datev', [BookkeepingExportController::class, 'downloadDatev'])->name('admin.bookkeeping.datev');
 Route::get('/bookkeeping/journal', [BookkeepingExportController::class, 'downloadJournal'])->name('admin.bookkeeping.journal');
+
+// The Event dashboard's money card (#92): one event's paid and open sums,
+// `commerce.view-orders`, read through Queries.
+Route::get('/events/{event}/commerce-stats', CommerceStatsController::class)->name('admin.events.commerce-stats');
+
+// The door cash desk "Kasse" (#360, ADR-0018): `commerce.book-manual-payment`,
+// not the check-in capability. All of it spends the `commerce-pos` budget
+// (CommerceServiceProvider::boot()).
+Route::middleware('throttle:commerce-pos')->prefix('/events/{event}/pos')->group(function (): void {
+    Route::get('/', [PosController::class, 'index'])->name('admin.events.pos.index');
+    Route::post('/orders/{order}/book', [PosController::class, 'book'])->name('admin.events.pos.book');
+    Route::get('/uncollected', [PosController::class, 'uncollected'])->name('admin.events.pos.uncollected');
+    Route::post('/cancel-uncollected', [PosController::class, 'cancelUncollected'])->name('admin.events.pos.cancel-uncollected');
+});
+// The post-booking poll (every 2 s for up to 30 s per booked order) has a
+// larger budget of its own, so a busy desk's polling never starves a booking.
+Route::get('/events/{event}/pos/orders/{order}/status', [PosController::class, 'status'])
+    ->middleware('throttle:commerce-pos-poll')
+    ->name('admin.events.pos.status');

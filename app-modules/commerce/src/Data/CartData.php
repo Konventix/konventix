@@ -76,6 +76,12 @@ final class CartData extends Data
         public readonly array $droppedCoupons,
         public readonly bool $acceptsCodes,
         public readonly bool $zeroTotal,
+        /**
+         * #182: the payer has no open cart but the sweep closed one within
+         * `MyExpiredCartQuery::RECENT_HOURS`; the page explains the lapsed
+         * reservation instead of a silently empty cart.
+         */
+        public readonly bool $expiredRecently = false,
     ) {}
 
     /**
@@ -103,6 +109,7 @@ final class CartData extends Data
         array $availableCoupons = [],
         bool $acceptsCodes = false,
         ?array $dropped = null,
+        bool $expiredRecently = false,
     ): self {
         return new self(
             lines: $lines,
@@ -127,6 +134,7 @@ final class CartData extends Data
             ),
             acceptsCodes: $acceptsCodes,
             zeroTotal: $priced !== null && $priced->isZeroTotal(),
+            expiredRecently: $expiredRecently,
         );
     }
 }

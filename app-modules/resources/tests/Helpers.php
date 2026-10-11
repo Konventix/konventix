@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\VenueAssigned;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
@@ -882,10 +883,14 @@ function seatingEditorOperator(array $permissions = [
     'platform.access-admin',
     'resources.manage-plans',
     'resources.book-on-behalf',
-]): array
+], ?Brand $brand = null): array
 {
     $operator = Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.seating-editor.test'])->save();
+
+    // #451: the plan console is bounded by the console scope, so the
+    // plan's brand must belong to this operator.
+    $brand?->operator()->associate($operator)->save();
 
     $registrar = app(PermissionRegistrar::class);
     $registrar->setPermissionsTeamId($operator->getKey());
@@ -1013,4 +1018,24 @@ function seatingAdmission(
     $admission->forceFill(['brand_id' => app(BrandContext::class)->currentOrFail()->getKey()])->save();
 
     return $admission;
+}
+
+/**
+ * Assigns a venue to an event through the real `VenueAssigned` listener, so
+ * Resources' venue projection (#378) knows it. Returns the venue id.
+ */
+function seatingVenue(Brand $brand, string $eventId, string $name = 'Mensa', bool $primary = false, ?string $venueId = null): string
+{
+    $venueId ??= (string) Str::ulid();
+
+    event(new VenueAssigned(
+        eventId: $eventId,
+        venueId: $venueId,
+        brandId: $brand->getKey(),
+        name: $name,
+        city: 'Stralsund',
+        isPrimary: $primary,
+    ));
+
+    return $venueId;
 }

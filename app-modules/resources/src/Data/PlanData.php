@@ -45,6 +45,11 @@ final class PlanData extends Data
 
         #[Required, IntegerType, In([1, 10, 100, 1000])]
         public readonly int $snapStep = 100,
+
+        // One of the event's venues; null takes the event's primary one
+        // (#378). Membership is checked in `CreatePlan`, not here.
+        #[Nullable, Ulid]
+        public readonly ?string $venueId = null,
     ) {}
 
     public static function fromModel(Plan $plan): self
@@ -57,6 +62,7 @@ final class PlanData extends Data
             heightMm: $plan->height_mm,
             unitDisplay: $plan->unit_display,
             snapStep: $plan->snap_step,
+            venueId: $plan->venue_id,
         );
     }
 }

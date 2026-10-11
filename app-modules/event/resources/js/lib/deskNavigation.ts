@@ -14,7 +14,12 @@ export type DeskLinksInput = {
     /** Which gateable modules the event's brand has switched on. */
     modules: Record<string, boolean>;
     /** Capabilities that open a link; a link never leads to a 403. */
-    can: { attendees: boolean; entrance: boolean; sponsors: boolean };
+    can: {
+        attendees: boolean;
+        entrance: boolean;
+        pos: boolean;
+        sponsors: boolean;
+    };
     routes: Record<string, RouteHelper>;
     labels: Record<string, string>;
     icons: Record<string, Component>;
@@ -36,6 +41,7 @@ export function deskLinks(input: DeskLinksInput): DeskLink[] {
         ['shoutbox', !!modules.community],
         ['attendees', can.attendees],
         ['entrance', can.entrance],
+        ['pos', can.pos],
     ];
 
     return visible

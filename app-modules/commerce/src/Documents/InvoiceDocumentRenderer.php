@@ -15,6 +15,7 @@ use horstoeko\zugferd\ZugferdDocumentPdfBuilder;
 use horstoeko\zugferd\ZugferdProfiles;
 use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Coupons\OrderDiscounts;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -193,7 +194,7 @@ final class InvoiceDocumentRenderer
         // the payment means that settled it is on record.
         if ($invoice->isPaid()) {
             $document->addDocumentPaymentMean(
-                typeCode: $this->paymentMeansTypecodeFor($invoice->paid_provider),
+                typeCode: $this->paymentMeansTypecodeFor($invoice->paid_provider, $invoice->paid_method),
                 information: $invoice->paid_via,
             );
         } elseif ($invoice->payee_account !== null) {
@@ -237,8 +238,21 @@ final class InvoiceDocumentRenderer
      * only — `LocalHostedCheckoutAdapter`) and anything else state only
      * that a payment means exists, not which one.
      */
-    private function paymentMeansTypecodeFor(?string $paidProvider): string
+    public function paymentMeansTypecodeFor(?string $paidProvider, ?string $paidMethod = null): string
     {
+        // #359: a booked method is the truer statement of how the money
+        // arrived, so it wins over the provider the order was set up on.
+        $byMethod = match ($paidMethod) {
+            PaymentMethod::BankTransfer->value => ZugferdPaymentMeans::UNTDID_4461_58,
+            PaymentMethod::Cash->value => ZugferdPaymentMeans::UNTDID_4461_10,
+            PaymentMethod::CardTerminal->value => ZugferdPaymentMeans::UNTDID_4461_48,
+            default => null,
+        };
+
+        if ($byMethod !== null) {
+            return $byMethod;
+        }
+
         return match ($paidProvider) {
             'manual', 'bank_transfer' => ZugferdPaymentMeans::UNTDID_4461_58,
             'stripe', 'mollie', 'unzer' => ZugferdPaymentMeans::UNTDID_4461_48,

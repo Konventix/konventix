@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Bookkeeping;
 
 use Carbon\CarbonInterface;
+use Konventix\Commerce\Enums\PaymentMethod;
 
 /**
  * The human-readable companion (ADR-0040): one line per document, UTF-8
@@ -21,7 +22,7 @@ final class JournalCsvWriter
         $lines = [implode(';', [
             'Belegart', 'Belegnummer', 'Datum', 'Marke', 'Käufer', 'Land',
             'USt-IdNr', 'Steuerbehandlung', 'Netto', 'Steuer', 'Brutto', 'Währung',
-            'Zahlungsanbieter',
+            'Zahlungsanbieter', 'Zahlungsart',
         ])];
 
         foreach ($entries as $entry) {
@@ -41,6 +42,9 @@ final class JournalCsvWriter
                 // ADR-0046: which provider settled the underlying order,
                 // blank when it hasn't (yet) settled through one.
                 $entry->provider ?? '',
+                // #359: how it was booked (Überweisung, Bar, ...), blank
+                // when no method was recorded.
+                $this->methodLabel($entry->method),
             ]);
         }
 
@@ -50,6 +54,13 @@ final class JournalCsvWriter
     public function filename(CarbonInterface $from): string
     {
         return sprintf('Rechnungsjournal_%s.csv', $from->format('Y_m'));
+    }
+
+    private function methodLabel(?string $method): string
+    {
+        $booked = $method === null ? null : PaymentMethod::tryFrom($method);
+
+        return $booked === null ? '' : $booked->label();
     }
 
     private function field(string $value): string

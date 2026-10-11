@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useHttp } from '@inertiajs/vue3';
+import { Head, Link, router, useHttp } from '@inertiajs/vue3';
 import { ArrowLeft, Plus, Save, ShieldCheck } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, ref } from 'vue';
@@ -9,6 +9,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as plansIndex,
     occupancy as planOccupancy,
+    venue as planVenue,
 } from '@/routes/admin/plans';
 import { nextGroupLabel } from '../../../components/plan/editor/document';
 import { checkInvariants } from '../../../components/plan/editor/invariants';
@@ -48,6 +49,21 @@ const canvas = ref<InstanceType<typeof PlanCanvas> | null>(null);
 const snapStep = ref<SnapStep>(props.editor.snapStep as SnapStep);
 const occupancy = ref<Occupancy>(props.editor.occupancy);
 const createGroupOpen = ref(false);
+const venueId = ref<string>(props.editor.venueId ?? '');
+
+function changeVenue(): void {
+    router.put(
+        planVenue(props.editor.plan.id).url,
+        { venueId: venueId.value === '' ? null : venueId.value },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onError: () => {
+                venueId.value = props.editor.venueId ?? '';
+            },
+        },
+    );
+}
 
 const { createAt, createGroup, regenerate, deleteSelection, selectAndReveal } =
     usePlanEditorActions(store, props.editor.categories, (bbox) =>
@@ -133,6 +149,22 @@ onMounted(() => canvas.value?.fitAll());
                 :status="saver.status.value"
                 :message="saver.message.value"
             />
+            <select
+                v-if="props.editor.venues.length > 0"
+                v-model="venueId"
+                :aria-label="$t('Venue')"
+                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                @change="changeVenue"
+            >
+                <option value="">{{ $t('No venue') }}</option>
+                <option
+                    v-for="venue in props.editor.venues"
+                    :key="venue.id"
+                    :value="venue.id"
+                >
+                    {{ venue.name }}
+                </option>
+            </select>
             <Button
                 type="button"
                 variant="outline"

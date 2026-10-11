@@ -19,9 +19,12 @@ describe('canBookPayment', () => {
         expect(canBookPayment('payment_reversed')).toBe(true);
     });
 
-    it('offers it for nothing that is settled or called off', () => {
+    it('offers it for a cancelled order, where the money is recorded as unapplied (#359)', () => {
+        expect(canBookPayment('cancelled')).toBe(true);
+    });
+
+    it('offers it for nothing that is settled', () => {
         expect(canBookPayment('paid')).toBe(false);
-        expect(canBookPayment('cancelled')).toBe(false);
         expect(canBookPayment('refunded')).toBe(false);
     });
 });

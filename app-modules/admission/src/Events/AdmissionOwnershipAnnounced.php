@@ -31,5 +31,8 @@ final readonly class AdmissionOwnershipAnnounced
         public ?string $holderUserId,
         public ?string $buyerUserId,
         public string $state,
+        /** Additive (#360): lets Commerce's issued-admission read model backfill. */
+        public ?string $ticketReference = null,
+        public ?string $issuedAt = null,
     ) {}
 }

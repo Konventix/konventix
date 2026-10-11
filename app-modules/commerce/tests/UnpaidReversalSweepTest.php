@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\CreditNoteIssued;
@@ -418,4 +419,15 @@ it('says nothing alarming when a payer repays between the sweep\'s read and the 
     Log::shouldHaveReceived('info')
         ->withArgs(fn (string $message): bool => str_contains($message, 'left payment_reversed'))
         ->once();
+});
+
+it('expires the pending bank-transfer repayment when an operator cancels the reversed order by hand', function (): void {
+    $this->withBrand();
+    [$order] = sweepTestReversedOrder();
+    $pending = deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER);
+
+    app(CancelOrderForUnpaidReversal::class)->handle($order);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($pending->fresh()->status)->toBe(PaymentStatus::Expired);
 });

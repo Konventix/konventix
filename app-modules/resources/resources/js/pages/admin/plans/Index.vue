@@ -50,7 +50,12 @@ interface PaginatedPlans {
 const props = defineProps<{
     plans: PaginatedPlans;
     brands: { id: string; name: string }[];
-    events: { id: string; name: string; brandId: string }[];
+    events: {
+        id: string;
+        name: string;
+        brandId: string;
+        venues: Konventix.Resources.Data.PlanVenueOptionData[];
+    }[];
     filters: DataTableFilters & {
         brand: string | null;
         event: string | null;

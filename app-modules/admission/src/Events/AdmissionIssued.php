@@ -25,5 +25,7 @@ final class AdmissionIssued
         public readonly string $issuedAt,
         /** The registrant who bought it (`admissions.buyer_user_id`), null for a staff admission (#292). Additive. */
         public readonly ?string $buyerUserId = null,
+        /** The short reference a guest reads out at a desk (`TicketReference::of()`, XXXX-XXXX). Additive (#360). */
+        public readonly ?string $ticketReference = null,
     ) {}
 }

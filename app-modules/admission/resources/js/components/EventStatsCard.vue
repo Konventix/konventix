@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import StatCard from '@/components/admin/StatCard.vue';
+import SegmentBar from '@/components/charts/SegmentBar.vue';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -14,6 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 type AdmissionStats = {
     counts: Record<string, number>;
     total: number;
+    checkedIn: number;
+    issuedGuests: number;
 };
 
 const props = defineProps<{
@@ -46,6 +50,14 @@ watch(
     () => props.refreshToken,
     () => void load(),
 );
+
+const checkedInShare = computed(() => {
+    const issued = stats.value?.issuedGuests ?? 0;
+
+    return issued
+        ? Math.round(((stats.value?.checkedIn ?? 0) / issued) * 100)
+        : 0;
+});
 </script>
 
 <template>
@@ -72,6 +84,50 @@ watch(
                     :value="stats.counts.assigned ?? 0"
                 />
             </div>
+
+            <Card>
+                <CardContent class="flex flex-col gap-3">
+                    <div class="flex items-baseline justify-between gap-2">
+                        <div class="text-sm font-medium text-text-muted">
+                            {{ $t('Checked in / issued') }}
+                        </div>
+                        <div
+                            class="text-2xl font-semibold text-text tabular-nums"
+                            data-test="checked-in-figure"
+                        >
+                            {{ stats.checkedIn }} / {{ stats.issuedGuests }}
+                            <span class="text-sm font-normal text-text-muted"
+                                >({{ checkedInShare }}%)</span
+                            >
+                        </div>
+                    </div>
+                    <SegmentBar
+                        :title="$t('Checked in / issued')"
+                        :segments="[
+                            {
+                                label: $t('Checked in'),
+                                value: stats.checkedIn,
+                                color: 'var(--chart-2)',
+                            },
+                            {
+                                label: $t('Not yet in'),
+                                value: Math.max(
+                                    0,
+                                    stats.issuedGuests - stats.checkedIn,
+                                ),
+                                color: 'var(--chart-4)',
+                            },
+                        ]"
+                    />
+                    <p class="text-xs text-text-muted">
+                        {{
+                            $t(
+                                'Guest tickets only; crew and revoked tickets are not counted.',
+                            )
+                        }}
+                    </p>
+                </CardContent>
+            </Card>
         </template>
 
         <p v-else class="text-sm text-danger">

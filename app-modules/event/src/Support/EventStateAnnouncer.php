@@ -16,14 +16,15 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 
 /**
  * Tells the rest of the application what is true about an event now:
- * `EventRescheduled`, `EventDaysChanged`, `EventDetailsUpdated`, the primary
- * `VenueAssigned` when there is one and, with `$withState`, the lifecycle
+ * `EventRescheduled`, `EventDaysChanged`, `EventDetailsUpdated`, one
+ * `VenueAssigned` per venue (primary last) and, with `$withState`, the lifecycle
  * event for the current state. Shared by `event:replay-details` (rebuilding
  * read models) and the API's event import (which creates rows without the
  * transitions that would normally announce them). Deliberately never
@@ -64,18 +65,29 @@ final class EventStateAnnouncer
             bannerMediaId: $event->banner_media_id,
         ));
 
-        $venue = $event->primaryVenue();
+        // Every venue, the primary last: Resources' `resource_event_venues`
+        // offers all of an event's venues (#378). Consumers that only care
+        // about the primary ignore `isPrimary: false`.
+        $primary = $event->primaryVenue();
 
-        if ($venue !== null) {
+        foreach ($event->venues->sortBy(fn ($venue): int => $venue->id === $primary?->id ? 1 : 0) as $venue) {
             event(new VenueAssigned(
                 eventId: $event->id,
                 venueId: $venue->id,
                 brandId: $event->brand_id,
                 name: $venue->name,
                 city: $venue->city,
-                isPrimary: true,
+                isPrimary: $venue->id === $primary?->id,
             ));
         }
+
+        // The full venue set, so a read model can prune rows of venues the
+        // event no longer has (#452).
+        event(new EventVenuesReplayed(
+            eventId: $event->id,
+            brandId: $event->brand_id,
+            venueIds: array_values($event->venues->pluck('id')->map(strval(...))->all()),
+        ));
 
         if ($withState) {
             $lifecycle = self::lifecycleEventFor($event);

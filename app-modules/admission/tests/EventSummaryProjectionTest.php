@@ -238,3 +238,18 @@ it('projects the banner from EventCreated, patches it on EventDetailsUpdated and
 
     expect(EventSummary::where('event_id', $eventId)->firstOrFail()->banner_media_id)->toBeNull();
 });
+
+it('keeps the primary venue label when a secondary VenueAssigned is replayed after it (#378)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $primaryId = (string) Str::ulid();
+    event(admissionEventCreatedEvent($eventId, $brand->id));
+
+    event(new VenueAssigned(eventId: $eventId, venueId: $primaryId, brandId: $brand->id, name: 'Congress Centrum', city: 'Hamburg', isPrimary: true));
+    event(new VenueAssigned(eventId: $eventId, venueId: (string) Str::ulid(), brandId: $brand->id, name: 'Side Room', city: 'Hamburg', isPrimary: false));
+
+    $summary = EventSummary::where('event_id', $eventId)->firstOrFail();
+
+    expect($summary->venue_label)->toBe('Congress Centrum, Hamburg')
+        ->and($summary->venue_id)->toBe($primaryId);
+});

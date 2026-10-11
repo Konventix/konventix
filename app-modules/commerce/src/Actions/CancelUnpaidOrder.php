@@ -64,7 +64,7 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
 
     public static function capability(): BackedEnum
     {
-        return Permission::BookManualPayment;
+        return Permission::BookPayment;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
@@ -83,12 +83,16 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
             && $order->pendingPersonSettledPayment() !== null;
     }
 
-    public function handle(Order $order, ?string $cancelledByUserId = null): Order
+    /**
+     * @param  (\Closure(Order): bool)|null  $stillEligible  a bulk run's re-check on the locked row: false when
+     *                                                       the order no longer belongs to the run
+     */
+    public function handle(Order $order, ?string $cancelledByUserId = null, ?\Closure $stillEligible = null): Order
     {
         /** @var list<object> $events */
         $events = [];
 
-        $result = DB::transaction(function () use ($order, $cancelledByUserId, &$events): Order {
+        $result = DB::transaction(function () use ($order, $cancelledByUserId, $stillEligible, &$events): Order {
             if ($order->settles_type === 'cart') {
                 Cart::withoutBrandScope()->whereKey($order->settles_id)->lockForUpdate()->first();
             }
@@ -96,6 +100,10 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
             $locked = Order::withoutBrandScope()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
             $this->guard($locked);
+
+            if ($stillEligible !== null && ! $stillEligible($locked)) {
+                throw new RuntimeException(__('The order is no longer overdue or no longer waiting for payment.'));
+            }
 
             $creditNote = $this->creditNoteForCancelled($locked, $this->issueCreditNote);
 
@@ -134,19 +142,15 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
     private function guard(Order $order): void
     {
         if ($order->isLegacy()) {
-            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); it cannot be cancelled here.");
+            throw new RuntimeException(__('The order was settled outside this instance (:source); it cannot be cancelled here.', ['source' => (string) $order->legacy_source]));
         }
 
         if ($order->status !== OrderStatus::Pending) {
-            throw new RuntimeException(sprintf(
-                'Order [%s] is %s; only a pending order can be cancelled as unpaid.',
-                $order->id,
-                $order->status->value,
-            ));
+            throw new RuntimeException(__('The order is :status; only a pending order can be cancelled as unpaid.', ['status' => $order->status->value]));
         }
 
         if ($order->pendingPersonSettledPayment() === null) {
-            throw new RuntimeException("Order [{$order->id}] is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.");
+            throw new RuntimeException(__('The order is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.'));
         }
     }
 

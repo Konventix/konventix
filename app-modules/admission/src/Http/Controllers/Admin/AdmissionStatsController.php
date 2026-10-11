@@ -10,6 +10,8 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
@@ -50,9 +52,34 @@ final class AdmissionStatsController
                 $state->value => $admissions->where('state', $state)->count(),
             ]);
 
+        // "Checked in of issued" (#92 D3): the guests' tickets only — a crew
+        // admission carries an `assignment_id` (D-STF-01) and a revoked one
+        // is no longer an access right. Checked in = a standing accepted `in`
+        // scan on the current event day (the door's own day, see
+        // `LatestAcceptedCheckIn`), however often the guest went out again.
+        $guestIds = Admission::withoutBrandScope()
+            ->where('brand_id', $summary->brand_id)
+            ->where('event_id', $summary->event_id)
+            ->whereNull('assignment_id')
+            ->where('state', '<>', AdmissionState::Revoked->value)
+            ->select('id');
+
+        $dayId = LatestAcceptedCheckIn::dayFor($summary->brand_id, $summary->event_id, now());
+
+        $checkedIn = CheckIn::withoutBrandScope()
+            ->standing()
+            ->where('check_ins.brand_id', $summary->brand_id)
+            ->where('check_ins.direction', 'in')
+            ->when($dayId !== null, fn ($query) => $query->where('check_ins.event_day_id', $dayId))
+            ->whereIn('check_ins.admission_id', $guestIds)
+            ->distinct()
+            ->count('check_ins.admission_id');
+
         return response()->json([
             'counts' => $counts,
             'total' => $admissions->count(),
+            'checkedIn' => $checkedIn,
+            'issuedGuests' => (clone $guestIds)->count(),
         ]);
     }
 }

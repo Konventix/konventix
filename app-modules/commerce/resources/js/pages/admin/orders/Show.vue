@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { AlertCircle, FileText, Landmark, Undo2, XCircle } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
+import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -29,10 +30,12 @@ import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import {
     billingAddress,
-    bookPayment,
     cancelReversed,
     cancelUnpaid,
+    remind,
 } from '@/routes/admin/orders';
+import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
+import ExtendDeadlineDialog from '../../../components/admin/ExtendDeadlineDialog.vue';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
 import {
     legacySourceLabel,
@@ -61,6 +64,9 @@ type Props = {
     canDownloadDocuments: boolean;
     /** #442: a pending transfer/door order the user may give up. */
     canCancelUnpaid: boolean;
+    /** #359: a reminder could go out now (bank transfer, none sent today). */
+    canRemind: boolean;
+    canExtendDeadline: boolean;
     order: {
         id: string;
         brand: string;
@@ -73,6 +79,13 @@ type Props = {
         totalGross: string;
         taxTreatment: string;
         provider: string | null;
+        providerLabel: string | null;
+        methodLabel: string | null;
+        /** Today in the brand's own calendar — the booking dialog's default day (#359). */
+        brandToday: string;
+        /** The transfer's due day (Y-m-d), and when the payer was last reminded. */
+        settlementDueOn: string | null;
+        remindedAt: string | null;
         paidAt: string | null;
         createdAt: string | null;
         /** #4: §14 Abs. 4 UStG applies above GermanVat's small-amount ceiling. */
@@ -118,6 +131,9 @@ type Props = {
     payments: {
         id: string;
         provider: string;
+        providerLabel: string;
+        methodLabel: string | null;
+        reference: string | null;
         status: string;
         amount: string;
         currency: string;
@@ -176,9 +192,7 @@ function paymentVariant(
         : 'secondary';
 }
 
-function submitBookPayment(): void {
-    router.post(bookPayment(props.order.id).url, {}, { preserveScroll: true });
-}
+const bookOpen = ref(false);
 
 /**
  * #4: the retrofit for an order the small-amount threshold caught with no
@@ -219,6 +233,22 @@ function submitBillingAddress(): void {
 }
 
 const ask = useConfirm();
+
+const extendOpen = ref(false);
+
+/** #359: a refusal (already reminded today, no address) arrives as a form error. */
+function sendReminder(): void {
+    router.post(
+        remind(props.order.id).url,
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => {
+                toast.error(Object.values(errors)[0] ?? '');
+            },
+        },
+    );
+}
 
 /**
  * ADR-0057 point 4: the operator's manual "cancel now" for a reversed order
@@ -321,10 +351,14 @@ const refundOpen = ref(false);
             <Button
                 v-if="!order.legacy && canBookPayment(order.status)"
                 variant="outline"
-                @click="submitBookPayment"
+                @click="bookOpen = true"
             >
                 <Landmark class="size-4" />
-                {{ $t('Book bank transfer') }}
+                {{
+                    order.status === 'cancelled'
+                        ? $t('Record received payment')
+                        : $t('Book payment')
+                }}
             </Button>
             <Button
                 v-if="canRefund"
@@ -337,6 +371,16 @@ const refundOpen = ref(false);
                         ? $t('Refund unapplied payment')
                         : $t('Refund order')
                 }}
+            </Button>
+            <Button v-if="canRemind" variant="outline" @click="sendReminder">
+                {{ $t('Send reminder') }}
+            </Button>
+            <Button
+                v-if="canExtendDeadline"
+                variant="outline"
+                @click="extendOpen = true"
+            >
+                {{ $t('Extend deadline') }}
             </Button>
             <Button
                 v-if="canCancelUnpaid"
@@ -355,6 +399,14 @@ const refundOpen = ref(false);
                 {{ $t('Cancel order') }}
             </Button>
         </AdminPageHeader>
+
+        <p v-if="order.remindedAt" class="text-sm text-text-muted">
+            {{
+                $t('Last reminder sent: :date', {
+                    date: formatDateTime(order.remindedAt),
+                })
+            }}
+        </p>
 
         <!-- #295: the three actions above are withheld, and the actions
              refuse on the server too; this says why. -->
@@ -381,6 +433,18 @@ const refundOpen = ref(false);
              `OrderRefunded`, a cart order's registration lines through
              `OrderLineCancelled`. A partial one releases nothing and leaves
              the order `paid`. -->
+        <BookPaymentDialog
+            v-model:open="bookOpen"
+            :order="order"
+            :label="invoice?.number"
+        />
+
+        <ExtendDeadlineDialog
+            v-model:open="extendOpen"
+            :order="order"
+            :label="invoice?.number"
+        />
+
         <OrderRefundDialog
             v-model:open="refundOpen"
             :order="order"
@@ -561,9 +625,13 @@ const refundOpen = ref(false);
                             ·
                             {{
                                 $t('via :provider', {
-                                    provider: order.provider,
+                                    provider:
+                                        order.providerLabel ?? order.provider,
                                 })
                             }}
+                            <template v-if="order.methodLabel">
+                                · {{ order.methodLabel }}
+                            </template>
                         </template>
                     </p>
                 </CardContent>
@@ -955,7 +1023,18 @@ const refundOpen = ref(false);
                     </TableHeader>
                     <TableBody>
                         <TableRow v-for="payment in payments" :key="payment.id">
-                            <TableCell>{{ payment.provider }}</TableCell>
+                            <TableCell>
+                                {{ payment.providerLabel }}
+                                <p
+                                    v-if="payment.methodLabel"
+                                    class="text-xs text-text-muted"
+                                >
+                                    {{ payment.methodLabel }}
+                                    <template v-if="payment.reference">
+                                        · {{ payment.reference }}
+                                    </template>
+                                </p>
+                            </TableCell>
                             <TableCell>
                                 <Badge
                                     :variant="paymentVariant(payment.status)"

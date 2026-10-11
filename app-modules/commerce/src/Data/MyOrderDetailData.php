@@ -12,6 +12,7 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Settlement\ProviderLabels;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -106,6 +107,12 @@ final class MyOrderDetailData extends Data
         public readonly ?string $subtotalGross = null,
         /** @var list<array{code: string, discountGross: string}> one row per code */
         public readonly array $coupons = [],
+        /** #359: who settled a paid order, e.g. "Stripe" or "Bank transfer / manual". */
+        public readonly ?string $paymentProviderLabel = null,
+        /** #359: the booked method ("Cash", "Card terminal (SumUp)"), null when none was booked. */
+        public readonly ?string $paymentMethodLabel = null,
+        /** #359: the reference the booking carries, where there is one. */
+        public readonly ?string $paymentReference = null,
     ) {}
 
     /**
@@ -127,6 +134,7 @@ final class MyOrderDetailData extends Data
         ?string $giroCodeSvg = null,
         ?OnSiteInstructionsData $onSite = null,
         bool $settlementOverdue = false,
+        ?Payment $settledPayment = null,
     ): self {
         // Spec §11: list price, one row per code, total. The order was read
         // through `MyOrderQuery` (owner = actor) before it got here.
@@ -169,6 +177,9 @@ final class MyOrderDetailData extends Data
                 static fn (array $row): array => ['code' => $row['code'], 'discountGross' => $row['discountGross']],
                 $discounts->perCode(),
             ),
+            paymentProviderLabel: $settledPayment === null ? null : ProviderLabels::labelFor($settledPayment->provider),
+            paymentMethodLabel: $settledPayment?->method?->label(),
+            paymentReference: $settledPayment?->reference,
         );
     }
 }

@@ -171,7 +171,7 @@ BaFin/ZAG licensing.
   **The clock rule:** a pending order is on the clock exactly when it has no
   open person-settled payment and no invoice (`Order::scopeOnTheClock()`;
   `PaymentWindow::policyFor()`). Both sweeps, the pay pages and the mails
-  read only the order, never the brand's current accounts. `BookManualPayment`
+  read only the order, never the brand's current accounts. `BookPayment`
   settles a pending person-settled row through `RecordPaymentSuccess`. The
   migration `2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php`
   gave pending *registration* orders without a payment row and invoice, at

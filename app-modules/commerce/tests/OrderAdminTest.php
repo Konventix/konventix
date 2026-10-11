@@ -9,6 +9,7 @@ use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
@@ -25,6 +26,7 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -96,7 +98,7 @@ it('books a manual payment, emitting OrderPaid', function (): void {
     Event::fake([OrderPaid::class]);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertRedirect();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
@@ -114,7 +116,7 @@ it('403s payment booking without the book-manual-payment capability', function (
     $order = Order::factory()->create(['status' => OrderStatus::Pending]);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertForbidden();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
@@ -763,7 +765,7 @@ it('books a manual payment on a payment_reversed order, the way the console now 
     Event::fake([OrderPaid::class]);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertRedirect();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);
@@ -1534,3 +1536,76 @@ it('offers the invoice and credit-note PDFs only with the view-invoices capabili
     'shop manager (view-orders only)' => [false, false],
     'with view-invoices' => [true, true],
 ]);
+
+it('carries the provider label and the booked method on the console list and order page (#359)', function (): void {
+    [, $admin] = commerceOperator();
+
+    $this->withBrand();
+    $order = Order::factory()->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => 'on_site', 'method' => PaymentMethod::CardTerminal, 'reference' => 'TX-123456',
+    ]);
+    $stripeOrder = Order::factory()->create();
+    Payment::factory()->succeeded()->create(['order_id' => $stripeOrder->id, 'provider' => 'stripe']);
+
+    $rows = collect($this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders')
+        ->assertOk()
+        ->viewData('page')['props']['orders']['data']);
+
+    expect($rows->firstWhere('id', $order->id)['providerLabel'])->toBe(ProviderLabels::labelFor('on_site'))
+        ->and($rows->firstWhere('id', $order->id)['method'])->toBe('card_terminal')
+        ->and($rows->firstWhere('id', $order->id)['methodLabel'])->toBe(PaymentMethod::CardTerminal->label())
+        ->and($rows->firstWhere('id', $stripeOrder->id)['providerLabel'])->toBe('Stripe')
+        ->and($rows->firstWhere('id', $stripeOrder->id)['methodLabel'])->toBeNull();
+
+    $props = $this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders/'.$order->id)
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['order']['providerLabel'])->toBe(ProviderLabels::labelFor('on_site'))
+        ->and($props['order']['methodLabel'])->toBe(PaymentMethod::CardTerminal->label())
+        ->and($props['payments'][0]['methodLabel'])->toBe(PaymentMethod::CardTerminal->label())
+        ->and($props['payments'][0]['reference'])->toBe('TX-123456');
+});
+
+it('never names an unapplied payment on a cancelled order as its method (#359)', function (): void {
+    [, $admin] = commerceOperator();
+
+    $this->withBrand();
+    $order = Order::factory()->create(['status' => OrderStatus::Cancelled]);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => 'manual', 'method' => PaymentMethod::Cash,
+    ]);
+
+    $props = $this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders/'.$order->id)
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['order']['method'])->toBeNull()
+        ->and($props['order']['methodLabel'])->toBeNull();
+});
+
+it('takes provider and method from the same settling payment row (#359)', function (): void {
+    [, $admin] = commerceOperator();
+
+    $this->withBrand();
+    $order = Order::factory()->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => 'manual', 'method' => PaymentMethod::Cash, 'received_at' => now()->subDay(),
+    ]);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => 'stripe', 'method' => null, 'received_at' => now(),
+    ]);
+
+    $row = collect($this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders')
+        ->assertOk()
+        ->viewData('page')['props']['orders']['data'])->firstWhere('id', $order->id);
+
+    expect($row['providerLabel'])->toBe('Stripe')
+        ->and($row['method'])->toBeNull()
+        ->and($row['methodLabel'])->toBeNull();
+});

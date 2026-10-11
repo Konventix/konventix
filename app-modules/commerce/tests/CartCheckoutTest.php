@@ -33,6 +33,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\MyExpiredCartQuery;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
@@ -736,6 +737,72 @@ it('sends a guest to login', function (): void {
     $brand = cartCheckoutBrand();
 
     test()->get('/cart')->assertRedirect('/login');
+});
+
+it('shares the hold length so pages can name it before anything is added', function (): void {
+    cartCheckoutBrand();
+
+    test()->get('/')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.holdMinutes', Cart::LIFETIME_MINUTES));
+});
+
+it('flags a recently expired cart on the cart page so it is not silently empty', function (): void {
+    $brand = cartCheckoutBrand();
+    $user = User::factory()->create();
+
+    // No cart at all: no flag.
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
+
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    $cart->forceFill(['status' => CartStatus::Expired, 'expires_at' => now()->subHour()])->save();
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', true));
+
+    // Old news is not news.
+    $cart->forceFill(['expires_at' => now()->subHours(MyExpiredCartQuery::RECENT_HOURS + 1)])->save();
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
+
+    // A fresh open cart replaces the notice.
+    $cart->forceFill(['expires_at' => now()->subHour()])->save();
+    app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
+});
+
+it('does not claim an expired reservation after the buyer checked out later (#182)', function (): void {
+    $brand = cartCheckoutBrand();
+    $user = User::factory()->create();
+
+    $expired = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    $expired->forceFill(['status' => CartStatus::Expired, 'expires_at' => now()->subHours(2), 'created_at' => now()->subHours(3)])->save();
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', true));
+
+    // A newer cart that reached checkout: the purchase went through.
+    $later = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    $later->forceFill(['status' => CartStatus::CheckedOut, 'created_at' => now()->subHour()])->save();
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
+});
+
+it('does not claim an expired reservation after an order was placed since (#182)', function (): void {
+    $brand = cartCheckoutBrand();
+    $user = User::factory()->create();
+
+    $expired = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    $expired->forceFill(['status' => CartStatus::Expired, 'expires_at' => now()->subHours(2), 'created_at' => now()->subHours(3)])->save();
+
+    Order::factory()->create(['brand_id' => $brand->getKey(), 'payer_user_id' => $user->getKey(), 'created_at' => now()->subHour()]);
+
+    test()->actingAs($user)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.expiredRecently', false));
 });
 
 it('shares cart.count for a signed-in payer and zero otherwise', function (): void {

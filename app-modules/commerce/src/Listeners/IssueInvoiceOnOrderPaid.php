@@ -90,7 +90,8 @@ final class IssueInvoiceOnOrderPaid
         $paid = new PaymentSnapshotData(
             paidAt: $event->paidAt,
             provider: $event->settlementMethod,
-            paymentReference: $payment?->external_id,
+            paymentReference: $payment === null ? null : ($payment->reference ?? $payment->external_id),
+            method: $payment?->method?->value,
         );
         $system = $this->dispatcher->as(Actor::system('commerce:order-paid'));
 

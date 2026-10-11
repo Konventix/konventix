@@ -491,6 +491,31 @@ it('offers the Entrance button to an account holding only admission.check-in-att
         ->assertInertia(fn (AssertableInertia $page) => $page->where('can.entrance', true));
 });
 
+it('offers the Kasse entry only to an account holding commerce.book-manual-payment (#360)', function (): void {
+    [, $scanner] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'admission.check-in-attendees']);
+
+    $this->withBrand();
+    $event = Event::factory()->create();
+
+    // A pure scan account sees the entrance but not the cash desk (ADR-0018).
+    $this->actingAs($scanner)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('can.entrance', true)->where('can.pos', false));
+});
+
+it('offers the Kasse entry to an account holding commerce.book-manual-payment (#360)', function (): void {
+    [, $cashier] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'commerce.book-manual-payment']);
+
+    $this->withBrand();
+    $event = Event::factory()->create();
+
+    $this->actingAs($cashier)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('can.pos', true));
+});
+
 it('shows a brand user only their brand\'s events', function (): void {
     // #163: a brand user's event list spans their brand, never a sibling's.
     [$operator] = eventsAdminOperator();

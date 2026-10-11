@@ -23,7 +23,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * The only columns written after issuance are the document fields, which
  * the generation job fills exactly once, the dunning fields, and the
  * payment snapshot (`paid_at`, `paid_via`, `paid_provider`,
- * `payment_reference`), which `MarkInvoicePaid` writes exactly once when an
+ * `paid_method`, `payment_reference`), which `MarkInvoicePaid` writes exactly once when an
  * invoice issued open is paid later (spec 2026-09-24 §4.3). None of those
  * re-renders the archived document.
  *
@@ -40,6 +40,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $paid_at
  * @property string|null $paid_via
  * @property string|null $paid_provider
+ * @property string|null $paid_method
  * @property string|null $payment_reference
  * @property Carbon|null $overdue_at
  * @property int $dunning_level
@@ -76,6 +77,7 @@ class Invoice extends Model
         'paid_at',
         'paid_via',
         'paid_provider',
+        'paid_method',
         'payment_reference',
         'currency',
         'total_net',

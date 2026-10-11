@@ -19,6 +19,7 @@ use Konventix\Resources\Data\PlanDocumentData;
 use Konventix\Resources\Enums\CapacityMode;
 use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Models\Plan;
+use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Plans\PlanCanonicalJson;
@@ -56,6 +57,7 @@ final class PlanImportCommand extends Command
         {--name= : Plan name; defaults to the file name}
         {--brand= : Brand ULID or slug; defaults to the brand of the event window}
         {--category= : Category (resource type) ULID or slug that replaces every resourceTypeId the event does not know}
+        {--venue= : Venue ULID or name of one of the event\'s venues; defaults to the event\'s primary venue}
         {--publish : Publish the plan once imported}';
 
     protected $description = 'Create a plan from a JSON document and project its places';
@@ -116,12 +118,18 @@ final class PlanImportCommand extends Command
             return self::FAILURE;
         }
 
+        $venueId = $this->resolveVenue($brand->id, $window->event_id, (string) $this->option('venue'));
+
+        if ($venueId === false) {
+            return self::FAILURE;
+        }
+
         $name = (string) ($this->option('name') ?: pathinfo($path, PATHINFO_FILENAME));
 
         try {
-            $result = app(BrandContext::class)->withBrand($brand, function () use ($dispatcher, $document, $categoryMap, $brand, $window, $name): array {
-                return DB::transaction(function () use ($dispatcher, $document, $categoryMap, $brand, $window, $name): array {
-                    $plan = $this->createPlan($brand->id, $window->event_id, $name, $document);
+            $result = app(BrandContext::class)->withBrand($brand, function () use ($dispatcher, $document, $categoryMap, $brand, $window, $name, $venueId): array {
+                return DB::transaction(function () use ($dispatcher, $document, $categoryMap, $brand, $window, $name, $venueId): array {
+                    $plan = $this->createPlan($brand->id, $window->event_id, $name, $document, $venueId);
                     $system = $dispatcher->as(Actor::system('resources:plan-import'));
                     $saved = $system->dispatch(ImportPlan::class, $plan, $document, null, $categoryMap);
 
@@ -160,6 +168,42 @@ final class PlanImportCommand extends Command
         ));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The venue id for `--venue` (ULID or name, matched against the event's
+     * own projected venues), the primary one when the option is absent.
+     * False means "stop": the option named no venue of the event.
+     */
+    private function resolveVenue(string $brandId, string $eventId, string $option): string|false|null
+    {
+        $venues = ResourceEventVenue::forEvent($brandId, $eventId)->get();
+
+        if ($option === '') {
+            return $venues->firstWhere('is_primary', true)?->venue_id;
+        }
+
+        $matches = $venues->filter(fn (ResourceEventVenue $venue): bool => $venue->venue_id === $option || strcasecmp($venue->name, $option) === 0);
+
+        if ($matches->count() > 1) {
+            $this->error(sprintf('Several venues of the event are named [%s]; pass the venue ULID: %s.', $option, $matches->pluck('venue_id')->implode(', ')));
+
+            return false;
+        }
+
+        $venue = $matches->first();
+
+        if ($venue === null) {
+            $this->error(sprintf(
+                'The event has no venue [%s]; choose one of: %s.',
+                $option,
+                $venues->isEmpty() ? '(none assigned — run event:replay-details)' : $venues->pluck('name')->implode(', '),
+            ));
+
+            return false;
+        }
+
+        return $venue->venue_id;
     }
 
     private function resolveBrand(string $option): ?Brand
@@ -228,7 +272,7 @@ final class PlanImportCommand extends Command
      *
      * @param  array<string, mixed>  $document
      */
-    private function createPlan(string $brandId, string $eventId, string $name, array $document): Plan
+    private function createPlan(string $brandId, string $eventId, string $name, array $document, ?string $venueId): Plan
     {
         $bounds = (new PlanGeometry(PlanDocumentData::validateAndCreate($document)))->bounds();
         $width = $bounds === null ? 10000 : (int) (ceil($bounds->maxX / 1000) * 1000) + 1000;
@@ -238,7 +282,7 @@ final class PlanImportCommand extends Command
         $plan->forceFill([
             'brand_id' => $brandId,
             'event_id' => $eventId,
-            'venue_id' => null,
+            'venue_id' => $venueId,
             'name' => $name,
             'floor_label' => null,
             'width_mm' => max(1000, $width),

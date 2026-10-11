@@ -294,6 +294,22 @@ ingress log filter for `/api/entrance/search` plus a Sentry `before_send`
 scrub of `q`; (c) switch the endpoint to POST (a spec change). The record of
 processing activities must reflect whichever option is chosen.
 
+### Linking existing orders to their event — the post-deploy step for 0.23.3
+
+The 0.23.3 migration adds `orders.event_id` and its index only; it moves no
+data, so the deploy stays short on a large `orders` table. Run
+`vendor/bin/sail artisan registration:announce-standing` **first** (it fills
+Commerce's `commerce_registration_events` read model for registrations that
+predate it), then
+`vendor/bin/sail artisan commerce:backfill-order-events` once after the deploy
+(`--chunk=500` sets the batch size). It reads only Commerce's own registration
+order lines (`settles_ref`, resolved through the `commerce_registration_events` read model) and writes in id-ordered chunks, one
+update per event, so no statement locks more than a chunk. It is safe to
+re-run: it only fills orders whose `event_id` is still empty. Orders whose
+lines predate the binding context, product-only orders and multi-event orders
+stay without an event, by design (#359). Until it has run, the event
+dashboard's open-payment links list nothing for old orders.
+
 ### Backfilling the ticket's read models
 
 Two commands, safe to re-run, neither one specific to a single event:
@@ -311,7 +327,13 @@ Two commands, safe to re-run, neither one specific to a single event:
   `registration_event_summaries` both pick up a name, a schedule and a
   venue for events created before the two read models existed. Run it again
   after backfilling a venue onto an event that predates this deploy — the
-  command does not run itself. Since #292 the same run also carries each
+  command does not run itself. Since 0.23.3 (#378) it re-emits every venue
+  of the event (primary last), which also fills Resources'
+  `resource_event_venues` — run it once after deploying that migration, or
+  the plan dialog offers no venue for events whose venues were assigned
+  earlier. The run also closes each event with `EventVenuesReplayed`, so
+  Resources drops venue rows of that event the run did not re-emit (a missed
+  unassignment, #452). Since #292 the same run also carries each
   event's `banner_media_id` into both summaries.
   Since 0.9.0 the run also re-emits `EventDaysChanged` with each event's
   current day set, which fills Admission's `entrance_event_profiles.days`
@@ -340,6 +362,11 @@ Two commands, safe to re-run, neither one specific to a single event:
   projection listens; never a replay of `AdmissionIssued`, which would
   count every admission on the dashboards a second time. Run it once after
   the deploy that brings the table, after `event:replay-details`.
+  Since 0.23.3 (#360) the announcement also carries the ticket reference and
+  issue time, and Commerce's `commerce_issued_admissions` (what the POS page
+  polls for the ticket after a booking) is filled from it too; revoked or
+  expired admissions are dropped. Run it once after the 0.23.3 deploy; only
+  tickets issued before it need it, newly issued ones arrive by event.
 
 For an event created before `entrance_event_profiles` shipped
 (`2026_08_12_170000`), "fills `entrance_event_profiles.days`" understates
@@ -432,7 +459,8 @@ the hand-run Eventula import, and since 0.9.1 Admission's
 `admission_registration_summaries`: the attendee list's ticket type and
 registration status; **run it once after the 0.9.1 deploy**, because until it
 has run, a ticket issued before 0.9.1 shows no type and no status in the
-list), `admission:announce-ownership` (door presence, and since
+list; and since 0.23.3 Commerce's `commerce_registration_events`, which
+`commerce:backfill-order-events` needs), `admission:announce-ownership` (door presence, and since
 #330 the ticket half of the competition gate),
 `identity:announce-social-identities`, `agenda:announce-items` (#364;
 `competition_pauses` from flagged programme items, and the tournament

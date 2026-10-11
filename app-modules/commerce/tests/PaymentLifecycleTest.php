@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
-use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\RecordPaymentFailure;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -145,7 +144,7 @@ it('records a manual booking as a first-class payment', function (): void {
 
     Event::fake([PaymentReceived::class, OrderPaid::class]);
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 
     $payment = Payment::withoutBrandScope()->where('order_id', $order->id)->sole();
 
@@ -174,7 +173,7 @@ it('books a manual payment on a payment_reversed order exactly like a pending on
 
     Event::fake([PaymentReceived::class, OrderPaid::class]);
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and($order->paid_at)->not->toBeNull();
@@ -189,7 +188,7 @@ it('refuses a manual payment on a refunded order', function (): void {
 
     Event::fake([PaymentReceived::class, OrderPaid::class]);
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 })->throws(RuntimeException::class);
 
 it('settles a payment_reversed order exactly like a pending one', function (): void {

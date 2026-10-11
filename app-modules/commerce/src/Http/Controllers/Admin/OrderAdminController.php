@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers\Admin;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -12,20 +14,26 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
-use Konventix\Commerce\Actions\BookManualPayment;
+use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
+use Konventix\Commerce\Actions\CancelOverdueBankTransferOrders;
 use Konventix\Commerce\Actions\CancelUnpaidOrder;
+use Konventix\Commerce\Actions\ExtendSettlementDeadline;
 use Konventix\Commerce\Actions\RefundOrder;
+use Konventix\Commerce\Actions\RemindDeferredPayment;
 use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
+use Konventix\Commerce\Data\BookPaymentData;
 use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
+use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
 use Konventix\Commerce\Models\CreditNote;
@@ -42,10 +50,15 @@ use Konventix\Commerce\Queries\OrderLineDiscountsQuery;
 use Konventix\Commerce\Queries\OrderLinesQuery;
 use Konventix\Commerce\Queries\OrderPaymentsQuery;
 use Konventix\Commerce\Queries\OrderReversalsQuery;
+use Konventix\Commerce\Queries\OrdersAwaitingSettlementQuery;
 use Konventix\Commerce\Queries\OrdersQuery;
 use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
+use Konventix\Commerce\Queries\OverdueBankTransferOrdersQuery;
+use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Commerce\Settlement\ProviderLabels;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -53,6 +66,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 use RuntimeException;
 
 /**
@@ -65,7 +79,7 @@ use RuntimeException;
  * `withoutBrandScope()` escape hatch deliberately.
  *
  * Dispatcher-only (ADR-0015, spec Part D): reads go through the Queries of
- * `Konventix\Commerce\Queries`, writes through `BookManualPayment`,
+ * `Konventix\Commerce\Queries`, writes through `BookPayment`,
  * `AddBillingAddressToOrder`, `CancelOrderForUnpaidReversal` and `RefundOrder`,
  * whose capability and row rule the dispatcher checks. Each write finds its
  * order through the Query that carries the write's own capability, so the 403
@@ -76,37 +90,63 @@ class OrderAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
+    private const string VIEW_AWAITING_SETTLEMENT = 'awaiting-settlement';
+
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window, UserDirectory $users): Response
     {
         $brandIds = $scope->brandIds();
         // The Query first: it is the capability check, so a person without
         // `ViewOrders` is told 403 before anything is read.
         $rows = $dispatcher->query(OrdersQuery::class, $brandIds);
 
+        // #359: the awaiting-settlement view is a second view of the same
+        // list (see below); its sort and provider filter are resolved first.
+        $awaiting = $request->string('view')->toString() === self::VIEW_AWAITING_SETTLEMENT;
+
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
-            allowedSorts: ['created_at', 'status', 'total_gross'],
-            default: 'created_at',
+            allowedSorts: ['created_at', 'status', 'total_gross', 'settlement_due_on'],
+            default: $awaiting ? 'settlement_due_on' : 'created_at',
         );
 
         if (! $request->filled('sort')) {
-            $sort['direction'] = 'desc';
+            // Awaiting settlement reads oldest due day first: overdue on top.
+            $sort['direction'] = $awaiting ? 'asc' : 'desc';
         }
 
         // The console's pick is this list's default, cleared per list with
         // `brand=all` (ADR-0029). No event filter: an order settles a
-        // registration, and the list carries no event column to filter on.
+        // registration, and Commerce holds no registration data. `orders.event_id`
+        // (#359, R3) links an order to its event where Commerce knows one;
+        // the list narrows by it through `?event=` (no toolbar select).
         $brand = $this->resolveBrandFilter($request);
 
         // ADR-0057 point 8's "open reversals" list, and with it point 9's
         // unapplied money: one view rather than two, because both are the
         // same operator task — money the order and the bank disagree about.
         // A filter, not a tab: this list already speaks in toolbar selects.
-        $view = $this->resolveFilters($request, ['view' => ['reversals']])['view'];
+        // #359 adds the awaiting-settlement view: pending bank-transfer and
+        // on-site orders, overdue first, narrowed by `provider`.
+        ['view' => $view, 'provider' => $provider] = $this->resolveFilters($request, [
+            'view' => ['reversals', self::VIEW_AWAITING_SETTLEMENT],
+            'provider' => ProviderLabels::deferredProviders(),
+        ]);
+
+        if ($view === self::VIEW_AWAITING_SETTLEMENT) {
+            $rows = $dispatcher->query(OrdersAwaitingSettlementQuery::class, $brandIds, $provider);
+        } else {
+            $provider = null;
+        }
+
+        // #359 (P-e): `?event=<id>` narrows to the orders Commerce linked to
+        // that event (`orders.event_id`); the Event dashboard's money card
+        // links here. Not a toolbar select: the event arrives by link.
+        $event = $request->filled('event') ? $request->string('event')->toString() : null;
 
         $orders = $rows
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+            ->when($event !== null, fn ($query) => $query->where('orders.event_id', $event))
             ->when($view === 'reversals', fn ($query) => $query->where(
                 fn ($inner) => $inner
                     ->whereIn('id', $this->openReversals($dispatcher->query(OrderReversalsQuery::class, $brandIds))->select('order_id'))
@@ -122,7 +162,12 @@ class OrderAdminController
                             ->select('order_id'));
                 });
             })
-            ->orderBy($sort['column'], $sort['direction'])
+            ->when(
+                $sort['column'] === 'settlement_due_on',
+                // Orders without a due day sink to the end either way.
+                fn ($query) => $query->orderByRaw('settlement_due_on '.($sort['direction'] === 'desc' ? 'desc' : 'asc').' nulls last')->orderBy('created_at'),
+                fn ($query) => $query->orderBy($sort['column'], $sort['direction']),
+            )
             ->paginate($perPage)
             ->withQueryString();
 
@@ -134,6 +179,7 @@ class OrderAdminController
             ->keyBy('order_id');
 
         $providerByOrder = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), $orderIds);
+        $methodByOrder = OrderConsoleFigures::methodByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), $orderIds);
 
         // Read for every view, not only the reversals one: a reversed order
         // has to name its deadline wherever it is listed (ADR-0057 point 3).
@@ -153,24 +199,73 @@ class OrderAdminController
             ->unique('order_id')
             ->keyBy('order_id');
 
+        // The booking dialog's default received day, per brand (#359).
+        $todayByBrand = [];
+
+        // The awaiting-settlement view's extra figures: the pending deferred
+        // row's provider, and who owes the order (#359).
+        $pendingProviderByOrder = [];
+        $payerNames = [];
+
+        if ($view === self::VIEW_AWAITING_SETTLEMENT) {
+            $pendingProviderByOrder = $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
+                ->whereIn('order_id', $orderIds)
+                ->where('status', PaymentStatus::Pending->value)
+                ->whereIn('provider', ProviderLabels::deferredProviders())
+                ->orderBy('created_at')
+                ->pluck('provider', 'order_id')
+                ->all();
+
+            $payerNames = $users->namesFor(
+                array_values(array_unique(array_filter(array_map(
+                    fn (Order $order): ?string => $order->payer_user_id,
+                    $orders->items(),
+                )))),
+                $brandIds,
+            );
+        }
+
         return Inertia::render('admin/orders/Index', [
-            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $reversalsByOrder, $unappliedByOrder): array {
+            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $methodByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand, $pendingProviderByOrder, $payerNames): array {
                 /** @var Invoice|null $invoice */
                 $invoice = $invoices->get($order->id);
 
                 /** @var Payment|null $unapplied */
                 $unapplied = $unappliedByOrder->get($order->id);
 
+                $today = $todayByBrand[$order->brand_id] ??= $window->brandToday($order->brand_id);
+                $pendingProvider = $pendingProviderByOrder[$order->id] ?? null;
+                $dueOn = $order->settlement_due_on?->toDateString();
+
                 return [
                     'id' => $order->getKey(),
+                    'reference' => SettlementInstructions::orderReference($order),
+                    'payerName' => $payerNames[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+                    // The awaiting-settlement view (#359): the due day as a
+                    // calendar date and whole days past it in the brand's own
+                    // calendar (0 when not overdue); empty elsewhere.
+                    'pendingProvider' => $pendingProvider,
+                    'pendingProviderLabel' => $pendingProvider === null ? null : ProviderLabels::labelFor($pendingProvider),
+                    'settlementDueOn' => $dueOn,
+                    // #359: when the payer was last reminded (ISO instant).
+                    'remindedAt' => $order->settlement_reminded_at?->toIso8601String(),
+                    'daysOverdue' => $pendingProvider === null || $dueOn === null || $dueOn >= $today
+                        ? 0
+                        : (int) Carbon::parse($dueOn)->diffInDays(Carbon::parse($today)),
                     'settlesType' => $order->settles_type,
                     'settlesId' => $order->settles_id,
+                    'eventId' => $order->event_id,
                     'status' => $order->status->value,
                     'currency' => $order->currency,
                     'totalNet' => $order->total_net,
                     'totalGross' => $order->total_gross,
                     'taxTreatment' => $order->tax_treatment->value,
                     'provider' => $providerByOrder[$order->id] ?? null,
+                    'providerLabel' => isset($providerByOrder[$order->id]) ? ProviderLabels::labelFor($providerByOrder[$order->id]) : null,
+                    // #359: the booked method (cash, card terminal, ...); never
+                    // taken from an unapplied row on a cancelled order.
+                    'method' => ($methodByOrder[$order->id] ?? null)?->value,
+                    'methodLabel' => ($methodByOrder[$order->id] ?? null)?->label(),
                     'reversals' => $reversalsByOrder->get($order->id, collect())
                         ->map(fn (PaymentReversal $reversal): array => OrderReversalData::ofReversal($reversal)->toArray())
                         ->values()
@@ -186,6 +281,7 @@ class OrderAdminController
                     // #295: a sale copied in from Eventula, so the list can
                     // badge it; null for every order this instance sold.
                     'legacySource' => $order->legacy_source,
+                    'brandToday' => $today,
                     'invoice' => $invoice === null ? null : [
                         'id' => $invoice->getKey(),
                         'number' => $invoice->invoice_number,
@@ -195,8 +291,10 @@ class OrderAdminController
                 ];
             }),
             'canDownloadDocuments' => $this->canDownloadDocuments($request),
+            // #359: the row actions and the bulk button of the awaiting view.
+            'canManageUnpaid' => $dispatcher->can(CancelOverdueBankTransferOrders::class, $brandIds),
             'brands' => $this->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view]),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view, 'provider' => $provider, 'event' => $event]),
         ]);
     }
 
@@ -218,7 +316,7 @@ class OrderAdminController
      * One order end to end: lines, invoice, payment attempts and credit
      * notes. Every related read is its own Query, scoped to the console's brands.
      */
-    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
+    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window): Response
     {
         $brandIds = $scope->brandIds();
 
@@ -229,6 +327,7 @@ class OrderAdminController
         $invoice = $dispatcher->query(OrderInvoicesQuery::class, $brandIds)->where('order_id', $model->getKey())->first();
 
         $provider = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
+        $method = OrderConsoleFigures::methodByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
 
         // ADR-0057 point 9 / #6: a succeeded payment on an order that is not
         // paid. What to do about it is the operator's decision, so the page
@@ -262,6 +361,14 @@ class OrderAdminController
             // #442: the button follows the Action's own answer for this row.
             'canCancelUnpaid' => CancelUnpaidOrder::isCancellable($model)
                 && $dispatcher->can(CancelUnpaidOrder::class, $model),
+            // #359: the reminder button follows the Action's own answer; a
+            // reminder already sent today is shown as such, not offered.
+            'canRemind' => RemindDeferredPayment::isRemindable($model)
+                && $dispatcher->can(RemindDeferredPayment::class, $model),
+            'canExtendDeadline' => $model->status === OrderStatus::Pending
+                && ! $model->isLegacy()
+                && $model->awaitsBankTransfer()
+                && $dispatcher->can(ExtendSettlementDeadline::class, $model),
             'order' => [
                 'id' => $model->getKey(),
                 'brand' => $scope->brandNames()[$model->brand_id] ?? $model->brand_id,
@@ -274,6 +381,13 @@ class OrderAdminController
                 'totalGross' => $model->total_gross,
                 'taxTreatment' => $model->tax_treatment->value,
                 'provider' => $provider,
+                'providerLabel' => $provider === null ? null : ProviderLabels::labelFor($provider),
+                'method' => $method?->value,
+                'methodLabel' => $method?->label(),
+                // The booking dialog's default received day (#359).
+                'brandToday' => $window->brandToday($model->brand_id),
+                'settlementDueOn' => $model->settlement_due_on?->toDateString(),
+                'remindedAt' => $model->settlement_reminded_at?->toIso8601String(),
                 'paidAt' => $model->paid_at?->toIso8601String(),
                 'createdAt' => $model->created_at?->toIso8601String(),
                 // #295: where a sale copied in by hand was really settled,
@@ -336,6 +450,9 @@ class OrderAdminController
                 ->map(fn (Payment $payment): array => [
                     'id' => $payment->getKey(),
                     'provider' => $payment->provider,
+                    'providerLabel' => ProviderLabels::labelFor($payment->provider),
+                    'methodLabel' => $payment->method?->label(),
+                    'reference' => $payment->reference,
                     'status' => $payment->status->value,
                     'amount' => $payment->amount,
                     'currency' => $payment->currency,
@@ -428,25 +545,56 @@ class OrderAdminController
     }
 
     /**
-     * Book a manual payment — an organizer marking a bank transfer as
-     * received (SPEC.md "Owns"). Deliberately a separate capability from
-     * order viewing (ADR-0013).
+     * Book a payment — an organizer marking a bank transfer as received, or
+     * money taken at the door (SPEC.md "Owns", #359): method, amount,
+     * received day, reference and note. Deliberately a separate capability
+     * from order viewing (ADR-0013).
      */
-    public function bookPayment(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
-    {
+    public function bookPayment(
+        string $order,
+        BookPaymentData $data,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
+        PaymentWindow $window,
+    ): RedirectResponse {
         /** @var Order $model */
         $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
 
-        // The Action's refusals — not pending, or settled outside this
-        // instance (#295) — become a form error rather than a 500, the
-        // shape `cancelReversed()` uses.
-        try {
-            $dispatcher->dispatch(BookManualPayment::class, $model);
-        } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        $wasCancelled = $model->status === OrderStatus::Cancelled;
+
+        $receivedAt = $window->receivedAtOn($model->brand_id, $data->receivedOn);
+
+        if ($receivedAt === null) {
+            throw ValidationException::withMessages([
+                'receivedOn' => __('Enter a date that is not in the future.'),
+            ]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment booked.')]);
+        // The Action's refusals — wrong status, another amount than the
+        // order's, or settled outside this instance (#295) — become a form
+        // error rather than a 500, the shape `cancelReversed()` uses.
+        try {
+            $dispatcher->dispatch(
+                BookPayment::class,
+                $model,
+                $data->method,
+                $data->amount,
+                $receivedAt,
+                $data->reference,
+                $data->note,
+            );
+        } catch (RuntimeException $e) {
+            $field = $e->getMessage() === __('The amount must equal the order total until partial payments exist.') ? 'amount' : 'order';
+
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $wasCancelled
+                ? __('Payment recorded. The order stays cancelled; decide about the money on the order page.')
+                : __('Payment booked.'),
+        ]);
 
         // Back to wherever the booking happened — index dialog or detail page.
         return back();
@@ -459,7 +607,7 @@ class OrderAdminController
      * is immutable (ADR-0031), issues the Rechnung right here rather than
      * waiting for a replay of `OrderPaid` that will never come for an order
      * that has already settled. Gated on `IssueInvoices`, not
-     * `ViewOrders`/`BookManualPayment`: submitting this form is what
+     * `ViewOrders`/`BookPayment`: submitting this form is what
      * actually produces the invoice for an already-paid order, the same
      * capability that names issuance everywhere else in this module.
      *
@@ -542,6 +690,107 @@ class OrderAdminController
     }
 
     /**
+     * "Send reminder" (#359): the payment-reminder mail for a bank-transfer
+     * order, at most once per calendar day in the brand's timezone. The
+     * Action's refusals (already reminded today, not a pending transfer, no
+     * address to write to) become a form error on `order`.
+     */
+    public function remindPayment(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        /** @var Order $model */
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
+
+        try {
+            $dispatcher->dispatch(RemindDeferredPayment::class, $model);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Reminder sent.')]);
+
+        return back();
+    }
+
+    /**
+     * "Extend deadline" (#359): a new transfer due day, today or later in the
+     * brand's calendar. No mail; refusals become form errors.
+     */
+    public function extendDeadline(string $order, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        $validated = $request->validate(['dueOn' => ['required', 'string', 'date_format:Y-m-d']]);
+
+        /** @var Order $model */
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
+
+        try {
+            $dispatcher->dispatch(ExtendSettlementDeadline::class, $model, $validated['dueOn']);
+        } catch (InvalidSettlementDeadlineException $e) {
+            throw ValidationException::withMessages(['dueOn' => $e->getMessage()]);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Deadline extended.')]);
+
+        return back();
+    }
+
+    /**
+     * The orders "Cancel all overdue bank transfers" would cancel, listed
+     * before the operator confirms (#359). JSON for the dialog.
+     */
+    public function overdueBankTransfers(ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $users, PaymentWindow $window): JsonResponse
+    {
+        $brandIds = $scope->brandIds();
+        $orders = $dispatcher->query(OverdueBankTransferOrdersQuery::class, $brandIds)
+            ->orderBy('settlement_due_on')
+            ->orderBy('id')
+            ->get();
+
+        $names = $users->namesFor(
+            array_values(array_unique(array_filter($orders->map(fn (Order $order): ?string => $order->payer_user_id)->all()))),
+            $brandIds,
+        );
+
+        return response()->json([
+            'orders' => $orders->map(fn (Order $order): array => [
+                'id' => $order->getKey(),
+                'reference' => SettlementInstructions::orderReference($order),
+                'payerName' => $names[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+                'currency' => $order->currency,
+                'totalGross' => $order->total_gross,
+                'settlementDueOn' => $order->settlement_due_on?->toDateString(),
+                'daysOverdue' => $order->settlement_due_on === null
+                    ? 0
+                    : (int) $order->settlement_due_on->copy()->startOfDay()->diffInDays(Carbon::parse($window->brandToday($order->brand_id))),
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * "Cancel all overdue bank transfers" (#359): one `CancelUnpaidOrder` per
+     * previewed order, each in its own transaction. The per-order result summary is
+     * flashed for the dialog to show; the batch never stops at one failure.
+     */
+    public function cancelOverdue(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        // The orders the operator saw on the preview: nothing else is cancelled.
+        $validated = $request->validate([
+            'orderIds' => ['required', 'array'],
+            'orderIds.*' => ['string'],
+        ]);
+
+        // The Query first: the 403 comes before anything is written.
+        $dispatcher->query(OverdueBankTransferOrdersQuery::class, $scope->brandIds());
+
+        $outcome = $dispatcher->dispatch(CancelOverdueBankTransferOrders::class, $scope->brandIds(), array_values($validated['orderIds']));
+
+        Inertia::flash('bulkCancel', $outcome->toArray());
+
+        return back();
+    }
+
+    /**
      * Send the money back for the whole order (#73, ADR-0037). Until now
      * `RefundOrder` was reachable only from tests and tinker; this is the
      * console surface the issue's first open item asks for.
@@ -561,7 +810,7 @@ class OrderAdminController
      * note cannot be corrected afterwards (ADR-0031), so a document nobody
      * asked for is worse than a refusal.
      *
-     * Its own capability, deliberately not `BookManualPayment`: taking
+     * Its own capability, deliberately not `BookPayment`: taking
      * money in and giving it back are different decisions (ADR-0013,
      * SPEC.md "Capabilities").
      *

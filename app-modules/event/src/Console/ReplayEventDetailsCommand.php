@@ -11,7 +11,7 @@ use Konventix\Event\Support\EventStateAnnouncer;
 
 /**
  * Re-emits `EventRescheduled`, `EventDetailsUpdated`, `EventDaysChanged`
- * and, for an event with a primary venue, `VenueAssigned` — for every event
+ * and `VenueAssigned` for each of its venues — for every event
  * (or one), carrying the row's current values. Read models in other modules
  * project from these events and therefore only know events that changed
  * after the projection existed; Resources' `resource_event_windows` was the
@@ -44,11 +44,12 @@ use Konventix\Event\Support\EventStateAnnouncer;
  * and a door has no day calendar to resolve a scan against. An event with
  * no day rows emits the empty set, which is its true current value.
  *
- * `VenueAssigned` is re-fired only for the event's *primary* venue
- * (`Event::primaryVenue()`) — a secondary venue is never re-emitted here,
- * matching `Konventix\Event\Actions\AssignVenue`'s own contract, where only
- * `isPrimary: true` matters to a ticket's event band or a calendar
- * `LOCATION` (design §4.2, §6.1). An event with no venue emits none; a
+ * `VenueAssigned` is re-fired for every venue of the event, the primary
+ * last (#378: Resources' `resource_event_venues` offers all of them in the
+ * plan dialog). Consumers that only care about the primary — a ticket's
+ * event band, a calendar `LOCATION` (design §4.2, §6.1) — ignore
+ * `isPrimary: false`, exactly as they do on a live `AssignVenue`. An event
+ * with no venue emits none; a
  * backfilled summary for it therefore has no venue, which every consumer
  * must already tolerate (design §11).
  *

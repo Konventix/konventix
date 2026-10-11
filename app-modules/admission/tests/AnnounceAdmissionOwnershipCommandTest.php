@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\TicketReference;
 use Symfony\Component\Finder\Finder;
 
 /**
@@ -37,7 +38,9 @@ it('emits one AdmissionOwnershipAnnounced per admission carrying holder, buyer a
             && $e->brandId === $brand->id
             && $e->holderUserId === $holder
             && $e->buyerUserId === $buyer
-            && $e->state === 'assigned',
+            && $e->state === 'assigned'
+            && $e->ticketReference === TicketReference::of($named->id)
+            && $e->issuedAt === $named->created_at->toIso8601String(),
     );
     Event::assertDispatched(
         AdmissionOwnershipAnnounced::class,

@@ -27,7 +27,7 @@ declare module '@inertiajs/core' {
             accountNav: BrandNavItem[];
             /** The event the viewer is admitted to right now; null for a guest. */
             activeEvent: Konventix.Platform.Data.ActiveEventData | null;
-            cart: { count: number };
+            cart: { count: number; holdMinutes: number };
             footer: {
                 links: Konventix.Platform.Data.FooterLinkData[];
                 columns: {

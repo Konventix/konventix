@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -310,4 +311,18 @@ it('defaults the resource types list to the console selection and lets it deviat
     $this->get($url.'?event='.$sxEvent)->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('types.data', fn ($rows) => $names($rows) === ['SX31 Main']));
+});
+
+it('offers only events of the console scope brands in the category event options (#451)', function (): void {
+    [$operator, $admin] = seatingOperator();
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rt-mine']);
+    $other = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey(), 'slug' => 'rt-other']);
+    $mineEvent = seatingEventWindow($mine, 'Mine Event');
+    seatingEventWindow($other, 'Other Event');
+
+    $this->actingAs($admin)
+        ->get('http://admin.seating.test/admin/resource-types')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('events', fn ($events) => collect($events)->pluck('id')->all() === [$mineEvent]));
 });

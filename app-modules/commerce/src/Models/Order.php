@@ -68,6 +68,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $brand_id
  * @property string $settles_type
  * @property string $settles_id
+ * @property string|null $event_id
  * @property string $request_key
  * @property string|null $payer_user_id
  * @property BillingPartyData|null $billing_party
@@ -80,6 +81,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $price_display
  * @property Carbon|null $paid_at
  * @property CarbonInterface|null $settlement_due_on
+ * @property Carbon|null $settlement_reminded_at
  * @property Carbon|null $first_failed_attempt_at
  * @property string|null $legacy_source
  * @property string|null $legacy_reference
@@ -96,6 +98,7 @@ class Order extends Model
     protected $fillable = [
         'settles_type',
         'settles_id',
+        'event_id',
         'request_key',
         'payer_user_id',
         'billing_party',
@@ -208,6 +211,15 @@ class Order extends Model
     }
 
     /**
+     * Whether the pending deferred payment is a bank transfer (#359): the
+     * only kind a payer is reminded of or given more time for.
+     */
+    public function awaitsBankTransfer(): bool
+    {
+        return $this->pendingDeferredPayment()?->provider === SettlementAccount::PROVIDER_BANK_TRANSFER;
+    }
+
+    /**
      * The pending deferred payment this order waits on, newest first, or
      * null. Escapes BrandScope (ADR-0010): sweeps, gauges and console
      * requests run without a resolved brand.
@@ -245,6 +257,7 @@ class Order extends Model
             'tax_treatment' => TaxTreatment::class,
             'paid_at' => 'datetime',
             'settlement_due_on' => 'date',
+            'settlement_reminded_at' => 'datetime',
             'first_failed_attempt_at' => 'datetime',
         ];
     }
