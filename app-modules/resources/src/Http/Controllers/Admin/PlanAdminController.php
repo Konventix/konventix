@@ -14,6 +14,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
@@ -87,7 +88,10 @@ class PlanAdminController
         ];
         $filters['event'] = $this->resolveEventFilter($request, $filters['brand']);
 
+        // #451: the console scope bounds every read — an explicit ?brand= of
+        // a stranger's brand finds nothing instead of listing their plans.
         $plans = Plan::withoutBrandScope()
+            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
@@ -432,10 +436,17 @@ class PlanAdminController
         return back();
     }
 
+    /**
+     * 404 for a plan outside the console scope (#451): every brand of the
+     * operator for an operator user, the active brand for a brand user. The
+     * console does not confirm that a stranger's plan exists.
+     */
     private function find(string $plan): Plan
     {
         /** @var Plan */
-        return Plan::withoutBrandScope()->findOrFail($plan);
+        return Plan::withoutBrandScope()
+            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
+            ->findOrFail($plan);
     }
 
     /**
@@ -455,13 +466,17 @@ class PlanAdminController
      */
     private function eventOptions(): array
     {
+        $brandIds = app(ConsoleScope::class)->brandIds();
+
         $venues = ResourceEventVenue::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
             ->orderByDesc('is_primary')
             ->orderBy('name')
             ->get()
             ->groupBy(fn (ResourceEventVenue $venue): string => $venue->brand_id.'|'.$venue->event_id);
 
         return array_values(ResourceEventWindow::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
             ->orderBy('name')
             ->get()
             ->map(fn (ResourceEventWindow $window): array => [

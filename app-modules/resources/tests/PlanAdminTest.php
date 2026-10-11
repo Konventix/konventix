@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Resources\Actions\ExportPlan;
 use Konventix\Resources\Enums\BookingState;
@@ -14,6 +15,7 @@ use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceType;
 
 /**
@@ -339,7 +341,7 @@ it('renders the editor with categories and occupancy on the admin host', functio
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $category = ResourceType::factory()->forEvent($eventId)->create(['name' => 'Standard']);
-    [, $admin] = seatingEditorOperator();
+    [, $admin] = seatingEditorOperator(brand: $brand);
     [$plan, $placeIds] = seatingEditorPlan($brand, $eventId, $category);
 
     $booking = ResourceBooking::factory()->create([
@@ -371,7 +373,7 @@ it('saves a moved and an added place and answers the new version', function (): 
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $category = ResourceType::factory()->forEvent($eventId)->create();
-    [, $admin] = seatingEditorOperator();
+    [, $admin] = seatingEditorOperator(brand: $brand);
     [$plan, $placeIds, $groupId] = seatingEditorPlan($brand, $eventId, $category);
 
     $newId = (string) Str::ulid();
@@ -396,7 +398,7 @@ it('answers 409 with the current version when the expected version is stale', fu
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $category = ResourceType::factory()->forEvent($eventId)->create();
-    [, $admin] = seatingEditorOperator();
+    [, $admin] = seatingEditorOperator(brand: $brand);
     [$plan, $placeIds, $groupId] = seatingEditorPlan($brand, $eventId, $category);
 
     $this->actingAs($admin)
@@ -415,7 +417,7 @@ it('answers 422 with the conflict list when an occupied place is removed, and re
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $category = ResourceType::factory()->forEvent($eventId)->create();
-    [, $admin] = seatingEditorOperator();
+    [, $admin] = seatingEditorOperator(brand: $brand);
     [$plan, $placeIds, $groupId] = seatingEditorPlan($brand, $eventId, $category);
 
     $booking = ResourceBooking::factory()->create([
@@ -464,7 +466,7 @@ it('validates without writing and returns the same conflict list', function (): 
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $category = ResourceType::factory()->forEvent($eventId)->create();
-    [, $admin] = seatingEditorOperator();
+    [, $admin] = seatingEditorOperator(brand: $brand);
     [$plan, $placeIds, $groupId] = seatingEditorPlan($brand, $eventId, $category);
 
     $booking = ResourceBooking::factory()->create([
@@ -566,6 +568,42 @@ it('refuses a brand user creating categories or plans under a sibling brand', fu
             'file' => UploadedFile::fake()->createWithContent('plan.json', '{}'),
         ])
         ->assertSessionHasErrors('brand_id');
+});
+
+it('keeps the plan console to the console scope of the admin host operator (#451)', function (): void {
+    [$operator, $admin] = seatingOperator();
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sc-mine']);
+    $other = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey(), 'slug' => 'sc-other']);
+    $mineEvent = seatingEventWindow($mine, 'Mine Event');
+    $otherEvent = seatingEventWindow($other, 'Other Event');
+    $mineVenue = (string) Str::ulid();
+    $otherVenue = (string) Str::ulid();
+    foreach ([[$mine, $mineEvent, $mineVenue], [$other, $otherEvent, $otherVenue]] as [$brand, $event, $venue]) {
+        (new ResourceEventVenue([
+            'event_id' => $event, 'venue_id' => $venue,
+            'name' => 'Hall '.$brand->slug, 'city' => null, 'is_primary' => true,
+        ]))->forceFill(['brand_id' => $brand->getKey()])->save();
+    }
+    $minePlan = Plan::factory()->create(['brand_id' => $mine->getKey(), 'event_id' => $mineEvent, 'name' => 'Mine']);
+    $otherPlan = Plan::factory()->create(['brand_id' => $other->getKey(), 'event_id' => $otherEvent, 'name' => 'Theirs']);
+    $host = 'http://admin.seating.test/admin/plans';
+
+    $this->actingAs($admin)->get($host.'?brand='.$other->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('plans.data', 0)
+            ->where('events', fn ($events) => collect($events)->pluck('id')->all() === [$mineEvent]
+                && collect($events[0]['venues'])->pluck('id')->all() === [$mineVenue]));
+
+    $this->actingAs($admin)->get($host)
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('plans.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Mine']));
+
+    $this->actingAs($admin)->get("{$host}/{$minePlan->getKey()}/edit")->assertOk();
+    $this->actingAs($admin)->get("{$host}/{$otherPlan->getKey()}/edit")->assertNotFound();
+    $this->actingAs($admin)->get("{$host}/{$otherPlan->getKey()}/export")->assertNotFound();
+    $this->actingAs($admin)->put("{$host}/{$otherPlan->getKey()}/venue", ['venueId' => $otherVenue])->assertNotFound();
+    $this->actingAs($admin)->post("{$host}/{$otherPlan->getKey()}/publish")->assertNotFound();
 });
 
 /** Prefixed helper: Pest helpers are process-global (.ai/rules/tests.md). */

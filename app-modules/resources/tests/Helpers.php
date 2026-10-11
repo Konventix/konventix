@@ -883,10 +883,14 @@ function seatingEditorOperator(array $permissions = [
     'platform.access-admin',
     'resources.manage-plans',
     'resources.book-on-behalf',
-]): array
+], ?Brand $brand = null): array
 {
     $operator = Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.seating-editor.test'])->save();
+
+    // #451: the plan console is bounded by the console scope, so the
+    // plan's brand must belong to this operator.
+    $brand?->operator()->associate($operator)->save();
 
     $registrar = app(PermissionRegistrar::class);
     $registrar->setPermissionsTeamId($operator->getKey());
