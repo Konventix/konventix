@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Identity\Events\AccountsMerged;
@@ -270,7 +272,14 @@ function accountMergeNamesColumn(string $source, string $table, string $column):
     return false;
 }
 
-it('moves every person column in the schema, or names why it stays', function (): void {
+/**
+ * Every person column in the migrated schema that is neither allow-listed as
+ * staying nor moved by its module's merge code, with why.
+ *
+ * @return list<string>
+ */
+function accountMergeOffenders(): array
+{
     $listening = accountMergeCoverageListeningModules();
     $owners = accountMergeTableOwners();
     $allowed = accountMergeSchemaAllowList();
@@ -303,7 +312,42 @@ it('moves every person column in the schema, or names why it stays', function ()
         }
     }
 
+    return $offenders;
+}
+
+it('moves every person column in the schema, or names why it stays', function (): void {
+    $offenders = accountMergeOffenders();
+
     expect($offenders)->toBe([], "A person column that no merge listener moves and that is not allow-listed as staying (#285):\n  ".implode("\n  ", $offenders));
+});
+
+/*
+| #432: the scan reads the migrated schema, not a list somebody maintains, so
+| a table added tomorrow cannot be forgotten. Proven by adding one: its
+| `user_id` and `*_user_id` columns are discovered and reported as
+| unclassified.
+*/
+it('discovers a person column on a table it has never heard of and fails until it is classified', function (): void {
+    Schema::create('zz_merge_scan_probe', function (Blueprint $table): void {
+        $table->id();
+        $table->ulid('user_id');
+        $table->ulid('approved_by_user_id');
+        $table->ulid('name');
+    });
+
+    try {
+        $found = accountMergePersonColumns();
+
+        expect($found)->toContain('zz_merge_scan_probe.user_id', 'zz_merge_scan_probe.approved_by_user_id')
+            ->and(in_array('zz_merge_scan_probe.name', $found, true))->toBeFalse();
+
+        $unclassified = array_values(array_filter(accountMergeOffenders(), static fn (string $line): bool => str_starts_with($line, 'zz_merge_scan_probe.')));
+
+        expect($unclassified)->toHaveCount(2)
+            ->and($unclassified[0])->toContain('no module migration creates this table');
+    } finally {
+        Schema::dropIfExists('zz_merge_scan_probe');
+    }
 });
 
 it('keeps the schema allow-list honest', function (): void {
