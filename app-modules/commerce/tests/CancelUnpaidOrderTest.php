@@ -166,6 +166,17 @@ it('refuses a paid order', function (): void {
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);
 });
 
+it('refuses an order that was settled outside this instance', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $order = cancelUnpaidTransferOrder();
+    $order->forceFill(['legacy_source' => 'eventula', 'legacy_reference' => 'purchase:42'])->save();
+
+    $this->actingAs($admin)->postJson(cancelUnpaidUrl($order))->assertStatus(422);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
 it('refuses a pending hosted-checkout order, which lapses by itself', function (): void {
     [, $admin] = commerceOperator();
     $this->withBrand();

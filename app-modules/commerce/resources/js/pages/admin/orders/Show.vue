@@ -251,8 +251,9 @@ async function submitCancelReversed(): Promise<void> {
 async function submitCancelUnpaid(): Promise<void> {
     if (
         !(await ask({
-            title: trans(
-                'Cancel this unpaid order? Reserved coupon uses are given back, and where an invoice exists it will be credited. The registration stays and can be paid again.',
+            title: trans('Cancel this unpaid order?'),
+            body: trans(
+                'Reserved coupon uses are given back, and where an invoice exists it will be credited. The registration stays and can be paid again.',
             ),
             confirmLabel: trans('Cancel unpaid order'),
             destructive: true,
