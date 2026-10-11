@@ -57,7 +57,6 @@
     "Browse the shop": "Zum Shop",
     "Cancel": "Abbrechen",
     "Cancel order": "Bestellung stornieren",
-    "Cancel this order? Where an invoice exists it will be credited, and the reversed payment will no longer be chased.": "Diese Bestellung stornieren? Eine vorhandene Rechnung wird gutgeschrieben, und die zurückgebuchte Zahlung wird nicht weiter eingefordert.",
     "Cancel this unpaid order?": "Diese unbezahlte Bestellung stornieren?",
     "Reserved coupon uses are given back, and where an invoice exists it will be credited. A confirmed registration stays and can be paid again with Pay now; one that is not yet confirmed is cancelled.": "Reservierte Rabattcode-Nutzungen werden zurückgegeben, und eine vorhandene Rechnung wird gutgeschrieben. Eine bestätigte Anmeldung bleibt bestehen und kann mit Jetzt bezahlen erneut bezahlt werden; eine noch nicht bestätigte Anmeldung wird storniert.",
     "Cancel unpaid order": "Unbezahlte Bestellung stornieren",
@@ -748,5 +747,13 @@
     ":item (:count): not handed out yet, back to stock": ":item (:count): noch nicht ausgegeben, zurück in den Bestand",
     "A product line can only be put back into stock once per request.": "Eine Produktzeile kann pro Anfrage nur einmal zurück in den Bestand gelegt werden.",
     "The line to put back into stock is not a product line of this order.": "Die Zeile, die zurück in den Bestand soll, ist keine Produktzeile dieser Bestellung.",
-    "More units were picked for \":item\" than are left to put back into stock.": "Für „:item“ wurden mehr Stück gewählt, als noch zurück in den Bestand gelegt werden können."
+    "More units were picked for \":item\" than are left to put back into stock.": "Für „:item“ wurden mehr Stück gewählt, als noch zurück in den Bestand gelegt werden können.",
+    "Cancel this order?": "Diese Bestellung stornieren?",
+    "Where an invoice exists it will be credited, and the reversed payment will no longer be chased.": "Eine vorhandene Rechnung wird gutgeschrieben, und die zurückgebuchte Zahlung wird nicht weiter eingefordert.",
+    "Return to stock": "Zurück in den Bestand",
+    "Tick the product lines that were never handed out to put them back into stock.": "Hak die Produktzeilen an, die nie ausgegeben wurden, um sie zurück in den Bestand zu legen.",
+    "The rest was handed out; remove the stock note": "Der Rest wurde ausgegeben; Bestandshinweis entfernen",
+    "Stock updated.": "Bestand aktualisiert.",
+    "Pick the lines to put back into stock, or say the rest was handed out.": "Wähle die Zeilen, die zurück in den Bestand sollen, oder gib an, dass der Rest ausgegeben wurde.",
+    "This order has no stock waiting to be put back.": "Zu dieser Bestellung wartet kein Bestand darauf, zurückgelegt zu werden."
 }

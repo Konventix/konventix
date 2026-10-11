@@ -62,6 +62,8 @@ Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPaymen
 // never came back (ADR-0057 point 4) — the deadline sweep does the same
 // thing automatically, this lets the operator do it earlier.
 Route::post('/orders/{order}/cancel-reversed', [OrderAdminController::class, 'cancelReversed'])->name('admin.orders.cancel-reversed');
+// #190: put the product lines of a cancelled or refunded paid order back into stock.
+Route::post('/orders/{order}/return-stock', [OrderAdminController::class, 'returnStock'])->name('admin.orders.return-stock');
 // #442: the operator gives up an unpaid transfer or door-payment order.
 // #359: the operator's reminder (once per day) and a later transfer due day.
 Route::post('/orders/{order}/remind', [OrderAdminController::class, 'remindPayment'])->name('admin.orders.remind');

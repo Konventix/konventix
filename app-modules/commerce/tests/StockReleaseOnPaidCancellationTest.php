@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
+use Konventix\Commerce\Actions\RecordRefund;
 use Konventix\Commerce\Actions\RefundOrder;
+use Konventix\Commerce\Actions\ReturnOrderStock;
 use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Models\CreditNote;
+use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
@@ -115,4 +119,131 @@ it('leaves no note when the reversed order has no product line', function (): vo
     app(CancelOrderForUnpaidReversal::class)->handle($order);
 
     expect($order->fresh()->stock_note)->toBeNull();
+});
+
+it('records both partial refunds that pick the same line and puts the stock back only once', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    Invoice::factory()->forOrder($order)->create();
+    $pick = [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)];
+
+    foreach (['first', 'second'] as $key) {
+        app(RecordRefund::class)->handle(
+            $order->fresh(),
+            reasonCode: 'customer-request',
+            amount: '10.00',
+            reductionKey: $key,
+            amountNet: '8.40',
+            amountTax: '1.60',
+            stockReleases: $pick,
+        );
+    }
+
+    expect(CreditNote::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(2)
+        ->and($variants[0]->refresh()->stock_consumed)->toBe(1)
+        ->and($lines[0]->refresh()->stock_released)->toBe(2)
+        ->and(AuditLogEntry::query()->where('action', 'commerce.order.stock-released')->where('subject_id', $order->id)->count())->toBe(1);
+});
+
+it('never throws for a stale pick once the money has moved, and clamps to what is left', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    $lines[0]->forceFill(['stock_released' => 1])->save();
+
+    app(RecordRefund::class)->handle(
+        $order->fresh(),
+        reasonCode: 'customer-request',
+        stockReleases: [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)],
+    );
+
+    // 2 ordered, 1 already back: one more unit, not two.
+    expect($lines[0]->refresh()->stock_released)->toBe(2)
+        ->and($variants[0]->refresh()->stock_consumed)->toBe(2);
+});
+
+it('keeps the pick visible as a note when the refund was already recorded elsewhere', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    $order->forceFill(['status' => OrderStatus::Refunded])->save();
+
+    app(RecordRefund::class)->handle(
+        $order->fresh(),
+        reasonCode: 'customer-request',
+        stockReleases: [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)],
+    );
+
+    expect($variants[0]->refresh()->stock_consumed)->toBe(3)
+        ->and($order->fresh()->stock_note)->toBe(CancelOrderForUnpaidReversal::STOCK_NOTE);
+});
+
+it('notes unreleased stock on a wholly refunded order and clears it when every line is back', function (): void {
+    [$order, $lines] = stockReleaseTestPaidOrder();
+
+    app(RefundOrder::class)->handle($order, reasonCode: 'customer-request');
+    expect($order->fresh()->stock_note)->toBe(CancelOrderForUnpaidReversal::STOCK_NOTE);
+
+    [$other, $otherLines] = stockReleaseTestPaidOrder();
+    app(RefundOrder::class)->handle($other, reasonCode: 'customer-request', stockReleases: [
+        new StockReleaseSelectionData((string) $otherLines[0]->getKey(), 2),
+        new StockReleaseSelectionData((string) $otherLines[1]->getKey(), 2),
+    ]);
+    expect($other->fresh()->stock_note)->toBeNull();
+});
+
+it('puts the ticked lines back when the console cancels a reversed order by hand', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+
+    app(CancelOrderForUnpaidReversal::class)->handle($order, null, [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)]);
+
+    expect($variants[0]->refresh()->stock_consumed)->toBe(1)
+        ->and($variants[1]->refresh()->stock_consumed)->toBe(3)
+        ->and($order->fresh()->stock_note)->toBe(CancelOrderForUnpaidReversal::STOCK_NOTE);
+});
+
+it('refuses a bad pick in the manual cancel and cancels nothing', function (): void {
+    [$order, $lines] = stockReleaseTestPaidOrder();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+
+    expect(fn () => app(CancelOrderForUnpaidReversal::class)->handle($order, null, [new StockReleaseSelectionData((string) $lines[0]->getKey(), 5)]))
+        ->toThrow(RuntimeException::class);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::PaymentReversed);
+});
+
+it('returns a cancelled order\'s lines to stock later and clears the note when all are back', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+    app(CancelOrderForUnpaidReversal::class)->handle($order);
+
+    app(ReturnOrderStock::class)->handle($order->fresh(), [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)], false, null);
+
+    expect($variants[0]->refresh()->stock_consumed)->toBe(1)
+        ->and($order->fresh()->stock_note)->not->toBeNull();
+
+    app(ReturnOrderStock::class)->handle($order->fresh(), [new StockReleaseSelectionData((string) $lines[1]->getKey(), 2)], false, null);
+
+    expect($variants[1]->refresh()->stock_consumed)->toBe(1)
+        ->and($order->fresh()->stock_note)->toBeNull();
+
+    expect(fn () => app(ReturnOrderStock::class)->handle($order->fresh(), [new StockReleaseSelectionData((string) $lines[1]->getKey(), 1)]))
+        ->toThrow(RuntimeException::class);
+});
+
+it('clears the note when the operator says the rest was handed out, and audits it', function (): void {
+    [$order, , $variants] = stockReleaseTestPaidOrder();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+    app(CancelOrderForUnpaidReversal::class)->handle($order);
+
+    app(ReturnOrderStock::class)->handle($order->fresh(), [], true, null);
+
+    expect($order->fresh()->stock_note)->toBeNull()
+        ->and($variants[0]->refresh()->stock_consumed)->toBe(3)
+        ->and(AuditLogEntry::query()->where('action', ReturnOrderStock::AUDIT_HANDLED)->where('subject_id', $order->id)->count())->toBe(1);
+});
+
+it('refuses return-to-stock for an order without the note, and for a person without refund rights', function (): void {
+    [$order, $lines] = stockReleaseTestPaidOrder();
+
+    expect(fn () => app(ReturnOrderStock::class)->handle($order, [new StockReleaseSelectionData((string) $lines[0]->getKey(), 1)]))
+        ->toThrow(RuntimeException::class);
+
+    commerceAssertDenied(ReturnOrderStock::class, $order, [], true);
 });

@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
@@ -18,6 +19,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -46,10 +48,11 @@ use RuntimeException;
  *   (ADR-0004). The same iteration `RecordPaymentReversal::emitOrderLineReversed`
  *   does, for the same reason.
  *
- * **It releases no product stock (#190).** The order was paid, and its goods
+ * **It releases no product stock by itself (#190).** The order was paid, and its goods
  * may have been handed out before the reversal arrived weeks later; putting
  * them back on sale blindly could sell an item twice. Instead a note is left
- * on the order ("stock not released - check handed-out items") that the
+ * on the order (unless the operator, cancelling by hand, ticks the lines not
+ * handed out yet — those go back, and the note stays only while others are left) ("stock not released - check handed-out items") that the
  * console order page shows, and the operator corrects stock by hand. This is
  * the opposite of `ExpireCarts` / `CancelUnpaidOrder`, whose carts were never
  * paid: nothing was handed out there, so they do release.
@@ -92,11 +95,15 @@ final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingA
 
     public function __construct(
         private readonly IssueCreditNote $issueCreditNote,
+        private readonly ReleaseOrderStock $releaseOrderStock,
     ) {}
 
-    public function handle(Order $order, ?string $cancelledByUserId = null): Order
+    /**
+     * @param  list<StockReleaseSelectionData>|null  $stockReleases  #190: product lines the operator says were not handed out yet (the console's manual cancel; the sweep names none).
+     */
+    public function handle(Order $order, ?string $cancelledByUserId = null, ?array $stockReleases = null): Order
     {
-        return DB::transaction(function () use ($order, $cancelledByUserId): Order {
+        return DB::transaction(function () use ($order, $cancelledByUserId, $stockReleases): Order {
             $locked = Order::withoutBrandScope()
                 ->whereKey($order->id)
                 ->lockForUpdate()
@@ -106,7 +113,18 @@ final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingA
 
             $creditNote = $this->creditNoteFor($locked);
 
-            $locked->forceFill(['status' => OrderStatus::Cancelled, 'stock_note' => $this->stockNoteFor($locked)])->save();
+            $locked->forceFill(['status' => OrderStatus::Cancelled])->save();
+
+            // #190: only the lines named as not handed out go back; whatever
+            // is left keeps the note, and the order page offers "Return to stock".
+            if ($stockReleases !== null && $stockReleases !== []) {
+                // Nothing external has moved here, so a bad pick refuses the
+                // whole cancellation (rolled back) instead of being clamped.
+                $this->releaseOrderStock->validate($locked, $stockReleases);
+                $this->releaseOrderStock->release($locked, $stockReleases, $cancelledByUserId);
+            }
+
+            $this->releaseOrderStock->syncNote($locked);
 
             // A transfer or door row still awaited goes with the order.
             Payment::withoutBrandScope()
@@ -135,20 +153,6 @@ final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingA
 
             return $order;
         });
-    }
-
-    /**
-     * #190: the order-page note that product stock was deliberately left
-     * alone, only where the order has a product line to be left alone.
-     */
-    private function stockNoteFor(Order $order): ?string
-    {
-        $hasProduct = OrderLine::withoutBrandScope()
-            ->where('order_id', $order->id)
-            ->where('settles_kind', 'product')
-            ->exists();
-
-        return $hasProduct ? self::STOCK_NOTE : $order->stock_note;
     }
 
     /**

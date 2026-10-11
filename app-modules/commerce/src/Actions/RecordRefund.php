@@ -187,6 +187,8 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
             $locked = $this->lockOrder((string) $order->getKey());
 
             if ($locked === null || $locked->status !== OrderStatus::Paid) {
+                $this->keepStockPickVisible($locked, $stockReleases);
+
                 Log::warning('The refund\'s domain leg was already recorded by whoever got the order first; nothing further written (blocker 1).', [
                     'order_id' => $order->id,
                     'brand_id' => $order->brand_id,
@@ -221,6 +223,8 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
             // the same `re_…` the loser stops here rather than at the order
             // lock, so nothing is written at all.
             if (! $this->claimTheRefund($order, $payment, $providerReference, $amount)) {
+                $this->keepStockPickVisible($order, $stockReleases);
+
                 Log::warning('The provider announced this refund before it was recorded here; its own notification owns the credit note (#247).', [
                     'order_id' => $order->id,
                     'brand_id' => $order->brand_id,
@@ -283,8 +287,18 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
 
             // #190: stock goes back only for the product lines the operator
             // named as not handed out; a refund names none by default.
+            // Lenient under the lock: the provider has already moved the
+            // money, so a pick that is stale by now (a parallel partial took
+            // the units) is clamped, never thrown.
             if ($stockReleases !== null && $stockReleases !== []) {
                 $this->releaseOrderStock->release($order, $stockReleases, $actorUserId);
+            }
+
+            // A refunded order whose goods are not all back keeps the
+            // "stock not released" note, so the order page can offer the
+            // late "Return to stock".
+            if ($order->status === OrderStatus::Refunded) {
+                $this->releaseOrderStock->syncNote($order);
             }
 
             $refundedAt = now()->toIso8601String();
@@ -322,6 +336,31 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
 
             return $order->refresh();
         });
+    }
+
+    /**
+     * #190: the operator ticked lines as "not handed out yet", but this call
+     * recorded nothing (the order was already refunded or cancelled by whoever
+     * got there first). The pick is not applied — a replay must not release
+     * twice — so the order keeps its "stock not released" note and the log
+     * says why; the operator can still use "Return to stock".
+     *
+     * @param  list<StockReleaseSelectionData>|null  $stockReleases
+     */
+    private function keepStockPickVisible(?Order $order, ?array $stockReleases): void
+    {
+        if ($order === null || $stockReleases === null || $stockReleases === []) {
+            return;
+        }
+
+        Log::warning('A stock release was requested with a refund that was already recorded elsewhere; nothing put back (#190).', [
+            'order_id' => $order->id,
+            'order_status' => $order->status->value,
+        ]);
+
+        if (in_array($order->status, [OrderStatus::Refunded, OrderStatus::Cancelled], true)) {
+            $this->releaseOrderStock->syncNote($order);
+        }
     }
 
     /**
