@@ -46,16 +46,24 @@ final class ReplaceSessionMember implements AuthorizesRows, AuthorizingAction
             DB::transaction(function () use ($found, $fromUserId, $toUserId, &$changed): void {
                 $session = $this->lockSession($found);
 
-                $sides = array_map(static function (array $side) use ($fromUserId, $toUserId): array {
+                // A snapshot that is not the documented shape (a side without
+                // a roster list, a non-string member) is left as it is: one
+                // malformed row must not abort an account merge (#432).
+                $stored = $session->getAttribute('sides');
+                $sides = array_map(static function (mixed $side) use ($fromUserId, $toUserId): mixed {
+                    if (! is_array($side) || ! is_array($side['member_user_ids'] ?? null)) {
+                        return $side;
+                    }
+
                     $side['member_user_ids'] = array_values(array_unique(array_map(
-                        static fn (string $member): string => $member === $fromUserId ? $toUserId : $member,
+                        static fn (mixed $member): mixed => $member === $fromUserId ? $toUserId : $member,
                         $side['member_user_ids'],
-                    )));
+                    ), SORT_REGULAR));
 
                     return $side;
-                }, $session->sides);
+                }, is_array($stored) ? $stored : []);
 
-                if ($sides !== $session->sides) {
+                if ($sides !== $stored) {
                     $session->forceFill(['sides' => $sides])->save();
                     $changed++;
                 }

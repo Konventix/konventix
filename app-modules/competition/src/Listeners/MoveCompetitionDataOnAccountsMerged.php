@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Konventix\Competition\Listeners;
 
 use Konventix\Competition\Board\BoardCache;
+use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\AdmissionPresence;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\EligibleRegistration;
+use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Identity\Events\AccountsMerged;
@@ -31,6 +33,8 @@ use Konventix\Platform\Accounts\AfterMergeCommit;
  * a team keeps exactly one captain. Same interest
  * (`unique(competition_id, user_id)`): the survivor's row stays. The Board
  * of every event whose rosters changed is forgotten after the commit (not in a preview).
+ * A survivor who ends up in two live entries of one tournament is reported
+ * (#432); nothing is withdrawn on the organisers' behalf.
  */
 final class MoveCompetitionDataOnAccountsMerged
 {
@@ -79,32 +83,38 @@ final class MoveCompetitionDataOnAccountsMerged
     }
 
     /**
+     * Set-based: the memberships in a team the survivor is not in move with
+     * one update; only the rare shared team is handled row by row (one
+     * captaincy hand-over each). Afterwards a competition the survivor now
+     * has two live entries in is reported — the rosters stay as they are and
+     * an organiser decides which entry plays.
+     *
      * @return list<string> the teams whose roster changed
      */
     private function moveTeamMembers(string $from, string $to, AccountMergeReport $report): array
     {
-        $closedRows = CompetitionTeamMember::withoutBrandScope()->where('user_id', $from)->get();
+        $closedTeamIds = array_values(array_unique(array_map(
+            strval(...),
+            CompetitionTeamMember::withoutBrandScope()->where('user_id', $from)->pluck('competition_team_id')->all(),
+        )));
 
-        $survivorRows = CompetitionTeamMember::withoutBrandScope()
+        if ($closedTeamIds === []) {
+            return [];
+        }
+
+        $sharedTeamIds = CompetitionTeamMember::withoutBrandScope()
             ->where('user_id', $to)
-            ->whereIn('competition_team_id', $closedRows->pluck('competition_team_id'))
-            ->get()
-            ->keyBy('competition_team_id');
+            ->whereIn('competition_team_id', $closedTeamIds)
+            ->pluck('competition_team_id')
+            ->map(strval(...))
+            ->all();
 
-        $moved = 0;
-
-        foreach ($closedRows as $closed) {
-            $kept = $survivorRows->get($closed->competition_team_id);
-
-            if ($kept === null) {
-                $closed->forceFill(['user_id' => $to])->save();
-                $moved++;
-
-                continue;
-            }
-
-            if ($closed->role === TeamRole::Captain && $kept->role !== TeamRole::Captain) {
-                $kept->forceFill(['role' => TeamRole::Captain])->save();
+        foreach (CompetitionTeamMember::withoutBrandScope()->where('user_id', $from)->whereIn('competition_team_id', $sharedTeamIds)->get() as $closed) {
+            if ($closed->role === TeamRole::Captain) {
+                CompetitionTeamMember::withoutBrandScope()
+                    ->where('competition_team_id', $closed->competition_team_id)
+                    ->where('user_id', $to)
+                    ->update(['role' => TeamRole::Captain]);
             }
 
             $closed->delete();
@@ -112,8 +122,39 @@ final class MoveCompetitionDataOnAccountsMerged
             $report->conflict(self::MODULE, 'Membership in the same team', "Kept the surviving account's membership; the captaincy stays with the person.");
         }
 
-        $report->record(self::MODULE, 'Team memberships', $moved);
+        $report->record(self::MODULE, 'Team memberships', CompetitionTeamMember::withoutBrandScope()
+            ->where('user_id', $from)
+            ->update(['user_id' => $to]));
 
-        return array_values(array_unique(array_map(strval(...), $closedRows->pluck('competition_team_id')->all())));
+        $this->reportDoubleEntries($closedTeamIds, $to, $report);
+
+        return $closedTeamIds;
+    }
+
+    /**
+     * One conflict line per competition in which the survivor now plays for
+     * two teams, counted over the teams the merge touched.
+     *
+     * @param  list<string>  $touchedTeamIds
+     */
+    private function reportDoubleEntries(array $touchedTeamIds, string $to, AccountMergeReport $report): void
+    {
+        $competitions = Entrant::withoutBrandScope()
+            ->whereIn('competition_team_id', $touchedTeamIds)
+            ->whereNotIn('state', [EntrantState::Withdrawn->value, EntrantState::Disqualified->value])
+            ->pluck('competition_id');
+
+        $double = Entrant::withoutBrandScope()
+            ->whereIn('competition_id', $competitions)
+            ->whereNotIn('state', [EntrantState::Withdrawn->value, EntrantState::Disqualified->value])
+            ->whereIn('competition_team_id', CompetitionTeamMember::withoutBrandScope()->where('user_id', $to)->select('competition_team_id'))
+            ->selectRaw('competition_id')
+            ->groupBy('competition_id')
+            ->havingRaw('count(*) > 1')
+            ->get();
+
+        foreach ($double as $unused) {
+            $report->conflict(self::MODULE, 'Two teams in the same tournament', 'Both entries were kept; an organiser decides which one plays.');
+        }
     }
 }

@@ -9,6 +9,7 @@ use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Data\MatchReportData;
+use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Enums\TeamRole;
@@ -215,4 +216,53 @@ it('changes nothing when the merge is delivered again', function (): void {
     identityMergeDispatch($survivor, $closed);
 
     expect(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
+});
+
+it('moves every membership of the closed account with one update and keeps the captaincy of a shared team (#432)', function (): void {
+    $this->withBrand();
+    [$competition, $field, $members] = competitionFieldWithRosters(3);
+    $closed = $members[$field[0]->getKey()];
+    $survivor = (string) Str::ulid();
+    $sharedTeam = (string) $field[0]->competition_team_id;
+    competitionMergeMember($sharedTeam, (string) $competition->brand_id, $survivor, TeamRole::Member);
+    foreach ([1, 2] as $i) {
+        competitionMergeMember((string) $field[$i]->competition_team_id, (string) $competition->brand_id, $closed, TeamRole::Member);
+    }
+
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        if (str_starts_with($query->sql, 'update "competition_team_members"')) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect(CompetitionTeamMember::withoutBrandScope()->where('user_id', $closed)->count())->toBe(0)
+        ->and(CompetitionTeamMember::withoutBrandScope()->where('user_id', $survivor)->count())->toBe(3)
+        ->and(CompetitionTeamMember::withoutBrandScope()->where('competition_team_id', $sharedTeam)->where('user_id', $survivor)->value('role'))->toBe(TeamRole::Captain)
+        ->and(collect(identityMergeLines($report, 'competition'))->firstWhere('what', 'Team memberships')['count'])->toBe(2)
+        ->and(count(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'set "user_id"'))))->toBe(1);
+});
+
+it('reports a survivor who ends up in two live entries of the same tournament, and not a withdrawn one (#432)', function (): void {
+    $this->withBrand();
+    [$competition, $field, $members] = competitionFieldWithRosters(2);
+    $closed = $members[$field[0]->getKey()];
+    $survivor = $members[$field[1]->getKey()];
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect(CompetitionTeamMember::withoutBrandScope()->where('user_id', $survivor)->count())->toBe(2)
+        ->and(identityMergeLines($report, 'competition', 'conflicts'))->toBe([[
+            'module' => 'competition',
+            'what' => 'Two teams in the same tournament',
+            'resolution' => 'Both entries were kept; an organiser decides which one plays.',
+        ]]);
+
+    [, $withdrawnField, $withdrawnMembers] = competitionFieldWithRosters(2);
+    $withdrawnField[0]->forceFill(['state' => EntrantState::Withdrawn])->save();
+    $second = identityMergeDispatch($withdrawnMembers[$withdrawnField[1]->getKey()], $withdrawnMembers[$withdrawnField[0]->getKey()]);
+
+    expect(identityMergeLines($second, 'competition', 'conflicts'))->toBe([]);
 });

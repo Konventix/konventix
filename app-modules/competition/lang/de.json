@@ -786,6 +786,8 @@
     "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
     "Kept the surviving account's membership; the captaincy stays with the person.": "Die Mitgliedschaft des verbleibenden Kontos bleibt; die Kapitänsrolle bleibt bei der Person.",
     "Membership in the same team": "Mitgliedschaft im selben Team",
+    "Two teams in the same tournament": "Zwei Teams im selben Turnier",
+    "Both entries were kept; an organiser decides which one plays.": "Beide Teilnahmen bleiben bestehen; ein Veranstalter entscheidet, welche antritt.",
     "Reported match results": "Gemeldete Spielergebnisse",
     "Submitted scores": "Eingereichte Wertungen",
     "Team memberships": "Team-Mitgliedschaften",
