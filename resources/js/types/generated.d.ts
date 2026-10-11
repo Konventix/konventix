@@ -1791,6 +1791,14 @@ declare namespace Konventix {
                 readonly imageMediaId: string | null;
                 readonly sponsorId: string | null;
             };
+            export type PrizesCardCompetitionData = {
+                readonly name: string;
+                readonly url: string;
+                readonly prizes: Konventix.Competition.Data.PrizeData[];
+            };
+            export type PrizesCardData = {
+                readonly competitions: Konventix.Competition.Data.PrizesCardCompetitionData[];
+            };
             export type PrizesPanelData = {
                 readonly brandId: string;
                 readonly prizes: Konventix.Competition.Data.PrizeRowData[];

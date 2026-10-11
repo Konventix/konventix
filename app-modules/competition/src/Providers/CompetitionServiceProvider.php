@@ -39,6 +39,7 @@ use Konventix\Competition\Console\ProtectProofsCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
+use Konventix\Competition\Data\PrizesCardData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionDetailsChanged;
@@ -58,6 +59,7 @@ use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
+use Konventix\Competition\Hub\PrizesCard;
 use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
@@ -384,15 +386,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two hub cards of design §10a (hub design §8, D-HUB-07): the
+     * The three hub cards of design §10a (hub design §8, D-HUB-07): the
      * viewer's next matches with a nudge each, and their entries at the
-     * running event. Registered at boot for every brand and hidden by the
+     * running event, and the event's prizes (competition sponsors and prizes
+     * design §5, order 42). Registered at boot for every brand and hidden by the
      * registry wherever `competition` is off (ADR-0003); no capability,
      * because the hub is already only for admitted participants.
      *
      * The closures resolve their builders per request, so the singleton
      * registry captures nothing of one (`.ai/rules/providers.md`). Orders
-     * 40 and 41 put them after Agenda's *Now / Next* (20) and
+     * 40 to 42 put them after Agenda's *Now / Next* (20) and
      * Community's *Shoutbox* (30).
      */
     protected function registerHub(): void
@@ -413,6 +416,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 component: 'competition/hub/MyCompetitionsCard',
                 payload: static fn (ActiveEventData $event, Authenticatable $user): MyCompetitionsCardData => app(MyCompetitionsCard::class)($event, $user),
                 order: 41,
+            ),
+            new HubCard(
+                module: 'competition',
+                key: 'competition.prizes',
+                label: 'Prizes',
+                component: 'competition/hub/PrizesCard',
+                payload: static fn (ActiveEventData $event, Authenticatable $user): ?PrizesCardData => app(PrizesCard::class)($event, $user),
+                order: 42,
             ),
         );
     }
