@@ -54,6 +54,19 @@ function mergeAdminOperator(array $permissions = [
     return $admin;
 }
 
+/**
+ * A brand of the merge admin's own operator. `Brand::factory()` reuses the
+ * FIRST operator in the database, which is not the admin's once another
+ * operator exists, and the #370 scope guard (rightly) hides accounts tied
+ * only to another operator's brands.
+ */
+function mergeAdminBrand(): Brand
+{
+    return Brand::factory()
+        ->for(Operator::query()->where('admin_host', 'admin.mergeusers.test')->firstOrFail())
+        ->create();
+}
+
 function mergedMailPushed(string $templateKey): array
 {
     return Queue::pushed(
@@ -80,7 +93,7 @@ it('merges the closed account into the survivor: identities move, credentials ar
     Event::fake([AccountsMerged::class]);
     Queue::fake();
 
-    $brand = Brand::factory()->create();
+    $brand = mergeAdminBrand();
     $survivor = User::factory()->create(['email' => 'survivor@mergeusers.test']);
     $closed = User::factory()->create(['email' => 'closed@mergeusers.test']);
     givenAMergeTestBrandMembership($survivor, $brand);
@@ -255,7 +268,7 @@ it('previews what a merge would move without merging', function (): void {
     Queue::fake();
     $survivor = User::factory()->create();
     $closed = User::factory()->create(['email' => 'preview@mergeusers.test']);
-    givenAMergeTestBrandMembership($closed, Brand::factory()->create());
+    givenAMergeTestBrandMembership($closed, mergeAdminBrand());
 
     $this->actingAs($admin)
         ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge/preview", ['email' => 'preview@mergeusers.test'])
@@ -306,7 +319,7 @@ it('requires manage-users to preview a merge', function (): void {
 it('flashes what moved after the merge', function (): void {
     $admin = mergeAdminOperator();
     Queue::fake();
-    $brand = Brand::factory()->create();
+    $brand = mergeAdminBrand();
     $survivor = User::factory()->create();
     $closed = User::factory()->create(['email' => 'moved@mergeusers.test']);
     givenAMergeTestBrandMembership($survivor, $brand);
@@ -338,4 +351,27 @@ it('tells the edit page a view-only operator cannot merge', function (): void {
         ->get("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/edit")
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canMerge', false));
+});
+
+it('hides an account known only to another operator from the merge and its preview (#370)', function (): void {
+    $admin = mergeAdminOperator();
+    $foreign = Brand::factory()->for(Operator::factory()->create())->create();
+
+    $survivor = User::factory()->create(['email' => 'foreign-survivor@mergeusers.test']);
+    $closed = User::factory()->create(['email' => 'foreign-closed@mergeusers.test']);
+    givenAMergeTestBrandMembership($survivor, $foreign);
+    givenAMergeTestBrandMembership($closed, $foreign);
+
+    $own = User::factory()->create();
+    givenAMergeTestBrandMembership($own, mergeAdminBrand());
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge", ['email' => $own->email])
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$own->getKey()}/merge", ['email' => $closed->email])
+        ->assertSessionHasErrors('email');
+
+    expect($closed->refresh()->state)->toBe(AccountState::Active);
 });
