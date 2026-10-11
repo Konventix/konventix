@@ -146,6 +146,10 @@ it('announces a line of a live session with the linked account and the in-game n
     Event::fake([GameChatReceived::class]);
     $session = gameChatInSession();
     $userId = (string) Str::ulid();
+    $session->forceFill(['sides' => [
+        ['entrant_id' => '01JENTRANTA000000000000000', 'name' => 'Alpha', 'member_user_ids' => [$userId]],
+        ['entrant_id' => '01JENTRANTB000000000000000', 'name' => 'Bravo', 'member_user_ids' => []],
+    ]])->save();
     gameOpsLinkSteam($userId, '76561198000000001');
 
     gameChatInPost($session, ['player' => ['steamId64' => '76561198000000001', 'name' => str_repeat('n', 80)]])->assertOk();
@@ -160,6 +164,16 @@ it('announces a line of a live session with the linked account and the in-game n
     Event::assertDispatchedTimes(GameChatReceived::class, 1);
 
     expect(gameOpsMetricsRendered())->toContain('konventix_game_ops_chat_lines_total{direction="in",outcome="relayed"} 1');
+});
+
+it('names no account for a linked SteamID whose owner is not on the match roster (#430)', function (): void {
+    Event::fake([GameChatReceived::class]);
+    $session = gameChatInSession();
+    gameOpsLinkSteam((string) Str::ulid(), '76561198000000001');
+
+    gameChatInPost($session)->assertOk();
+
+    Event::assertDispatched(GameChatReceived::class, fn (GameChatReceived $event): bool => $event->userId === null && $event->playerName === 'alpha1');
 });
 
 it('announces an unlinked player without an account, and a line while the match is being configured', function (): void {

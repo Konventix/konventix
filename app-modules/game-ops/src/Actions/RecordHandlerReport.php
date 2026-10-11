@@ -140,7 +140,7 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
     /**
      * A kept chat line (spec A4.1): a sign of life like any report while
      * the match is live, then `GameChatReceived` after the commit with the
-     * account the SteamID is linked to, or none. The SteamID never leaves
+     * account the SteamID is linked to, if that account is on the match roster, or none. The SteamID never leaves
      * GameOps; the name is cut to 64 and the text to 500. A line of a
      * session that is neither configuring nor live is warm-up noise or comes
      * after the end: dropped and counted, and — unlike other late reports —
@@ -158,9 +158,14 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
             app(MarkHandlerSeen::class)->handle($session, CarbonImmutable::now());
         }
 
-        $userId = PlayerGameAccount::query()
+        // Only a person on this match's roster is named: a linked SteamID
+        // of someone from another brand (or not playing) shows the in-game
+        // name only (#430).
+        $roster = $session->memberUserIds();
+        $userId = $roster === [] ? null : PlayerGameAccount::query()
             ->where('provider', 'steam')
             ->where('provider_user_id', $report->chat['steam_id64'])
+            ->whereIn('user_id', $roster)
             ->value('user_id');
 
         $name = mb_substr(trim($report->chat['player_name']), 0, 64);
