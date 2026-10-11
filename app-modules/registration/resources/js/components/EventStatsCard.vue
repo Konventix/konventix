@@ -17,6 +17,7 @@ import {
     TableNumber,
     TableRow,
 } from '@/components/ui/table';
+import { formatCalendarDate } from '@/lib/datetime';
 import { index as typesIndex } from '@/routes/admin/registration-types';
 import { offerBadge } from '../lib/offerStatus';
 
@@ -79,15 +80,11 @@ const createUrl = computed(
 );
 const loading = ref(true);
 
-// Dates arrive as brand-timezone calendar days; format them as plain days
-// (UTC) so the browser's own zone cannot shift them.
+// Dates arrive as brand-timezone calendar days; `formatCalendarDate` keeps
+// them as plain days so the viewer's own zone cannot shift them.
 const curvePoints = computed(() =>
     (stats.value?.salesCurve?.days ?? []).map((day) => ({
-        label: new Intl.DateTimeFormat(undefined, {
-            day: 'numeric',
-            month: 'short',
-            timeZone: 'UTC',
-        }).format(new Date(`${day.date}T00:00:00Z`)),
+        label: formatCalendarDate(day.date, { day: 'numeric', month: 'short' }),
         value: day.total,
     })),
 );
