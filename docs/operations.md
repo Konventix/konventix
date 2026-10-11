@@ -1069,11 +1069,33 @@ files an earlier development build wrote to the media disk (under
 `themes/…` and `{brandId}/themes/…`) are no longer read and may be
 deleted.
 
-**CSP.** Every response carries `style-src 'self' 'unsafe-inline';
-font-src 'self'` (plus the Vite dev server's origin locally) — except
-Pulse, Horizon and Telescope, which load Figtree from fonts.bunny.net. No
-external origin may become a style or font source; an ingress that adds a
-CSP of its own must not contradict this one.
+**CSP (#399).** The application enforces a nonce-based
+Content-Security-Policy on every HTML response; `SecurityHeaders` mints a
+fresh nonce per request and the two inline scripts of the root template and
+every Vite tag carry it. Scripts: `'self'`, the nonce and
+`'wasm-unsafe-eval'` (the door scanner's QR decoder); styles keep
+`'unsafe-inline'` (server-rendered `style` attributes). `img-src` and
+`media-src` add the media origin of the request's brand (its own bucket/CDN
+URL from the storage settings, plus the deployment's media disk URL); the
+console adds the origins of the brands the signed-in user may reach. JSON
+answers get `default-src 'none'`. Pulse, Horizon, Telescope and
+`/admin/health` keep only the framing/plugin/base-URI directives (their
+views carry inline scripts). A second `Content-Security-Policy-Report-Only`
+header with a nonce-only `style-src` measures what dropping
+`'unsafe-inline'` would break. Violations are POSTed to `/csp-report` and
+appear in the log as `csp.violation` (directive, blocked-uri, document-uri,
+query strings stripped); the browser console shows them too.
+
+*Rollback without a release:* set `CSP_MODE` in the chart values
+(`env`/ConfigMap of the web pods) and restart them.
+`CSP_MODE=report-only` reports the full policy but enforces only the old
+base policy; `CSP_MODE=off` sends only the old base policy (framing,
+plugins, base URI, styles, fonts). `CSP_EXTRA_SCRIPT_SRC`,
+`_STYLE_SRC`, `_IMG_SRC`, `_CONNECT_SRC` and `_FRAME_SRC` append a source
+to one directive when an operator needs a foreign origin. An ingress that
+adds a CSP of its own must not contradict this one. After a deploy, watch
+`csp.violation` for a day on staging; check the door scanner on iOS Safari,
+a PSP checkout redirect, a theme switch and uploaded images.
 
 **Fonts and licences.** The font list accepts WOFF2 files only. Whether a
 font may be served from your brands' domains is a question of its licence,

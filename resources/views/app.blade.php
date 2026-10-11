@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
-        <script>
+        <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
             (function() {
                 const appearance = '{{ $appearance ?? "system" }}';
 
@@ -20,7 +20,7 @@
         </script>
 
         {{-- Inline style to set the HTML background color before app.css loads --}}
-        <style>
+        <style nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
             html {
                 background-color: hsl(0 0% 100%);
             }
@@ -84,7 +84,7 @@
                 <link rel="stylesheet" id="konventix-theme" href="{{ $themeStylesheet }}">
             @endif
             <script type="application/json" id="konventix-theme-selection">{!! \Konventix\Platform\Theming\ThemeHeadScript::json($themeSelection) !!}</script>
-            <script>{!! \Konventix\Platform\Theming\ThemeHeadScript::source() !!}</script>
+            <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">{!! \Konventix\Platform\Theming\ThemeHeadScript::source() !!}</script>
         @endif
         <x-inertia::head>
             {{-- The brand's name, not the deployment's: a visitor on a brand
