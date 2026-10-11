@@ -17,6 +17,14 @@ final class UnarchiveNotification
     public function handle(InboxNotification $notification): InboxNotification
     {
         return DB::transaction(function () use ($notification): InboxNotification {
+            // Locked and read again, like ArchiveNotification: a second tab's archive or
+            // restore must not be decided on this caller's stale copy (#431). The caller
+            // already found the row through its host's scope; the lock only needs the key.
+            $notification = InboxNotification::withoutBrandScope()
+                ->whereKey($notification->getKey())
+                ->lockForUpdate()
+                ->first() ?? $notification;
+
             if ($notification->archived_at === null) {
                 return $notification;
             }
