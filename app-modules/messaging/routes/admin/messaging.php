@@ -6,7 +6,7 @@ declare(strict_types=1);
  * The delivery-log console (ADR-0048 decision 6). Loaded the same way as
  * `routes/admin/mail-settings.php` — every file under `routes/admin/` is
  * `require`d by `ModuleServiceProvider::registerRoutes()`, wrapped in
- * `web`, the operator-host guard, `auth` and `can:platform.access-admin` —
+ * `web`, the operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` —
  * declare bare routes here, never re-apply those.
  */
 

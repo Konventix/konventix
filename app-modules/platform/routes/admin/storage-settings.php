@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Per-brand storage settings, operator console (ADR-0043, ADR-0029). Loaded
  * by the base ModuleServiceProvider from `routes/admin/`, wrapped in `web`,
- * the operator-host guard, `auth`, and `can:platform.access-admin` — declare
+ * the operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare
  * bare routes here, never re-apply those.
  */
 

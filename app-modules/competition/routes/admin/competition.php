@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Competition's operator-console routes (ADR-0029, design §9). Loaded by the
  * base ModuleServiceProvider from `routes/admin/`, wrapped in `web`, the
- * operator-host guard, `auth` and `can:platform.access-admin` — declare bare
+ * operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare bare
  * routes here, never re-apply those. No `ensure-module` middleware either:
  * the admin host has no brand to gate on; each controller method opens with
  * `Gate::authorize()` instead.

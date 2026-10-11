@@ -318,7 +318,7 @@ class HandleInertiaRequests extends Middleware
      * the operator's own brands (there is no ambient brand to scope it with
      * on the admin host, ADR-0029).
      *
-     * @return array{brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string}>, applies: bool}
+     * @return array{kind: string|null, allBrandsAllowed: bool, brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string}>, applies: bool}
      */
     private function consoleSelection(): array
     {

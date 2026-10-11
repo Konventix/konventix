@@ -10,7 +10,7 @@ use Konventix\Support\Http\Controllers\SupportRequestController;
  * Routes owned by the Support module on the operator console.
  *
  * `ModuleServiceProvider::registerRoutes()` wraps this directory in `web`,
- * the operator-host guard, `auth` and `can:platform.access-admin`, and
+ * the operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin`, and
  * prefixes it with `admin` — so the declaration below answers at
  * `/admin/support/requests`. Declare bare routes here: do not re-apply any
  * of that, and never require this file from anywhere else.

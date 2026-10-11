@@ -273,10 +273,6 @@ final class ConsoleScope
      */
     public function brandOptions(): array
     {
-        if ($this->kind === null) {
-            return [];
-        }
-
         return array_values($this->brands()
             ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
             ->all());
@@ -287,10 +283,6 @@ final class ConsoleScope
      */
     public function brandNames(): array
     {
-        if ($this->kind === null) {
-            return [];
-        }
-
         $names = [];
 
         foreach ($this->brands() as $brand) {

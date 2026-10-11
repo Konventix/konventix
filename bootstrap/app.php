@@ -34,6 +34,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\OperatorContext;
 use Sentry\Laravel\Integration;
 use Spatie\Health\Http\Controllers\HealthCheckJsonResultsController;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -213,7 +214,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // The console's own 403 (#163): a brand-role or role-less account on
         // the admin host gets a page that says what to do, not Laravel's
         // bare error. Brand hosts keep the framework page.
-        $exceptions->render(function (Throwable $e, Request $request) {
+        $exceptions->render(function (Throwable $e, Request $request): ?SymfonyResponse {
             $is403 = $e instanceof AuthorizationException
                 || ($e instanceof HttpExceptionInterface && $e->getStatusCode() === 403);
 
