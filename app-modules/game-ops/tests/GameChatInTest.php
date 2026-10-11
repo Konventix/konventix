@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -225,3 +226,31 @@ it('drops a chat line without a usable timestamp and counts it, so a redelivery 
         && ! str_contains(json_encode($job->report, JSON_THROW_ON_ERROR), 'glhf'));
     expect(gameOpsMetricsRendered())->toContain('konventix_game_ops_chat_lines_total{direction="in",outcome="failed"} 1');
 })->with(['missing' => [null], 'empty' => [''], 'garbage' => ['not a time']]);
+
+it('takes no session row lock for a chat line and still counts it as a sign of life (#430)', function (): void {
+    Event::fake([GameChatReceived::class]);
+    $session = gameChatInSession();
+    $session->forceFill(['last_handler_seen_at' => now()->subMinutes(3), 'handler_misses' => 2])->save();
+
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    gameChatInPost($session)->assertOk();
+
+    expect(collect($statements)->filter(fn (string $sql): bool => str_contains(strtolower($sql), 'for update'))->all())->toBe([])
+        ->and($session->refresh()->last_handler_seen_at?->diffInSeconds(now(), true))->toBeLessThan(5.0)
+        ->and($session->handler_misses)->toBe(0);
+    Event::assertDispatchedTimes(GameChatReceived::class, 1);
+});
+
+it('lets a chat line recover a session flagged unhealthy (#430)', function (): void {
+    Event::fake([GameChatReceived::class]);
+    $session = gameChatInSession();
+    $session->forceFill(['unhealthy_since' => now()->subMinutes(3), 'last_handler_seen_at' => now()->subMinutes(15)])->save();
+
+    gameChatInPost($session)->assertOk();
+
+    expect($session->refresh()->unhealthy_since)->toBeNull();
+});
