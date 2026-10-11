@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\CspReportController;
 use App\Http\Middleware\AssignCorrelationId;
 use App\Http\Middleware\AssignRequestContext;
 use App\Http\Middleware\HandleAppearance;
@@ -55,6 +56,13 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('health-json', HealthCheckJsonResultsController::class)
                 ->middleware(VerifyHealthSecret::class)
                 ->name('health.json');
+
+            // CSP violation reports (#399). Outside the `web` group on
+            // purpose: a browser posts them without a session or a CSRF
+            // token, from any brand or console host.
+            Route::post('csp-report', CspReportController::class)
+                ->middleware('throttle:60,1')
+                ->name('csp.report');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
