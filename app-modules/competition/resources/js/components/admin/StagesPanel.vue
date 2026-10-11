@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { destroy as destroyStage } from '@/routes/admin/competition-stages';
 import { store as storeStage } from '@/routes/admin/competitions/stages';
 import { formatLabel } from '../public/labels';
@@ -100,10 +101,10 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                 </div>
                 <div class="flex flex-col gap-1">
                     <Label for="new-stage-format">{{ $t('Format') }}</Label>
-                    <select
+                    <NativeSelect
                         id="new-stage-format"
                         v-model="form.format"
-                        class="rounded-md border border-border bg-surface px-2 py-1 text-sm"
+                        class="h-8 px-2"
                     >
                         <option
                             v-for="format in props.formats"
@@ -112,14 +113,14 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                         >
                             {{ formatLabel(format) }}
                         </option>
-                    </select>
+                    </NativeSelect>
                 </div>
                 <div class="flex flex-col gap-1">
                     <Label for="new-stage-entry">{{ $t('Field') }}</Label>
-                    <select
+                    <NativeSelect
                         id="new-stage-entry"
                         v-model="form.entrySource"
-                        class="rounded-md border border-border bg-surface px-2 py-1 text-sm"
+                        class="h-8 px-2"
                     >
                         <option value="previous_stage">
                             {{ $t('Who advanced from the previous stage') }}
@@ -127,7 +128,7 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                         <option value="signup">
                             {{ $t('The entrants who signed up') }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.entrySource" />
                 </div>
                 <div class="flex flex-col gap-1">

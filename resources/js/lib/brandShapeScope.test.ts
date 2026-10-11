@@ -52,7 +52,7 @@ const registrations = import.meta.glob<string>(
 
 /** Slots the console renders; every other slot, every hub card and every block view is a brand page's. */
 const CONSOLE_SLOT =
-    /^(?:admin\.|event\.admin\.|registration\.type-editor\.|registration\.quota-form\.)/;
+    /^(?:admin\.|event\.admin\.|registration\.type-editor\.|registration\.quota-form\.|competition\.admin\.)/;
 
 const BRAND_LAYOUTS = [
     '/resources/js/layouts/AppTopbarLayout.vue',

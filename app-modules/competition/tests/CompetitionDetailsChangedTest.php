@@ -15,7 +15,7 @@ use Konventix\Competition\Models\Stage;
 /*
  * #332: name, slug and event of a published competition are facts other
  * modules hold (Agenda's programme block). `UpdateCompetition` announces a
- * change after commit — for an announced competition only, once per save,
+ * change after commit — drafts included since 0.23.4 (competition sponsors design, R1), once per save,
  * and not for a start move, which `CompetitionRescheduled` already owns.
  *
  * Helper names prefixed: Pest helpers are process-global (.ai/rules/tests.md).
@@ -83,10 +83,21 @@ it('names the previous event when a competition without entrants moves to anothe
         && $event->previousEventId === $this->eventId);
 });
 
-it('announces nothing for a draft, an unchanged save or a start move', function (): void {
+it('announces a draft\'s rename too, so a read model of every competition stays current', function (): void {
     $draft = detailsChangedCompetition($this, CompetitionStatus::Draft);
+
     detailsChangedSave($draft, ['name' => 'Renamed Draft', 'slug' => 'renamed-draft']);
 
+    Event::assertDispatchedTimes(CompetitionDetailsChanged::class, 1);
+    Event::assertDispatched(CompetitionDetailsChanged::class, fn (CompetitionDetailsChanged $event): bool => $event->competitionId === $draft->id
+        && $event->name === 'Renamed Draft'
+        && $event->slug === 'renamed-draft'
+        && $event->status === 'draft'
+        && $event->previousEventId === null);
+    Event::assertNotDispatched(CompetitionRescheduled::class);
+});
+
+it('announces nothing for an unchanged save or a start move', function (): void {
     $published = Competition::factory()->forEvent($this->eventId)->status(CompetitionStatus::Published)->create([
         'name' => 'Second Cup',
         'slug' => 'second-cup',

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { toInstant } from '@/lib/datetime';
 import {
@@ -133,10 +134,9 @@ function submit(): void {
                             <Label for="competition-brand">{{
                                 $t('Brand')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="competition-brand"
                                 v-model="form.brand_id"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="brand in props.brands"
@@ -145,17 +145,16 @@ function submit(): void {
                                 >
                                     {{ brand.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.brand_id" />
                         </div>
                         <div class="grid gap-2">
                             <Label for="competition-event">{{
                                 $t('Event')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="competition-event"
                                 v-model="form.eventId"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="" disabled>
                                     {{ $t('Choose an event') }}
@@ -167,7 +166,7 @@ function submit(): void {
                                 >
                                     {{ event.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.eventId" />
                         </div>
                         <div class="grid gap-2">
@@ -188,10 +187,9 @@ function submit(): void {
                             <Label for="competition-discipline">
                                 {{ $t('Discipline') }}
                             </Label>
-                            <select
+                            <NativeSelect
                                 id="competition-discipline"
                                 v-model="form.disciplineId"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="" disabled>
                                     {{ $t('Choose a discipline') }}
@@ -208,7 +206,7 @@ function submit(): void {
                                         })
                                     }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
@@ -276,10 +274,9 @@ function submit(): void {
                         </div>
                         <div class="grid gap-2">
                             <Label for="stage-format">{{ $t('Format') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="stage-format"
                                 v-model="form.stageFormat"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="value in props.options.stageFormat"
@@ -288,7 +285,7 @@ function submit(): void {
                                 >
                                     {{ formatLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -156,10 +157,9 @@ function toggleActive(rule: RuleRow): void {
                     <form class="flex flex-col gap-4" @submit.prevent="submit">
                         <div class="grid gap-2">
                             <Label for="rule-brand">{{ $t('Brand') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="rule-brand"
                                 v-model="form.brand_id"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-if="props.canManageOperatorWide"
@@ -174,7 +174,7 @@ function toggleActive(rule: RuleRow): void {
                                 >
                                     {{ brand.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.brand_id" />
                         </div>
                         <div class="grid gap-2">
@@ -214,10 +214,9 @@ function toggleActive(rule: RuleRow): void {
                                 <Label for="rule-clock">{{
                                     $t('Clock starts')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="rule-clock"
                                     v-model="form.clock_start"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="clock in props.clockStarts"
@@ -226,7 +225,7 @@ function toggleActive(rule: RuleRow): void {
                                     >
                                         {{ retentionClockStartLabel(clock) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="form.errors.clock_start"
                                 />

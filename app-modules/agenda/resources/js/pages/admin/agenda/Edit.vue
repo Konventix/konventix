@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
@@ -732,10 +733,9 @@ const stateBadgeClass: Record<string, string> = {
                         </div>
                         <div class="grid gap-2">
                             <Label for="item-track">{{ $t('Track') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="item-track"
                                 :value="itemForm.trackId ?? ''"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 @change="
                                     itemForm.trackId =
                                         ($event.target as HTMLSelectElement)
@@ -750,17 +750,16 @@ const stateBadgeClass: Record<string, string> = {
                                 >
                                     {{ track.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="itemForm.errors.trackId" />
                         </div>
                         <div class="grid gap-2">
                             <Label for="item-location">{{
                                 $t('Location')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="item-location"
                                 :value="itemForm.locationId ?? ''"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 @change="
                                     itemForm.locationId =
                                         ($event.target as HTMLSelectElement)
@@ -777,7 +776,7 @@ const stateBadgeClass: Record<string, string> = {
                                 >
                                     {{ location.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="itemForm.errors.locationId" />
                         </div>
                         <div class="grid gap-2">

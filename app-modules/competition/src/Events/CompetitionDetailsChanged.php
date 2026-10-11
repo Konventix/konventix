@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Competition\Events;
 
 /**
- * An announced competition's name, slug or event changed (#332). Emitted
- * after commit by the console's update path for a non-draft competition, once
- * per save; never for a draft (nothing outside this module has heard of it),
- * an unchanged save, or a start move, which stays `CompetitionRescheduled`.
+ * A competition's name, slug or event changed (#332). Emitted
+ * after commit by the console's update path, once per save — for a draft too
+ * since 0.23.4 (`CompetitionCreated` introduced drafts to read models;
+ * competition sponsors and prizes design, R1); never for an unchanged save or
+ * a start move, which stays `CompetitionRescheduled`. A consumer that only
+ * knows announced competitions ignores an id it has no row for, as Agenda
+ * does.
  *
  * The payload is the whole truth about the block's identity, so a consumer
  * can upsert without keeping a copy. `previousEventId` is set only when the

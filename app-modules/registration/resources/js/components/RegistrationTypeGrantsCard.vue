@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useFormField } from '@/composables/useFormField';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { grantKindLabel } from '../lib/labels';
@@ -132,7 +133,7 @@ function changeKind(index: number, kind: string): void {
                 class="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[8rem_1fr_6rem_auto]"
             >
                 <div class="flex flex-col gap-1">
-                    <select
+                    <NativeSelect
                         :value="grant.kind"
                         :disabled="props.disabled"
                         :aria-label="$t('Grant kind')"
@@ -141,7 +142,6 @@ function changeKind(index: number, kind: string): void {
                                 rowError(index, 'kind'),
                             )
                         "
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:opacity-60"
                         @change="
                             changeKind(
                                 index,
@@ -156,7 +156,7 @@ function changeKind(index: number, kind: string): void {
                         >
                             {{ grantKindLabel(value) }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError
                         :id="rowField(index, 'kind').errorId"
                         :message="rowError(index, 'kind')"

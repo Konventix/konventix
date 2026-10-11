@@ -10,6 +10,8 @@
 
 ## Backlog
 
+- [ ] A prize saved while its sponsor is being deleted is not locked against the delete (Competition's rows are out of reach); it may keep a dangling id that renders as a prize without its sponsor.
+
 - [ ] Count an event as ended when it is concluded by hand, not only at its
       scheduled end (open question, see `SPEC.md`: such an event counts as running until
       then; needs a lifecycle state in `sponsoring_event_summaries`
@@ -32,6 +34,7 @@
 
 ## Done
 
+- [x] Competition sponsors (0.23.4, `docs/superpowers/plans/2026-10-11-competition-sponsors-and-prizes.md`): read model, selection, console page and editor link, `SponsorDisplay`, delete guard for selections and prizes.
 - [x] Write `SPEC.md` — purpose, ownership boundary, event contract.
 - [x] Event sponsors (0.14.0, `docs/superpowers/plans/2026-09-30-event-sponsors.md`):
       sponsors with landscape light/dark logos from the media library,

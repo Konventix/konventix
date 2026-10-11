@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
@@ -17,6 +18,7 @@ import {
     toInstant,
     toLocalDateTimeInput,
 } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import {
     desk as competitionDesk,
     index as competitionsIndex,
@@ -24,6 +26,7 @@ import {
     update as updateCompetition,
 } from '@/routes/admin/competitions';
 import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
+import PrizesPanel from '../../../components/admin/PrizesPanel.vue';
 import StagesPanel from '../../../components/admin/StagesPanel.vue';
 import {
     checkInModeLabel,
@@ -48,6 +51,7 @@ import {
  * shape, and a redraw is a deliberate act of its own.
  */
 type Props = {
+    prizes: Konventix.Competition.Data.PrizesPanelData;
     competition: Konventix.Competition.Data.CompetitionData & {
         id: string;
         brandName: string;
@@ -76,6 +80,11 @@ type Props = {
     stages: Konventix.Competition.Data.StageRowData[];
     stageOptions: { format: string[]; entrySource: string[] };
     canManage: boolean;
+    slots: {
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }[];
 };
 
 const props = defineProps<Props>();
@@ -225,6 +234,18 @@ function move(status: string): void {
             >
                 {{ consoleStatusLabel(props.competition.status) }}
             </span>
+            <!-- Other modules' links out of this page (competition sponsors
+                 and prizes design §4): Sponsoring's Competition › Sponsors. -->
+            <template
+                v-for="slot in props.slots"
+                :key="`${slot.module}-${slot.component}`"
+            >
+                <component
+                    :is="resolveRegisteredComponent(slot.component)"
+                    v-if="resolveRegisteredComponent(slot.component)"
+                    v-bind="slot.props"
+                />
+            </template>
             <Button variant="outline" as-child>
                 <Link :href="competitionsIndex().url">
                     <ArrowLeft class="size-4" />
@@ -322,10 +343,9 @@ function move(status: string): void {
                             <Label for="competition-event">{{
                                 $t('Event')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="competition-event"
                                 v-model="form.eventId"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="event in props.events"
@@ -334,7 +354,7 @@ function move(status: string): void {
                                 >
                                     {{ event.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
@@ -348,10 +368,9 @@ function move(status: string): void {
                             <Label for="competition-discipline">
                                 {{ $t('Discipline') }}
                             </Label>
-                            <select
+                            <NativeSelect
                                 id="competition-discipline"
                                 v-model="form.disciplineId"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="discipline in props.disciplines"
@@ -365,7 +384,7 @@ function move(status: string): void {
                                         })
                                     }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.disciplineId" />
                         </div>
                         <div class="grid gap-2 sm:col-span-2">
@@ -459,11 +478,10 @@ function move(status: string): void {
                         </div>
                         <div class="grid gap-2">
                             <Label for="stage-format">{{ $t('Format') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="stage-format"
                                 v-model="form.stageFormat"
                                 :disabled="props.competition.stageGenerated"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:opacity-60"
                             >
                                 <option
                                     v-for="value in props.options.stageFormat"
@@ -472,7 +490,7 @@ function move(status: string): void {
                                 >
                                     {{ formatLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p
                                 v-if="props.competition.stageGenerated"
                                 class="text-xs text-text-muted"
@@ -508,10 +526,9 @@ function move(status: string): void {
                     <CardContent class="flex flex-col gap-4">
                         <div class="grid gap-2">
                             <Label for="check-in-mode">{{ $t('Mode') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="check-in-mode"
                                 v-model="form.checkInMode"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="value in props.options.checkInMode"
@@ -520,7 +537,7 @@ function move(status: string): void {
                                 >
                                     {{ checkInModeLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
@@ -575,10 +592,9 @@ function move(status: string): void {
                             <Label for="result-mode">{{
                                 $t('Who reports')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="result-mode"
                                 v-model="form.resultSubmissionMode"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="value in props.options
@@ -588,7 +604,7 @@ function move(status: string): void {
                                 >
                                     {{ resultSubmissionModeLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
@@ -602,10 +618,9 @@ function move(status: string): void {
                         </div>
                         <div class="grid gap-2">
                             <Label for="proof-policy">{{ $t('Proof') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="proof-policy"
                                 v-model="form.proofPolicy"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="value in props.options.proofPolicy"
@@ -614,7 +629,7 @@ function move(status: string): void {
                                 >
                                     {{ proofPolicyLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.proofPolicy" />
                         </div>
                         <template v-if="selectedDiscipline?.hasGame">
@@ -622,10 +637,9 @@ function move(status: string): void {
                                 <Label for="game-server-results">{{
                                     $t('Results from the game server')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="game-server-results"
                                     v-model="form.gameServerResults"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option :value="null">
                                         {{
@@ -644,7 +658,7 @@ function move(status: string): void {
                                     >
                                         {{ gameServerResultsLabel(value) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="form.errors.gameServerResults"
                                 />
@@ -708,6 +722,14 @@ function move(status: string): void {
             :competition-id="props.competition.id"
             :stages="props.stages"
             :formats="props.stageOptions.format"
+            :can-manage="props.canManage"
+        />
+
+        <!-- Its own form and its own save (competition sponsors and prizes
+             design §4), outside `submit`'s form like StagesPanel. -->
+        <PrizesPanel
+            :competition-id="props.competition.id"
+            :panel="props.prizes"
             :can-manage="props.canManage"
         />
     </div>

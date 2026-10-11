@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     formatDateTime,
@@ -174,10 +175,10 @@ function remove(pause: Pause): void {
                 </div>
                 <div class="flex flex-col gap-1">
                     <Label for="pause-kind">{{ $t('What it does') }}</Label>
-                    <select
+                    <NativeSelect
                         id="pause-kind"
                         v-model="form.kind"
-                        class="rounded-md border border-border bg-surface px-2 py-1"
+                        class="h-8 px-2"
                     >
                         <option value="stop">
                             {{ $t('Stops tournaments') }}
@@ -185,7 +186,7 @@ function remove(pause: Pause): void {
                         <option value="slow">
                             {{ $t('Slows tournaments') }}
                         </option>
-                    </select>
+                    </NativeSelect>
                 </div>
                 <DateTimeField
                     id="pause-starts"

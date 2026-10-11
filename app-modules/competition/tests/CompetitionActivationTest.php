@@ -274,9 +274,9 @@ describe('with competition off for the brand (§13)', function (): void {
 
         // Competition has no brand-area entry at all (its screens are the
         // console's and the pages a link leads to), so the brand nav stays
-        // empty; the two hub cards are what activation brings.
+        // empty; the three hub cards are what activation brings.
         expect($competitionNav())->toHaveCount(0)
-            ->and($competitionCards())->toBe(['competition.next-games', 'competition.my-competitions']);
+            ->and($competitionCards())->toBe(['competition.next-games', 'competition.my-competitions', 'competition.prizes']);
     });
 
     it('short-circuits the listeners that store anything for the brand', function (): void {

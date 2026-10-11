@@ -105,7 +105,9 @@ function remove(coupon: CartCoupon): void {
             >
                 <span class="flex min-w-0 items-center gap-2">
                     <Tag class="size-4 shrink-0 text-text-muted" />
-                    <span class="font-medium text-text">{{ coupon.code }}</span>
+                    <span class="font-medium break-all text-text">{{
+                        coupon.code
+                    }}</span>
                     <span class="truncate text-text-muted">{{
                         coupon.name
                     }}</span>

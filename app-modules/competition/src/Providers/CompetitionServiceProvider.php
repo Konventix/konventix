@@ -22,6 +22,7 @@ use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Community\Events\RoomActivityPinged;
+use Konventix\Competition\Blocks\CompetitionPrizesBlock;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
@@ -39,6 +40,7 @@ use Konventix\Competition\Console\ProtectProofsCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
+use Konventix\Competition\Data\PrizesCardData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionDetailsChanged;
@@ -58,6 +60,7 @@ use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Hub\MyCompetitionsCard;
 use Konventix\Competition\Hub\NextGamesCard;
+use Konventix\Competition\Hub\PrizesCard;
 use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
@@ -75,6 +78,7 @@ use Konventix\Competition\Listeners\RebroadcastRoomActivity;
 use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
+use Konventix\Competition\Prizes\PrizeSponsorUsage;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
@@ -119,6 +123,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -128,6 +133,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -180,6 +186,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 Permission::ManageSchedule,
             ),
         ];
+    }
+
+    /**
+     * The "Competition prizes" page block (competition sponsors and prizes
+     * design §5), contributed to Platform's registry like Sponsoring's
+     * blocks. Platform owns pages, storage and rendering; its gate hides the
+     * block wherever `competition` is off.
+     */
+    protected function registerBlockTypes(): void
+    {
+        $this->app->make(BlockRegistry::class)->register(new CompetitionPrizesBlock);
     }
 
     /**
@@ -327,6 +344,13 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // request's pending events into the next and skip its pings.
         $this->app->scoped(BoardPingCoalescer::class);
 
+        // A prize that names a sponsor keeps Sponsoring from deleting it
+        // (competition sponsors and prizes design D-CSP-08), counted here and
+        // asked through Platform — the direction of the block-reference
+        // guard. Not gated: a reference is a reference whatever the module
+        // switch says.
+        $this->app->tag([PrizeSponsorUsage::class], SponsorUsage::TAG);
+
         // The room subjects' per-request answers (#116). Scoped for the same
         // reason: a singleton would answer one request's rooms in the next.
         $this->app->scoped(RoomAnswerMemo::class);
@@ -375,15 +399,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two hub cards of design §10a (hub design §8, D-HUB-07): the
+     * The three hub cards of design §10a (hub design §8, D-HUB-07): the
      * viewer's next matches with a nudge each, and their entries at the
-     * running event. Registered at boot for every brand and hidden by the
+     * running event, and the event's prizes (competition sponsors and prizes
+     * design §5, order 42). Registered at boot for every brand and hidden by the
      * registry wherever `competition` is off (ADR-0003); no capability,
      * because the hub is already only for admitted participants.
      *
      * The closures resolve their builders per request, so the singleton
      * registry captures nothing of one (`.ai/rules/providers.md`). Orders
-     * 40 and 41 put them after Agenda's *Now / Next* (20) and
+     * 40 to 42 put them after Agenda's *Now / Next* (20) and
      * Community's *Shoutbox* (30).
      */
     protected function registerHub(): void
@@ -404,6 +429,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 component: 'competition/hub/MyCompetitionsCard',
                 payload: static fn (ActiveEventData $event, Authenticatable $user): MyCompetitionsCardData => app(MyCompetitionsCard::class)($event, $user),
                 order: 41,
+            ),
+            new HubCard(
+                module: 'competition',
+                key: 'competition.prizes',
+                label: 'Prizes',
+                component: 'competition/hub/PrizesCard',
+                payload: static fn (ActiveEventData $event, Authenticatable $user): ?PrizesCardData => app(PrizesCard::class)($event, $user),
+                order: 42,
             ),
         );
     }

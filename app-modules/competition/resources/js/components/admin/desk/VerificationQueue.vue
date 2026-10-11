@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatDateTime } from '@/lib/datetime';
 import {
@@ -165,11 +166,7 @@ function enter(): void {
 
             <div class="grid gap-1">
                 <Label for="desk-score-entrant">{{ $t('Team') }}</Label>
-                <select
-                    id="desk-score-entrant"
-                    v-model="form.entrantId"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                >
+                <NativeSelect id="desk-score-entrant" v-model="form.entrantId">
                     <option
                         v-for="entrant in props.field"
                         :key="entrant.id"
@@ -177,16 +174,12 @@ function enter(): void {
                     >
                         {{ entrant.teamName }}
                     </option>
-                </select>
+                </NativeSelect>
             </div>
 
             <div v-if="props.stage.heats !== null" class="grid gap-1">
                 <Label for="desk-score-heat">{{ $t('Heat') }}</Label>
-                <select
-                    id="desk-score-heat"
-                    v-model.number="form.heat"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                >
+                <NativeSelect id="desk-score-heat" v-model="form.heat">
                     <option
                         v-for="heat in props.stage.heats"
                         :key="heat"
@@ -194,7 +187,7 @@ function enter(): void {
                     >
                         {{ heat }}
                     </option>
-                </select>
+                </NativeSelect>
             </div>
 
             <div class="grid gap-1">

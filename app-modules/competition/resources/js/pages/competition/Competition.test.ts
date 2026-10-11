@@ -35,6 +35,7 @@ const stubs = {
     ScoreEntryForm: true,
     Standings: true,
     FieldList: true,
+    PrizeShowcase: true,
 };
 
 function pageProps() {
@@ -58,6 +59,8 @@ function pageProps() {
         standings: [],
         teams: [],
         interested: [],
+        prizes: [],
+        sponsors: [],
         pollSeconds: null,
     };
 }

@@ -11,6 +11,7 @@ import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { ShapeGroupName } from '@/lib/themeShape';
 
 type ShapeGroup = Konventix.Platform.Data.ThemeShapeGroupData;
@@ -44,9 +45,6 @@ const shadowLabels = computed<Record<string, string>>(() => ({
     soft: trans('Soft'),
     hard: trans('Hard'),
 }));
-
-const selectClass =
-    'h-9 rounded-md border border-input bg-surface px-3 text-sm text-text';
 
 function fieldId(field: string): string {
     return `theme-shape-${props.group}-${field}`;
@@ -127,9 +125,8 @@ function setChoice(field: ChoiceField, event: Event): void {
                 <Label :for="fieldId('borderStyle')">{{
                     $t('Border style')
                 }}</Label>
-                <select
+                <NativeSelect
                     :id="fieldId('borderStyle')"
-                    :class="selectClass"
                     :value="model.borderStyle"
                     :aria-invalid="errorFor('borderStyle') ? 'true' : undefined"
                     @change="setChoice('borderStyle', $event)"
@@ -141,15 +138,14 @@ function setChoice(field: ChoiceField, event: Event): void {
                     >
                         {{ borderStyleLabels[style] ?? style }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError :message="errorFor('borderStyle')" />
             </div>
 
             <div class="grid gap-1.5">
                 <Label :for="fieldId('shadow')">{{ $t('Shadow') }}</Label>
-                <select
+                <NativeSelect
                     :id="fieldId('shadow')"
-                    :class="selectClass"
                     :value="model.shadow"
                     :aria-invalid="errorFor('shadow') ? 'true' : undefined"
                     @change="setChoice('shadow', $event)"
@@ -161,7 +157,7 @@ function setChoice(field: ChoiceField, event: Event): void {
                     >
                         {{ shadowLabels[shadow] ?? shadow }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError :message="errorFor('shadow')" />
             </div>
         </div>
@@ -209,9 +205,8 @@ function setChoice(field: ChoiceField, event: Event): void {
                 <Label :for="fieldId('shadowColor')">{{
                     $t('Shadow colour')
                 }}</Label>
-                <select
+                <NativeSelect
                     :id="fieldId('shadowColor')"
-                    :class="selectClass"
                     :value="model.shadowColor"
                     :aria-invalid="errorFor('shadowColor') ? 'true' : undefined"
                     @change="setChoice('shadowColor', $event)"
@@ -223,7 +218,7 @@ function setChoice(field: ChoiceField, event: Event): void {
                     >
                         {{ name }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError :message="errorFor('shadowColor')" />
             </div>
         </div>

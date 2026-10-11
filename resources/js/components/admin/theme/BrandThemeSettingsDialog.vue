@@ -20,6 +20,7 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { resetChoices } from '@/routes/admin/brands/theme';
@@ -195,9 +196,8 @@ async function resetMembers(): Promise<void> {
                     <Label for="brand-theme-default">{{
                         $t('Default theme')
                     }}</Label>
-                    <select
+                    <NativeSelect
                         id="brand-theme-default"
-                        class="h-9 rounded-md border border-input bg-surface px-3 text-sm text-text"
                         :value="defaultValue"
                         :aria-invalid="
                             form.errors.defaultThemeId ? 'true' : undefined
@@ -211,7 +211,7 @@ async function resetMembers(): Promise<void> {
                         >
                             {{ option.label }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.defaultThemeId" />
                 </div>
 

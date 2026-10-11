@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Data\CompetitionPrizesInput;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchHistoryKind;
@@ -30,6 +33,11 @@ use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\StoreMediaUpload;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Data\SponsorChoiceData;
+use Konventix\Platform\Data\SponsorDisplayData;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\Brand;
@@ -38,6 +46,7 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Laravel\Pennant\Feature;
@@ -589,4 +598,116 @@ function serverResultPending(CompetitionMatch $match): ?MatchResultReport
         ->where('competition_match_id', $match->id)
         ->where('source', ReportSource::GameServer->value)
         ->first();
+}
+
+/**
+ * A real image in `$brand`'s media library, uploaded through Platform's own
+ * action, for a prize picture (competition sponsors and prizes design
+ * D-CSP-02). The caller fakes the media disk first (`Storage::fake('media')`).
+ */
+function competitionPrizePicture(Brand $brand): string
+{
+    return (string) app(StoreMediaUpload::class)->handle(
+        brandId: (string) $brand->getKey(),
+        file: UploadedFile::fake()->image('prize-'.Str::lower(Str::random(6)).'.png', 400, 300),
+        altText: null,
+        uploadedByUserId: null,
+    )->getKey();
+}
+
+/**
+ * The prize form for `$rows`, each row filled with defaults it does not name.
+ *
+ * @param  array<string, mixed>  ...$rows
+ */
+function competitionPrizes(array ...$rows): CompetitionPrizesInput
+{
+    return CompetitionPrizesInput::validateAndCreate(['prizes' => array_map(static fn (array $row): array => [
+        'placement' => '1. Platz',
+        'prize' => '50 € Gutschein',
+        'description' => null,
+        'imageMediaId' => null,
+        'sponsorId' => null,
+        ...$row,
+    ], $rows)]);
+}
+
+/** A sponsor as Sponsoring would hand it to Competition. */
+function competitionSponsorDisplay(string $id, string $name): SponsorDisplayData
+{
+    return new SponsorDisplayData(id: $id, name: $name, url: 'https://'.Str::slug($name).'.example', logoUrl: "https://cdn.test/{$id}.png", logoDarkUrl: null);
+}
+
+/**
+ * Binds a `SponsorDisplay` that answers from fixed lists, so Competition's
+ * tests need no Sponsoring rows (ADR-0004 seen from the test side).
+ * `$visible` is keyed by sponsor id, `$byCompetition` by competition id.
+ *
+ * @param  list<SponsorChoiceData>  $choices
+ * @param  array<string, SponsorDisplayData>  $visible
+ * @param  array<string, list<SponsorDisplayData>>  $byCompetition
+ */
+function competitionFakeSponsorDisplay(array $choices = [], array $visible = [], array $byCompetition = []): SponsorDisplay
+{
+    $fake = new class($choices, $visible, $byCompetition) implements SponsorDisplay
+    {
+        /**
+         * @param  list<SponsorChoiceData>  $choiceList
+         * @param  array<string, SponsorDisplayData>  $visibleById
+         * @param  array<string, list<SponsorDisplayData>>  $competitionSponsors
+         */
+        public function __construct(
+            private readonly array $choiceList,
+            private readonly array $visibleById,
+            private readonly array $competitionSponsors,
+        ) {}
+
+        public function choices(string $brandId): array
+        {
+            return $this->choiceList;
+        }
+
+        public function forIds(string $brandId, string $eventId, array $sponsorIds, CarbonInterface $now): array
+        {
+            return array_intersect_key($this->visibleById, array_flip($sponsorIds));
+        }
+
+        public function forCompetitions(string $brandId, string $eventId, array $competitionIds, CarbonInterface $now): array
+        {
+            $result = [];
+
+            foreach ($competitionIds as $competitionId) {
+                $result[$competitionId] = $this->competitionSponsors[$competitionId] ?? [];
+            }
+
+            return $result;
+        }
+    };
+
+    app()->instance(SponsorDisplay::class, $fake);
+
+    return $fake;
+}
+
+/**
+ * Dispatches `$action` as a signed-in person holding no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied` and
+ * an audited `authorization.denied` naming the Action and its capability —
+ * `sponsoringAssertDenied()`'s twin.
+ */
+function competitionAssertDenied(string $action, mixed ...$arguments): void
+{
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
 }

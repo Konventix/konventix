@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { BlockEditorProps } from '@/types/blocks';
 import { moveOne } from '../../../lib/reorder';
 import type { GalleryChoice } from './useGalleryChoices';
@@ -149,9 +150,8 @@ function move(galleryId: string, delta: -1 | 1): void {
             </div>
             <div class="grid gap-2">
                 <Label :for="`${id}-event`">{{ $t('Only of event') }}</Label>
-                <select
+                <NativeSelect
                     :id="`${id}-event`"
-                    class="rounded-controls edge-controls bg-surface px-3 py-2 text-sm"
                     :value="props.modelValue.eventId ?? ''"
                     @change="
                         set(
@@ -168,7 +168,7 @@ function move(galleryId: string, delta: -1 | 1): void {
                     >
                         {{ event.name }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError :message="props.errors.eventId" />
             </div>
         </template>
@@ -247,10 +247,10 @@ function move(galleryId: string, delta: -1 | 1): void {
             </ol>
 
             <div v-if="addable.length > 0" class="flex items-center gap-2">
-                <select
+                <NativeSelect
                     v-model="addChoice"
                     :aria-label="$t('Choose a gallery')"
-                    class="flex-1 rounded-controls edge-controls bg-surface px-3 py-2 text-sm"
+                    class="flex-1"
                 >
                     <option value="">{{ $t('Choose a gallery') }}</option>
                     <option
@@ -260,7 +260,7 @@ function move(galleryId: string, delta: -1 | 1): void {
                     >
                         {{ choice.name }}
                     </option>
-                </select>
+                </NativeSelect>
                 <Button
                     type="button"
                     variant="secondary"

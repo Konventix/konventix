@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect } from '@/components/ui/native-select';
 /**
  * The board's demand-box size (board design §7.2): 15/30/60 minutes, split
  * out of `Board.vue` (Task 31's review) rather than grown inline — the page
@@ -16,8 +17,8 @@ function onChange(value: string): void {
 </script>
 
 <template>
-    <select
-        class="rounded-md border border-border bg-surface px-2 py-1"
+    <NativeSelect
+        class="h-8 px-2"
         :aria-label="$t('Box')"
         :value="model"
         @change="onChange(($event.target as HTMLSelectElement).value)"
@@ -25,5 +26,5 @@ function onChange(value: string): void {
         <option value="15">{{ 15 }}</option>
         <option value="30">{{ 30 }}</option>
         <option value="60">{{ 60 }}</option>
-    </select>
+    </NativeSelect>
 </template>

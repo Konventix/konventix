@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import {
     correct as correctMatch,
@@ -187,10 +188,9 @@ function submit(): void {
 
                 <div class="grid gap-2">
                     <Label for="desk-winner">{{ $t('Winner') }}</Label>
-                    <select
+                    <NativeSelect
                         id="desk-winner"
                         v-model="form.winnerEntrantId"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         @change="winnerTouched = true"
                     >
                         <option :value="null">
@@ -203,7 +203,7 @@ function submit(): void {
                         >
                             {{ side.teamName }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.winnerEntrantId" />
                 </div>
 

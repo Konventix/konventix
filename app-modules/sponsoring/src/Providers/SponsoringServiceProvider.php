@@ -6,6 +6,15 @@ namespace Konventix\Sponsoring\Providers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Konventix\Competition\Events\CompetitionAnnounced;
+use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionCreated;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
+use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Events\CompetitionPublished;
+use Konventix\Competition\Events\CompetitionStarted;
+use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
@@ -18,15 +27,20 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Sponsoring\Blocks\SponsorHeroBlock;
 use Konventix\Sponsoring\Blocks\SponsorsBlock;
 use Konventix\Sponsoring\Data\PublicSponsorData;
 use Konventix\Sponsoring\Data\SponsorsCardData;
 use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Hub\SponsorsCard;
+use Konventix\Sponsoring\Listeners\ProjectCompetitionSummary;
 use Konventix\Sponsoring\Listeners\ProjectEventSummary;
+use Konventix\Sponsoring\Models\CompetitionSponsor;
+use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\PublicSponsors;
+use Konventix\Sponsoring\Support\SponsoringSponsorDisplay;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -66,6 +80,17 @@ class SponsoringServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * D-CSP-04: Sponsoring is the one module that can say how a sponsor
+     * looks to another module. Platform binds `NoSponsorDisplay` with
+     * `singletonIf`, so this wins whichever provider registers first.
+     * `bind`, not a singleton: nothing here may outlive a request.
+     */
+    protected function registerBindings(): void
+    {
+        $this->app->bind(SponsorDisplay::class, SponsoringSponsorDisplay::class);
+    }
+
+    /**
      * The console entry (event sponsors design §4). Admin entries carry no
      * brand gate — there is no brand on that host — so the capability is the
      * only filter; with the module off for every brand in scope the list
@@ -90,13 +115,22 @@ class SponsoringServiceProvider extends ModuleServiceProvider
      * The event read model (event sponsors design §3). Registered explicitly
      * — modular event discovery is off (.ai/rules/listeners.md) — and not
      * gated, like every projection of Event's facts; `event:replay-details`
-     * backfills it.
+     * backfills it. And the competition read model (competition sponsors and
+     * prizes design §3), backfilled by `competition:announce-competitions`.
      */
     protected function registerListeners(): void
     {
         Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
         Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+        Event::listen(CompetitionCreated::class, [ProjectCompetitionSummary::class, 'handleCreated']);
+        Event::listen(CompetitionAnnounced::class, [ProjectCompetitionSummary::class, 'handleAnnounced']);
+        Event::listen(CompetitionDetailsChanged::class, [ProjectCompetitionSummary::class, 'handleDetailsChanged']);
+        Event::listen(CompetitionPublished::class, [ProjectCompetitionSummary::class, 'handlePublished']);
+        Event::listen(CompetitionUnpublished::class, [ProjectCompetitionSummary::class, 'handleUnpublished']);
+        Event::listen(CompetitionStarted::class, [ProjectCompetitionSummary::class, 'handleStarted']);
+        Event::listen(CompetitionFinished::class, [ProjectCompetitionSummary::class, 'handleFinished']);
+        Event::listen(CompetitionCancelled::class, [ProjectCompetitionSummary::class, 'handleCancelled']);
     }
 
     /**
@@ -144,6 +178,32 @@ class SponsoringServiceProvider extends ModuleServiceProvider
                 ),
             ],
             order: 90,
+        );
+
+        // The competition editor's link to Competition › Sponsors
+        // (competition sponsors and prizes design §4, ruling R9). Competition
+        // names no Sponsoring route (ADR-0004); it renders what this slot
+        // hands it, resolved with the competition's brand set, so the
+        // registry's module gate answers for that brand. No link without the
+        // capability, or for a competition this module has not heard of yet
+        // (its page would 404 until `competition:announce-competitions`).
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'competition.admin.edit',
+            module: 'sponsoring',
+            component: 'sponsoring/admin/CompetitionSponsorsLink',
+            props: static function (array $context): array {
+                $brandId = (string) ($context['brandId'] ?? '');
+                $competitionId = (string) ($context['competitionId'] ?? '');
+                $known = CompetitionSummary::withoutBrandScope()->forBrand($brandId)->where('competition_id', $competitionId)->exists();
+
+                return [
+                    'url' => $known && Gate::allows(Permission::SelectEventSponsors->value)
+                        ? route('admin.competitions.sponsors.edit', ['competition' => $competitionId], absolute: false)
+                        : null,
+                    'count' => CompetitionSponsor::withoutBrandScope()->forBrand($brandId)->where('competition_id', $competitionId)->count(),
+                ];
+            },
+            order: 10,
         );
     }
 

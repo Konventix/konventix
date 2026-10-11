@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
@@ -146,11 +147,7 @@ async function retire(): Promise<void> {
                     </div>
                     <div class="grid gap-2">
                         <Label for="game-engine">{{ $t('Engine') }}</Label>
-                        <select
-                            id="game-engine"
-                            v-model="form.engine"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                        >
+                        <NativeSelect id="game-engine" v-model="form.engine">
                             <option
                                 v-for="engine in props.engines"
                                 :key="engine"
@@ -158,7 +155,7 @@ async function retire(): Promise<void> {
                             >
                                 {{ engine }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.engine" />
                     </div>
                     <label class="flex items-center gap-2 self-end text-sm">

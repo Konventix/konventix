@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { store, update } from '@/routes/admin/events/staffing/shifts';
@@ -214,9 +215,6 @@ function submit(): void {
         payload.post(store(props.roster.event.id).url, options);
     }
 }
-
-const selectClass =
-    'h-9 rounded-md border border-border bg-surface px-3 text-sm';
 </script>
 
 <template>
@@ -256,10 +254,9 @@ const selectClass =
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="fields.teamId.id">{{ $t('Team') }}</Label>
-                        <select
+                        <NativeSelect
                             v-model="form.teamId"
                             v-bind="fields.teamId.inputAttrs(errors.teamId)"
-                            :class="selectClass"
                         >
                             <option value="" disabled>
                                 {{ $t('Choose a team') }}
@@ -271,7 +268,7 @@ const selectClass =
                             >
                                 {{ team.name }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError
                             :id="fields.teamId.errorId"
                             :message="errors.teamId"
@@ -294,10 +291,9 @@ const selectClass =
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div class="grid gap-2">
                         <Label :for="fields.day.id">{{ $t('Day') }}</Label>
-                        <select
+                        <NativeSelect
                             v-model="form.day"
                             v-bind="fields.day.inputAttrs(errors.day)"
-                            :class="selectClass"
                         >
                             <option value="" disabled>
                                 {{ $t('Choose a day') }}
@@ -309,7 +305,7 @@ const selectClass =
                             >
                                 {{ dayLabel(day) }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError
                             :id="fields.day.errorId"
                             :message="errors.day"

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
 import { useConfirm } from '@/composables/useConfirm';
@@ -164,9 +165,8 @@ async function destroy(): Promise<void> {
                             class="grid gap-2"
                         >
                             <Label for="sponsor-brand">{{ $t('Brand') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="sponsor-brand"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 :value="props.brand.id"
                                 @change="switchBrand"
                             >
@@ -177,7 +177,7 @@ async function destroy(): Promise<void> {
                                 >
                                     {{ option.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.brand_id" />
                         </div>
                         <div class="grid gap-2">
@@ -368,6 +368,21 @@ async function destroy(): Promise<void> {
                         <p class="text-sm text-text-muted">
                             {{
                                 transChoice(
+                                    '{1} Chosen for :count competition|[0,*] Chosen for :count competitions',
+                                    props.sponsor.competitionCount,
+                                )
+                            }}
+                        </p>
+                        <p
+                            v-for="usage in props.sponsor.usages"
+                            :key="usage.label"
+                            class="text-sm text-text-muted"
+                        >
+                            {{ transChoice(usage.label, usage.count) }}
+                        </p>
+                        <p class="text-sm text-text-muted">
+                            {{
+                                transChoice(
                                     '{1} Used on :count page|[0,*] Used on :count pages',
                                     props.sponsor.pageCount,
                                 )
@@ -376,7 +391,7 @@ async function destroy(): Promise<void> {
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'A sponsor that an event or a page block still uses cannot be deleted — deactivate it instead.',
+                                    'A sponsor that an event, a competition, a prize or a page block still uses cannot be deleted — deactivate it instead.',
                                 )
                             }}
                         </p>

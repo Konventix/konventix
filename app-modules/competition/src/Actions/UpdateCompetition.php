@@ -38,7 +38,8 @@ use Konventix\Competition\Models\Stage;
  * renders the block at that time (timetable design §4). It emits
  * `CompetitionRescheduled` — but not for a draft, because nothing outside
  * this module has heard of a draft competition yet. Name, slug and event
- * moving emit `CompetitionDetailsChanged` on the same terms (#332).
+ * moving emit `CompetitionDetailsChanged` (#332) — for a draft too since 0.23.4,
+ * because Sponsoring keeps a copy of every competition (R1).
  */
 final class UpdateCompetition
 {
@@ -103,14 +104,17 @@ final class UpdateCompetition
                 });
             }
 
-            // Name, slug and event are facts the programme holds (#332): a
-            // rename or a move of an announced competition is told after
-            // commit, like a start move — and not for a draft.
+            // Name, slug and event are facts other modules hold (#332): the
+            // programme's block, and since 0.23.4 Sponsoring's copy of every
+            // competition, drafts included (competition sponsors and prizes
+            // design, R1). Told after commit, once per save. Agenda updates
+            // only rows it already has, so a draft's rename changes nothing
+            // there.
             $renamed = $previousName !== $competition->name
                 || $previousSlug !== $competition->slug
                 || $previousEventId !== $competition->event_id;
 
-            if ($renamed && $announced) {
+            if ($renamed) {
                 DB::afterCommit(static function () use ($competition, $previousEventId, $startsAt): void {
                     event(new CompetitionDetailsChanged(
                         competitionId: $competition->id,

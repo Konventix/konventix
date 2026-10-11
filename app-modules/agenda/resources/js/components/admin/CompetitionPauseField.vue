@@ -2,6 +2,7 @@
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * "Pauses tournaments: no / fully / slows them (factor)" (competition board
@@ -20,15 +21,15 @@ defineProps<{ flagError?: string; factorError?: string }>();
             <Label for="item-competition-pause">{{
                 $t('Pauses tournaments')
             }}</Label>
-            <select
+            <NativeSelect
                 id="item-competition-pause"
                 v-model="flag"
-                class="rounded-md border border-border bg-surface px-2 py-1 text-sm"
+                class="h-8 px-2"
             >
                 <option :value="null">{{ $t('No') }}</option>
                 <option value="stop">{{ $t('Fully') }}</option>
                 <option value="slow">{{ $t('Slows them') }}</option>
-            </select>
+            </NativeSelect>
             <InputError :message="flagError" />
         </div>
         <div v-if="flag === 'slow'" class="flex flex-col gap-1">

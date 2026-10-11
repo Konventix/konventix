@@ -178,8 +178,11 @@ class SeedDemoDataCommand extends Command
 
             $brands = $this->seedBrands($brandCount, $operator);
 
+            /** @var list<array{Brand, Event}> $sponsoredCompetitionEvents */
+            $sponsoredCompetitionEvents = [];
+
             foreach ($brands->values() as $index => $brand) {
-                $this->seedBrand(
+                $competitionEvent = $this->seedBrand(
                     $brand,
                     $index,
                     EventArchetype::forBrandSlug($brand->slug, $index),
@@ -189,6 +192,23 @@ class SeedDemoDataCommand extends Command
                     $admin,
                     $operator,
                 );
+
+                if ($competitionEvent !== null) {
+                    $sponsoredCompetitionEvents[] = [$brand, $competitionEvent];
+                }
+            }
+
+            // Sponsoring's copy of the competitions (competition sponsors and
+            // prizes design §3): the demo seeds tournaments by factory, which
+            // announces nothing, so the backfill fills the read model the way
+            // an operator does after the rollout. Once for every brand, after
+            // the loop; idempotent.
+            if ($sponsoredCompetitionEvents !== []) {
+                Artisan::call('competition:announce-competitions');
+
+                foreach ($sponsoredCompetitionEvents as [$brand, $competitionEvent]) {
+                    $this->inBrand($brand, fn () => $this->sponsoring->selectForCompetitions($competitionEvent));
+                }
             }
         }
 
@@ -348,7 +368,7 @@ class SeedDemoDataCommand extends Command
         int $registrationsPerEvent,
         ?User $admin,
         ?Operator $operator,
-    ): void {
+    ): ?Event {
         info("Seeding {$brand->name} ({$archetype->label()})…");
 
         // First: theme and module activation. A gated module's listeners
@@ -398,6 +418,12 @@ class SeedDemoDataCommand extends Command
         if (in_array('game-ops', $archetype->activeModules(), true)) {
             $this->inBrand($brand, fn () => $this->gameOps->handle($brand));
         }
+
+        // The event whose competitions `selectForCompetitions()` gives sponsors
+        // once the backfill has run (the caller, after the brand loop).
+        return in_array('sponsoring', $archetype->activeModules(), true) && $archetype->runsCompetition()
+            ? $firstEvent
+            : null;
     }
 
     /**

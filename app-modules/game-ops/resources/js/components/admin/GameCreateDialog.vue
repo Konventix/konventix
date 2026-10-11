@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import { store as storeGame } from '@/routes/admin/game-ops/games';
@@ -83,11 +84,7 @@ function submit(): void {
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <div class="grid gap-2">
                     <Label for="game-brand">{{ $t('Brand') }}</Label>
-                    <select
-                        id="game-brand"
-                        v-model="form.brand_id"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="game-brand" v-model="form.brand_id">
                         <option
                             v-for="brand in props.brands"
                             :key="brand.id"
@@ -95,7 +92,7 @@ function submit(): void {
                         >
                             {{ brand.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.brand_id" />
                 </div>
                 <div class="grid gap-2">
@@ -114,11 +111,7 @@ function submit(): void {
                 </div>
                 <div class="grid gap-2">
                     <Label for="game-engine">{{ $t('Engine') }}</Label>
-                    <select
-                        id="game-engine"
-                        v-model="form.engine"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="game-engine" v-model="form.engine">
                         <option
                             v-for="engine in props.engines"
                             :key="engine"
@@ -126,7 +119,7 @@ function submit(): void {
                         >
                             {{ engine }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.engine" />
                 </div>
                 <Button type="submit" :disabled="form.processing">

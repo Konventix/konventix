@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Resources' contribution to `registration.type-editor.seating-fields`
@@ -122,11 +123,10 @@ function setMode(mode: string): void {
             <Label :for="`seating-mode-${props.modelValue.role || 'grant'}`">
                 {{ $t('Seating mode') }}
             </Label>
-            <select
+            <NativeSelect
                 :id="`seating-mode-${props.modelValue.role || 'grant'}`"
                 :value="props.modelValue.seatingMode ?? 'pick'"
                 :disabled="props.disabled"
-                class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:opacity-60"
                 @change="setMode(($event.target as HTMLSelectElement).value)"
             >
                 <option value="pick">
@@ -135,7 +135,7 @@ function setMode(mode: string): void {
                 <option value="assign">
                     {{ $t('assign — the operator seats them') }}
                 </option>
-            </select>
+            </NativeSelect>
             <p class="text-xs text-text-muted">
                 {{
                     $t(

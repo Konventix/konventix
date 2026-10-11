@@ -4,6 +4,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatDateTime } from '@/lib/datetime';
@@ -66,7 +67,9 @@ function submit(): void {
                         {{ formatDateTime(props.createdAt) }}
                     </time>
                 </p>
-                <p class="text-sm whitespace-pre-wrap">{{ props.message }}</p>
+                <p class="text-sm break-words whitespace-pre-wrap">
+                    {{ props.message }}
+                </p>
             </div>
 
             <div
@@ -101,7 +104,9 @@ function submit(): void {
                         {{ formatDateTime(entry.createdAt) }}
                     </time>
                 </p>
-                <p class="text-sm whitespace-pre-wrap">{{ entry.body }}</p>
+                <p class="text-sm break-words whitespace-pre-wrap">
+                    {{ entry.body }}
+                </p>
             </div>
 
             <form
@@ -113,10 +118,9 @@ function submit(): void {
                     <Label for="support-message-visibility">{{
                         $t('Who reads this')
                     }}</Label>
-                    <select
+                    <NativeSelect
                         id="support-message-visibility"
                         v-model="form.visibility"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         :aria-invalid="
                             form.errors.visibility ? 'true' : undefined
                         "
@@ -131,7 +135,7 @@ function submit(): void {
                                 $t('Reply to the reporter — they will read it')
                             }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <p
                         id="support-message-visibility-hint"
                         class="text-xs text-text-muted"

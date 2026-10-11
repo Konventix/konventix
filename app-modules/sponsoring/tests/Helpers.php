@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Konventix\Competition\Events\CompetitionAnnounced;
+use Konventix\Competition\Events\CompetitionCreated;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\StoreMediaUpload;
@@ -156,4 +158,42 @@ function sponsoringAssertDenied(string $action, mixed ...$arguments): void
     expect($audit)->not->toBeNull()
         ->and($audit->actor_type)->toBe('user')
         ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+}
+
+/**
+ * A competition of `$brand` as Sponsoring learns it: `CompetitionCreated`
+ * (always a draft), then — for any other status — the backfill's
+ * `CompetitionAnnounced`, which only projections hear. Pass
+ * `$competitionId` for a Competition row a test created with Competition's
+ * factory. Returns the competition's ULID.
+ */
+function sponsoringCompetition(Brand $brand, string $eventId, string $name = 'Main Cup', string $status = 'published', ?string $competitionId = null): string
+{
+    $competitionId ??= (string) Str::ulid();
+
+    event(new CompetitionCreated(
+        competitionId: $competitionId,
+        eventId: $eventId,
+        disciplineId: (string) Str::ulid(),
+        brandId: (string) $brand->getKey(),
+        name: $name,
+        slug: Str::slug($name),
+        status: 'draft',
+        at: now()->toIso8601String(),
+    ));
+
+    if ($status !== 'draft') {
+        event(new CompetitionAnnounced(
+            competitionId: $competitionId,
+            eventId: $eventId,
+            brandId: (string) $brand->getKey(),
+            name: $name,
+            slug: Str::slug($name),
+            status: $status,
+            startsAt: null,
+            announced: true,
+        ));
+    }
+
+    return $competitionId;
 }

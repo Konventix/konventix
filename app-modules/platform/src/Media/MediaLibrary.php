@@ -109,6 +109,22 @@ class MediaLibrary
     }
 
     /**
+     * Whether a media item is an image of the given brand's library — what a
+     * picker offers (`pickableImages()`), as a yes/no for a save that takes a
+     * picture. Public and protected gallery images (proofs among them) and
+     * non-images are not library pictures.
+     */
+    public function isLibraryImageOf(string $mediaId, string $brandId): bool
+    {
+        return MediaItem::withoutBrandScope()
+            ->whereKey($mediaId)
+            ->where('brand_id', $brandId)
+            ->where('access', MediaAccess::Library->value)
+            ->where('mime_type', 'like', 'image/%')
+            ->exists();
+    }
+
+    /**
      * A brand's images, most recent first, ready for a picker like
      * `MediaPicker.vue` (ADR-0035). The same doorway `belongsToBrand()` is:
      * a module other than Platform may not query `MediaItem` itself, so this

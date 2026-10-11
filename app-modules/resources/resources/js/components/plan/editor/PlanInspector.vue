@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { elementKindLabel, elementKindPluralLabel } from '../labels';
 import type { DraftElement } from './document';
 import PlanInspectorKindFields from './PlanInspectorKindFields.vue';
@@ -336,10 +337,9 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                         selectedPlaces.length,
                     )
                 }}</Label>
-                <select
+                <NativeSelect
                     id="inspector-bulk-category"
                     value=""
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
                     @change="bulkCategory"
                 >
                     <option value="" disabled>{{ $t('Choose…') }}</option>
@@ -350,7 +350,7 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                     >
                         {{ category.name }}
                     </option>
-                </select>
+                </NativeSelect>
             </div>
             <div class="flex flex-wrap gap-2">
                 <Button

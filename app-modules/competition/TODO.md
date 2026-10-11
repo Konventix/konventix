@@ -306,6 +306,10 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Backlog
 
+- [ ] Competition Board projection of prizes and sponsors (out of scope in 0.23.4, D-CSP-09).
+- [ ] Multilingual prize texts (ADR-0068 content locales).
+- [ ] A prize picture is not measured: the picker offers images only, a hand-built id of a non-image library item renders as a broken picture (R7).
+
 - [ ] Convert StartMatch to an AuthorizingAction once participants have an
       authorization path (a roster-member row check): `ProjectMatchSessionLive`
       (GameOps, #115) left it plain because `MatchPageController` starts
@@ -381,6 +385,8 @@ Found on the way and not built. Each one is still true as of #302.
       The inbox reuses the queue in 5.7.
 
 ## Done
+
+- [x] Competition sponsors and prizes (0.23.4, `docs/superpowers/plans/2026-10-11-competition-sponsors-and-prizes.md`): prizes, `CompetitionCreated`, draft `CompetitionDetailsChanged`, page/overview/hub/block surfaces.
 
 - [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
       with filters, live pings, the open room in Community's desk panel and a

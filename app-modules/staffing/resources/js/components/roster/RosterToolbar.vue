@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useFormField } from '@/composables/useFormField';
 import { dayLabel } from '../../lib/roster';
 import type { RosterFilters, RosterView } from '../../lib/roster';
@@ -57,9 +58,6 @@ function selected(event: Event): string | null {
 function checked(event: Event): boolean {
     return (event.target as HTMLInputElement).checked;
 }
-
-const selectClass =
-    'h-9 rounded-md border border-border bg-surface px-3 text-sm';
 </script>
 
 <template>
@@ -70,9 +68,8 @@ const selectClass =
     >
         <div class="grid gap-1">
             <Label :for="teamField.id">{{ $t('Team') }}</Label>
-            <select
+            <NativeSelect
                 v-bind="teamField.inputAttrs()"
-                :class="selectClass"
                 :value="team ?? ''"
                 @change="emit('update:filter', { team: selected($event) })"
             >
@@ -80,13 +77,12 @@ const selectClass =
                 <option v-for="t in teams" :key="t.id" :value="t.id">
                     {{ t.name }}
                 </option>
-            </select>
+            </NativeSelect>
         </div>
         <div class="grid gap-1">
             <Label :for="dayField.id">{{ $t('Day') }}</Label>
-            <select
+            <NativeSelect
                 v-bind="dayField.inputAttrs()"
-                :class="selectClass"
                 :value="day ?? ''"
                 @change="emit('update:filter', { day: selected($event) })"
             >
@@ -94,7 +90,7 @@ const selectClass =
                 <option v-for="d in days" :key="d.dayId" :value="d.dayId">
                     {{ dayLabel(d) }}
                 </option>
-            </select>
+            </NativeSelect>
         </div>
         <label :for="gapsField.id" class="flex h-9 items-center gap-2 text-sm">
             <input

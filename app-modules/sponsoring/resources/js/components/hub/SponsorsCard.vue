@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import SponsorLogo from '../SponsorLogo.vue';
+import SponsorLogo from '@/components/SponsorLogo.vue';
 
 /**
  * The live hub's Sponsors card (event sponsors design §5 "Hub card"): the

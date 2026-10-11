@@ -4,6 +4,7 @@ import InputError from '@/components/InputError.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { verificationLabel } from '../lib/labels';
 
 /**
@@ -183,9 +184,8 @@ const strandedAssertions = computed(() =>
                 <Label for="type-alternative">{{
                     $t('Alternative type')
                 }}</Label>
-                <select
+                <NativeSelect
                     id="type-alternative"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                     :value="props.alternativeTypeId ?? ''"
                     @change="
                         emit(
@@ -202,7 +202,7 @@ const strandedAssertions = computed(() =>
                     >
                         {{ type.name }}
                     </option>
-                </select>
+                </NativeSelect>
                 <p class="text-xs text-text-muted">
                     {{
                         $t(

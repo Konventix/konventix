@@ -38,6 +38,7 @@ use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionPrize;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Discipline;
@@ -53,6 +54,7 @@ use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 
 /**
@@ -71,11 +73,18 @@ use Konventix\Competition\Rooms\MatchRoomSubject;
  * query each for the whole field, as the desk does, rather than per match.
  *
  * Person names come from `ParticipantProfile` (§10), never from Identity.
+ * Prizes and sponsors come from `Prizes\PrizeShowcase` (competition sponsors
+ * and prizes design §5).
  */
 final class TournamentPages
 {
     /** §10 "Freshness": Inertia polling every 30 s while `Running`. */
     public const int POLL_SECONDS = 30;
+
+    /** Competition sponsors and prizes design §5: logos per overview card before "+N". */
+    public const int CARD_SPONSORS = 3;
+
+    public function __construct(private readonly PrizeShowcase $showcase) {}
 
     public function event(string $slug): EventSummary
     {
@@ -142,9 +151,19 @@ final class TournamentPages
             ->groupBy('competition_id')
             ->pluck('aggregate', 'competition_id');
 
+        $sponsors = $this->showcase->sponsorsFor(array_values($competitions->all()), now());
+
+        /** @var list<string> $withPrizes */
+        $withPrizes = CompetitionPrize::query()
+            ->whereIn('competition_id', $ids)
+            ->distinct()
+            ->pluck('competition_id')
+            ->map(strval(...))
+            ->all();
+
         return new EventTournamentsPageData(
             event: $this->eventRef($event),
-            competitions: $competitions->map(function (Competition $competition) use ($disciplines, $formats, $entrants): TournamentCardData {
+            competitions: $competitions->map(function (Competition $competition) use ($disciplines, $formats, $entrants, $sponsors, $withPrizes): TournamentCardData {
                 /** @var Discipline|null $discipline */
                 $discipline = $disciplines->get($competition->discipline_id);
 
@@ -158,6 +177,9 @@ final class TournamentPages
                     entrants: (int) ($entrants[$competition->id] ?? 0),
                     maxEntrants: $competition->max_entrants,
                     startsAt: $competition->starts_at?->toIso8601String(),
+                    sponsors: array_slice($sponsors[$competition->id] ?? [], 0, self::CARD_SPONSORS),
+                    moreSponsors: max(0, count($sponsors[$competition->id] ?? []) - self::CARD_SPONSORS),
+                    hasPrizes: in_array($competition->id, $withPrizes, true),
                 );
             })->values()->all(),
             pollSeconds: $competitions->contains(
@@ -168,6 +190,7 @@ final class TournamentPages
 
     public function competitionPage(EventSummary $event, Competition $competition, ?string $userId): CompetitionPageData
     {
+        $now = now();
         $stage = $this->stageOf($competition);
 
         /** @var Collection<int, Entrant> $entrants */
@@ -209,6 +232,8 @@ final class TournamentPages
             standings: $stage === null ? [] : $this->standings($stage, $entrants, $teams),
             viewer: $this->competitionViewer($competition, $stage, $entrants, $userId),
             pollSeconds: $this->pollFor($competition),
+            prizes: $this->showcase->prizesFor([$competition], $now)[$competition->id] ?? [],
+            sponsors: $this->showcase->sponsorsFor([$competition], $now)[$competition->id] ?? [],
         );
     }
 

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
@@ -154,9 +155,8 @@ const slugHint = computed(() =>
                                 <Label for="page-brand">{{
                                     $t('Brand')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="page-brand"
-                                    class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                                     :value="form.brandId ?? ''"
                                     @change="
                                         form.brandId =
@@ -174,7 +174,7 @@ const slugHint = computed(() =>
                                     >
                                         {{ brand.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.brandId" />
                             </div>
                             <div class="grid gap-2">

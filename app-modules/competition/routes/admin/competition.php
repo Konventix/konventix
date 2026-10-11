@@ -27,6 +27,8 @@ use Konventix\Competition\Http\Controllers\Admin\BoardPauseController;
 use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
+use Konventix\Competition\Http\Controllers\Admin\CompetitionChoicesController;
+use Konventix\Competition\Http\Controllers\Admin\CompetitionPrizesController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
 use Konventix\Competition\Http\Controllers\Admin\DeskInboxController;
 use Konventix\Competition\Http\Controllers\Admin\DeskProofController;
@@ -56,6 +58,11 @@ Route::post('/competition-pauses', [BoardPauseController::class, 'store'])->name
 Route::put('/competition-pauses/{pause}', [BoardPauseController::class, 'update'])->name('admin.competition-pauses.update');
 Route::delete('/competition-pauses/{pause}', [BoardPauseController::class, 'destroy'])->name('admin.competition-pauses.destroy');
 
+// The "Competition prizes" block editor's competition list (JSON, competition
+// sponsors and prizes design §5): its own capability check — page editors may
+// ask as well as competition viewers.
+Route::get('/competitions/choices', CompetitionChoicesController::class)->name('admin.competitions.choices');
+
 // Competitions (design §9) and their lifecycle (§4).
 Route::get('/competitions', [CompetitionAdminController::class, 'index'])->name('admin.competitions.index');
 Route::get('/competitions/create', [CompetitionAdminController::class, 'create'])->name('admin.competitions.create');
@@ -63,6 +70,10 @@ Route::post('/competitions', [CompetitionAdminController::class, 'store'])->name
 Route::get('/competitions/{competition}/edit', [CompetitionAdminController::class, 'edit'])->name('admin.competitions.edit');
 Route::put('/competitions/{competition}', [CompetitionAdminController::class, 'update'])->name('admin.competitions.update');
 Route::post('/competitions/{competition}/transition', [CompetitionAdminController::class, 'transition'])->name('admin.competitions.transition');
+
+// Prizes (competition sponsors and prizes design §4): one save for the whole
+// ordered list, `competition.manage-competitions`.
+Route::put('/competitions/{competition}/prizes', [CompetitionPrizesController::class, 'update'])->name('admin.competitions.prizes.update');
 
 // A competition's stages (board design §9.3): add behind the last, remove an
 // undrawn later one.

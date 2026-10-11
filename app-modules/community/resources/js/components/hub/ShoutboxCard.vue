@@ -77,7 +77,7 @@ useRoomPresence(
             <li
                 v-for="line in pending"
                 :key="line.key"
-                class="text-sm text-text-muted"
+                class="text-sm break-words text-text-muted"
             >
                 {{ line.body }}
                 <span class="text-xs">{{ $t('(sending …)') }}</span>

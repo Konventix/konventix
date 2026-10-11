@@ -54,7 +54,7 @@ function formatDay(value: string): string {
                 class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat sm:flex-row sm:items-center"
             >
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
-                    <span class="font-mono font-medium text-text">{{
+                    <span class="font-mono font-medium break-all text-text">{{
                         coupon.code
                     }}</span>
                     <span class="text-sm text-text"

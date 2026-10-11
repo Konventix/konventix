@@ -43,3 +43,6 @@ components that nobody touched. Always
 
 ## The generated types manifest cannot tell you whether the types are current
 `resources/js/types/typescript-transformer-manifest.json` records the hash of what `php artisan typescript:transform` *wrote*; the format hook then runs prettier over `generated.d.ts`, so the committed pair never matches. Worse, the transformer skips writing when its new output hashes equal to what the manifest holds — which is how a `?string` on a Data class can fail to reach `generated.d.ts` while the command still reports "All done!". Reset the manifest before regenerating (`printf '{\n    "generated.d.ts": "0"\n}\n' > resources/js/types/typescript-transformer-manifest.json`), then transform, then let prettier reformat. Nothing in CI catches a stale file.
+
+## Native selects: use `NativeSelect`; a raw `<select>` is forbidden
+Every native select goes through `@/components/ui/native-select` (#453); `resources/js/lib/nativeSelectScope.test.ts` source-scans for raw `<select>` elements.

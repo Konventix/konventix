@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
@@ -259,10 +260,9 @@ function submit(): void {
                                 <Label for="condition-brand">{{
                                     $t('Brand')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="condition-brand"
                                     v-model="form.brand_id"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="brand in props.brands"
@@ -271,7 +271,7 @@ function submit(): void {
                                     >
                                         {{ brand.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.brand_id" />
                             </div>
 
@@ -327,10 +327,9 @@ function submit(): void {
                                 <Label for="condition-verification">
                                     {{ $t('Verification') }}
                                 </Label>
-                                <select
+                                <NativeSelect
                                     id="condition-verification"
                                     v-model="form.verification"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="value in props.options
@@ -340,7 +339,7 @@ function submit(): void {
                                     >
                                         {{ verificationLabel(value) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="form.errors.verification"
                                 />

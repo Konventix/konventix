@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { GroupSpec } from './planEditing';
 
 /**
@@ -120,11 +121,10 @@ function submit(): void {
                     </div>
                     <div class="grid gap-1">
                         <Label for="group-category">{{ $t('Category') }}</Label>
-                        <select
+                        <NativeSelect
                             id="group-category"
                             v-model="form.resourceTypeId"
                             required
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
                         >
                             <option
                                 v-for="category in categories"
@@ -133,20 +133,16 @@ function submit(): void {
                             >
                                 {{ category.name }}
                             </option>
-                        </select>
+                        </NativeSelect>
                     </div>
                 </div>
 
                 <div class="grid gap-1">
                     <Label for="group-type">{{ $t('Layout') }}</Label>
-                    <select
-                        id="group-type"
-                        v-model="form.type"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
-                    >
+                    <NativeSelect id="group-type" v-model="form.type">
                         <option value="linear">{{ $t('Linear row') }}</option>
                         <option value="grid">{{ $t('Grid') }}</option>
-                    </select>
+                    </NativeSelect>
                 </div>
 
                 <div

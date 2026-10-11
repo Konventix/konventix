@@ -247,7 +247,7 @@ const lapsed = computed(
                         <Link
                             v-if="line.url"
                             :href="line.url"
-                            class="font-medium text-text underline-offset-4 hover:underline"
+                            class="font-medium break-words text-text underline-offset-4 hover:underline"
                         >
                             {{ line.label }}
                         </Link>

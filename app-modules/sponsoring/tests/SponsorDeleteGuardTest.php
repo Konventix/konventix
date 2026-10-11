@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Competition\Actions\SaveCompetitionPrizes;
+use Konventix\Competition\Data\CompetitionPrizesInput;
+use Konventix\Competition\Models\Competition;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Sponsoring\Actions\DeleteSponsor;
+use Konventix\Sponsoring\Actions\SyncCompetitionSponsors;
+use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Support\SponsorReferences;
 
@@ -67,4 +72,64 @@ it('refuses the console delete of a page-referenced sponsor, for an operator use
     $this->actingAs($brandUser)->from("{$url}/edit")->delete($url)->assertSessionHasErrors('sponsor');
 
     expect(Sponsor::withoutBrandScope()->whereKey($sponsor->id)->exists())->toBeTrue();
+});
+
+/*
+ * D-CSP-08: a competition's selection and a competition prize hold a
+ * sponsor too. Sponsoring counts its own selection and asks Platform's
+ * `SponsorUsage` for prizes; it never reads Competition's table.
+ */
+it('refuses to delete a sponsor a competition has chosen', function (): void {
+    $brand = $this->withBrand();
+    $sponsor = Sponsor::factory()->create();
+    $competitionId = sponsoringCompetition($brand, sponsoringEvent($brand));
+    $summary = CompetitionSummary::query()->where('competition_id', $competitionId)->firstOrFail();
+    app(SyncCompetitionSponsors::class)->handle($summary, [$sponsor->id]);
+
+    expect(fn () => app(DeleteSponsor::class)->handle($sponsor))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors()['sponsor'][0])->toBe('This sponsor is still chosen for an event or a competition, named by a prize or shown in a page block. Deactivate it instead.'));
+    expect(app(SponsorReferences::class)->competitionCount($sponsor))->toBe(1);
+
+    app(SyncCompetitionSponsors::class)->handle($summary, []);
+    app(DeleteSponsor::class)->handle($sponsor);
+
+    expect(Sponsor::query()->whereKey($sponsor->id)->exists())->toBeFalse();
+});
+
+it('refuses to delete a sponsor a competition prize names', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $sponsor = Sponsor::factory()->create();
+    $competition = Competition::factory()->create();
+    $prizes = fn (?string $sponsorId): CompetitionPrizesInput => CompetitionPrizesInput::validateAndCreate(['prizes' => [
+        ['placement' => '1. Platz', 'prize' => 'Headset', 'description' => null, 'imageMediaId' => null, 'sponsorId' => $sponsorId],
+    ]]);
+    app(SaveCompetitionPrizes::class)->handle($competition, $prizes($sponsor->id));
+
+    expect(fn () => app(DeleteSponsor::class)->handle($sponsor))->toThrow(ValidationException::class);
+
+    app(SaveCompetitionPrizes::class)->handle($competition, $prizes(null));
+    app()->forgetScopedInstances();
+    app(DeleteSponsor::class)->handle($sponsor);
+
+    expect(Sponsor::query()->whereKey($sponsor->id)->exists())->toBeFalse();
+});
+
+it('tells the edit page how many competitions chose the sponsor and what other modules count', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('sponsoring', $brand);
+    $sponsor = Sponsor::factory()->create();
+    $competitionId = sponsoringCompetition($brand, sponsoringEvent($brand));
+    app(SyncCompetitionSponsors::class)->handle(CompetitionSummary::query()->where('competition_id', $competitionId)->firstOrFail(), [$sponsor->id]);
+    app(SaveCompetitionPrizes::class)->handle(Competition::factory()->create(), CompetitionPrizesInput::validateAndCreate(['prizes' => [
+        ['placement' => '1. Platz', 'prize' => 'Headset', 'description' => null, 'imageMediaId' => null, 'sponsorId' => $sponsor->id],
+    ]]));
+    [$operator, $admin] = sponsoringConsoleOperator($brand);
+
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/sponsors/{$sponsor->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('sponsor.competitionCount', 1)
+            ->where('sponsor.usages.0.label', '{1} Named by :count prize|[0,*] Named by :count prizes')
+            ->where('sponsor.usages.0.count', 1));
 });

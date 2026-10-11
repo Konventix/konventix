@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
 import { sendJson } from '@/lib/interactions/request';
 import {
@@ -597,10 +598,10 @@ function progressPercent(item: UploadItem): number {
                         <label class="sr-only" for="gallery-move-target">
                             {{ $t('Move to…') }}
                         </label>
-                        <select
+                        <NativeSelect
                             id="gallery-move-target"
                             v-model="target"
-                            class="h-8 rounded-md border border-border bg-surface px-2 text-sm"
+                            class="h-8 px-2"
                         >
                             <option value="">{{ $t('Move to…') }}</option>
                             <option
@@ -610,7 +611,7 @@ function progressPercent(item: UploadItem): number {
                             >
                                 {{ option.name }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <Button
                             type="button"
                             variant="outline"

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
@@ -57,7 +58,7 @@ const form = useForm({
     logoMediaId: props.brand.logoMediaId,
     logoDarkMediaId: props.brand.logoDarkMediaId,
     faviconMediaId: props.brand.faviconMediaId,
-    // A <select> has no null; '' is "Operator default" and `UpdateBrand`
+    // A select has no null; '' is "Operator default" and `UpdateBrand`
     // stores it as null again.
     locale: props.brand.locale ?? '',
 });
@@ -168,11 +169,10 @@ const alwaysOnModuleNames = computed(() =>
                             <Label for="brand-locale">{{
                                 $t('Language')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="brand-locale"
                                 v-model="form.locale"
                                 aria-describedby="brand-locale-hint"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="">
                                     {{ $t('Operator default') }}
@@ -184,7 +184,7 @@ const alwaysOnModuleNames = computed(() =>
                                 >
                                     {{ option.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p
                                 id="brand-locale-hint"
                                 class="text-xs text-text-muted"

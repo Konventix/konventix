@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { BlockEditorProps } from '@/types/blocks';
 
 type Data = Konventix.Platform.Data.Blocks.SocialLinksBlockData;
@@ -85,9 +86,8 @@ function removeLink(index: number): void {
                 <Label :for="`${id}-network-${index}`">{{
                     $t('Network')
                 }}</Label>
-                <select
+                <NativeSelect
                     :id="`${id}-network-${index}`"
-                    class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                     :value="link.network"
                     @change="
                         setLink(
@@ -104,7 +104,7 @@ function removeLink(index: number): void {
                     >
                         {{ network }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError :message="props.errors[`links.${index}.network`]" />
             </div>
 

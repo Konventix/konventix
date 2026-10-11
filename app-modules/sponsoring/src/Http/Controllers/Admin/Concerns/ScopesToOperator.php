@@ -8,9 +8,11 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
+use Konventix\Sponsoring\Queries\CompetitionSummariesQuery;
 use Konventix\Sponsoring\Queries\EventSummariesQuery;
 use Konventix\Sponsoring\Queries\SponsorsQuery;
 
@@ -52,6 +54,26 @@ trait ScopesToOperator
         /** @var EventSummary|null $summary */
         $summary = $dispatcher->query(EventSummariesQuery::class, app(ConsoleScope::class)->brandIds())
             ->where('event_id', $event)
+            ->first();
+
+        abort_if($summary === null, 404);
+
+        $this->ensureOperatorOwns($summary->brand_id);
+
+        return $summary;
+    }
+
+    /**
+     * The competition as Sponsoring knows it, if its brand is in the console
+     * scope and runs Sponsoring; 404 otherwise, and 404 for a competition
+     * this module has no summary of (not yet backfilled by
+     * `competition:announce-competitions`).
+     */
+    private function findCompetitionSummary(ActionDispatcher $dispatcher, string $competition): CompetitionSummary
+    {
+        /** @var CompetitionSummary|null $summary */
+        $summary = $dispatcher->query(CompetitionSummariesQuery::class, app(ConsoleScope::class)->brandIds())
+            ->where('competition_id', $competition)
             ->first();
 
         abort_if($summary === null, 404);

@@ -1403,6 +1403,12 @@ declare namespace Konventix {
                 readonly winner: boolean;
                 readonly awaiting: boolean;
             };
+            export type CompetitionChoiceData = {
+                readonly id: string;
+                readonly name: string;
+                readonly eventName: string | null;
+                readonly status: string;
+            };
             export type CompetitionData = {
                 readonly eventId: string;
                 readonly disciplineId: string;
@@ -1457,6 +1463,18 @@ declare namespace Konventix {
                 readonly standings: Konventix.Competition.Data.DeskStandingData[];
                 readonly viewer: Konventix.Competition.Data.CompetitionViewerData;
                 readonly pollSeconds: number | null;
+                readonly prizes: Konventix.Competition.Data.PrizeData[];
+                readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+            };
+            export type CompetitionPrizeInput = {
+                readonly placement: string;
+                readonly prize: string;
+                readonly description: string | null;
+                readonly imageMediaId: string | null;
+                readonly sponsorId: string | null;
+            };
+            export type CompetitionPrizesInput = {
+                readonly prizes: Konventix.Competition.Data.CompetitionPrizeInput[];
             };
             export type CompetitionRowData = {
                 readonly id: string;
@@ -1763,6 +1781,36 @@ declare namespace Konventix {
                 readonly displayName: string;
                 readonly username: string;
             };
+            export type PrizeData = {
+                readonly id: string;
+                readonly placement: string;
+                readonly prize: string;
+                readonly description: string | null;
+                readonly imageUrl: string | null;
+                readonly sponsor: Konventix.Platform.Data.SponsorDisplayData | null;
+            };
+            export type PrizeRowData = {
+                readonly id: string;
+                readonly placement: string;
+                readonly prize: string;
+                readonly description: string | null;
+                readonly imageMediaId: string | null;
+                readonly sponsorId: string | null;
+            };
+            export type PrizesCardCompetitionData = {
+                readonly name: string;
+                readonly url: string;
+                readonly prizes: Konventix.Competition.Data.PrizeData[];
+            };
+            export type PrizesCardData = {
+                readonly competitions: Konventix.Competition.Data.PrizesCardCompetitionData[];
+            };
+            export type PrizesPanelData = {
+                readonly brandId: string;
+                readonly prizes: Konventix.Competition.Data.PrizeRowData[];
+                readonly sponsors: Konventix.Platform.Data.SponsorChoiceData[];
+                readonly media: Konventix.Platform.Data.MediaItemData[];
+            };
             export type StageData = {
                 readonly name: string;
                 readonly format: string;
@@ -1817,6 +1865,9 @@ declare namespace Konventix {
                 readonly entrants: number;
                 readonly maxEntrants: number | null;
                 readonly startsAt: string | null;
+                readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                readonly moreSponsors: number;
+                readonly hasPrizes: boolean;
             };
             export type TournamentDeskData = {
                 readonly competitionId: string;
@@ -1836,6 +1887,20 @@ declare namespace Konventix {
                 readonly stages: Konventix.Competition.Data.DeskStageData[];
                 readonly serverResults: Konventix.Competition.Data.DeskServerResultData[];
             };
+            namespace Blocks {
+                export type CompetitionPrizesBlockData = {
+                    readonly competitionId: string;
+                    readonly heading: string | null;
+                    readonly showSponsors: boolean;
+                };
+                export type CompetitionPrizesBlockResolvedData = {
+                    readonly heading: string | null;
+                    readonly competitionName: string | null;
+                    readonly competitionUrl: string | null;
+                    readonly prizes: Konventix.Competition.Data.PrizeData[];
+                    readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                };
+            }
         }
         namespace Enums {
             export type BlockStatus =
@@ -3079,6 +3144,22 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly url: string;
             };
+            export type SponsorChoiceData = {
+                readonly id: string;
+                readonly name: string;
+                readonly active: boolean;
+            };
+            export type SponsorDisplayData = {
+                readonly id: string;
+                readonly name: string;
+                readonly url: string;
+                readonly logoUrl: string;
+                readonly logoDarkUrl: string | null;
+            };
+            export type SponsorUsageLineData = {
+                readonly label: string;
+                readonly count: number;
+            };
             export type StaticPageData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -3905,6 +3986,16 @@ declare namespace Konventix {
     }
     namespace Sponsoring {
         namespace Data {
+            export type CompetitionSponsorsPageData = {
+                readonly competitionId: string;
+                readonly competitionName: string;
+                readonly eventName: string | null;
+                readonly brandName: string;
+                readonly hasEnded: boolean;
+                readonly cancelled: boolean;
+                readonly selected: Konventix.Sponsoring.Data.SponsorOptionData[];
+                readonly available: Konventix.Sponsoring.Data.SponsorOptionData[];
+            };
             export type EventSponsorSelectionInput = {
                 readonly sponsorIds: string[];
             };
@@ -3933,7 +4024,9 @@ declare namespace Konventix {
                 readonly descriptionHtml: string | null;
                 readonly active: boolean;
                 readonly eventCount: number;
+                readonly competitionCount: number;
                 readonly pageCount: number;
+                readonly usages: Konventix.Platform.Data.SponsorUsageLineData[];
             };
             export type SponsorInput = {
                 readonly name: string;

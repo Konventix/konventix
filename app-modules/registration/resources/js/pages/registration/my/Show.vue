@@ -221,7 +221,7 @@ const confirmedLabel = computed(() =>
             <h2 id="registration-billing" class="text-lg font-medium">
                 {{ $t('Billing details') }}
             </h2>
-            <address class="text-sm text-text-muted not-italic">
+            <address class="text-sm break-words text-text-muted not-italic">
                 <span class="block text-text">
                     {{ props.billing.recipientName }}
                 </span>
@@ -234,7 +234,7 @@ const confirmedLabel = computed(() =>
                         ({{ props.billing.countryCode }})
                     </template>
                 </span>
-                <span v-if="props.billing.email" class="block">
+                <span v-if="props.billing.email" class="block break-all">
                     {{ props.billing.email }}
                 </span>
                 <span v-if="props.billing.vatId" class="block">

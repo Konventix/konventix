@@ -18,6 +18,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Sponsoring\Http\Controllers\Admin\CompetitionSponsorsController;
 use Konventix\Sponsoring\Http\Controllers\Admin\EventSponsorsController;
 use Konventix\Sponsoring\Http\Controllers\Admin\SponsorAdminController;
 use Konventix\Sponsoring\Http\Controllers\Admin\SponsorChoicesController;
@@ -36,3 +37,9 @@ Route::delete('/sponsors/{sponsor}', [SponsorAdminController::class, 'destroy'])
 // operator scope through Sponsoring's own event summary.
 Route::get('/events/{event}/sponsors', [EventSponsorsController::class, 'edit'])->name('admin.events.sponsors.edit');
 Route::put('/events/{event}/sponsors', [EventSponsorsController::class, 'update'])->name('admin.events.sponsors.update');
+
+// Competition › Sponsors (competition sponsors and prizes design §4): the
+// event selection's capability, then the operator scope through Sponsoring's
+// own competition summary.
+Route::get('/competitions/{competition}/sponsors', [CompetitionSponsorsController::class, 'edit'])->name('admin.competitions.sponsors.edit');
+Route::put('/competitions/{competition}/sponsors', [CompetitionSponsorsController::class, 'update'])->name('admin.competitions.sponsors.update');

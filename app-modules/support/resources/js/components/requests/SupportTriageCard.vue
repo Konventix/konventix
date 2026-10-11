@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
@@ -131,9 +132,9 @@ function saveReference(): void {
 
             <div class="flex flex-col gap-2">
                 <Label for="support-assignee">{{ $t('Assignee') }}</Label>
-                <select
+                <NativeSelect
                     id="support-assignee"
-                    class="h-9 rounded-md border border-border bg-surface px-3 font-mono text-xs"
+                    class="font-mono text-xs"
                     :value="props.assignedToUserId ?? ''"
                     :aria-invalid="
                         assignment.errors.assignedToUserId ? 'true' : undefined
@@ -158,7 +159,7 @@ function saveReference(): void {
                                 : ''
                         }}
                     </option>
-                </select>
+                </NativeSelect>
                 <p id="support-assignee-hint" class="text-xs text-text-muted">
                     {{
                         $t(

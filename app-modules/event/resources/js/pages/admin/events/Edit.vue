@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
@@ -313,10 +314,9 @@ function promoteVenue(venueId: string): void {
                             <Label for="edit-visibility">{{
                                 $t('Visibility')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="edit-visibility"
                                 v-model="form.visibility"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="public">
                                     {{ $t('Public') }}
@@ -324,16 +324,15 @@ function promoteVenue(venueId: string): void {
                                 <option value="unlisted">
                                     {{ $t('Unlisted') }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div class="grid gap-2">
                             <Label for="edit-reentry">{{
                                 $t('Re-entry policy')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="edit-reentry"
                                 v-model="form.reentryPolicy"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="unlimited">
                                     {{ $t('Unlimited') }}
@@ -344,17 +343,16 @@ function promoteVenue(venueId: string): void {
                                 <option value="once_only">
                                     {{ $t('Once only') }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                         </div>
                     </div>
                     <div class="grid gap-2">
                         <Label for="edit-attendee-list">{{
                             $t('Attendee list')
                         }}</Label>
-                        <select
+                        <NativeSelect
                             id="edit-attendee-list"
                             v-model="form.attendeeListVisibility"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             aria-describedby="edit-attendee-list-hint"
                         >
                             <option value="off">{{ $t('Off') }}</option>
@@ -368,7 +366,7 @@ function promoteVenue(venueId: string): void {
                             <option value="public">
                                 {{ $t('Names for everyone') }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <p
                             id="edit-attendee-list-hint"
                             class="text-sm text-text-muted"
@@ -523,11 +521,7 @@ function promoteVenue(venueId: string): void {
                         <Label for="assign-venue" class="text-xs">{{
                             $t('Assign venue')
                         }}</Label>
-                        <select
-                            id="assign-venue"
-                            v-model="venueToAssign"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                        >
+                        <NativeSelect id="assign-venue" v-model="venueToAssign">
                             <option
                                 v-for="venue in props.availableVenues"
                                 :key="venue.id"
@@ -535,7 +529,7 @@ function promoteVenue(venueId: string): void {
                             >
                                 {{ venue.name }} — {{ venue.city }}
                             </option>
-                        </select>
+                        </NativeSelect>
                     </div>
                     <label
                         class="flex items-center gap-1 pb-2 text-sm text-text-muted"

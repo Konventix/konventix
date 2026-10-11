@@ -5,6 +5,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as plansIndex,
@@ -149,11 +150,10 @@ onMounted(() => canvas.value?.fitAll());
                 :status="saver.status.value"
                 :message="saver.message.value"
             />
-            <select
+            <NativeSelect
                 v-if="props.editor.venues.length > 0"
                 v-model="venueId"
                 :aria-label="$t('Venue')"
-                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                 @change="changeVenue"
             >
                 <option value="">{{ $t('No venue') }}</option>
@@ -164,7 +164,7 @@ onMounted(() => canvas.value?.fitAll());
                 >
                     {{ venue.name }}
                 </option>
-            </select>
+            </NativeSelect>
             <Button
                 type="button"
                 variant="outline"

@@ -8,6 +8,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const props = defineProps<{
     fontLibrary: Konventix.Platform.Data.ThemeFontData[];
@@ -48,9 +49,8 @@ function setFamily(slot: 'heading' | 'body', event: Event): void {
 
         <div v-for="slot in slots" :key="slot.key" class="grid gap-1.5">
             <Label :for="`theme-font-${slot.key}`">{{ slot.label }}</Label>
-            <select
+            <NativeSelect
                 :id="`theme-font-${slot.key}`"
-                class="h-9 rounded-md border border-input bg-surface px-3 text-sm text-text"
                 :value="fonts[slot.key] ?? ''"
                 :aria-invalid="errors[`fonts.${slot.key}`] ? 'true' : undefined"
                 @change="setFamily(slot.key, $event)"
@@ -63,7 +63,7 @@ function setFamily(slot: 'heading' | 'body', event: Event): void {
                 >
                     {{ family }}
                 </option>
-            </select>
+            </NativeSelect>
             <InputError :message="errors[`fonts.${slot.key}`]" />
         </div>
 

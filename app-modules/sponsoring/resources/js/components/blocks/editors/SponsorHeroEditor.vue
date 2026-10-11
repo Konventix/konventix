@@ -3,6 +3,7 @@ import { computed, useId } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import type { BlockEditorProps } from '@/types/blocks';
 import { choiceLabel } from '../../../lib/choiceLabel';
@@ -50,9 +51,8 @@ const unknownStored = computed(
     <div class="grid gap-4">
         <div class="grid gap-2">
             <Label :for="`${id}-sponsor`">{{ $t('Sponsor to present') }}</Label>
-            <select
+            <NativeSelect
                 :id="`${id}-sponsor`"
-                class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                 :value="props.modelValue.sponsorId"
                 @change="
                     set('sponsorId', ($event.target as HTMLSelectElement).value)
@@ -72,7 +72,7 @@ const unknownStored = computed(
                 >
                     {{ choiceLabel(choice) }}
                 </option>
-            </select>
+            </NativeSelect>
             <p v-if="loading" class="text-sm text-text-muted">
                 {{ $t('Loading…') }}
             </p>

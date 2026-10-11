@@ -32,7 +32,9 @@ defineProps<{
             class="flex items-center justify-between text-sm text-text-muted"
             data-test="cart-totals-coupon"
         >
-            <span>{{ $t('Discount (:code)', { code: coupon.code }) }}</span>
+            <span class="min-w-0 break-words">{{
+                $t('Discount (:code)', { code: coupon.code })
+            }}</span>
             <span>{{ '−' + formatMoney(coupon.discountGross, currency) }}</span>
         </div>
         <div class="flex items-center justify-between font-semibold text-text">
