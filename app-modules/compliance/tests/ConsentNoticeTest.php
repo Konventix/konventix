@@ -119,3 +119,29 @@ it('clears the notice when consent is given', function (): void {
         ->post('http://localhost/consents', ['versionIds' => [$version->id]])
         ->assertSessionMissing(FlagOutstandingContractConsent::NOTICE_SESSION_KEY);
 });
+
+it('clears the notice when the required page finds nothing outstanding', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->withSession([FlagOutstandingContractConsent::NOTICE_SESSION_KEY => ['titles' => ['x'], 'url' => '/y']])
+        ->get('http://localhost/policies-required')
+        ->assertRedirect()
+        ->assertSessionMissing(FlagOutstandingContractConsent::NOTICE_SESSION_KEY);
+});
+
+it('carries the notice through a real login to the next page', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    consentNoticeVersion(LawfulBasis::Consent);
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+        ->assertSessionHas(FlagOutstandingContractConsent::NOTICE_SESSION_KEY, [
+            'titles' => ['Operator Privacy'],
+            'url' => route('policies.required', absolute: false),
+        ]);
+
+    $this->get('http://localhost/settings/privacy')
+        ->assertInertia(fn ($page) => $page->where('consentNotice.titles', ['Operator Privacy']));
+});

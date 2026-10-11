@@ -16,6 +16,10 @@ vi.mock('@inertiajs/vue3', () => ({
     },
 }));
 
+vi.mock('@/routes/consents/notice', () => ({
+    dismiss: () => ({ url: '/consents/notice/dismiss', method: 'post' }),
+}));
+
 import ConsentNotice from './ConsentNotice.vue';
 
 function mountNotice() {
@@ -46,7 +50,7 @@ describe('ConsentNotice', () => {
         const wrapper = mountNotice();
 
         expect(wrapper.get('[role="status"]').text()).toContain(
-            'We have updated Privacy.',
+            'Please read and confirm: Privacy',
         );
         expect(wrapper.get('a').attributes('href')).toBe('/policies-required');
 

@@ -264,8 +264,7 @@
     "Consent records": "Einwilligungsnachweise",
     "Open data-subject request": "Offene Betroffenenanfrage",
     "Stays with the closed account; finish it there.": "Bleibt beim geschlossenen Konto; schließ sie dort ab.",
-    "We have updated :title.": "Wir haben :title aktualisiert.",
-    "We have updated :titles.": "Wir haben :titles aktualisiert.",
+    "Please read and confirm: :titles": "Bitte lies und bestätige: :titles",
     "Read and agree": "Lesen und zustimmen",
     "Later": "Später"
 }
