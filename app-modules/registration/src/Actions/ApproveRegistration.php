@@ -63,8 +63,12 @@ final class ApproveRegistration
             }
 
             // Re-read: a payment may have landed since the caller loaded the
-            // model, and both checks below depend on it.
-            $registration->refresh();
+            // model, and both checks below depend on it. refresh() also
+            // reloads loaded relations through the brand scope, which reads
+            // nothing on the admin host and would null the type the caller
+            // pre-set (bulk approval), so the type is carried over.
+            $type = $registration->registrationType;
+            $registration->refresh()->setRelation('registrationType', $type);
 
             // The symmetric half of RecordOrderPaidForRegistration's
             // approval-precondition rule: on an on_payment gate whose payment
