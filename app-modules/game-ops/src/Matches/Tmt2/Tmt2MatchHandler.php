@@ -276,6 +276,10 @@ final class Tmt2MatchHandler implements MatchHandler
             return true;
         }
 
+        if ($desired === null) {
+            return $listed === null;
+        }
+
         return is_scalar($listed) && (string) $desired === (string) $listed;
     }
 

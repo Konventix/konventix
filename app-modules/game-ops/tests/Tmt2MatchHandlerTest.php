@@ -560,3 +560,11 @@ it('does not reconfigure a not-yet-started match whose pool and steps TMT2 lists
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
         && array_keys($request->data()) === ['webhookUrl', 'webhookHeaders']);
 });
+
+it('treats a null we would send as covered by a null TMT2 lists, so it is not sent again (review S3c L3)', function (): void {
+    $covers = new ReflectionMethod(Tmt2MatchHandler::class, 'covers');
+
+    expect($covers->invoke(null, ['a' => null, 'b' => 1], ['a' => null, 'b' => '1', 'c' => 2]))->toBeTrue()
+        ->and($covers->invoke(null, ['a' => null], ['a' => 0]))->toBeFalse()
+        ->and($covers->invoke(null, ['a' => null], []))->toBeFalse();
+});
