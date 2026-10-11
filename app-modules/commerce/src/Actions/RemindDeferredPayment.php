@@ -18,6 +18,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
+use Throwable;
 
 /**
  * An operator reminds a payer to pay a bank-transfer order (#359): the
@@ -27,7 +28,7 @@ use RuntimeException;
  * At most one reminder per order per calendar day in the brand's own
  * timezone; a second is refused with the time of the first. The day is
  * claimed under the order lock before the mail goes out, so two clicks cannot
- * both send, and given back if the mail cannot be sent (no payer address).
+ * both send, and given back if the mail cannot be sent (no payer address) or throws.
  * Only a pending order with an open **bank-transfer** payment is reminded: a
  * door payment has no remote payer to write to. Audited with the due day.
  */
@@ -83,7 +84,17 @@ final class RemindDeferredPayment implements AuthorizesRows, AuthorizingAction
             return $locked;
         });
 
-        if (! $this->instructions->handle($locked, SendSettlementInstructions::REMIND_BANK_TRANSFER)) {
+        try {
+            $sent = $this->instructions->handle($locked, SendSettlementInstructions::REMIND_BANK_TRANSFER);
+        } catch (Throwable $e) {
+            // A mail that threw is a mail that did not go: give the day back
+            // so the operator can try again, then let the failure surface.
+            $locked->forceFill(['settlement_reminded_at' => $previous])->save();
+
+            throw $e;
+        }
+
+        if (! $sent) {
             $locked->forceFill(['settlement_reminded_at' => $previous])->save();
 
             throw new RuntimeException(__('The reminder could not be sent: the payer has no email address to write to.'));

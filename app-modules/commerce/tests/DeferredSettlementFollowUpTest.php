@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
-use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Konventix\Commerce\Actions\CancelOverdueBankTransferOrders;
 use Konventix\Commerce\Actions\CancelUncollectedOnSiteOrders;
 use Konventix\Commerce\Actions\CancelUnpaidOrder;
@@ -54,6 +55,28 @@ function followUpReminders(): int
     return Queue::pushed(SendQueuedMessage::class)
         ->filter(fn (SendQueuedMessage $job): bool => $job->message->templateKey === SendSettlementInstructions::TEMPLATE_REMINDER)
         ->count();
+}
+
+/** What a scheduled callback is: its closure/job class names, via reflection. */
+function followUpCallbackLabel(CallbackEvent $event): string
+{
+    $callback = (new ReflectionProperty(CallbackEvent::class, 'callback'))->getValue($event);
+    $parts = [];
+
+    if ($callback instanceof Closure) {
+        $reflection = new ReflectionFunction($callback);
+        $parts[] = $reflection->getName().' '.($reflection->getClosureScopeClass()?->getName() ?? '');
+
+        foreach ($reflection->getStaticVariables() as $value) {
+            $parts[] = is_object($value) ? $value::class : (is_scalar($value) ? (string) $value : '');
+        }
+    } elseif (is_object($callback)) {
+        $parts[] = $callback::class;
+    } elseif (is_string($callback)) {
+        $parts[] = $callback;
+    }
+
+    return implode(' ', $parts);
 }
 
 beforeEach(function (): void {
@@ -133,6 +156,36 @@ it('gives the day back when the payer cannot be mailed', function (): void {
     expect($order->refresh()->settlement_reminded_at)->toBeNull();
 });
 
+it('gives the day back when the reminder mail throws, so the operator can retry (#359)', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand);
+
+    Queue::swap(new class(app()) extends QueueFake
+    {
+        public function push($job, $data = '', $queue = null): never
+        {
+            throw new LogicException('queue down');
+        }
+
+        public function pushOn($queue, $job, $data = ''): never
+        {
+            throw new LogicException('queue down');
+        }
+    });
+
+    $this->actingAs($admin)->withoutExceptionHandling();
+    expect(fn () => $this->post(followUpUrl($order, 'remind')))->toThrow(LogicException::class, 'queue down');
+
+    expect($order->refresh()->settlement_reminded_at)->toBeNull()
+        ->and(AuditLogEntry::query()->where('action', 'commerce.order.payment-reminded')->count())->toBe(0);
+
+    Queue::swap(new QueueFake(app(), [SendQueuedMessage::class]));
+    $this->post(followUpUrl($order, 'remind'))->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($order->refresh()->settlement_reminded_at)->not->toBeNull();
+});
+
 it('extends the deadline to today or later, audits it and sends no mail', function (): void {
     [, $admin] = commerceOperator();
     $brand = $this->withBrand();
@@ -152,6 +205,22 @@ it('extends the deadline to today or later, audits it and sends no mail', functi
     expect($order->refresh()->settlement_due_on?->toDateString())->toBe('2026-10-11')
         ->and($audit->context)->toBe(['from' => '2026-10-05', 'to' => '2026-10-11'])
         ->and(Queue::pushed(SendQueuedMessage::class))->toHaveCount(0);
+});
+
+it('puts a date refusal on the dueOn field in German too (#359)', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand, dueOn: '2026-10-05');
+    $door = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null);
+    $admin->forceFill(['locale' => 'de'])->save();
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'extend-deadline'), ['dueOn' => '2026-10-10'])
+        ->assertSessionHasErrors(['dueOn' => 'Gib ein Datum ein, das nicht in der Vergangenheit liegt.'])
+        ->assertSessionDoesntHaveErrors('order');
+
+    $this->actingAs($admin)->post(followUpUrl($door, 'extend-deadline'), ['dueOn' => '2026-10-30'])
+        ->assertSessionHasErrors('order')
+        ->assertSessionDoesntHaveErrors('dueOn');
 });
 
 it('extends only a bank-transfer order', function (): void {
@@ -339,13 +408,24 @@ it('403s the follow-up actions without the book-manual-payment capability', func
 });
 
 it('schedules no reminder and no cancellation of unpaid orders', function (): void {
-    $commands = collect(app(Schedule::class)->events())
-        ->map(fn (ScheduledEvent $event): string => (string) $event->command)
-        ->all();
+    $events = collect(app(Schedule::class)->events());
 
-    expect($commands)->not->toBeEmpty();
+    expect($events)->not->toBeEmpty();
 
-    foreach ($commands as $command) {
-        expect($command)->not->toMatch('/remind|cancel-overdue|cancel-uncollected|cancel-unpaid(?!-reversals)/');
+    // Commands, closures and queued jobs alike: whatever names an event (its
+    // command line, its description, a job class carried by the callback)
+    // must not remind or cancel deferred payments.
+    foreach ($events as $event) {
+        $label = implode(' | ', array_filter([
+            (string) $event->command,
+            (string) $event->description,
+            $event instanceof CallbackEvent ? followUpCallbackLabel($event) : null,
+        ]));
+
+        expect($label)->not->toBeEmpty();
+
+        $stripped = str_replace('commerce:cancel-unpaid-reversals', '', $label);
+
+        expect($stripped)->not->toMatch('/remind|cancel[-: _]?overdue|cancel[-: _]?uncollected|cancel[-: _]?unpaid|CancelOverdue|CancelUncollected|CancelUnpaidOrder|RemindDeferred/i');
     }
 });

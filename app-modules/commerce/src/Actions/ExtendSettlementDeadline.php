@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Compliance\Audit\AuditRecorder;
@@ -60,11 +61,11 @@ final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingActio
         }
 
         if ($day === false || $day->toDateString() !== $dueOn) {
-            throw new RuntimeException(__('Enter a valid date.'));
+            throw new InvalidSettlementDeadlineException(__('Enter a valid date.'));
         }
 
         if ($dueOn < $this->window->brandToday((string) $order->brand_id)) {
-            throw new RuntimeException(__('Enter a date that is not in the past.'));
+            throw new InvalidSettlementDeadlineException(__('Enter a date that is not in the past.'));
         }
 
         $from = null;

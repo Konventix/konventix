@@ -33,6 +33,7 @@ use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
+use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
 use Konventix\Commerce\Models\CreditNote;
@@ -718,10 +719,10 @@ class OrderAdminController
 
         try {
             $dispatcher->dispatch(ExtendSettlementDeadline::class, $model, $validated['dueOn']);
+        } catch (InvalidSettlementDeadlineException $e) {
+            throw ValidationException::withMessages(['dueOn' => $e->getMessage()]);
         } catch (RuntimeException $e) {
-            $field = str_contains($e->getMessage(), 'date') ? 'dueOn' : 'order';
-
-            throw ValidationException::withMessages([$field => $e->getMessage()]);
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Deadline extended.')]);
