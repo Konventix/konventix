@@ -25,5 +25,7 @@ final class DeskInboxData extends Data
         #[DataCollectionOf(DeskInboxRoomData::class)]
         public readonly array $rooms,
         public readonly bool $canRecord,
+        /** The console user holds a desk power: a moderator without one reaches the inbox only, the desk would refuse them. */
+        public readonly bool $canOpenDesk = true,
     ) {}
 }

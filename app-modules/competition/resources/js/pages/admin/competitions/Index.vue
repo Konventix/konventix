@@ -17,6 +17,7 @@ import type {
 import { useDataTable } from '@/composables/useDataTable';
 import {
     create as createCompetition,
+    chat as chatInbox,
     edit as editCompetition,
     index as competitionsIndex,
     transition as transitionCompetition,
@@ -56,6 +57,8 @@ const props = defineProps<{
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: { status: string[] };
+    /** The console user may open a competition's chat inbox (desk or community moderator). */
+    canChatInbox?: boolean;
     filters: DataTableFilters & {
         brand: string | null;
         event: string | null;
@@ -198,8 +201,21 @@ const columns: ColumnDef<CompetitionRow>[] = [
     // destructive action: in the menu, behind a confirmation.
     col.actions<CompetitionRow>(
         (row) => {
+            // A community moderator has no desk, but the chat inbox opens
+            // for them: this is their way in (#429).
+            const chat = props.canChatInbox
+                ? [
+                      {
+                          label: trans('Chat inbox'),
+                          onSelect: () => {
+                              router.visit(chatInbox(row.id).url);
+                          },
+                      },
+                  ]
+                : [];
+
             if (row.nextStatus === null) {
-                return [];
+                return chat;
             }
 
             const label = row.nextLabel ?? '';
@@ -221,6 +237,7 @@ const columns: ColumnDef<CompetitionRow>[] = [
                             void move(row);
                         },
                     },
+                    ...chat,
                 ];
             }
 
@@ -232,6 +249,7 @@ const columns: ColumnDef<CompetitionRow>[] = [
                         void move(row);
                     },
                 },
+                ...chat,
             ];
         },
         {

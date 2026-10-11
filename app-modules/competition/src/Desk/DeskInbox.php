@@ -127,6 +127,12 @@ final class DeskInbox
             name: $competition->name,
             rooms: $rooms,
             canRecord: Gate::allows(Permission::RecordResults->value),
+            canOpenDesk: Gate::any([
+                Permission::CheckInEntrants->value,
+                Permission::RecordResults->value,
+                Permission::CorrectResults->value,
+                Permission::ManageSchedule->value,
+            ]),
         );
     }
 }

@@ -116,7 +116,9 @@ it('can not confirm for a console user who may only moderate the chat', function
 
     $this->actingAs($moderator)
         ->get("http://admin.tournaments.test/admin/competitions/{$competition->id}/chat")
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('inbox.canRecord', false));
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('inbox.canRecord', false)
+            ->where('inbox.canOpenDesk', false));
 });
 
 it('asks Community once per room kind, however many matches the competition has', function (): void {

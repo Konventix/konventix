@@ -1523,6 +1523,7 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly rooms: Konventix.Competition.Data.DeskInboxRoomData[];
                 readonly canRecord: boolean;
+                readonly canOpenDesk: boolean;
             };
             export type DeskInboxRoomData = {
                 readonly kind: string;

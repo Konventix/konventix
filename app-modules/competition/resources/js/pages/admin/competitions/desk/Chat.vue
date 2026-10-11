@@ -91,6 +91,7 @@ const filters = computed<{ value: InboxFilter; label: string }[]>(() => [
             :aria-label="$t('Competition')"
         >
             <Link
+                v-if="inbox.canOpenDesk"
                 :href="deskRoute(inbox.competitionId).url"
                 class="underline underline-offset-4 hover:text-accent"
                 >{{ $t('Tournament desk') }}</Link

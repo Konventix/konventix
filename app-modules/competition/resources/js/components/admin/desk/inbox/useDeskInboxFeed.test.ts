@@ -51,6 +51,7 @@ const inbox = {
     competitionId: 'c1',
     name: 'CS2 Open',
     canRecord: true,
+    canOpenDesk: true,
     rooms: [],
 };
 

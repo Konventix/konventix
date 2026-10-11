@@ -158,6 +158,7 @@ class CompetitionAdminController
             'brands' => $this->operatorBrandOptions(),
             'events' => $this->operatorEvents($sources),
             'options' => $this->formOptions(),
+            'canChatInbox' => Gate::any([Permission::RecordResults->value, 'community.moderate-community']),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
         ]);
     }

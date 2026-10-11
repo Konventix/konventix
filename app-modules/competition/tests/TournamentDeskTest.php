@@ -153,7 +153,7 @@ it('403s the desk page and every desk write without a desk capability', function
     }
 });
 
-it('opens the desk for a moderator of the community, with only the chat inbox link (#429)', function (): void {
+it('keeps the desk closed to a community moderator, and shows the Chat inbox link only to those with a desk power (#429)', function (): void {
     $this->withBrand();
     $competition = Competition::factory()->create();
     Stage::factory()->create(['competition_id' => $competition->getKey()]);
@@ -161,13 +161,12 @@ it('opens the desk for a moderator of the community, with only the chat inbox li
 
     $moderator = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'community.moderate-community']);
 
-    $this->actingAs($moderator)->get($url)
+    $this->actingAs($moderator)->get($url)->assertForbidden();
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($moderator)->get(deskTestUrl('/competitions'))
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('desk.powers.chatInbox', true)
-            ->where('desk.powers.recordResults', false)
-            ->where('desk.powers.manageSchedule', false)
-            ->where('desk.powers.checkInEntrants', false));
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canChatInbox', true));
     $this->app->forgetScopedInstances();
 
     $checkIn = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'competition.check-in-entrants']);
@@ -175,6 +174,11 @@ it('opens the desk for a moderator of the community, with only the chat inbox li
     $this->actingAs($checkIn)->get($url)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('desk.powers.chatInbox', false));
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($checkIn)->get(deskTestUrl('/competitions'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canChatInbox', false));
 });
 
 it('keeps correcting away from the Tournament Desk role', function (): void {
