@@ -1783,9 +1783,9 @@ lookup or an insert into `community_messages` is recorded without its SQL
 text and bindings (table name and duration only). The chat jobs
 (`HandleHandlerWebhook`, `RelayChatLine`) are queued encrypted, so what the
 Redis recorder, Horizon and `failed_jobs` hold is ciphertext. A failed chat
-job therefore keeps an encrypted payload in `failed_jobs`; Konventix does not
-prune that table, and running `queue:prune-failed` (for example
-`--hours=168`) is an operator decision. Not covered: a log or database
+job therefore keeps an encrypted payload in `failed_jobs`; the scheduler
+prunes that table daily with `queue:prune-failed --hours=336`, so a failed
+job (chat or not) is kept for 14 days. Not covered: a log or database
 snapshot you take yourself, and the match room's own `community_messages`
 rows, which hold the line by design.
 

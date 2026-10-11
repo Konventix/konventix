@@ -702,6 +702,10 @@ class ObservabilityServiceProvider extends ServiceProvider
                 $schedule->command('telescope:prune --hours=48')->daily();
             }
 
+            // A failed chat job keeps an encrypted payload in `failed_jobs`;
+            // two weeks is time enough to look at a failure (#430).
+            $schedule->command('queue:prune-failed --hours=336')->daily();
+
             // Health results are stored, not computed on request: an external
             // monitor polling every thirty seconds must not run a disk scan
             // and a Redis round-trip each time.
