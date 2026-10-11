@@ -22,6 +22,7 @@ use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
 use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
+use Konventix\Staffing\Exceptions\TeamGone;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Shift;
@@ -105,6 +106,8 @@ final class ShiftController
             throw ValidationException::withMessages(['startsAt' => __('The shift lies outside the event.')]);
         } catch (ShiftRoleGone) {
             throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
+        } catch (TeamGone) {
+            throw ValidationException::withMessages(['teamId' => __('That team no longer exists.')]);
         } catch (RoleNameTaken) {
             // Names swapped between two roles pass `distinct` but collide
             // row by row as the Action renames them in turn.

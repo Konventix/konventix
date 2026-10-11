@@ -15,6 +15,7 @@ use Konventix\Staffing\Exceptions\RoleNameTaken;
 use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
+use Konventix\Staffing\Exceptions\TeamGone;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -29,6 +30,8 @@ use Konventix\Staffing\Models\Team;
  *
  * A role id that is not a role of the shift is refused (`ShiftRoleGone`), not
  * re-created as a new role.
+ *
+ * A target team that is gone (deleted meanwhile) is refused with `TeamGone`.
  *
  * A cancelled shift is refused outright: no version bump, no role changes.
  *
@@ -60,10 +63,15 @@ final class UpdateShift
                 throw ShiftVersionConflict::for($locked->id, $expectedVersion, $locked->version);
             }
 
+            // Shared lock, like `CreateShift`: `DeleteTeam` takes the team
+            // exclusively, so the move waits for it and then finds the team gone
+            // (a clean refusal) instead of failing on the foreign key.
             $team = Team::withoutBrandScope()
                 ->where('brand_id', $locked->brand_id)
                 ->where('event_id', $locked->event_id)
-                ->findOrFail($input->teamId);
+                ->whereKey($input->teamId)
+                ->sharedLock()
+                ->first() ?? throw TeamGone::for($input->teamId);
 
             $this->syncRoles($locked, $input);
 

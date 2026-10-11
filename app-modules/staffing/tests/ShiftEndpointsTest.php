@@ -273,3 +273,21 @@ it('refuses a role id the shift does not hold instead of re-creating it', functi
     expect($shift->shiftRoles()->withoutGlobalScopes()->pluck('name')->all())->toBe(['Scanner'])
         ->and($shift->refresh()->version)->toBe(1);
 });
+
+it('answers a move into a team that is gone with an error on the team, not a 500', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $target = app(CreateTeam::class)->handle($summary, 'Bar', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/shifts/{$shift->id}";
+    $body = [...staffingInput($target->id)->toArray(), 'version' => $shift->version];
+
+    $target->delete();
+
+    $this->actingAs($admin)->put($url, $body)->assertSessionHasErrors('teamId');
+    expect($shift->refresh()->team_id)->toBe($team->id)
+        ->and($shift->version)->toBe(1);
+});
