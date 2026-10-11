@@ -57,6 +57,14 @@ final class CancelRegistrationForUndoneOrder
      */
     public const string REASON_PAYMENT_WINDOW_EXPIRED = 'payment_window_expired';
 
+    /**
+     * An operator gave up the unpaid transfer or door-payment order
+     * (#442, `commerce` `cancelled_unpaid`). Behaves like a lapsed window:
+     * a provisional registration is cancelled with this reason, a confirmed
+     * one stays and lapses its payable.
+     */
+    public const string REASON_CANCELLED_UNPAID = 'cancelled_unpaid';
+
     public function __construct(
         private readonly CancelRegistration $cancelRegistration,
     ) {}

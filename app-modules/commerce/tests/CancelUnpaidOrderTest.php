@@ -27,6 +27,9 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Registration\Enums\PaymentStatus as RegistrationPaymentStatus;
+use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\Registration;
 
 /**
  * #442: the operator gives up an unpaid transfer or door-payment order.
@@ -201,3 +204,56 @@ it('offers the button on the order page only for a cancellable order', function 
     $this->actingAs($admin)->get("http://admin.commerce.test/admin/orders/{$paid->id}")
         ->assertInertia(fn ($page) => $page->where('canCancelUnpaid', false));
 });
+
+/**
+ * Registration treats `cancelled_unpaid` like a lapsed payment window: a
+ * confirmed registration lapses its payable ("Pay now"), a provisional one
+ * is cancelled. Both order shapes.
+ */
+it('lapses the payable of a confirmed registration on a cancelled cart order, so it can be paid again', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $registration = Registration::factory()->confirmed()->create(['payment_status' => RegistrationPaymentStatus::Pending]);
+    $order = Order::factory()->settles('cart', (string) Str::ulid())->create(['status' => OrderStatus::Pending]);
+    OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'registration', 'settles_ref' => $registration->id]);
+    deferredPendingPayment($order);
+
+    $this->actingAs($admin)->post(cancelUnpaidUrl($order))->assertRedirect();
+
+    $fresh = $registration->fresh();
+    expect($fresh->status)->toBe(RegistrationStatus::Confirmed)
+        ->and($fresh->payable_lapsed_at)->not->toBeNull();
+});
+
+it('lapses the payable of a confirmed registration on a cancelled direct order', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $registration = Registration::factory()->confirmed()->create(['payment_status' => RegistrationPaymentStatus::Pending]);
+    $order = Order::factory()->settles('registration', $registration->id)->create(['status' => OrderStatus::Pending]);
+    deferredPendingPayment($order);
+
+    $this->actingAs($admin)->post(cancelUnpaidUrl($order))->assertRedirect();
+
+    $fresh = $registration->fresh();
+    expect($fresh->status)->toBe(RegistrationStatus::Confirmed)
+        ->and($fresh->payable_lapsed_at)->not->toBeNull();
+});
+
+it('cancels a provisional registration whose unpaid order is cancelled', function (string $shape): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $registration = Registration::factory()->approved()->create();
+
+    if ($shape === 'direct') {
+        $order = Order::factory()->settles('registration', $registration->id)->create(['status' => OrderStatus::Pending]);
+    } else {
+        $order = Order::factory()->settles('cart', (string) Str::ulid())->create(['status' => OrderStatus::Pending]);
+        OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'registration', 'settles_ref' => $registration->id]);
+    }
+
+    deferredPendingPayment($order);
+
+    $this->actingAs($admin)->post(cancelUnpaidUrl($order))->assertRedirect();
+
+    expect($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled);
+})->with(['direct', 'cart']);

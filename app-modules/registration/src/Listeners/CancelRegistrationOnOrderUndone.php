@@ -40,6 +40,10 @@ use Konventix\Registration\Models\Registration;
  *   say whether a refund was whole, which is why the event carries the flag;
  *   a partial refund leaves the contractual act standing.
  *
+ * `cancelled_unpaid` (#442, an operator gave up a transfer or door-payment
+ * order) follows the lapsed-window rule exactly: a confirmed registration with
+ * a pending payment lapses its payable, a provisional one is cancelled.
+ *
  * Any other reason code is an order-level fact this module has not been told
  * to act on, and is ignored.
  *
@@ -86,6 +90,13 @@ final class CancelRegistrationOnOrderUndone
      */
     private const string REASON_PAYMENT_WINDOW_EXPIRED = 'payment_window_expired';
 
+    /**
+     * The order-level reason that means "an operator gave up the unpaid
+     * transfer or door-payment order" (#442). Treated exactly like a lapsed
+     * payment window.
+     */
+    private const string REASON_CANCELLED_UNPAID = 'cancelled_unpaid';
+
     public function __construct(
         private readonly CancelRegistrationForUndoneOrder $action,
         private readonly RecordPayableLapsed $recordPayableLapsed,
@@ -103,7 +114,7 @@ final class CancelRegistrationOnOrderUndone
             return;
         }
 
-        if ($event instanceof OrderCancelled && $event->reasonCode === self::REASON_PAYMENT_WINDOW_EXPIRED) {
+        if ($event instanceof OrderCancelled && in_array($event->reasonCode, [self::REASON_PAYMENT_WINDOW_EXPIRED, self::REASON_CANCELLED_UNPAID], true)) {
             $registration = Registration::withoutBrandScope()
                 ->where('brand_id', $event->brandId)
                 ->whereKey($event->settlesId)
@@ -112,7 +123,7 @@ final class CancelRegistrationOnOrderUndone
             if ($registration !== null
                 && $registration->status === RegistrationStatus::Confirmed
                 && $registration->payment_status === PaymentStatus::Pending) {
-                $this->recordPayableLapsed->handle($registration, self::REASON_PAYMENT_WINDOW_EXPIRED);
+                $this->recordPayableLapsed->handle($registration, $event->reasonCode);
 
                 return;
             }
@@ -145,6 +156,7 @@ final class CancelRegistrationOnOrderUndone
             $event instanceof OrderCancelled => match ($event->reasonCode) {
                 self::REASON_REVERSAL_UNPAID => CancelRegistrationForUndoneOrder::REASON_PAYMENT_REVERSED,
                 self::REASON_PAYMENT_WINDOW_EXPIRED => CancelRegistrationForUndoneOrder::REASON_PAYMENT_WINDOW_EXPIRED,
+                self::REASON_CANCELLED_UNPAID => CancelRegistrationForUndoneOrder::REASON_CANCELLED_UNPAID,
                 default => null,
             },
             $event instanceof OrderRefunded => $event->whole
