@@ -495,6 +495,7 @@ it('keeps only map names TMT2 can read as a map', function (): void {
 it('reconfigures a reused match whose roster or map pool changed since the first attempt (#424)', function (): void {
     Http::fake([
         TMT2_BASE.'/api/matches?*' => Http::response([tmt2ListedMatch([
+            'state' => 'SCHEDULED',
             'teamB' => ['name' => 'Bravo', 'passthrough' => '01JENTRANTB000000000000000', 'playerSteamIds64' => ['76561198000000099']],
             'mapPool' => ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_vertigo'],
         ])], 200),
@@ -510,7 +511,7 @@ it('reconfigures a reused match whose roster or map pool changed since the first
 });
 
 it('sends a reused match every field its listing does not show (#424)', function (): void {
-    $listed = tmt2ListedMatch();
+    $listed = tmt2ListedMatch(['state' => 'SCHEDULED']);
     unset($listed['teamA'], $listed['electionSteps']);
 
     Http::fake([
@@ -522,4 +523,40 @@ it('sends a reused match every field its listing does not show (#424)', function
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
         && array_keys($request->data()) === ['teamA', 'electionSteps', 'webhookUrl', 'webhookHeaders']);
+});
+
+it('never reconfigures a reused match that is already running, it only hands it the new webhook (review S3a M1)', function (): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([tmt2ListedMatch([
+            'state' => 'MATCH_MAP',
+            'mapPool' => ['de_ancient', 'de_vertigo'],
+        ])], 200),
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(null, 204),
+    ]);
+
+    app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), ...tmt2HandlerArguments());
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
+        && array_keys($request->data()) === ['webhookUrl', 'webhookHeaders']);
+});
+
+it('does not reconfigure a not-yet-started match whose pool and steps TMT2 lists in its own order and shape (review S3a M2)', function (): void {
+    $steps = array_map(
+        static fn (array $step): array => [...$step, 'id' => 'tmt-extra'],
+        ElectionSteps::for(3, 7),
+    );
+
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([tmt2ListedMatch([
+            'state' => 'SCHEDULED',
+            'mapPool' => ['de_train', 'de_nuke', 'de_mirage', 'de_inferno', 'de_dust2', 'de_anubis', 'de_ancient'],
+            'electionSteps' => $steps,
+        ])], 200),
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(null, 204),
+    ]);
+
+    app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), ...tmt2HandlerArguments());
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
+        && array_keys($request->data()) === ['webhookUrl', 'webhookHeaders']);
 });

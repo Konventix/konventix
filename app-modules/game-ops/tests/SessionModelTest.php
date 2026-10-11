@@ -165,3 +165,13 @@ it('answers the newest deployment that still holds or awaits a server as the cur
         ->and($old->state->isTerminal())->toBeTrue()
         ->and($releasing->state->isTerminal())->toBeFalse();
 });
+
+it('lists the members of every side and tolerates a side without a roster (review S3a L1)', function (): void {
+    $session = new MatchSession;
+    $session->sides = [
+        ['entrant_id' => 'a', 'name' => 'A', 'member_user_ids' => ['u1', 'u2']],
+        ['entrant_id' => 'b', 'name' => 'B'],
+    ];
+
+    expect($session->memberUserIds())->toBe(['u1', 'u2']);
+});

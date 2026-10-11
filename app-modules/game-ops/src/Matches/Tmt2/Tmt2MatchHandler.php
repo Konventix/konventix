@@ -69,6 +69,13 @@ final class Tmt2MatchHandler implements MatchHandler
         'MATCH_UPDATE',
     ];
 
+    /**
+     * Listed match states from which TMT2 still accepts a new team or pool
+     * (before the map election starts). Anything else, including a state we do
+     * not know, counts as running: such a match is never PATCHed.
+     */
+    private const array PRE_ELECTION_STATES = ['SCHEDULED', 'WAITING_FOR_CONNECTION'];
+
     public function configure(
         GameOpsConnection $connection,
         MatchSpec $spec,
@@ -182,11 +189,16 @@ final class Tmt2MatchHandler implements MatchHandler
             // The roster or the pool may have changed since the first attempt
             // (a reschedule, a retry): a field that differs from what TMT2
             // lists, or that it does not list, is sent again (#424).
-            $changed = array_filter(
-                $desired,
-                static fn (mixed $value, string $field): bool => ! self::sameConfiguration($field, $value, $reusedMatch[$field] ?? null),
-                ARRAY_FILTER_USE_BOTH,
-            );
+            // Only while TMT2 has not begun the election: a match that is
+            // already running is never reconfigured, it only gets the new
+            // webhook headers (review S3a M1).
+            $changed = in_array($reusedMatch['state'] ?? null, self::PRE_ELECTION_STATES, true)
+                ? array_filter(
+                    $desired,
+                    static fn (mixed $value, string $field): bool => ! self::sameConfiguration($field, $value, $reusedMatch[$field] ?? null),
+                    ARRAY_FILTER_USE_BOTH,
+                )
+                : [];
 
             $this->send($connection, 'PATCH', '/api/matches/'.rawurlencode($reused), [
                 ...$changed,
@@ -224,7 +236,45 @@ final class Tmt2MatchHandler implements MatchHandler
                 && $steamIds === $wanted;
         }
 
-        return $listed === $desired;
+        if ($field === 'mapPool') {
+            // A pool is a set: TMT2 may list it in another order.
+            $wanted = array_map('strval', $desired);
+            $have = array_map('strval', $listed);
+            sort($wanted);
+            sort($have);
+
+            return $have === $wanted;
+        }
+
+        return self::covers($desired, $listed);
+    }
+
+    /**
+     * Whether `$listed` says everything `$desired` does: arrays compare on the
+     * keys we set (TMT2 adds its own), lists keep their order, scalars compare
+     * as text so `1` and `"1"` agree.
+     */
+    private static function covers(mixed $desired, mixed $listed): bool
+    {
+        if (is_array($desired)) {
+            if (! is_array($listed)) {
+                return false;
+            }
+
+            if (array_is_list($desired) && count($desired) !== count($listed)) {
+                return false;
+            }
+
+            foreach ($desired as $key => $value) {
+                if (! array_key_exists($key, $listed) || ! self::covers($value, $listed[$key])) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return is_scalar($listed) && (string) $desired === (string) $listed;
     }
 
     public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState
