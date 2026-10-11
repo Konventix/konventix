@@ -107,6 +107,17 @@ describe('EventRevenueCard', () => {
         expect(wrapper.text()).toContain('Orders spanning several events');
     });
 
+    it('shows reversed orders that wait for money again as their own card', async () => {
+        respond(200, {
+            ...stats,
+            reversed: [{ currency: 'EUR', count: 1, gross: '15.00' }],
+        });
+        const wrapper = await mountCard();
+
+        expect(wrapper.find('[data-test="reversed-card"]').exists()).toBe(true);
+        expect(wrapper.text()).toContain('Open: payment reversed (EUR)');
+    });
+
     it('hides the cash desk link without the booking capability', async () => {
         respond(200, { ...stats, canBook: false });
 

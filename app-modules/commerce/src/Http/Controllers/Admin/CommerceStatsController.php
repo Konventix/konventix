@@ -30,7 +30,8 @@ use Konventix\Platform\Operators\SelectionClass;
  *
  * Money is never added across currencies: every figure is grouped per
  * currency. "Paid" is the gross of every order that was ever paid (`paid` and
- * `refunded`); what went back is the sum of the event's credit notes, so
+ * `refunded`); what went back is the sum of the event's refund credit notes
+ * (a cancellation credit note voids an unpaid Rechnung, no money moved), so
  * "paid minus refunded" is what stayed.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
@@ -101,9 +102,28 @@ final class CommerceStatsController
             ->values()
             ->all();
 
+        // Orders whose payment was reversed and that wait for a person again
+        // (the cash desk lists them) but have no pending deferred row, so the
+        // awaiting-settlement rows above do not carry them. Their own figure.
+        $reversed = $orders->clone()
+            ->where('orders.status', OrderStatus::PaymentReversed->value)
+            ->notAwaitingDeferredSettlement()
+            ->selectRaw('orders.currency, sum(orders.total_gross) as gross, count(*) as orders_count')
+            ->groupBy('orders.currency')
+            ->orderBy('orders.currency')
+            ->toBase()
+            ->get()
+            ->map(fn (object $row): array => [
+                'currency' => $row->currency,
+                'count' => (int) $row->orders_count,
+                'gross' => (string) $row->gross,
+            ])
+            ->all();
+
         return response()->json([
             'paid' => array_values($paid),
             'open' => $open,
+            'reversed' => $reversed,
             // The cash desk's own capability, `BookPayment` (ADR-0018).
             'canBook' => $dispatcher->can(CancelUncollectedOnSiteOrders::class, $event, $brandIds),
         ]);

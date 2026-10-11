@@ -155,7 +155,7 @@ watch(
                 </h3>
                 <LineChart
                     :points="curvePoints"
-                    :title="$t('Confirmed registrations, cumulative')"
+                    :title="$t('Confirmed tickets, cumulative')"
                     :value-label="$t('Confirmed')"
                     :label-header="$t('Date')"
                     :empty-text="$t('No confirmed registrations yet.')"

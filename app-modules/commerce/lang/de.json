@@ -736,5 +736,6 @@
     "Take :amount in cash from :buyer?": "Bar :amount von :buyer kassieren?",
     "Book :amount on the card terminal for :buyer?": ":amount am Kartenterminal für :buyer buchen?",
     "Take cash": "Bar kassieren",
-    "The payment is booked, but the ticket status could not be checked. Look it up in the attendee list.": "Die Zahlung ist gebucht, der Ticketstatus konnte aber nicht abgefragt werden. Schau in der Teilnehmerliste nach."
+    "The payment is booked, but the ticket status could not be checked. Look it up in the attendee list.": "Die Zahlung ist gebucht, der Ticketstatus konnte aber nicht abgefragt werden. Schau in der Teilnehmerliste nach.",
+    "Open: payment reversed": "Offen: Zahlung zurückgebucht"
 }

@@ -6,13 +6,14 @@ namespace Konventix\Commerce\Queries;
 
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
 
 /**
- * The credit notes against one event's orders (#92), the "refunded" figure of
+ * The refund credit notes against one event's orders (#92), the "refunded" figure of
  * the Event dashboard's money card. Read under `ViewOrders`, the card's own
  * capability: only the amounts are shown, never the documents (those stay
  * behind `ViewInvoices`).
@@ -36,6 +37,10 @@ final class EventCreditNotesQuery implements Query
 
         return CreditNote::withoutBrandScope()
             ->whereIn('credit_notes.brand_id', $brandIds)
+            // A cancellation credit note only voids the Rechnung of an order
+            // that was never paid: no money went back, and the journal export
+            // books the pair as zero. Only real refunds count here.
+            ->where('credit_notes.reason_code', '!=', IssueCreditNote::REASON_CANCELLATION)
             ->whereIn('credit_notes.order_id', app(OrdersQuery::class)
                 ->for($actor, $brandIds)
                 ->where('orders.event_id', $eventId)

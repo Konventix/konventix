@@ -31,9 +31,16 @@ type OpenRow = {
     gross: string;
 };
 
+type ReversedRow = {
+    currency: string;
+    count: number;
+    gross: string;
+};
+
 type CommerceStats = {
     paid: PaidRow[];
     open: OpenRow[];
+    reversed?: ReversedRow[];
     canBook: boolean;
 };
 
@@ -51,7 +58,8 @@ const empty = computed(
     () =>
         stats.value !== null &&
         !stats.value.paid.length &&
-        !stats.value.open.length,
+        !stats.value.open.length &&
+        !(stats.value.reversed ?? []).length,
 );
 
 const openProviders = computed(() => [
@@ -153,6 +161,22 @@ watch(
                                       count: String(row.count),
                                   })
                         "
+                    />
+                    <StatCard
+                        v-for="row in stats.reversed ?? []"
+                        :key="`reversed-${row.currency}`"
+                        :title="
+                            $t('Open: payment reversed') + ` (${row.currency})`
+                        "
+                        :value="formatMoney(row.gross, row.currency)"
+                        :subtext="
+                            row.count === 1
+                                ? $t('1 order')
+                                : $t(':count orders', {
+                                      count: String(row.count),
+                                  })
+                        "
+                        data-test="reversed-card"
                     />
                 </div>
             </template>
