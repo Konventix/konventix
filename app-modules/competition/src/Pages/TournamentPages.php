@@ -750,6 +750,16 @@ final class TournamentPages
 
         $powers = MatchPowers::of($competition, $match, $data, $own, $opposing, $server, $position);
 
+        $serverWinnerName = null;
+
+        if ($server?->winner_entrant_id !== null) {
+            foreach ($data->sides as $slot) {
+                if ($slot->entrantId === $server->winner_entrant_id) {
+                    $serverWinnerName = $slot->teamName;
+                }
+            }
+        }
+
         return new MatchViewerData(
             position: $position,
             ownReport: $own?->normalisedScores(),
@@ -763,6 +773,7 @@ final class TournamentPages
             serverReportConfirmedByYou: $server !== null && $position !== null && ($server->standingConfirmations([$position => $side->id])[$position] ?? null) === $side->id,
             canConfirmServer: $powers->canConfirmServer,
             serverReportWithDesk: $powers->serverWithDesk,
+            serverReportWinnerName: $serverWinnerName,
         );
     }
 

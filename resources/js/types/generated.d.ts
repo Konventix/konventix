@@ -1723,6 +1723,7 @@ declare namespace Konventix {
                 readonly serverReportConfirmedByYou: boolean;
                 readonly canConfirmServer: boolean;
                 readonly serverReportWithDesk: boolean;
+                readonly serverReportWinnerName: string | null;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;

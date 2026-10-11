@@ -19,6 +19,7 @@ use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
@@ -84,6 +85,21 @@ it('records a tied knockout map the server decided once both sides confirmed, fo
 
     expect($this->match->fresh()->state)->toBe(MatchState::Finished)
         ->and($this->match->fresh()->winner_entrant_id)->toBe($this->b);
+});
+
+it('shows the sides the team the server named for a tied score before they confirm (S3b review)', function (): void {
+    app(RejectServerResult::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', (string) serverResultPending($this->match)?->id);
+    event(serverResultReported($this->match, [$this->a => 1, $this->b => 1], $this->b));
+
+    competitionPublicEvent((string) $this->brand->getKey(), $this->competition->event_id);
+    $player = User::factory()->create(['id' => $this->members[$this->a]]);
+    $teamName = CompetitionTeam::query()->whereKey(Entrant::query()->whereKey($this->b)->value('competition_team_id'))->value('name');
+
+    $this->actingAs($player)->get('/events/event-'.strtolower($this->competition->event_id).'/tournaments/main-cup/matches/'.$this->match->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.viewer.serverReportWinnerName', $teamName)
+            ->where('page.viewer.canConfirmServer', true));
 });
 
 it('records exactly once when the second confirmation and the desk race, whichever holds the lock first (#429)', function (): void {
