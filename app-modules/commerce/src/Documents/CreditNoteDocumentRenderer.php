@@ -214,10 +214,12 @@ final class CreditNoteDocumentRenderer
 
         // A credit note's amounts are positive (ADR-0048 point 2) — the
         // document is a Gutschrift, not a negative invoice — and it settles
-        // in full at issuance, so there is nothing still payable.
+        // in full at issuance: the whole gross is stated as already settled
+        // (BT-113), so BT-115 = BT-112 - BT-113 holds (BR-CO-16, #445).
         $document->setDocumentSummation(
             grandTotalAmount: (float) $creditNote->total_gross,
             duePayableAmount: 0.0,
+            totalPrepaidAmount: (float) $creditNote->total_gross,
             lineTotalAmount: (float) $creditNote->total_net,
             chargeTotalAmount: 0.0,
             allowanceTotalAmount: 0.0,
