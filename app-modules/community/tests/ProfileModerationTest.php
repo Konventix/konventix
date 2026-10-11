@@ -553,3 +553,30 @@ it('tells the moderator which fields were left alone for a person unknown to the
     expect($system->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['tagline'], 'Reason', (string) User::factory()->create()->getKey()))
         ->toBe([]);
 });
+
+it('lets a brand-role moderator reset the account columns of a person known to a sibling brand of their operator', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    $brandB = Brand::factory()->for(Operator::query()->findOrFail($brandA->operator_id))->create();
+    $idA = (string) $brandA->getKey();
+    $idB = (string) $brandB->getKey();
+    [$owner] = profileModerationReported($this, $idA);
+    // Known to the operator through brand B only.
+    profileModerationKnown($owner, $idB);
+
+    $operator = Operator::query()->findOrFail($brandA->operator_id);
+    $operator->forceFill(['admin_host' => 'admin.siblings.test'])->save();
+    $moderator = brandConsoleUser($brandA, ['platform.access-admin', 'platform.moderate-interactions']);
+
+    $this->actingAs($moderator)
+        ->post("http://admin.siblings.test/admin/moderation/targets/community/profile/{$owner->getKey()}", [
+            'brand_id' => $idA,
+            'decision' => 'upheld',
+            'resolution' => 'fields_reset',
+            'reason' => 'Please keep it friendly',
+            'fields' => ['tagline'],
+        ])
+        ->assertRedirect();
+
+    expect($owner->refresh()->tagline)->toBeNull();
+});
