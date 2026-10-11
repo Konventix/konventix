@@ -12,6 +12,7 @@ import { actingShift } from '../../lib/rosterActions';
 import {
     clampMove,
     clampResize,
+    existingMinutes,
     hourBounds,
     layoutDay,
     minutesOnDay,
@@ -147,8 +148,11 @@ function percent(minutes: number): number {
     );
 }
 
+/** An hour of the grid; those past midnight carry a "+1" for the next day. */
 function hourLabel(hour: number): string {
-    return formatTime(`${String(hour).padStart(2, '0')}:00`);
+    const clock = formatTime(`${String(hour % 24).padStart(2, '0')}:00`);
+
+    return hour >= 24 ? `${clock} +1` : clock;
 }
 
 /** A shift's true window on the displayed day, not clipped to it. */
@@ -321,6 +325,17 @@ function onPointerMove(event: PointerEvent): void {
         const edge = mode === 'start' ? block.startMin : block.endMin;
         const delta = snapMinutes(edge + raw) - edge;
         next = clampResize(block, mode, delta, current.lo, current.hi);
+    }
+
+    // A time a DST change skips (02:15 on the spring-forward Sunday) is not
+    // offered: the preview shows the clock that exists, as the server saves it.
+    next = {
+        startMin: existingMinutes(date.value, next.startMin, tz.value),
+        endMin: existingMinutes(date.value, next.endMin, tz.value),
+    };
+
+    if (next.endMin <= next.startMin) {
+        return;
     }
 
     current.preview = {
@@ -562,6 +577,14 @@ const trackStyle = computed(() => ({
             {{
                 $t(
                     'Drag a shift to move it, or its edges to change its times. Enter opens the editor.',
+                )
+            }}
+        </p>
+
+        <p class="text-sm text-text-muted" data-test="timeline-night-hint">
+            {{
+                $t(
+                    'The grid runs until 06:00 the next morning so night shifts stay in view. Longer shifts are set in the editor.',
                 )
             }}
         </p>

@@ -1,4 +1,5 @@
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { existingWallClock } from './timeline';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
 type Day = Konventix.Staffing.Data.RosterDayData;
@@ -159,15 +160,23 @@ function nextDate(date: string): string {
  * The shift editor's day and two times as the wall-clock pair `ShiftInput`
  * reads (`Y-m-d\TH:i:s` in the event's zone). An end at or before the start
  * is a night shift and ends on the next morning — without that, a 22:00 to
- * 02:00 door shift could not be entered at all.
+ * 02:00 door shift could not be entered at all. A time the zone skips on a
+ * DST change (02:15 on the spring-forward Sunday) is moved to the clock that
+ * exists, so the editor and the server agree on what was saved.
  */
 export function composeWindow(
     date: string,
     startTime: string,
     endTime: string,
+    timezone?: string,
 ): { startsAt: string; endsAt: string } {
+    const exists = (wall: string): string =>
+        timezone === undefined ? wall : existingWallClock(wall, timezone);
+
     return {
-        startsAt: `${date}T${startTime}:00`,
-        endsAt: `${endTime <= startTime ? nextDate(date) : date}T${endTime}:00`,
+        startsAt: exists(`${date}T${startTime}:00`),
+        endsAt: exists(
+            `${endTime <= startTime ? nextDate(date) : date}T${endTime}:00`,
+        ),
     };
 }

@@ -29,6 +29,7 @@
     "Delete :name?": ":name löschen?",
     "Delete team": "Team löschen",
     "Delete the team's shifts first.": "Lösche zuerst die Schichten des Teams.",
+    "The grid runs until 06:00 the next morning so night shifts stay in view. Longer shifts are set in the editor.": "Das Raster reicht bis 06:00 am nächsten Morgen, damit Nachtschichten sichtbar bleiben. Längere Schichten stellst du im Editor ein.",
     "Drag a shift to move it, or its edges to change its times. Enter opens the editor.": "Zieh eine Schicht, um sie zu verschieben, oder ihre Ränder, um die Zeiten zu ändern. Enter öffnet den Editor.",
     "Edit shift": "Schicht bearbeiten",
     "Edit team": "Team bearbeiten",

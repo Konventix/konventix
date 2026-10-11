@@ -183,7 +183,12 @@ function submit(): void {
     actingShift.value = null;
     conflict.value = null;
 
-    const span = composeWindow(day.date, form.startTime, form.endTime);
+    const span = composeWindow(
+        day.date,
+        form.startTime,
+        form.endTime,
+        props.roster.event.timezone,
+    );
     const payload = form.transform((data) => ({
         teamId: data.teamId,
         title: data.title,

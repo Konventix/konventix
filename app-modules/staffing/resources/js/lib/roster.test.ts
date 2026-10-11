@@ -80,6 +80,26 @@ describe('composeWindow', () => {
     });
 });
 
+describe('composeWindow across a DST change', () => {
+    it('moves a start the spring change skips to the clock that exists', () => {
+        expect(
+            composeWindow('2026-03-29', '02:15', '05:00', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-03-29T03:15:00',
+            endsAt: '2026-03-29T05:00:00',
+        });
+    });
+
+    it('moves the end of a night shift the same way', () => {
+        expect(
+            composeWindow('2026-03-28', '22:00', '02:30', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-03-28T22:00:00',
+            endsAt: '2026-03-29T03:30:00',
+        });
+    });
+});
+
 describe('wallClockTime', () => {
     it('reads an instant as the event timezone reads it, on a 24-hour clock', () => {
         expect(
