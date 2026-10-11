@@ -179,6 +179,30 @@ it('switches provider: the superseded deferred row expires, the new one is pendi
     Event::assertDispatchedTimes(OrderSettlementDeferred::class, 2);
 });
 
+it('switches the other way too: on site to bank transfer expires the door row with a reason and refreshes the passed order', function (): void {
+    $this->withBrand();
+    Event::fake([OrderSettlementDeferred::class]);
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    $door = SettlementAccount::factory()->onSite()->create();
+    $order = Order::factory()->create(['status' => OrderStatus::Pending]);
+
+    deferredStartAdapter('on_site')->startSettlement($door, $order);
+    deferredStartAdapter('bank_transfer')->startSettlement($transfer, $order);
+
+    $rows = Payment::query()->where('order_id', $order->id)->orderBy('created_at')->orderBy('id')->get();
+
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0]->provider)->toBe('on_site')
+        ->and($rows[0]->status)->toBe(PaymentStatus::Expired)
+        ->and($rows[0]->failure_reason)->toBe('superseded')
+        ->and($rows[0]->failed_at)->not->toBeNull()
+        ->and($rows[1]->provider)->toBe('bank_transfer')
+        ->and($rows[1]->status)->toBe(PaymentStatus::Pending)
+        // The instance the caller passed already carries the new due day.
+        ->and($order->settlement_due_on)->not->toBeNull()
+        ->and($order->settlement_due_on->toDateString())->toBe($order->fresh()->settlement_due_on->toDateString());
+});
+
 it('accepts a payment_reversed order and refuses one that is not owed', function (): void {
     $this->withBrand();
     $account = SettlementAccount::factory()->onSite()->create();

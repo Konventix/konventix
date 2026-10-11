@@ -71,6 +71,7 @@ final class PaymentWindow
     public function __construct(
         private readonly SettlementAdapterRegistry $registry,
         private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly DeferredDueDay $dueDay,
     ) {}
 
     /**
@@ -90,7 +91,7 @@ final class PaymentWindow
         if ($personSettled !== null) {
             return new SettlementPolicy(
                 route: $personSettled->provider,
-                endsAt: $personSettled->provider === SettlementAccount::PROVIDER_BANK_TRANSFER ? $this->endOfDueDay($order) : null,
+                endsAt: $personSettled->provider === SettlementAccount::PROVIDER_BANK_TRANSFER ? $this->dueDay->endsAt($order) : null,
                 enforced: false,
             );
         }
@@ -121,27 +122,6 @@ final class PaymentWindow
     public function endsFor(Order $order): ?CarbonInterface
     {
         return $this->policyFor($order)->endsAt;
-    }
-
-    /**
-     * The last second of the transfer's due day in the brand's own calendar
-     * — the zone `BankTransferSettlementAdapter` counted the day in — as a
-     * UTC instant. End of day in UTC would read as the next morning in a
-     * zone east of it (a Berlin transfer due the 5th shown as "06.10. 01:59").
-     *
-     * Must stay equivalent to `CommerceGauges::deferredOrderRows()`'s overdue
-     * rule (today in the brand's zone > due day); #359 extracts both.
-     */
-    private function endOfDueDay(Order $order): ?CarbonInterface
-    {
-        if ($order->settlement_due_on === null) {
-            return null;
-        }
-
-        return Carbon::parse(
-            $order->settlement_due_on->toDateString(),
-            $this->brandTimezone->handle($order->brand_id),
-        )->endOfDay()->utc();
     }
 
     /**
@@ -192,7 +172,7 @@ final class PaymentWindow
 
     /**
      * The transfer's due day has fully passed in the brand's own calendar
-     * — the rule of `endOfDueDay()` and `CommerceGauges::deferredOrderRows()`
+     * — `DeferredDueDay::hasPassed()`, the rule `CommerceGauges` shares
      * (today in the brand's zone > due day). The due day itself is not
      * overdue. Display only: nothing here cancels or closes the order.
      * (Moved here from `MyOrdersController::isPastDueDay()`.)
@@ -203,8 +183,7 @@ final class PaymentWindow
             return false;
         }
 
-        return now($this->brandTimezone->handle($order->brand_id))->toDateString()
-            > $order->settlement_due_on->toDateString();
+        return $this->dueDay->hasPassed($order->brand_id, $order->settlement_due_on->toDateString());
     }
 
     /**
@@ -213,7 +192,7 @@ final class PaymentWindow
      */
     public function brandToday(string $brandId): string
     {
-        return now($this->brandTimezone->handle($brandId))->toDateString();
+        return $this->dueDay->todayFor($brandId);
     }
 
     /**

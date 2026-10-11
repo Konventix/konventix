@@ -12,6 +12,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Targets\ProductTargetProvider;
 
 /**
  * Every account a payer may choose (ADR-0046, ADR-0071 point 1): live,
@@ -30,8 +31,6 @@ use Konventix\Commerce\Models\SettlementAccount;
  */
 final class OfferedSettlementAccounts
 {
-    private const string KIND_PRODUCT = 'product';
-
     private const string SETTLES_CART = 'cart';
 
     public function __construct(private readonly SettlementAdapterRegistry $registry) {}
@@ -64,9 +63,7 @@ final class OfferedSettlementAccounts
     {
         $productsOnly = $this->cartIsProductsOnly($cart);
 
-        return $this->forBrand($cart->brand_id)
-            ->reject(fn (SettlementAccount $account): bool => $productsOnly && $account->provider === SettlementAccount::PROVIDER_ON_SITE)
-            ->values();
+        return $this->withoutOnSiteIf($productsOnly, $this->forBrand($cart->brand_id));
     }
 
     /**
@@ -76,7 +73,19 @@ final class OfferedSettlementAccounts
     {
         $productsOnly = $this->orderIsProductsOnly($order);
 
-        return $this->forBrand($order->brand_id)
+        return $this->withoutOnSiteIf($productsOnly, $this->forBrand($order->brand_id));
+    }
+
+    /**
+     * Paying at the door makes no sense for goods only: those accounts drop
+     * out of an offer that is products only.
+     *
+     * @param  Collection<int, SettlementAccount>  $accounts
+     * @return Collection<int, SettlementAccount>
+     */
+    private function withoutOnSiteIf(bool $productsOnly, Collection $accounts): Collection
+    {
+        return $accounts
             ->reject(fn (SettlementAccount $account): bool => $productsOnly && $account->provider === SettlementAccount::PROVIDER_ON_SITE)
             ->values();
     }
@@ -105,7 +114,7 @@ final class OfferedSettlementAccounts
         return (clone $lines)->exists()
             && (clone $lines)->where(fn (Builder $query): Builder => $query
                 ->whereNull('settles_kind')
-                ->orWhere('settles_kind', '!=', self::KIND_PRODUCT))
+                ->orWhere('settles_kind', '!=', ProductTargetProvider::KIND_PRODUCT))
                 ->doesntExist();
     }
 }

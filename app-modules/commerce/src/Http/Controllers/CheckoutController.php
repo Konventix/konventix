@@ -835,10 +835,11 @@ class CheckoutController
         // held that could be sold twice — `ExpireCarts` sweeps a
         // `pending` order only, so a reversed one is never cancelled, and
         // what its lines claim was handed over when it was first paid.
-        // ADR-0071 point 7: a deferred order's deadline is shown, never
-        // enforced. Neither a missing cart hold (an on-site cart order has
-        // none) nor a passed due day may refuse a payer who wants to pay —
-        // by transfer after all, or another way.
+        //
+        // And a deferred order is exempt as well (ADR-0071 point 7): its
+        // deadline is shown, never enforced. Neither a missing cart hold (an
+        // on-site cart order has none) nor a passed due day may refuse a
+        // payer who wants to pay — by transfer after all, or another way.
         $awaitsDeferred = $this->paymentWindow->awaitsDeferredSettlement($order);
 
         if ($order->status === OrderStatus::Pending

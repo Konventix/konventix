@@ -11,6 +11,7 @@ use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Commerce\Targets\ProductTargetProvider;
 
 /**
  * Shared by {@see SaveProduct} (removing a
@@ -26,7 +27,6 @@ trait GuardsProductVariantReferences
      * carries on a cart line, kept as its own literal here since
      * `order_lines.settles_kind` is a plain column with no enum cast.
      */
-    private const string SETTLES_KIND_PRODUCT = 'product';
 
     /**
      * Whether a `cart_lines` row in an *open* cart, or a settled
@@ -53,7 +53,7 @@ trait GuardsProductVariantReferences
         }
 
         return OrderLine::withoutBrandScope()
-            ->where('settles_kind', self::SETTLES_KIND_PRODUCT)
+            ->where('settles_kind', ProductTargetProvider::KIND_PRODUCT)
             ->where('settles_ref', $variant->getKey())
             ->exists();
     }
