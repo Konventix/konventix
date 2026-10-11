@@ -217,3 +217,27 @@ it('forgets and pings the old event\'s board as well when a competition moves to
     Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $previous);
     Event::assertDispatched(CompetitionBoardChanged::class, fn (CompetitionBoardChanged $e): bool => $e->eventId === $competition->event_id);
 });
+
+/*
+ * R1 (competition sponsors and prizes): `CompetitionDetailsChanged` is also
+ * emitted for drafts, for Sponsoring's read model. A draft is on no board, so
+ * the board neither forgets nor pings for it; a published rename still does.
+ */
+it('neither forgets nor pings the board for a draft\'s rename, but does for a published one', function (): void {
+    $this->withBrand();
+    Event::fake([CompetitionBoardChanged::class]);
+    $competition = Competition::factory()->create();
+    Cache::put(BoardCache::key($competition->event_id, 30), 'stale', 300);
+
+    event(new CompetitionDetailsChanged($competition->id, $competition->brand_id, $competition->event_id, null, $competition->name, $competition->slug, 'draft', null, now()->toIso8601String()));
+    app(DeferredCallbackCollection::class)->invoke();
+
+    expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeTrue();
+    Event::assertNotDispatched(CompetitionBoardChanged::class);
+
+    event(new CompetitionDetailsChanged($competition->id, $competition->brand_id, $competition->event_id, null, $competition->name, $competition->slug, 'published', null, now()->toIso8601String()));
+    app(DeferredCallbackCollection::class)->invoke();
+
+    expect(Cache::has(BoardCache::key($competition->event_id, 30)))->toBeFalse();
+    Event::assertDispatchedTimes(CompetitionBoardChanged::class, 1);
+});

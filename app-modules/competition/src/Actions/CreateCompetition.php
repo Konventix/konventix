@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Events\CompetitionCreated;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
 
@@ -25,6 +26,8 @@ use Konventix\Competition\Models\Stage;
  * and `BelongsToBrand`'s creating hook finds it already set. The stage gets
  * the same treatment — a stage created inside an admin-host request would
  * otherwise have no brand to inherit.
+ *
+ * Emits `CompetitionCreated` after commit (competition sponsors and prizes design, R1).
  */
 final class CreateCompetition
 {
@@ -78,6 +81,21 @@ final class CreateCompetition
             ])->save();
 
             $this->plans->handle($stage);
+
+            // R1: read models of every competition learn the draft at once —
+            // after commit, so a refused create announces nothing.
+            DB::afterCommit(static function () use ($competition): void {
+                event(new CompetitionCreated(
+                    competitionId: $competition->id,
+                    eventId: $competition->event_id,
+                    disciplineId: $competition->discipline_id,
+                    brandId: $competition->brand_id,
+                    name: $competition->name,
+                    slug: $competition->slug,
+                    status: $competition->status->value,
+                    at: now()->toIso8601String(),
+                ));
+            });
 
             return $competition;
         });

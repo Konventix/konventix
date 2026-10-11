@@ -21,7 +21,10 @@ use Konventix\Competition\Models\Competition;
  * brand without the module costs nothing, and the channel and the board's
  * own endpoints are gated. A competition's name, slug or event changing
  * (`CompetitionDetailsChanged`) is one of the inputs; a move to another
- * event forgets and pings the old event's board as well (#332).
+ * event forgets and pings the old event's board as well (#332). A draft's
+ * rename is not an input: `CompetitionDetailsChanged` also fires for drafts
+ * since 0.23.4 (R1, for Sponsoring), but a draft is on no board, so the
+ * listener skips the forget and the ping when the event's status is `draft`.
  *
  * The coalescer is resolved inside `handle()`, never injected: the event
  * dispatcher builds listeners with the worker's base container, and a
@@ -40,6 +43,10 @@ final class RefreshBoard
 {
     public function handle(object $event): void
     {
+        if ($event instanceof CompetitionDetailsChanged && $event->status === 'draft') {
+            return;
+        }
+
         $eventId = $this->eventIdOf($event);
 
         if ($eventId === null) {
