@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue';
-import SponsorLogo from './SponsorLogo.vue';
+import SponsorLogo from '@/components/SponsorLogo.vue';
 
 /**
  * Sponsoring's contribution to Event's `event.landing.after` slot (event

@@ -94,6 +94,9 @@ use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Sponsors\NoSponsorDisplay;
+use Konventix\Platform\Sponsors\SponsorDisplay;
+use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
@@ -372,6 +375,16 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Commerce binds the real answer in its own provider. Fails closed —
         // a code nobody can check is refused, never waved through.
         $this->app->singletonIf(CouponQuote::class, NoCouponQuote::class);
+
+        // "Which sponsor may another module show?" starts out as "none"
+        // (competition sponsors and prizes design D-CSP-04): Sponsoring binds
+        // the real answer in its own provider. `singletonIf`, so provider
+        // order cannot overwrite it.
+        $this->app->singletonIf(SponsorDisplay::class, NoSponsorDisplay::class);
+
+        // Who else names a sponsor (D-CSP-08): the counters modules tag.
+        // Scoped like `EventAudience`, so nothing outlives the request.
+        $this->app->scoped(SponsorUsage::class, fn (Application $app): SponsorUsage => new SponsorUsage($app->tagged(SponsorUsage::TAG)));
 
         // And "who can name this id for a picker?" starts out as "nobody"
         // (ADR-0066 §7.3, D-CPL-11). Each module registers a provider for the

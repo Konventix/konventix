@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import SponsorLogo from '../SponsorLogo.vue';
+import SponsorLogo from '@/components/SponsorLogo.vue';
 
 /**
  * The "Sponsors" page block (event sponsors design §5): the active sponsors

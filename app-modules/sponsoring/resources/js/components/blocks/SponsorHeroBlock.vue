@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ExternalLink } from '@lucide/vue';
+import SponsorLogo from '@/components/SponsorLogo.vue';
 import { Button } from '@/components/ui/button';
-import SponsorLogo from '../SponsorLogo.vue';
 
 /**
  * The "Sponsor Hero" page block (event sponsors design D-SPO-07): the

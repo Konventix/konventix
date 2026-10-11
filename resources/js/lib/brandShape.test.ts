@@ -55,6 +55,7 @@ describe('the brand shell and the account area (Task 5b.3)', () => {
             '/resources/js/components/RecoveryCodesDialog.vue',
             '/resources/js/components/SessionList.vue',
             '/resources/js/components/SkipToContent.vue',
+            '/resources/js/components/SponsorLogo.vue',
             '/resources/js/components/ThemeChoiceSelector.vue',
             '/resources/js/components/TwoFactorAuthentication.vue',
             '/resources/js/components/UserInfo.vue',
@@ -65,7 +66,7 @@ describe('the brand shell and the account area (Task 5b.3)', () => {
     );
 
     it('draws every corner, border and shadow from a group token', () => {
-        expectOnGroupTokens(sources, 25);
+        expectOnGroupTokens(sources, 26);
     });
 
     it('lets a theme reach every filled accent control', () => {
@@ -95,14 +96,13 @@ describe('events, content, blocks, sponsoring, staffing, agenda and community (T
             '/app-modules/platform/resources/js/components/blocks/HeroBlock.vue',
             '/app-modules/sponsoring/resources/js/components/blocks/SponsorHeroBlock.vue',
             '/app-modules/sponsoring/resources/js/components/EventSponsorsSection.vue',
-            '/app-modules/sponsoring/resources/js/components/SponsorLogo.vue',
             '/app-modules/staffing/resources/js/components/CrewSection.vue',
         ],
         { query: '?raw', import: 'default', eager: true },
     );
 
     it('draws every corner, border and shadow from a group token', () => {
-        expectOnGroupTokens(sources, 21);
+        expectOnGroupTokens(sources, 20);
     });
 
     it('lets a theme reach every filled accent control', () => {

@@ -3079,6 +3079,22 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly url: string;
             };
+            export type SponsorChoiceData = {
+                readonly id: string;
+                readonly name: string;
+                readonly active: boolean;
+            };
+            export type SponsorDisplayData = {
+                readonly id: string;
+                readonly name: string;
+                readonly url: string;
+                readonly logoUrl: string;
+                readonly logoDarkUrl: string | null;
+            };
+            export type SponsorUsageLineData = {
+                readonly label: string;
+                readonly count: number;
+            };
             export type StaticPageData = {
                 readonly id: string;
                 readonly brandId: string;
