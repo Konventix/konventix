@@ -85,6 +85,23 @@ it('narrows to one provider and ignores a provider that is not deferred', functi
         ->and($ids('&provider=stripe'))->toBe([$transfer->id, $door->id]);
 });
 
+it('narrows to one event with ?event= and keeps it in the echoed filters (#359)', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+
+    $here = awaitingOrder(SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-01', ['event_id' => '01J00000000000000000000001']);
+    $hereToo = awaitingOrder(SettlementAccount::PROVIDER_ON_SITE, '2026-10-02', ['event_id' => '01J00000000000000000000001']);
+    awaitingOrder(SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-03', ['event_id' => '01J00000000000000000000002']);
+    awaitingOrder(SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-04', ['event_id' => null]);
+
+    $response = $this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders?view=awaiting-settlement&event=01J00000000000000000000001')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('filters.event', '01J00000000000000000000001'));
+
+    expect(awaitingRows($response)->pluck('id')->all())->toBe([$here->id, $hereToo->id]);
+});
+
 it('shows the provider of the pending deferred row, not of the latest attempt', function (): void {
     [, $admin] = commerceOperator();
     $this->withBrand();

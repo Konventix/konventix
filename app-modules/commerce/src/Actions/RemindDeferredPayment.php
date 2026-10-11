@@ -88,10 +88,13 @@ final class RemindDeferredPayment implements AuthorizesRows, AuthorizingAction
             $sent = $this->instructions->handle($locked, SendSettlementInstructions::REMIND_BANK_TRANSFER);
         } catch (Throwable $e) {
             // A mail that threw is a mail that did not go: give the day back
-            // so the operator can try again, then let the failure surface.
+            // so the operator can try again. The failure is reported, and the
+            // console reads it as a refusal on the order, not as a 500.
             $locked->forceFill(['settlement_reminded_at' => $previous])->save();
 
-            throw $e;
+            report($e);
+
+            throw new RuntimeException(__('The reminder could not be sent. Try again in a moment.'), previous: $e);
         }
 
         if (! $sent) {

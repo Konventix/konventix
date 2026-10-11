@@ -118,9 +118,8 @@ class OrderAdminController
         // The console's pick is this list's default, cleared per list with
         // `brand=all` (ADR-0029). No event filter: an order settles a
         // registration, and Commerce holds no registration data. `orders.event_id`
-        // (#359, R3) now links an order to its event where Commerce knows
-        // one; the payload carries it, the list has no event filter or
-        // column yet.
+        // (#359, R3) links an order to its event where Commerce knows one;
+        // the list narrows by it through `?event=` (no toolbar select).
         $brand = $this->resolveBrandFilter($request);
 
         // ADR-0057 point 8's "open reversals" list, and with it point 9's
@@ -140,8 +139,14 @@ class OrderAdminController
             $provider = null;
         }
 
+        // #359 (P-e): `?event=<id>` narrows to the orders Commerce linked to
+        // that event (`orders.event_id`); the Event dashboard's money card
+        // links here. Not a toolbar select: the event arrives by link.
+        $event = $request->filled('event') ? $request->string('event')->toString() : null;
+
         $orders = $rows
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+            ->when($event !== null, fn ($query) => $query->where('orders.event_id', $event))
             ->when($view === 'reversals', fn ($query) => $query->where(
                 fn ($inner) => $inner
                     ->whereIn('id', $this->openReversals($dispatcher->query(OrderReversalsQuery::class, $brandIds))->select('order_id'))
@@ -289,7 +294,7 @@ class OrderAdminController
             // #359: the row actions and the bulk button of the awaiting view.
             'canManageUnpaid' => $dispatcher->can(CancelOverdueBankTransferOrders::class, $brandIds),
             'brands' => $this->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view, 'provider' => $provider]),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view, 'provider' => $provider, 'event' => $event]),
         ]);
     }
 

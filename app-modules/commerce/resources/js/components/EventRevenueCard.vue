@@ -71,6 +71,7 @@ function awaitingUrl(provider?: string): string {
         query: {
             view: 'awaiting-settlement',
             ...(provider ? { provider } : {}),
+            event: props.eventId,
         },
     }).url;
 }

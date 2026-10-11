@@ -142,19 +142,15 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
     private function guard(Order $order): void
     {
         if ($order->isLegacy()) {
-            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); it cannot be cancelled here.");
+            throw new RuntimeException(__('The order was settled outside this instance (:source); it cannot be cancelled here.', ['source' => (string) $order->legacy_source]));
         }
 
         if ($order->status !== OrderStatus::Pending) {
-            throw new RuntimeException(sprintf(
-                'Order [%s] is %s; only a pending order can be cancelled as unpaid.',
-                $order->id,
-                $order->status->value,
-            ));
+            throw new RuntimeException(__('The order is :status; only a pending order can be cancelled as unpaid.', ['status' => $order->status->value]));
         }
 
         if ($order->pendingPersonSettledPayment() === null) {
-            throw new RuntimeException("Order [{$order->id}] is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.");
+            throw new RuntimeException(__('The order is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.'));
         }
     }
 

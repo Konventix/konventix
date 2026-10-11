@@ -101,6 +101,7 @@ describe('EventRevenueCard', () => {
             'view=awaiting-settlement',
         );
         expect(awaiting.attributes('href')).toContain('provider=bank_transfer');
+        expect(awaiting.attributes('href')).toContain('event=E1');
         expect(wrapper.find('[data-test="pos-link"]').attributes('href')).toBe(
             '/admin/events/E1/pos',
         );

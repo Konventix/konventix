@@ -57,6 +57,7 @@ const props = defineProps<{
         brand: string | null;
         view: string | null;
         provider: string | null;
+        event: string | null;
     };
 }>();
 
@@ -77,8 +78,8 @@ const {
     seedSelectionFilters(props.filters, selection.value, false),
 );
 
-// D-SEL-01: the brand filter defaults to the console selection. Orders carry
-// no event, so there is no event filter.
+// D-SEL-01: the brand filter defaults to the console selection. Orders have no
+// event select (the `event` filter arrives by link, from the event dashboard).
 const { selectionDefs, chips, onFilterChange, onReset } =
     useSelectionListFilters({
         table: { filters, setFilter, navigate },
@@ -325,6 +326,23 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
                 {{ $t('Cancel all overdue bank transfers') }}
             </Button>
         </AdminPageHeader>
+
+        <p
+            v-if="filters.event"
+            class="flex flex-wrap items-center gap-2 text-sm text-text-muted"
+            data-test="event-filter-notice"
+        >
+            {{ $t('Showing only the orders of one event.') }}
+            <Button
+                variant="link"
+                size="sm"
+                class="h-auto p-0"
+                data-test="clear-event-filter"
+                @click="setFilter('event', null)"
+            >
+                {{ $t('Show all events') }}
+            </Button>
+        </p>
 
         <DataTableToolbar
             :search="filters.search ?? ''"

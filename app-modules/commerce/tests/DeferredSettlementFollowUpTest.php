@@ -174,14 +174,15 @@ it('gives the day back when the reminder mail throws, so the operator can retry 
         }
     });
 
-    $this->actingAs($admin)->withoutExceptionHandling();
-    expect(fn () => $this->post(followUpUrl($order, 'remind')))->toThrow(LogicException::class, 'queue down');
+    // A form error on the order, not a 500; the failure itself is reported.
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))
+        ->assertInvalid(['order' => 'could not be sent. Try again']);
 
     expect($order->refresh()->settlement_reminded_at)->toBeNull()
         ->and(AuditLogEntry::query()->where('action', 'commerce.order.payment-reminded')->count())->toBe(0);
 
     Queue::swap(new QueueFake(app(), [SendQueuedMessage::class]));
-    $this->post(followUpUrl($order, 'remind'))->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertRedirect()->assertSessionHasNoErrors();
 
     expect($order->refresh()->settlement_reminded_at)->not->toBeNull();
 });
@@ -428,4 +429,22 @@ it('schedules no reminder and no cancellation of unpaid orders', function (): vo
 
         expect($stripped)->not->toMatch('/remind|cancel[-: _]?overdue|cancel[-: _]?uncollected|cancel[-: _]?unpaid|CancelOverdue|CancelUncollected|CancelUnpaidOrder|RemindDeferred/i');
     }
+});
+
+it('refuses with a translated message that carries no order id (#359)', function (): void {
+    commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand);
+    $order->forceFill(['status' => OrderStatus::Paid])->save();
+
+    $message = null;
+
+    try {
+        app(CancelUnpaidOrder::class)->handle($order->refresh(), null);
+    } catch (RuntimeException $e) {
+        $message = $e->getMessage();
+    }
+
+    expect($message)->toBe(__('The order is :status; only a pending order can be cancelled as unpaid.', ['status' => 'paid']))
+        ->and($message)->not->toContain($order->id);
 });
