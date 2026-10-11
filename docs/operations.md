@@ -1074,7 +1074,9 @@ Content-Security-Policy on every HTML response; `SecurityHeaders` mints a
 fresh nonce per request and the two inline scripts of the root template and
 every Vite tag carry it. Scripts: `'self'`, the nonce and
 `'wasm-unsafe-eval'` (the door scanner's QR decoder); styles keep
-`'unsafe-inline'` (server-rendered `style` attributes). `img-src` and
+`'unsafe-inline'` (server-rendered `style` attributes). `img-src` allows any HTTPS host (imported Eventula content and
+markdown embed pictures from anywhere; an image cannot run script, so
+`CSP_EXTRA_IMG_SRC` is only needed for plain-http hosts), and `img-src` and
 `media-src` add the media origin of the request's brand (its own bucket/CDN
 URL from the storage settings, plus the deployment's media disk URL); the
 console adds the origins of the brands the signed-in user may reach. JSON

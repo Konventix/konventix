@@ -14,6 +14,10 @@ namespace App\Http\Security;
  * version is that the application's own origin carries scripts, styles,
  * fonts, workers and connections, and the two inline scripts of the root
  * template carry a per-request nonce.
+ *
+ * Images may come from any HTTPS host (`img-src https:`): imported Eventula
+ * content and user markdown embed pictures from anywhere, and an image cannot
+ * execute script. The media origins stay named for the plain-http ones.
  */
 final class ContentSecurityPolicy
 {
@@ -67,7 +71,7 @@ final class ContentSecurityPolicy
             $this->directive('script-src', ["'self'", $nonce, "'wasm-unsafe-eval'"], $dev, $this->list($this->extra['script'] ?? '')),
             $this->directive('style-src', $strictStyles ? ["'self'", $nonce] : ["'self'", "'unsafe-inline'"], $dev, $this->list($this->extra['style'] ?? '')),
             $this->directive('font-src', ["'self'"], $dev),
-            $this->directive('img-src', ["'self'", 'data:', 'blob:'], $dev, $this->mediaOrigins, $this->list($this->extra['img'] ?? '')),
+            $this->directive('img-src', ["'self'", 'data:', 'blob:', 'https:'], $dev, $this->mediaOrigins, $this->list($this->extra['img'] ?? '')),
             $this->directive('media-src', ["'self'", 'blob:'], $this->mediaOrigins),
             $this->directive('connect-src', ["'self'", $this->websocketOrigin()], $dev, $this->devOrigins, $this->list($this->extra['connect'] ?? '')),
             "worker-src 'self'",

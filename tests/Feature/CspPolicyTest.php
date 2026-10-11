@@ -220,6 +220,16 @@ it('gives JSON answers a policy that loads nothing', function (): void {
         ->assertHeaderMissing('Content-Security-Policy-Report-Only');
 });
 
+it('allows images from any https host and nothing else beyond the named origins', function (): void {
+    $this->withBrand();
+
+    $directives = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    expect($directives['img-src'])->toContain('https:', "'self'", 'data:', 'blob:')
+        ->and($directives['media-src'])->not->toContain('https:')
+        ->and($directives['script-src'])->not->toContain('https:');
+});
+
 it('keeps the vendor dashboards on the carve-out policy', function (): void {
     $this->get('/'.trim((string) config('pulse.path'), '/'))
         ->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
@@ -339,7 +349,7 @@ it('builds the document policy as a pure function of its inputs', function (): v
     $policy = (new ContentSecurityPolicy('abc', true, 'shop.example', ['https://cdn.example']))->document();
 
     expect($policy)->toContain("script-src 'self' 'nonce-abc' 'wasm-unsafe-eval'")
-        ->toContain('img-src \'self\' data: blob: https://cdn.example')
+        ->toContain('img-src \'self\' data: blob: https: https://cdn.example')
         ->toContain('connect-src \'self\' wss://shop.example')
         ->toContain('upgrade-insecure-requests');
 });
