@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Admission\Events\AdmissionIssued;
+use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
+use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
@@ -68,6 +71,7 @@ use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
+use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
@@ -378,6 +382,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // guard can know a registration was used.
         Event::listen(AdmissionCheckedIn::class, ProjectCheckInOnAdmissionCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, UnprojectCheckInOnAdmissionCheckInCancelled::class);
+
+        // #360: the issued-admission read model the POS page polls after a
+        // booking. The announce event is projection-only (backfill).
+        Event::listen(AdmissionIssued::class, [ProjectIssuedAdmission::class, 'handleIssued']);
+        Event::listen(AdmissionOwnershipAnnounced::class, [ProjectIssuedAdmission::class, 'handleAnnounced']);
+        Event::listen(AdmissionRevoked::class, [ProjectIssuedAdmission::class, 'handleRevoked']);
 
         // ADR-0048: a paid order gets its Rechnung the moment it is paid —
         // card-paid registrations and every cart order got no document

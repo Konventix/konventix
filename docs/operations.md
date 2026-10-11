@@ -344,6 +344,11 @@ Two commands, safe to re-run, neither one specific to a single event:
   projection listens; never a replay of `AdmissionIssued`, which would
   count every admission on the dashboards a second time. Run it once after
   the deploy that brings the table, after `event:replay-details`.
+  Since 0.23.3 (#360) the announcement also carries the ticket reference and
+  issue time, and Commerce's `commerce_issued_admissions` (what the POS page
+  polls for the ticket after a booking) is filled from it too; revoked or
+  expired admissions are dropped. Run it once after the 0.23.3 deploy; only
+  tickets issued before it need it, newly issued ones arrive by event.
 
 For an event created before `entrance_event_profiles` shipped
 (`2026_08_12_170000`), "fills `entrance_event_profiles.days`" understates
