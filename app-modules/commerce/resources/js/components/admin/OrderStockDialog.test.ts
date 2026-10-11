@@ -12,10 +12,10 @@ const posts: { url: string; payload: Record<string, unknown> }[] = [];
 let formState: Record<string, unknown>;
 
 vi.mock('@inertiajs/vue3', () => ({
-    useForm: (initial: Record<string, unknown>) => {
+    useForm: <T extends Record<string, unknown>>(initial: T) => {
         let transformer = (data: Record<string, unknown>) => data;
         const form = reactive({
-            ...structuredClone(initial),
+            ...(structuredClone(initial) as T),
             errors: {} as Record<string, string>,
             processing: false,
             reset: vi.fn(),
@@ -29,8 +29,9 @@ vi.mock('@inertiajs/vue3', () => ({
                 posts.push({
                     url,
                     payload: transformer({
-                        stockReleases: form.stockReleases,
-                        handedOut: form.handedOut,
+                        stockReleases: (form as Record<string, unknown>)
+                            .stockReleases,
+                        handedOut: (form as Record<string, unknown>).handedOut,
                     }),
                 });
             },
@@ -116,7 +117,9 @@ describe('OrderStockDialog', () => {
         const boxes = wrapper.findAll('input[type="checkbox"]');
 
         expect(boxes).toHaveLength(2);
-        expect(boxes.every((box) => !box.element.checked)).toBe(true);
+        expect(
+            boxes.every((box) => !(box.element as HTMLInputElement).checked),
+        ).toBe(true);
     });
 
     it('posts only the ticked lines with their quantities', async () => {
