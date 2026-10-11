@@ -3686,6 +3686,7 @@ declare namespace Konventix {
                 readonly heightMm: number;
                 readonly unitDisplay: string;
                 readonly snapStep: number;
+                readonly venueId: string | null;
             };
             export type PlanDiffSummaryData = {
                 readonly added: number;
@@ -3706,6 +3707,8 @@ declare namespace Konventix {
                 readonly canReserve: boolean;
                 readonly categories: Konventix.Resources.Data.CategoryData[];
                 readonly occupancy: Konventix.Resources.Data.PlanOccupancyData;
+                readonly venueId: string | null;
+                readonly venues: Konventix.Resources.Data.PlanVenueOptionData[];
             };
             export type PlanElementData = {
                 readonly id: string;
@@ -3767,6 +3770,11 @@ declare namespace Konventix {
                 readonly conflicts: Konventix.Resources.Data.PlanConflictData[];
                 readonly warnings: Konventix.Resources.Data.PlanWarningData[];
                 readonly diff: Konventix.Resources.Data.PlanDiffSummaryData;
+            };
+            export type PlanVenueOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly isPrimary: boolean;
             };
             export type PlanViewData = {
                 readonly id: string;

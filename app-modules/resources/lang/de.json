@@ -299,5 +299,9 @@
     "{1} No place selected. You can choose :count place.|[0,*] No place selected. You can choose :count places.": "{1} Kein Platz ausgewählt. Du kannst :count Platz wählen.|[0,*] Kein Platz ausgewählt. Du kannst :count Plätze wählen.",
     "{1} Release :count booking and save|[0,*] Release :count bookings and save": "{1} :count Buchung freigeben und speichern|[0,*] :count Buchungen freigeben und speichern",
     "{1} You may choose at most :count place.|[2,*] You may choose at most :count places.": "{1} Du kannst höchstens :count Platz wählen.|[2,*] Du kannst höchstens :count Plätze wählen.",
-    "— none —": "— keine —"
+    "— none —": "— keine —",
+    "Venue": "Ort",
+    "No venue": "Kein Ort",
+    "This venue is not assigned to the event.": "Dieser Ort ist der Veranstaltung nicht zugewiesen.",
+    "Plan venue changed.": "Ort des Sitzplans geändert."
 }

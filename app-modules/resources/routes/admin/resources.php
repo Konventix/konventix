@@ -30,6 +30,7 @@ Route::put('/resource-types/{resourceType}', [ResourceTypeAdminController::class
 Route::get('/plans', [PlanAdminController::class, 'index'])->name('admin.plans.index');
 Route::post('/plans', [PlanAdminController::class, 'store'])->name('admin.plans.store');
 Route::post('/plans/upload', [PlanAdminController::class, 'import'])->name('admin.plans.upload');
+Route::put('/plans/{plan}/venue', [PlanAdminController::class, 'venue'])->name('admin.plans.venue');
 Route::post('/plans/{plan}/publish', [PlanAdminController::class, 'publish'])->name('admin.plans.publish');
 Route::post('/plans/{plan}/unpublish', [PlanAdminController::class, 'unpublish'])->name('admin.plans.unpublish');
 Route::get('/plans/{plan}/export', [PlanAdminController::class, 'export'])->name('admin.plans.download');

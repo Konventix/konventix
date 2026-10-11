@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,12 +19,18 @@ import { store as storePlan } from '@/routes/admin/plans';
 
 /**
  * The plan header (design §8.2): event from the window read model, name,
- * floor label, size in millimetres. Unit display and snap step take the
+ * venue of the event (primary preselected), floor label, size in
+ * millimetres. Unit display and snap step take the
  * §4.4 defaults; the editor changes them.
  */
 const props = defineProps<{
     brands: { id: string; name: string }[];
-    events: { id: string; name: string; brandId: string }[];
+    events: {
+        id: string;
+        name: string;
+        brandId: string;
+        venues: Konventix.Resources.Data.PlanVenueOptionData[];
+    }[];
 }>();
 
 const open = ref(false);
@@ -34,6 +40,7 @@ const selection = useConsoleSelection();
 const form = useForm({
     brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     eventId: '',
+    venueId: '' as string | null,
     name: '',
     floorLabel: '' as string | null,
     widthMm: 40000,
@@ -46,10 +53,23 @@ const eventsForBrand = computed(() =>
     props.events.filter((event) => event.brandId === form.brand_id),
 );
 
+const venuesForEvent = computed(
+    () => props.events.find((event) => event.id === form.eventId)?.venues ?? [],
+);
+
+watch(
+    () => form.eventId,
+    () => {
+        form.venueId =
+            venuesForEvent.value.find((venue) => venue.isPrimary)?.id ?? '';
+    },
+);
+
 function submit(): void {
     form.transform((data) => ({
         ...data,
         floorLabel: data.floorLabel === '' ? null : data.floorLabel,
+        venueId: data.venueId === '' ? null : data.venueId,
     })).post(storePlan().url, {
         onSuccess: () => {
             form.reset();
@@ -108,6 +128,23 @@ function submit(): void {
                         </option>
                     </select>
                     <InputError :message="form.errors.eventId" />
+                </div>
+                <div v-if="venuesForEvent.length > 0" class="grid gap-2">
+                    <Label for="plan-venue">{{ $t('Venue') }}</Label>
+                    <select
+                        id="plan-venue"
+                        v-model="form.venueId"
+                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+                    >
+                        <option
+                            v-for="venue in venuesForEvent"
+                            :key="venue.id"
+                            :value="venue.id"
+                        >
+                            {{ venue.name }}
+                        </option>
+                    </select>
+                    <InputError :message="form.errors.venueId" />
                 </div>
                 <div class="grid gap-2">
                     <Label for="plan-name">{{ $t('Name') }}</Label>

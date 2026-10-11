@@ -17,6 +17,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
+use Konventix\Resources\Actions\ChangePlanVenue;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\ExportPlan;
 use Konventix\Resources\Actions\ImportPlan;
@@ -34,6 +35,7 @@ use Konventix\Resources\Data\PlanOccupancyData;
 use Konventix\Resources\Data\PlanOccupancyPlaceData;
 use Konventix\Resources\Data\PlanRowData;
 use Konventix\Resources\Data\PlanSaveData;
+use Konventix\Resources\Data\PlanVenueOptionData;
 use Konventix\Resources\Data\PlanViewData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\Permission;
@@ -49,6 +51,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Plans\PlanGeometry;
@@ -173,8 +176,27 @@ class PlanAdminController
                 canReserve: Gate::allows(Permission::BookOnBehalf->value),
                 categories: $this->editorCategories($plan),
                 occupancy: $this->occupancyFor($plan),
+                venueId: $plan->venue_id,
+                venues: $this->venueOptions($plan->brand_id, $plan->event_id),
             ),
         ]);
+    }
+
+    /**
+     * The header edit's venue (#378): one of the event's venues, or none.
+     * The Action validates membership and carries the venue onto the places.
+     */
+    public function venue(Request $request, string $plan, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        Gate::authorize(Permission::ManagePlans->value);
+
+        $validated = $request->validate(['venueId' => ['present', 'nullable', 'ulid']]);
+
+        $dispatcher->dispatch(ChangePlanVenue::class, $this->find($plan), $validated['venueId']);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Plan venue changed.')]);
+
+        return back();
     }
 
     /**
@@ -429,10 +451,16 @@ class PlanAdminController
     }
 
     /**
-     * @return list<array{id: string, name: string, brandId: string}>
+     * @return list<array{id: string, name: string, brandId: string, venues: list<PlanVenueOptionData>}>
      */
     private function eventOptions(): array
     {
+        $venues = ResourceEventVenue::withoutBrandScope()
+            ->orderByDesc('is_primary')
+            ->orderBy('name')
+            ->get()
+            ->groupBy(fn (ResourceEventVenue $venue): string => $venue->brand_id.'|'.$venue->event_id);
+
         return array_values(ResourceEventWindow::withoutBrandScope()
             ->orderBy('name')
             ->get()
@@ -440,8 +468,31 @@ class PlanAdminController
                 'id' => $window->event_id,
                 'name' => (string) ($window->name ?? $window->event_id),
                 'brandId' => $window->brand_id,
+                'venues' => array_values(($venues[$window->brand_id.'|'.$window->event_id] ?? collect())
+                    ->map(fn (ResourceEventVenue $venue): PlanVenueOptionData => $this->venueOption($venue))
+                    ->all()),
             ])
             ->all());
+    }
+
+    /**
+     * @return list<PlanVenueOptionData>
+     */
+    private function venueOptions(string $brandId, string $eventId): array
+    {
+        return array_values(ResourceEventVenue::forEvent($brandId, $eventId)
+            ->get()
+            ->map(fn (ResourceEventVenue $venue): PlanVenueOptionData => $this->venueOption($venue))
+            ->all());
+    }
+
+    private function venueOption(ResourceEventVenue $venue): PlanVenueOptionData
+    {
+        return new PlanVenueOptionData(
+            id: $venue->venue_id,
+            name: $venue->city !== null && $venue->city !== '' ? "{$venue->name}, {$venue->city}" : $venue->name,
+            isPrimary: $venue->is_primary,
+        );
     }
 
     /**
