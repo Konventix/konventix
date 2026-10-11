@@ -16,6 +16,22 @@ it('keeps an active account signed in', function (): void {
     $this->assertAuthenticated();
 });
 
+it('keeps a just-registered account signed in', function (): void {
+    $this->withBrand();
+
+    $this->post('http://localhost/register', [
+        'name' => 'Fresh Signup',
+        'username' => 'fresh-signup',
+        'email' => 'fresh-signup@example.test',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ]);
+    $this->assertAuthenticated();
+
+    $this->get('http://localhost/settings')->assertOk();
+    $this->assertAuthenticated();
+});
+
 it('signs a locked account out on its next request', function (): void {
     $this->withBrand();
     $user = User::factory()->create();

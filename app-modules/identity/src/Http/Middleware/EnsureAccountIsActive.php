@@ -12,13 +12,17 @@ use Konventix\Identity\Models\User;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Signs out a session whose account is no longer `Active` (#432): locked,
+ * Signs out a session whose account has been closed (#432): locked,
  * anonymized or merged after the person logged in. Login already refuses
  * those states (`AuthenticateUser`, the passkey gate), but a session that
  * exists keeps working until it idles out unless something looks at the
  * state on each request. `LockUserAccount` leaves other sessions alone and
  * a merge only destroys the closed account's sessions after its commit, so
  * this is the one place that covers both, and any state change to come.
+ *
+ * Only the closed states end a session; any other state passes (a model
+ * freshly created in the same request, e.g. at signup, has no `state`
+ * attribute loaded yet and is the active account it will read back as).
  *
  * The request then continues as a guest: the route's own `auth` middleware
  * turns it into the login redirect (or a 401 for JSON), and public pages
@@ -36,7 +40,7 @@ final class EnsureAccountIsActive
         $guard = Auth::guard('web');
         $user = $guard->user();
 
-        if ($user instanceof User && $user->state !== AccountState::Active && ! $request->routeIs('logout')) {
+        if ($user instanceof User && in_array($user->state, [AccountState::Locked, AccountState::Anonymized, AccountState::Merged], true) && ! $request->routeIs('logout')) {
             $guard->logout();
 
             if ($request->hasSession()) {
