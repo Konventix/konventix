@@ -42,6 +42,7 @@ type Member = { id: string; name: string | null; email: string | null };
 type RoleRow = {
     id: string;
     name: string;
+    displayName: string;
     permissions: string[];
     members: Member[];
     defaultKey: string | null;
@@ -197,7 +198,7 @@ function submitCreate(): void {
         >
             <CardHeader>
                 <CardTitle class="flex items-baseline gap-3">
-                    {{ role.name }}
+                    {{ role.displayName }}
                     <span class="text-xs font-normal text-text-muted">
                         {{
                             $tChoice(

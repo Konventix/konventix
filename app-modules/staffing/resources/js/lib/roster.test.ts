@@ -4,6 +4,8 @@ import {
     coverageTone,
     formatRange,
     groupByDay,
+    newRole,
+    shiftBody,
     wallClockTime,
 } from './roster';
 
@@ -41,6 +43,28 @@ describe('groupByDay', () => {
         expect(groups.map((g) => g.key)).toEqual(['d1', 'd2', 'other']);
         expect(groups[2].shifts[0].id).toBe('x');
     });
+
+    it('parks a day id the calendar does not know under "other" and orders each group by start', () => {
+        const days = [{ dayId: 'd1', date: '2026-11-20', label: 'Fr' }];
+        const groups = groupByDay(
+            [
+                shift({
+                    id: 'late',
+                    startsAt: '2026-11-20T20:00:00+01:00',
+                }),
+                shift({
+                    id: 'early',
+                    startsAt: '2026-11-20T09:00:00+01:00',
+                }),
+                shift({ id: 'ghost', dayId: 'gone' }),
+            ],
+            days,
+        );
+
+        expect(groups.map((g) => g.key)).toEqual(['d1', 'other']);
+        expect(groups[0].shifts.map((s) => s.id)).toEqual(['early', 'late']);
+        expect(groups[1].shifts.map((s) => s.id)).toEqual(['ghost']);
+    });
 });
 
 describe('coverageTone', () => {
@@ -62,6 +86,24 @@ describe('formatRange', () => {
             ),
         ).toBe('18:00–22:00');
     });
+
+    it('marks an end on the next calendar day of the event with +1', () => {
+        expect(
+            formatRange(
+                '2026-11-20T22:00:00+01:00',
+                '2026-11-21T02:00:00+01:00',
+                'Europe/Berlin',
+            ),
+        ).toBe('22:00–02:00 +1');
+        // Same instant range, but both on one day on a Lisbon clock.
+        expect(
+            formatRange(
+                '2026-11-20T22:00:00+01:00',
+                '2026-11-20T23:30:00+01:00',
+                'Europe/Berlin',
+            ),
+        ).toBe('22:00–23:30');
+    });
 });
 
 describe('composeWindow', () => {
@@ -80,10 +122,102 @@ describe('composeWindow', () => {
     });
 });
 
+describe('composeWindow across a DST change', () => {
+    it('moves a start the spring change skips to the clock that exists', () => {
+        expect(
+            composeWindow('2026-03-29', '02:15', '05:00', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-03-29T03:15:00',
+            endsAt: '2026-03-29T06:00:00',
+        });
+    });
+
+    it('moves an end the spring change skips on its own', () => {
+        expect(
+            composeWindow('2026-03-29', '00:30', '02:15', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-03-29T00:30:00',
+            endsAt: '2026-03-29T03:15:00',
+        });
+    });
+
+    it('keeps the repeated autumn hour as typed, meaning its first occurrence', () => {
+        expect(
+            composeWindow('2026-10-25', '02:30', '05:00', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-10-25T02:30:00',
+            endsAt: '2026-10-25T05:00:00',
+        });
+    });
+
+    it('moves the end of a night shift the same way', () => {
+        expect(
+            composeWindow('2026-03-28', '22:00', '02:30', 'Europe/Berlin'),
+        ).toEqual({
+            startsAt: '2026-03-28T22:00:00',
+            endsAt: '2026-03-29T03:30:00',
+        });
+    });
+});
+
 describe('wallClockTime', () => {
     it('reads an instant as the event timezone reads it, on a 24-hour clock', () => {
         expect(
             wallClockTime('2026-11-20T17:00:00+00:00', 'Europe/Berlin'),
         ).toBe('18:00');
+    });
+});
+
+describe('shiftBody', () => {
+    it('sends the fields ShiftInput reads and drops client-only keys', () => {
+        const role = newRole({ id: 'r1', name: 'Scanner' });
+
+        expect(
+            shiftBody({
+                teamId: 't1',
+                title: 'Door',
+                startsAt: '2026-11-20T18:00:00',
+                endsAt: '2026-11-20T22:00:00',
+                roles: [role],
+                version: 3,
+            }),
+        ).toEqual({
+            teamId: 't1',
+            title: 'Door',
+            startsAt: '2026-11-20T18:00:00',
+            endsAt: '2026-11-20T22:00:00',
+            roles: [
+                {
+                    id: 'r1',
+                    name: 'Scanner',
+                    admissionRole: 'crew',
+                    requiredHeadcount: 1,
+                },
+            ],
+            version: 3,
+        });
+    });
+
+    it('leaves the version out for a new shift', () => {
+        expect(
+            shiftBody({
+                teamId: 't',
+                title: 'x',
+                startsAt: 'a',
+                endsAt: 'b',
+                roles: [],
+            }),
+        ).not.toHaveProperty('version');
+    });
+});
+
+describe('newRole', () => {
+    it('gives every row its own key, so removing one keeps the others', () => {
+        const keys = [newRole(), newRole(), newRole({ name: 'Bar' })].map(
+            (role) => role.key,
+        );
+
+        expect(new Set(keys).size).toBe(3);
+        expect(newRole().id).toBeNull();
     });
 });

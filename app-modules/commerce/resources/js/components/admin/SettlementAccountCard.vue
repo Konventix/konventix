@@ -80,29 +80,38 @@ const deferredProvider =
         ? props.account.provider
         : null;
 
-const bankDetails =
-    props.account.provider === 'bank_transfer'
-        ? (props.account
-              .details as Konventix.Commerce.Data.BankTransferDetailsData | null)
-        : null;
+function bankDetailsOf(
+    details: SettlementAccount['details'],
+): BankTransferDetailsForm {
+    const bank =
+        details as Konventix.Commerce.Data.BankTransferDetailsData | null;
 
-const onSiteDetails =
-    props.account.provider === 'on_site'
-        ? (props.account
-              .details as Konventix.Commerce.Data.OnSiteDetailsData | null)
-        : null;
+    return {
+        accountHolder: bank?.accountHolder ?? '',
+        iban: bank?.iban ?? '',
+        bic: bank?.bic ?? '',
+        bankName: bank?.bankName ?? '',
+        paymentWindowDays: bank?.paymentWindowDays ?? 7,
+    };
+}
+
+function onSiteDetailsOf(
+    details: SettlementAccount['details'],
+): OnSiteDetailsForm {
+    const onSite = details as Konventix.Commerce.Data.OnSiteDetailsData | null;
+
+    return { instructions: onSite?.instructions ?? '' };
+}
 
 const detailsForm = useForm({
-    bank: {
-        accountHolder: bankDetails?.accountHolder ?? '',
-        iban: bankDetails?.iban ?? '',
-        bic: bankDetails?.bic ?? '',
-        bankName: bankDetails?.bankName ?? '',
-        paymentWindowDays: bankDetails?.paymentWindowDays ?? 7,
-    } as BankTransferDetailsForm,
-    onSite: {
-        instructions: onSiteDetails?.instructions ?? '',
-    } as OnSiteDetailsForm,
+    bank:
+        props.account.provider === 'bank_transfer'
+            ? bankDetailsOf(props.account.details)
+            : bankDetailsOf(null),
+    onSite:
+        props.account.provider === 'on_site'
+            ? onSiteDetailsOf(props.account.details)
+            : onSiteDetailsOf(null),
 });
 
 function saveDetails(): void {
@@ -112,7 +121,16 @@ function saveDetails(): void {
                 ? { ...data.bank }
                 : { ...data.onSite },
         )
-        .put(updateDetails(props.account.id).url, { preserveScroll: true });
+        .put(updateDetails(props.account.id).url, {
+            preserveScroll: true,
+            // The server stores the normalised IBAN; show what was stored
+            // instead of the raw input, and make that the clean baseline.
+            onSuccess: () => {
+                detailsForm.bank = bankDetailsOf(props.account.details);
+                detailsForm.onSite = onSiteDetailsOf(props.account.details);
+                detailsForm.defaults();
+            },
+        });
 }
 
 useUnsavedChanges(() => labelForm.isDirty || detailsForm.isDirty);

@@ -21,12 +21,14 @@ use Konventix\Commerce\Actions\CancelUnpaidOrder;
 use Konventix\Commerce\Actions\ExtendSettlementDeadline;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Actions\RemindDeferredPayment;
+use Konventix\Commerce\Actions\ReturnOrderStock;
 use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\BookPaymentData;
 use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
+use Konventix\Commerce\Data\StockReleaseRequestData;
 use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
@@ -392,6 +394,8 @@ class OrderAdminController
                 'createdAt' => $model->created_at?->toIso8601String(),
                 // #295: where a sale copied in by hand was really settled,
                 // and its key there — the page hides its money actions.
+                // #190: the sweep's "stock not released" hint, if any.
+                'stockNote' => $model->stock_note === null ? null : __('Stock not released - check handed-out items'),
                 'legacy' => $model->isLegacy() ? [
                     'source' => $model->legacy_source,
                     'reference' => $model->legacy_reference,
@@ -651,18 +655,42 @@ class OrderAdminController
      * `payment_reversed` order can be cancelled this way — becomes a form
      * error rather than a 500, the shape `CommentController::store` uses.
      */
-    public function cancelReversed(string $order, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    public function cancelReversed(string $order, Request $request, StockReleaseRequestData $data, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
         /** @var Order $model */
         $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
 
         try {
-            $dispatcher->dispatch(CancelOrderForUnpaidReversal::class, $model, (string) $request->user()->getAuthIdentifier());
+            // #190: the lines ticked as "not handed out yet" go back to
+            // stock; none ticked leaves the note on the order page.
+            $dispatcher->dispatch(CancelOrderForUnpaidReversal::class, $model, (string) $request->user()->getAuthIdentifier(), $data->selection());
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Order cancelled.')]);
+
+        return back();
+    }
+
+    /**
+     * "Return to stock" (#190): the operator puts the product lines of a
+     * cancelled or refunded paid order back that were never handed out, or
+     * says the rest was. Authorised like a refund; the Action's refusals
+     * become a form error on `order`.
+     */
+    public function returnStock(string $order, Request $request, StockReleaseRequestData $data, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        /** @var Order $model */
+        $model = $dispatcher->query(OrdersToRefundQuery::class, $scope->brandIds())->findOrFail($order);
+
+        try {
+            $dispatcher->dispatch(ReturnOrderStock::class, $model, $data->selection(), $data->handedOut === true, (string) $request->user()->getAuthIdentifier());
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Stock updated.')]);
 
         return back();
     }
@@ -889,6 +917,9 @@ class OrderAdminController
                 // so what the browser showed and what the Gutschrift says
                 // are one computation (#7).
                 creditLines: $data->creditLines(),
+                // #190: product lines the operator ticked as "not handed out
+                // yet"; nothing goes back to stock unless named here.
+                stockReleases: $data->stockReleaseLines(),
             );
         } catch (ProviderRefusedRefundException $e) {
             throw ValidationException::withMessages([

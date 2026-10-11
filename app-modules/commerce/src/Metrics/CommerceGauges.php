@@ -10,9 +10,9 @@ use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\DeferredDueDay;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Collectors\Collector;
@@ -142,12 +142,10 @@ final class CommerceGauges implements Collector
      * docblock): orders still owed (`pending` or `payment_reversed`) whose
      * pending payment waits on that provider. Overdue is a transfer whose
      * `settlement_due_on` has fully passed in the brand's own calendar
-     * (`ResolveBrandTimezone`, the zone `PaymentWindow::endsFor()` ends the
-     * day in) — the due day itself is not yet overdue, and neither is the
+     * (the zone `PaymentWindow::endsFor()` ends the day in) — the due day itself is not yet overdue, and neither is the
      * next UTC day while it is still the due day at the brand.
      *
-     * Must stay equivalent to `PaymentWindow::endOfDueDay()` (now past the
-     * due day's end in the brand's zone); #359 extracts both.
+     * The rule is `DeferredDueDay::hasPassed()`, shared with `PaymentWindow`.
      *
      * @return list<array{float, list<string>}>
      */
@@ -168,8 +166,7 @@ final class CommerceGauges implements Collector
         }
 
         $brands = Brand::query()->pluck('slug', 'id');
-        $timezones = app(ResolveBrandTimezone::class);
-        $today = [];
+        $dueDay = app(DeferredDueDay::class);
         $counts = [];
 
         foreach ($query
@@ -179,9 +176,7 @@ final class CommerceGauges implements Collector
             $brandId = (string) $row->brand_id;
 
             if ($overdueOnly) {
-                $today[$brandId] ??= now($timezones->handle($brandId))->toDateString();
-
-                if (substr((string) $row->due_on, 0, 10) >= $today[$brandId]) {
+                if (! $dueDay->hasPassed($brandId, (string) $row->due_on)) {
                     continue;
                 }
             }

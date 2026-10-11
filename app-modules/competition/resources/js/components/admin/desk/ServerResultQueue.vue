@@ -41,10 +41,13 @@ function score(
     const match = matchesById.value.get(result.matchId);
 
     return Object.entries(result.scores)
-        .map(([position, value]) => {
+        .sort(([first], [second]) => Number(first) - Number(second))
+        .map(([position, value], index) => {
             const name =
+                result.sides[index] ??
                 match?.sides.find((side) => side.position === Number(position))
-                    ?.teamName ?? trans('Side :position', { position });
+                    ?.teamName ??
+                trans('Side :position', { position });
 
             return `${name} ${value ?? '–'}`;
         })
@@ -57,6 +60,10 @@ const busy = ref<Set<string>>(new Set());
 function teams(
     result: Konventix.Competition.Data.DeskServerResultData,
 ): string {
+    if (result.sides.length > 0) {
+        return result.sides.join(' – ');
+    }
+
     const match = matchesById.value.get(result.matchId);
     const names = (match?.sides ?? []).map(
         (side) =>
@@ -65,6 +72,15 @@ function teams(
     );
 
     return names.length > 0 ? names.join(' – ') : matchLabel(result);
+}
+
+function isDisputed(
+    result: Konventix.Competition.Data.DeskServerResultData,
+): boolean {
+    return (
+        result.disputed ||
+        matchesById.value.get(result.matchId)?.disputed === true
+    );
 }
 
 function post(
@@ -148,24 +164,36 @@ async function rejectResult(
                 class="flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface p-3 text-sm"
             >
                 <span class="font-medium text-text">{{
-                    matchLabel(result)
+                    result.stageName === null
+                        ? matchLabel(result)
+                        : `${result.stageName} · ${matchLabel(result)}`
                 }}</span>
-                <span class="text-text">{{
+                <span class="min-w-0 break-words text-text">{{
                     $t('Game server result :score', { score: score(result) })
                 }}</span>
+                <span
+                    v-if="result.winnerName !== null"
+                    class="min-w-0 break-words text-text"
+                    >{{
+                        $t('Winner named by the server: :name', {
+                            name: result.winnerName,
+                        })
+                    }}</span
+                >
                 <span class="text-text-muted">{{
                     $t('With the desk since :time', {
                         time: formatDateTime(result.escalatedAt),
                     })
                 }}</span>
+                <span v-if="isDisputed(result)" class="text-text-muted">{{
+                    $t('The dispute decides this match.')
+                }}</span>
                 <span
-                    v-if="matchesById.get(result.matchId)?.disputed"
-                    class="text-text-muted"
-                    >{{ $t('The dispute decides this match.') }}</span
+                    v-if="props.canRecord"
+                    class="ml-auto flex flex-wrap gap-2"
                 >
-                <span v-if="props.canRecord" class="ml-auto flex gap-2">
                     <Button
-                        v-if="!matchesById.get(result.matchId)?.disputed"
+                        v-if="!isDisputed(result)"
                         size="sm"
                         :disabled="busy.has(result.matchId)"
                         :aria-label="

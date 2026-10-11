@@ -8,6 +8,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\FileServerResult;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Actions\ReportMatchResult;
+use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Desk\TournamentDesk;
 use Konventix\Competition\Enums\GameServerResultMode;
@@ -41,6 +42,17 @@ it('automatic: records the result directly, once (0.20.0 behaviour)', function (
         ->and($match->winner_entrant_id)->toBe($a)
         ->and(serverResultPending($match))->toBeNull();
     Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('automatic: a tied score with a named winner waits for the desk instead of settling silently (#429)', function (): void {
+    ['match' => $match, 'sides' => $sides] = serverResultMatch($this->brand);
+    [$a, $b] = array_values($sides);
+
+    event(serverResultReported($match, [$a => 1, $b => 1], $b));
+
+    expect($match->refresh()->state)->not->toBe(MatchState::Finished)
+        ->and(serverResultPending($match)?->winner_entrant_id)->toBe($b)
+        ->and(serverResultPending($match)?->escalated_at)->not->toBeNull();
 });
 
 it('sides_confirm: files a game-server report both sides see, records nothing', function (): void {
@@ -87,6 +99,18 @@ it('off: only notes the result in the timeline, once', function (): void {
         ->and(serverResultPending($match))->toBeNull()
         ->and(serverResultHistory($match))->toBe(['session_result'])
         ->and($entry->payloadData()->scores)->toBe([1 => 2, 2 => 1]);
+});
+
+it('off: notes the same result again after the match was rescheduled and replayed (#429)', function (): void {
+    ['match' => $match, 'sides' => $sides] = serverResultMatch($this->brand, disciplineMode: 'off');
+    [$a, $b] = array_values($sides);
+
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+    app(ScheduleMatch::class)->handle($match->fresh(), now()->addHour());
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+
+    expect(serverResultHistory($match))->toBe(['session_result', 'rescheduled', 'session_result']);
 });
 
 it('follows the competition\'s override over the discipline\'s default', function (): void {

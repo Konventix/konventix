@@ -84,6 +84,7 @@
     "No account was found with that address.": "Zu dieser Adresse wurde kein Konto gefunden.",
     "Not connected": "Nicht verbunden",
     "Only an active account can absorb a merge.": "Nur ein aktives Konto kann ein anderes aufnehmen.",
+    "One of the accounts changed while it was being merged. Nothing was moved - try again.": "Eines der Konten hat sich waehrend der Zusammenfuehrung geaendert. Es wurde nichts verschoben - versuche es noch einmal.",
     "Only your username, only where the organizer shows the list, and only once your registration is confirmed.": "Nur dein Benutzername, nur dort, wo der Veranstalter die Liste zeigt, und erst, wenn deine Anmeldung bestätigt ist.",
     "Or continue with": "Oder weiter mit",
     "Or, return to": "Oder zurück zum",

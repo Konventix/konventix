@@ -12,17 +12,13 @@ use Konventix\Platform\Models\Operator;
  * outside that group: the unauthenticated media route (#252), the PSP
  * webhooks and the health endpoints.
  *
- * A full script CSP is deliberately out of scope — `resources/views/app.blade.php`
- * carries two inline scripts (the appearance probe and the theme loader, ADR-0074),
- * so `script-src` needs nonce work that is its own piece. What ships here is
- * the part that needs no nonce: framing, plugins and base URI.
+ * The Content-Security-Policy (#399) has its own tests in CspPolicyTest.
  */
 $expectedHeaders = [
     'X-Content-Type-Options' => 'nosniff',
     'Referrer-Policy' => 'strict-origin-when-cross-origin',
     'X-Frame-Options' => 'DENY',
     'Permissions-Policy' => 'camera=(self), microphone=(), geolocation=(), payment=()',
-    'Content-Security-Policy' => "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'",
 ];
 
 // A running `npm run dev` leaves `public/hot` behind; the policy must not
@@ -110,40 +106,27 @@ it('lets the entrance client use the camera on its own origin', function (): voi
 });
 
 /**
- * D-THM-12 as built (plan "Resolved" 2): theme stylesheets and theme fonts
- * are served by the application itself, so no foreign origin — no bucket,
- * no font service — is ever a style or font source.
+ * Framing, plugins and base URI ride on every response, whatever else the
+ * policy says (#251).
  */
-it('names only the application itself as a source of stylesheets and fonts', function (): void {
+it('keeps the framing, plugin and base-uri directives on every kind of response', function (): void {
     $this->withBrand();
 
-    $policy = (string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy');
-
-    expect($policy)->toContain("style-src 'self' 'unsafe-inline'")
-        ->toContain("font-src 'self'")
-        ->not->toContain('http://')
-        ->not->toContain('https://');
+    foreach ([
+        $this->get('/'),
+        $this->get('/up'),
+        $this->postJson(route('api.commerce.webhooks.stripe'), []),
+    ] as $response) {
+        expect((string) $response->headers->get('Content-Security-Policy'))
+            ->toContain("frame-ancestors 'none'");
+    }
 });
 
-it('adds the Vite dev server while it runs', function (): void {
-    $hot = tempnam(sys_get_temp_dir(), 'vite-hot');
-    file_put_contents($hot, "http://localhost:5173\n");
-    app(Vite::class)->useHotFile($hot);
-
-    $this->withBrand();
-
-    $this->get('/')->assertOk()->assertHeader(
-        'Content-Security-Policy',
-        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; style-src 'self' http://localhost:5173 'unsafe-inline'; font-src 'self' http://localhost:5173",
-    );
-
-    unlink($hot);
-});
-
-it('leaves the vendor dashboards without style and font sources', function (): void {
+it('leaves the vendor dashboards on the base policy without script or default sources', function (): void {
     $response = $this->get('/'.trim((string) config('pulse.path'), '/'));
 
     $response->assertHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+    $response->assertHeaderMissing('Content-Security-Policy-Report-Only');
 });
 
 it('lets the health page load its web font like the vendor dashboards', function (): void {

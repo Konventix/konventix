@@ -156,6 +156,6 @@ class FooterLinksAdminController
      */
     private function ensureOperatorWideAllowed(?string $brandId, ConsoleScope $scope): void
     {
-        abort_unless($brandId !== null || $scope->allBrandsAllowed(), 403);
+        abort_unless($scope->allowsRow($brandId), 403);
     }
 }

@@ -51,6 +51,15 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
 
     public function handle(MatchSession $session, HandlerReport $report): void
     {
+        // A chat line changes nothing on the session but its sign of life, so
+        // it does not queue behind the row lock the result and the
+        // reconcile tick take (#430).
+        if ($report->kind === HandlerReportKind::ChatLine) {
+            $this->announceChat($session, $report);
+
+            return;
+        }
+
         DB::transaction(function () use ($session, $report): void {
             $session = $this->lockSession($session);
             $result = $session->result ?? [];
@@ -64,12 +73,6 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
                 if ($current !== null) {
                     app(ReleaseDeployment::class)->handle($current);
                 }
-
-                return;
-            }
-
-            if ($report->kind === HandlerReportKind::ChatLine) {
-                $this->announceChat($session, $report, $running);
 
                 return;
             }
@@ -140,14 +143,19 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
     /**
      * A kept chat line (spec A4.1): a sign of life like any report while
      * the match is live, then `GameChatReceived` after the commit with the
-     * account the SteamID is linked to, or none. The SteamID never leaves
+     * account the SteamID is linked to, if that account is on the match roster, or none. The SteamID never leaves
      * GameOps; the name is cut to 64 and the text to 500. A line of a
      * session that is neither configuring nor live is warm-up noise or comes
      * after the end: dropped and counted, and — unlike other late reports —
      * never kept under `late_reports`, because it is somebody's words.
      */
-    private function announceChat(MatchSession $session, HandlerReport $report, bool $running): void
+    private function announceChat(MatchSession $session, HandlerReport $report): void
     {
+        // The state is read fresh, without a lock: a line racing the end of
+        // the match is either said or dropped, both harmless.
+        $session = MatchSession::withoutBrandScope()->findOrFail($session->id);
+        $running = in_array($session->state, [MatchSessionState::Live, MatchSessionState::Configuring], true);
+
         if (! $running || $report->chat === null) {
             ChatLineMetrics::count('in', 'dropped_not_live');
 
@@ -155,12 +163,17 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
         }
 
         if ($session->state === MatchSessionState::Live) {
-            app(MarkHandlerSeen::class)->handle($session, CarbonImmutable::now());
+            $this->touchHandlerSeen($session);
         }
 
-        $userId = PlayerGameAccount::query()
+        // Only a person on this match's roster is named: a linked SteamID
+        // of someone from another brand (or not playing) shows the in-game
+        // name only (#430).
+        $roster = $session->memberUserIds();
+        $userId = $roster === [] ? null : PlayerGameAccount::query()
             ->where('provider', 'steam')
             ->where('provider_user_id', $report->chat['steam_id64'])
+            ->whereIn('user_id', $roster)
             ->value('user_id');
 
         $name = mb_substr(trim($report->chat['player_name']), 0, 64);
@@ -176,6 +189,29 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
         ));
 
         ChatLineMetrics::count('in', 'relayed');
+    }
+
+    /**
+     * The sign of life of a chat line as one atomic UPDATE, never backwards.
+     * A session that is flagged unhealthy needs its recovery announced, which
+     * is `MarkHandlerSeen`'s locked job.
+     */
+    private function touchHandlerSeen(MatchSession $session): void
+    {
+        if ($session->unhealthy_since !== null) {
+            app(MarkHandlerSeen::class)->handle($session, CarbonImmutable::now());
+
+            return;
+        }
+
+        $now = CarbonImmutable::now();
+
+        MatchSession::withoutBrandScope()
+            ->whereKey($session->id)
+            ->where('state', MatchSessionState::Live->value)
+            ->whereNull('unhealthy_since')
+            ->where(fn ($query) => $query->whereNull('last_handler_seen_at')->orWhere('last_handler_seen_at', '<', $now))
+            ->update(['last_handler_seen_at' => $now, 'handler_misses' => 0]);
     }
 
     /**

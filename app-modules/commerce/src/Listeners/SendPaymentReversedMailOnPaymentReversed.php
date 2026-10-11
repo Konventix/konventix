@@ -211,7 +211,7 @@ final class SendPaymentReversedMailOnPaymentReversed
             recipientId: $order->payer_user_id,
             templateKey: $payable ? 'commerce.payment-reversed' : 'commerce.payment-reversed-manual',
             payload: new PaymentReversedMailData(
-                orderNumberShort: strtoupper(substr($order->id, -8)),
+                orderNumberShort: SettlementInstructions::orderReference($order),
                 amount: $event->amount,
                 currency: $event->currency,
                 reasonDe: $reason['de'],

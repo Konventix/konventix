@@ -107,12 +107,18 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, M
 
     /**
      * @param  list<string>  $fields
+     * @return list<string>
      */
-    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): void
+    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): array
     {
         // Same as the block: a named system actor, the moderator rides in the event.
-        app(ActionDispatcher::class)
+        /** @var list<string> $skipped */
+        $skipped = app(ActionDispatcher::class)
             ->as(Actor::system('community:profile-moderation'))
             ->dispatch(RequestProfileFieldsReset::class, $id, $brandId, $fields, $reason, $moderatorUserId);
+
+        $labels = ProfileFields::labels();
+
+        return array_map(static fn (string $key): string => (string) ($labels[$key] ?? $key), $skipped);
     }
 }

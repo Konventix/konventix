@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
@@ -106,7 +107,14 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
 
     private function confirmBankTransfer(Order $order): bool
     {
-        return $this->sendBankTransfer($order, self::TEMPLATE_BANK_TRANSFER);
+        // Already told for this start (a redelivered job, a late-sealed
+        // archive): nothing more to send, and the caller must not fall back
+        // to a bare invoice mail either (#373).
+        if ($this->confirmationAlreadySent($order)) {
+            return true;
+        }
+
+        return $this->markConfirmed($order, $this->sendBankTransfer($order, self::TEMPLATE_BANK_TRANSFER));
     }
 
     private function remindBankTransfer(Order $order): bool
@@ -115,6 +123,47 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
     }
 
     private function confirmOnSite(Order $order): bool
+    {
+        if ($this->confirmationAlreadySent($order)) {
+            return true;
+        }
+
+        return $this->markConfirmed($order, $this->sendOnSite($order));
+    }
+
+    /**
+     * The flag lives on the order row: re-read it, because the job may hold
+     * an instance from before another worker sent the mail. An invoice
+     * issued after the stamp (the address was added later) makes the mail a
+     * different one — it names the invoice number and carries the PDF — so
+     * that still goes out.
+     */
+    private function confirmationAlreadySent(Order $order): bool
+    {
+        $sentAt = Order::withoutBrandScope()->whereKey($order->getKey())->value('settlement_confirmation_sent_at');
+
+        if ($sentAt === null) {
+            return false;
+        }
+
+        $invoice = $this->instructions->openInvoiceOf($order);
+
+        return $invoice === null || $invoice->created_at === null || ! $invoice->created_at->greaterThan(Carbon::parse($sentAt));
+    }
+
+    private function markConfirmed(Order $order, bool $sent): bool
+    {
+        if ($sent) {
+            $stamp = now();
+            Order::withoutBrandScope()->whereKey($order->getKey())->update(['settlement_confirmation_sent_at' => $stamp]);
+            $order->setAttribute('settlement_confirmation_sent_at', $stamp);
+            $order->syncOriginalAttribute('settlement_confirmation_sent_at');
+        }
+
+        return $sent;
+    }
+
+    private function sendOnSite(Order $order): bool
     {
         $instructions = $this->instructions->onSiteFor($order);
 

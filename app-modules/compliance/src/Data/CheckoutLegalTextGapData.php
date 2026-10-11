@@ -7,6 +7,7 @@ namespace Konventix\Compliance\Data;
 use Illuminate\Support\Collection;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -74,18 +75,15 @@ final class CheckoutLegalTextGapData extends Data
     }
 
     /**
-     * The same question for every brand the operator runs — what a page
-     * that did not already load a brand list asks. `withoutBrandScope()` is
-     * not needed on `brands` itself: `Brand` is Platform's own root and
-     * carries no brand scope.
+     * The same question for the brands the console request may see — what a
+     * page that did not already load a brand list asks (#370: not every
+     * brand in the database, which crossed operators and ignored a brand
+     * user's one active brand).
      *
      * @return list<self>
      */
-    public static function gapsForAllBrands(CheckoutLegalTexts $checkoutLegalTexts): array
+    public static function gapsInConsoleScope(CheckoutLegalTexts $checkoutLegalTexts, ConsoleScope $scope): array
     {
-        /** @var Collection<int, Brand> $brands */
-        $brands = Brand::query()->orderBy('name')->get(['id', 'name']);
-
-        return self::gapsFor($checkoutLegalTexts, $brands);
+        return self::gapsFor($checkoutLegalTexts, $scope->brands());
     }
 }

@@ -11,6 +11,7 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchConnection;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 
 /**
@@ -167,6 +168,23 @@ trait SettlesAMatch
         }
 
         return count($leaders) === 1 ? $leaders[0] : null;
+    }
+
+    /**
+     * Who won a game-server report: the score line's single leader, else the
+     * winner the server named when it is still one of the match's sides (#429,
+     * R-PF14 (c)). A tie with a named winner can only reach here through the
+     * desk's confirmation or both sides' — the two ways a server report is
+     * settled — so a knockout tie is no longer stuck.
+     */
+    protected function winnerOfServerReport(CompetitionMatch $match, MatchResultReport $report): ?string
+    {
+        $scores = $report->normalisedScores();
+
+        return $this->winnerFromScores($match, $scores)
+            ?? ($report->winner_entrant_id !== null && in_array($report->winner_entrant_id, $this->entrantIdsByPosition($match), true)
+                ? $report->winner_entrant_id
+                : null);
     }
 
     /**

@@ -30,6 +30,10 @@ final class CreateShift
         [$start, $end] = $this->window($event, $input);
 
         return DB::transaction(function () use ($event, $team, $input, $start, $end): Shift {
+            // Shared lock on the team: `DeleteTeam` takes it exclusively, so a
+            // team cannot be deleted under a shift being created on it.
+            Team::withoutBrandScope()->where('brand_id', $team->brand_id)->sharedLock()->findOrFail($team->id);
+
             $shift = new Shift([
                 'team_id' => $team->id,
                 'event_id' => $event->event_id,

@@ -81,6 +81,14 @@ describe('useNotificationInbox', () => {
             documentElement: { lang: 'en' },
         });
         vi.stubGlobal('fetch', fetchMock);
+        // Node's real BroadcastChannel would cross-talk between the tests' modules.
+        vi.stubGlobal(
+            'BroadcastChannel',
+            class {
+                postMessage(): void {}
+                close(): void {}
+            },
+        );
         fetchMock.mockReset();
         echoMock.echo.mockClear();
     });
@@ -374,5 +382,59 @@ describe('useNotificationInbox', () => {
         expect(inbox.failed).toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
         expect(echoMock.echo).not.toHaveBeenCalled();
+    });
+
+    it('tells the other tabs of the account when it archives, on a host without a socket', async () => {
+        const channels: FakeChannel[] = [];
+
+        class FakeChannel {
+            onmessage: (() => void) | null = null;
+            posted: unknown[] = [];
+
+            constructor(public name: string) {
+                channels.push(this);
+            }
+
+            postMessage(message: unknown): void {
+                this.posted.push(message);
+            }
+
+            close(): void {}
+        }
+
+        vi.stubGlobal('BroadcastChannel', FakeChannel);
+        fetchMock.mockResolvedValue(
+            okResponse({ unread: 0, notifications: [notification('a')] }),
+        );
+        const useNotificationInbox = await loadComposable();
+
+        const { inbox, archive } = useNotificationInbox(
+            ref('u1'),
+            ref(null),
+            endpoints,
+        );
+        await vi.waitFor(() => expect(inbox.loaded).toBe(true));
+
+        expect(channels.map((channel) => channel.name)).toEqual([
+            'konventix-inbox-u1',
+        ]);
+
+        await archive('a');
+
+        expect(channels[0].posted).toEqual(['changed']);
+
+        // Another tab says it changed something: the feed is fetched again.
+        fetchMock.mockClear();
+        fetchMock.mockResolvedValue(
+            okResponse({ unread: 0, notifications: [] }),
+        );
+        channels[0].onmessage?.();
+
+        await vi.waitFor(() =>
+            expect(fetchMock).toHaveBeenCalledWith(
+                '/notifications/feed',
+                expect.anything(),
+            ),
+        );
     });
 });

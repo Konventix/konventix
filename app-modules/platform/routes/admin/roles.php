@@ -5,7 +5,8 @@ declare(strict_types=1);
 /*
  * Role-assignment operator-console routes (decision log Round 6 D-BATCH,
  * ADR-0013, ADR-0029). Loaded by the base ModuleServiceProvider from
- * `routes/admin/`, wrapped in `web`, the operator-host guard, `auth`, and
+ * `routes/admin/`, wrapped in `web`, the operator-host guard, `auth`, the
+ * console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and
  * `can:platform.access-admin` — declare bare routes here.
  */
 

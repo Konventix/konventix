@@ -397,9 +397,10 @@ Found on the way and not built. Each one is still true as of #302.
       room-subject contract would remove it). Pings, subscription and refocus
       coalesce into one refetch (1.5 s trailing debounce, aborting the one in
       flight).
-- [ ] Desk inbox: the Chat inbox nav link on the desk shows only for
-      `competition.record-results`; a `community.moderate-community`-only
-      console user opens the page by URL (it admits them) but has no link.
+- [x] Desk inbox: the Chat inbox link on the desk shows for `competition.record-results`
+      or `community.moderate-community` (`DeskPowersData.chatInbox`); the desk
+      page stays closed to a moderator without a desk power, who reaches the inbox
+      from the competitions list ("Chat inbox" row action, `canChatInbox`) (#429).
 - [x] #116 competition and match chats (0.21.0 slice 2): rooms, timeline lines,
       page panels, Next games chat link and unread dot. Bridge, live state and
       desk inbox follow in slices 3–5.

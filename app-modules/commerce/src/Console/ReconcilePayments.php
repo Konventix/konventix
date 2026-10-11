@@ -26,6 +26,7 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
@@ -36,6 +37,7 @@ use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Permissions\PermissionHolders;
+use LogicException;
 use RuntimeException;
 use Throwable;
 
@@ -362,7 +364,13 @@ final class ReconcilePayments extends Command
             SettlementAccount::PROVIDER_STRIPE => $this->reconcileStripePending($payment),
             SettlementAccount::PROVIDER_MOLLIE => $this->reconcileMolliePending($payment),
             SettlementAccount::PROVIDER_UNZER => $this->reconcileUnzerPending($payment),
-            default => null,
+            // Money no PSP holds (ADR-0071): a person books these, and the
+            // query above never selects them.
+            SettlementAccount::PROVIDER_BANK_TRANSFER,
+            SettlementAccount::PROVIDER_ON_SITE => null,
+            // A provider added to the query without an arm fails loudly
+            // (reported per payment) instead of being skipped silently.
+            default => throw new LogicException("No reconcile arm for provider [{$payment->provider}]."),
         };
     }
 
@@ -951,7 +959,7 @@ final class ReconcilePayments extends Command
 
     private function orderNumberShort(Payment $payment): string
     {
-        return strtoupper(substr($payment->order_id, -8));
+        return SettlementInstructions::referenceOf($payment->order_id);
     }
 
     private function accountFor(Payment $payment): ?SettlementAccount

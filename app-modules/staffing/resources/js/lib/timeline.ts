@@ -1,4 +1,4 @@
-import { toLocalDateTimeInput } from '@/lib/datetime';
+import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
 type Team = Konventix.Staffing.Data.RosterTeamData;
@@ -25,6 +25,15 @@ export type Block = {
 };
 
 const DAY = 24 * 60;
+
+/**
+ * Hours past midnight the day's grid keeps visible, so a night shift
+ * (22:00–02:00) can be moved and resized in the timeline without leaving
+ * it. The range never grows by dragging; the editor covers anything longer.
+ */
+export const NIGHT_EXTENSION_HOURS = 6;
+
+const VISIBLE_END = DAY + NIGHT_EXTENSION_HOURS * 60;
 
 /** Whole days from `from` to `to`, both `YYYY-MM-DD`. */
 function daysBetween(from: string, to: string): number {
@@ -59,7 +68,11 @@ export function minutesOnDay(
     return daysBetween(date, day) * DAY + hour * 60 + minute;
 }
 
-/** A shift's window on `date`, clipped to it; null when it misses the day. */
+/**
+ * A shift's window on `date`, clipped to the day plus the night extension;
+ * null when it misses the day. A shift that starts after midnight belongs to
+ * the next day's grid, not to the extension of this one.
+ */
 function clippedWindow(
     shift: Shift,
     date: string,
@@ -72,12 +85,16 @@ function clippedWindow(
         return null;
     }
 
-    return { startMin: Math.max(0, start), endMin: Math.min(DAY, end) };
+    return {
+        startMin: Math.max(0, start),
+        endMin: Math.min(VISIBLE_END, end),
+    };
 }
 
 /**
- * The hours the day's grid spans: 08:00 to midnight at least, widened to
- * the earliest start and the latest end of the shifts on that day.
+ * The hours the day's grid spans: 08:00 to 06:00 the next morning at least
+ * (midnight plus the night extension), widened to the earliest start and the
+ * latest end of the shifts on that day.
  */
 export function hourBounds(
     shifts: readonly Shift[],
@@ -85,7 +102,7 @@ export function hourBounds(
     date: string,
 ): { startHour: number; endHour: number } {
     let startHour = 8;
-    let endHour = 24;
+    let endHour = 24 + NIGHT_EXTENSION_HOURS;
 
     for (const shift of shifts) {
         const window = clippedWindow(shift, date, tz);
@@ -165,19 +182,15 @@ export function snapMinutes(min: number, step = 15): number {
 
 /**
  * A block moved by `deltaMin`, kept inside `[dayStart, dayEnd]` at its own
- * length (never shorter than `minLen`).
+ * length: moving never stretches a short shift.
  */
 export function clampMove(
     block: Block,
     deltaMin: number,
     dayStart: number,
     dayEnd: number,
-    minLen = 30,
 ): { startMin: number; endMin: number } {
-    const length = Math.min(
-        Math.max(block.endMin - block.startMin, minLen),
-        dayEnd - dayStart,
-    );
+    const length = Math.min(block.endMin - block.startMin, dayEnd - dayStart);
     const startMin = Math.min(
         Math.max(block.startMin + deltaMin, dayStart),
         dayEnd - length,
@@ -230,4 +243,101 @@ export function toWallClock(date: string, minutes: number): string {
         `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}` +
         `T${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}:00`
     );
+}
+
+/**
+ * A wall clock (`YYYY-MM-DDTHH:mm[:ss]` in `tz`) that exists: the hour a
+ * spring-forward change skips (02:15 on that Sunday in Berlin) is moved to
+ * the clock reading its instant really has (03:15), the same way the server
+ * resolves it. A clock that exists comes back unchanged.
+ *
+ * The hour that occurs twice when the clocks go back (02:30 on the last
+ * Sunday of October) is kept as typed and means its FIRST occurrence (the
+ * summer-time one): the wall string is what is sent, and the server reads
+ * `Y-m-d\TH:i:s` in the event zone, which PHP resolves to the first
+ * occurrence.
+ */
+export function existingWallClock(wall: string, tz: string): string {
+    const instant = toInstant(wall, tz);
+
+    if (instant === null) {
+        return wall;
+    }
+
+    const real = toLocalDateTimeInput(instant, tz);
+
+    return real === wall.slice(0, 16) ? wall : `${real}:00`;
+}
+
+/**
+ * Minutes of `date` snapped to a clock that exists in `tz`; the minutes of
+ * the displayed day when the wall time is skipped by a DST change.
+ */
+export function existingMinutes(
+    date: string,
+    minutes: number,
+    tz: string,
+): number {
+    const wall = toWallClock(date, minutes);
+    const real = existingWallClock(wall, tz);
+
+    return real === wall
+        ? minutes
+        : minutes + (Date.parse(`${real}Z`) - Date.parse(`${wall}Z`)) / 60_000;
+}
+
+/**
+ * A span in minutes of `date` with both edges on clocks that exist: a start
+ * the spring change skips moves forward and drags the end along by the same
+ * amount (the shift keeps its length); an end in the gap moves alone.
+ */
+export function existingSpan(
+    date: string,
+    startMin: number,
+    endMin: number,
+    tz: string,
+): { startMin: number; endMin: number } {
+    const start = existingMinutes(date, startMin, tz);
+
+    return {
+        startMin: start,
+        endMin: existingMinutes(date, endMin + (start - startMin), tz),
+    };
+}
+
+/**
+ * A shift window (`start`, `end` as wall clocks in `tz`) with both edges on
+ * clocks that exist. When the START falls into the hour a spring change
+ * skips it moves forward, and the end moves by the same amount, so the shift
+ * keeps its length instead of losing the skipped hour; an end that lands in
+ * the gap on its own moves forward alone.
+ */
+export function existingWindow(
+    start: string,
+    end: string,
+    tz: string,
+): { startsAt: string; endsAt: string } {
+    const startsAt = existingWallClock(start, tz);
+    const shift =
+        Date.parse(`${startsAt.slice(0, 16)}:00Z`) -
+        Date.parse(`${start.slice(0, 16)}:00Z`);
+
+    if (shift === 0) {
+        return { startsAt, endsAt: existingWallClock(end, tz) };
+    }
+
+    const moved = new Date(Date.parse(`${end.slice(0, 16)}:00Z`) + shift);
+
+    return {
+        startsAt,
+        endsAt: existingWallClock(`${moved.toISOString().slice(0, 16)}:00`, tz),
+    };
+}
+
+/**
+ * The calendar day a shift starting at `startMin` of `date` belongs to: a
+ * start past midnight (the +1 area of the grid) is the next day's.
+ */
+export function landingDate(date: string, startMin: number): string {
+    return toWallClock(date, startMin).slice(0, 10);
 }

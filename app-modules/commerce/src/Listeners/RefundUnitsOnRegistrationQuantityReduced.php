@@ -17,6 +17,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
@@ -224,7 +225,7 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
         string $gross,
         Throwable $exception,
     ): void {
-        $orderNumberShort = strtoupper(substr($order->id, -8));
+        $orderNumberShort = SettlementInstructions::orderReference($order);
 
         $title = "Erstattung offen: Bestellung {$orderNumberShort}";
         $detail = sprintf(

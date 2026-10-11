@@ -1069,11 +1069,44 @@ files an earlier development build wrote to the media disk (under
 `themes/…` and `{brandId}/themes/…`) are no longer read and may be
 deleted.
 
-**CSP.** Every response carries `style-src 'self' 'unsafe-inline';
-font-src 'self'` (plus the Vite dev server's origin locally) — except
-Pulse, Horizon and Telescope, which load Figtree from fonts.bunny.net. No
-external origin may become a style or font source; an ingress that adds a
-CSP of its own must not contradict this one.
+**CSP (#399).** The application enforces a nonce-based
+Content-Security-Policy on every HTML response; `SecurityHeaders` mints a
+fresh nonce per request and the two inline scripts of the root template and
+every Vite tag carry it. Scripts: `'self'`, the nonce and
+`'wasm-unsafe-eval'` (the door scanner's QR decoder); styles keep
+`'unsafe-inline'` (server-rendered `style` attributes). `img-src` allows any HTTPS host (imported Eventula content and
+markdown embed pictures from anywhere; an image cannot run script, so
+`CSP_EXTRA_IMG_SRC` is only needed for plain-http hosts), and `img-src` and
+`media-src` add the media origin of the request's brand (its own bucket/CDN
+URL from the storage settings, plus the deployment's media disk URL); the
+console adds the origins of the brands the signed-in user may reach. JSON
+answers get `default-src 'none'`. Pulse, Horizon, Telescope and
+`/admin/health` keep only the framing/plugin/base-URI directives (their
+views carry inline scripts). Violations are POSTed to `/csp-report` and
+appear in the log as `csp.violation` (`disposition` `enforce` = blocked by the
+enforced policy, `report` = only measured; directive, blocked-uri,
+document-uri, query strings stripped); the browser console shows them too.
+The endpoint throttles per IP in two buckets (300/min enforced, 30/min
+Report-Only), so a LAN event behind one NAT address cannot starve the
+enforced reports with measurement noise.
+
+*Strict-style measurement:* `CSP_STRICT_STYLE_REPORT=true` (default off) adds
+a second `Content-Security-Policy-Report-Only` header with a nonce-only
+`style-src`, to measure what dropping `'unsafe-inline'` would break. Every
+server-rendered `style` attribute violates it, so only 1 in
+`CSP_STRICT_STYLE_SAMPLE` requests (default 20) carries it. Filter those
+reports out with `disposition=report` (in `CSP_MODE=report-only` every report has that disposition).
+
+*Rollback without a release:* set `CSP_MODE` in the chart values
+(`env`/ConfigMap of the web pods) and restart them.
+`CSP_MODE=report-only` reports the full policy but enforces only the old
+base policy; `CSP_MODE=off` sends only the old base policy (framing,
+plugins, base URI, styles, fonts). `CSP_EXTRA_SCRIPT_SRC`,
+`_STYLE_SRC`, `_IMG_SRC`, `_CONNECT_SRC` and `_FRAME_SRC` append a source
+to one directive when an operator needs a foreign origin. An ingress that
+adds a CSP of its own must not contradict this one. After a deploy, watch
+`csp.violation` for a day on staging; check the door scanner on iOS Safari,
+a PSP checkout redirect, a theme switch and uploaded images.
 
 **Fonts and licences.** The font list accepts WOFF2 files only. Whether a
 font may be served from your brands' domains is a question of its licence,
@@ -1195,13 +1228,17 @@ in the scheduler or web pod); a room already swept has nothing left to
 delete. If the scheduler role was down for days, the next run catches up —
 there is no window it can miss.
 
-One gap to know: a room is closed only by `EventConcluded` or
-`EventCancelled` *while `community` is on for the brand*. A brand that
-switches the module off between opening its wall and closing the event
-leaves that room open, and the sweep never reaches it. `event:replay-details
---with-state` is **not** the repair: it re-emits only the event's *current*
-lifecycle event, which for an archived event is `EventArchived`. Set the
-room's clock by hand from the event's own instant instead:
+A room closes on `EventConcluded` or `EventCancelled` whether or not
+`community` is still on for the brand (#428): a brand that switches the
+module off before its event ends still sees the rooms close, and the sweep
+deletes their contents on schedule. A room whose event ended *before* it was
+first opened (a competition or match room created after the event) is born
+closed; that is intended, so a tournament desk that opens a chat after the
+event ended finds it read-only. To close the rooms of an event that ended
+while this fix was not yet deployed, set the clock by hand from the event's
+own instant (`event:replay-details --with-state` is **not** the repair: it
+re-emits only the event's *current* lifecycle event, which for an archived
+event is `EventArchived`):
 
 ```
 kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("event_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
@@ -1266,10 +1303,24 @@ moderator on somebody else's row (who removed a line, locked a room, placed
 a mute, resolved a report), and deletes their mutes and badges. Online and
 away are never on disk, so there is nothing to erase for them.
 
+**A socket that ignores `leave: true`.** When a heartbeat is refused with
+404 and `leave: true` (the person lost access: admission ended, a roster
+changed, the room closed for them), Konventix's own client unsubscribes from the
+room channel at once. Reverb authorises a private channel only when it is
+subscribed and never again, so a modified client that ignores `leave: true`
+keeps receiving the room's live lines until its socket drops (a reload, a
+deploy, the idle timeout). It receives nothing new through the HTTP endpoints,
+which refuse it. There is deliberately no server-side kick (#428): the lines
+are what the person could read a moment before, and the next reconnect is
+authorised afresh. If a room must be silenced at once, lock it (the desk) or
+restart Reverb.
+
 **What to watch** (Platform dashboard, row "Shoutbox").
 `konventix_community_messages_posted_total{brand}` counts lines accepted.
-`konventix_community_shoutbox_broadcasts_total{brand,outcome}` counts the
-live push of a line or a removal to the room, `sent` or `failed`. A
+`konventix_community_shoutbox_broadcasts_total{brand,kind,outcome}` counts the
+live push of a line or a removal to the room, `sent` or `failed`, by the
+room's kind (`event`, `competition`, `match`; `unknown` for a room that
+vanished). A
 removal made at the desk is pushed with the room brand's Reverb
 credentials, not the admin host's (which has none). A failed push never
 fails the post or the removal — the change is already saved — but an open
@@ -1783,9 +1834,9 @@ lookup or an insert into `community_messages` is recorded without its SQL
 text and bindings (table name and duration only). The chat jobs
 (`HandleHandlerWebhook`, `RelayChatLine`) are queued encrypted, so what the
 Redis recorder, Horizon and `failed_jobs` hold is ciphertext. A failed chat
-job therefore keeps an encrypted payload in `failed_jobs`; Konventix does not
-prune that table, and running `queue:prune-failed` (for example
-`--hours=168`) is an operator decision. Not covered: a log or database
+job therefore keeps an encrypted payload in `failed_jobs`; the scheduler
+prunes that table daily with `queue:prune-failed --hours=336`, so a failed
+job (chat or not) is kept for 14 days. Not covered: a log or database
 snapshot you take yourself, and the match room's own `community_messages`
 rows, which hold the line by design.
 

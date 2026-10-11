@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
+use Konventix\Staffing\Exceptions\RoleNameTaken;
+use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
+use Konventix\Staffing\Exceptions\TeamGone;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -23,6 +28,11 @@ use Konventix\Staffing\Models\Team;
  * Roles are synced to the submission, but never under the people on them: a
  * role cannot shrink below its filled headcount or disappear while held.
  *
+ * A role id that is not a role of the shift is refused (`ShiftRoleGone`), not
+ * re-created as a new role.
+ *
+ * A target team that is gone (deleted meanwhile) is refused with `TeamGone`.
+ *
  * A cancelled shift is refused outright: no version bump, no role changes.
  *
  * `ShiftChanged` fires only for a published, live shift whose time or team
@@ -30,6 +40,7 @@ use Konventix\Staffing\Models\Team;
  */
 final class UpdateShift
 {
+    use AnnouncesAfterCommit;
     use ResolvesShiftWindow;
 
     public function handle(Shift $shift, ShiftInput $input, int $expectedVersion): Shift
@@ -52,10 +63,15 @@ final class UpdateShift
                 throw ShiftVersionConflict::for($locked->id, $expectedVersion, $locked->version);
             }
 
+            // Shared lock, like `CreateShift`: `DeleteTeam` takes the team
+            // exclusively, so the move waits for it and then finds the team gone
+            // (a clean refusal) instead of failing on the foreign key.
             $team = Team::withoutBrandScope()
                 ->where('brand_id', $locked->brand_id)
                 ->where('event_id', $locked->event_id)
-                ->findOrFail($input->teamId);
+                ->whereKey($input->teamId)
+                ->sharedLock()
+                ->first() ?? throw TeamGone::for($input->teamId);
 
             $this->syncRoles($locked, $input);
 
@@ -72,7 +88,7 @@ final class UpdateShift
             ])->save();
 
             if ($timeOrTeamChanged && $locked->isPublished()) {
-                $event = new ShiftChanged(
+                $this->announce(new ShiftChanged(
                     shiftId: $locked->id,
                     teamId: $team->id,
                     eventId: $locked->event_id,
@@ -80,11 +96,7 @@ final class UpdateShift
                     startsAt: $start->toIso8601String(),
                     endsAt: $end->toIso8601String(),
                     changedAt: now()->toIso8601String(),
-                );
-
-                DB::afterCommit(static function () use ($event): void {
-                    event($event);
-                });
+                ));
             }
 
             return $locked->refresh();
@@ -98,6 +110,19 @@ final class UpdateShift
      */
     private function syncRoles(Shift $shift, ShiftInput $input): void
     {
+        try {
+            $this->writeRoles($shift, $input);
+        } catch (QueryException $e) {
+            if (str_contains($e->getMessage(), RoleNameTaken::CONSTRAINT)) {
+                throw RoleNameTaken::onShift($shift->id);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function writeRoles(Shift $shift, ShiftInput $input): void
+    {
         $existing = ShiftRole::withoutBrandScope()
             ->where('brand_id', $shift->brand_id)
             ->where('shift_id', $shift->id)
@@ -107,9 +132,15 @@ final class UpdateShift
 
         $submittedIds = [];
         foreach ($input->roles as $role) {
-            if ($role->id !== null) {
-                $submittedIds[] = $role->id;
+            if ($role->id === null) {
+                continue;
             }
+
+            if (! $existing->has($role->id)) {
+                throw ShiftRoleGone::for($role->id);
+            }
+
+            $submittedIds[] = $role->id;
         }
 
         foreach ($existing as $row) {

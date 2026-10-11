@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\DisconnectSettlementAccount;
 use Konventix\Commerce\Actions\ExpireCarts;
@@ -26,6 +28,13 @@ use Konventix\Messaging\Data\MailSettingsData;
  * payer-facing deadline is the transfer's due day (or none), and the
  * reconcile sweep never asks a PSP about money no PSP holds.
  */
+// The race tests register `Order::retrieved` hooks; drop them so no later
+// test in the process inherits one (only the `retrieved` event, never the
+// model's own `creating` hooks).
+afterEach(function (): void {
+    Event::forget('eloquent.retrieved: '.Order::class);
+});
+
 beforeEach(function (): void {
     $this->travelTo(Carbon::parse('2026-09-28 12:00:00'));
 });
@@ -131,14 +140,79 @@ it('expires a stray deferred row when another payment settles the order', functi
 });
 
 it('never asks a provider about a deferred payment in the reconcile sweep', function (): void {
+    // An `external_id` on the row, so only the provider decides: without it
+    // the query's own `whereNotNull('external_id')` would keep the row out
+    // and this could never fail. Any PSP call would be a stray request.
     $this->withBrand();
-    $order = Order::factory()->create(['status' => OrderStatus::Pending]);
-    $payment = deferredPendingPayment($order);
-    $payment->forceFill(['created_at' => now()->subHour()])->save();
+    $payments = [];
+    Http::preventStrayRequests();
+    Http::fake();
+
+    foreach ([SettlementAccount::PROVIDER_BANK_TRANSFER, SettlementAccount::PROVIDER_ON_SITE] as $provider) {
+        $order = Order::factory()->create(['status' => OrderStatus::Pending]);
+        $payment = deferredPendingPayment($order, $provider);
+        $payment->forceFill(['created_at' => now()->subHour(), 'external_id' => 'ext_'.$provider])->save();
+        $payments[] = $payment;
+    }
 
     $this->artisan('commerce:reconcile-payments', ['--pending' => true])->assertSuccessful();
 
-    expect($payment->fresh()->status)->toBe(PaymentStatus::Pending);
+    Http::assertNothingSent();
+
+    foreach ($payments as $payment) {
+        expect($payment->fresh()->status)->toBe(PaymentStatus::Pending);
+    }
+});
+
+it('re-checks under the lock that the registration order was not moved to a transfer after the query', function (): void {
+    $this->withBrand();
+
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'settles_type' => 'registration', 'settles_id' => (string) Str::ulid()]);
+    $order->forceFill(['created_at' => now()->subHours(2)])->save();
+
+    // The payer picks a transfer after the sweep read the order and before
+    // it locks it: the hydration is the moment between the two.
+    $armed = true;
+    Order::retrieved(function (Order $retrieved) use (&$armed, $order): void {
+        if ($armed && $retrieved->id === $order->id) {
+            $armed = false;
+            deferredPendingPayment($retrieved);
+        }
+    });
+
+    try {
+        expect(app(ExpireRegistrationOrders::class)->handle())->toBe(0);
+    } finally {
+        $armed = false;
+    }
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('re-checks under the lock that the cart order was not moved to a door payment after the query', function (): void {
+    $this->withBrand();
+
+    $cart = Cart::factory()->create();
+    CartLine::factory()->forCart($cart)->registration()->create();
+    $order = Order::factory()->settles('cart', $cart->id)->create(['status' => OrderStatus::Pending]);
+    $cart->forceFill(['status' => CartStatus::CheckedOut, 'checked_out_order_id' => $order->id, 'expires_at' => now()->subMinute()])->save();
+
+    $armed = true;
+    Order::retrieved(function (Order $retrieved) use (&$armed, $order): void {
+        if ($armed && $retrieved->id === $order->id) {
+            $armed = false;
+            deferredPendingPayment($retrieved, SettlementAccount::PROVIDER_ON_SITE);
+        }
+    });
+
+    try {
+        expect(app(ExpireCarts::class)->handle())->toBe(0);
+    } finally {
+        $armed = false;
+    }
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Pending)
+        ->and($cart->fresh()->status)->toBe(CartStatus::CheckedOut);
 });
 
 it('never sweeps an order that awaits a deferred settlement even with an older hosted row', function (): void {

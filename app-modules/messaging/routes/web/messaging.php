@@ -7,6 +7,10 @@ use Konventix\Messaging\Http\Controllers\NotificationPreferencesController;
 use Konventix\Messaging\Http\Controllers\NotificationsController;
 use Konventix\Messaging\Http\Controllers\PushSubscriptionsController;
 
+// These run on the admin host too, outside `routes/admin/` and so without
+// `ResolveConsoleScope`. They are bound to the signed-in user's own rows, not
+// to a brand or operator: nothing here widens or narrows with the console
+// scope, so there is nothing to leak (#370, ruled won't fix).
 Route::middleware(['auth'])->group(function (): void {
     // The preferences page lives with the account's other settings pages;
     // Identity links here — the rows live in Messaging (ADR-0041,

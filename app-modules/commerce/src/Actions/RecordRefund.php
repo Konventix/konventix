@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
+use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderLineCancelled;
@@ -20,6 +21,7 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -132,6 +134,7 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
     public function __construct(
         private readonly IssueCreditNote $issueCreditNote,
         private readonly RecordOwnRefund $recordOwnRefund,
+        private readonly ReleaseOrderStock $releaseOrderStock,
     ) {}
 
     /**
@@ -147,6 +150,7 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
      * nothing for the operator to act on.
      *
      * @param  list<CreditNoteLineSelectionData>|null  $creditLines  D-0.8.2-1's line-and-quantity selection.
+     * @param  list<StockReleaseSelectionData>|null  $stockReleases  #190: product lines the operator says were not handed out.
      */
     public function handle(
         Order $order,
@@ -159,8 +163,10 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
         ?string $amountNet = null,
         ?string $amountTax = null,
         ?array $creditLines = null,
+        ?array $stockReleases = null,
+        ?string $actorUserId = null,
     ): Order {
-        return DB::transaction(function () use ($order, $reasonCode, $reasonNote, $amount, $payment, $providerReference, $reductionKey, $amountNet, $amountTax, $creditLines): Order {
+        return DB::transaction(function () use ($order, $reasonCode, $reasonNote, $amount, $payment, $providerReference, $reductionKey, $amountNet, $amountTax, $creditLines, $stockReleases, $actorUserId): Order {
             // **The order row is the claim** (blocker 1), and it is the
             // first lock every money path takes (`LocksMoneyRowsInOneOrder`). Everything below
             // writes paperwork that cannot be taken back — a credit note is
@@ -181,6 +187,8 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
             $locked = $this->lockOrder((string) $order->getKey());
 
             if ($locked === null || $locked->status !== OrderStatus::Paid) {
+                $this->keepStockPickVisible($locked, $stockReleases);
+
                 Log::warning('The refund\'s domain leg was already recorded by whoever got the order first; nothing further written (blocker 1).', [
                     'order_id' => $order->id,
                     'brand_id' => $order->brand_id,
@@ -215,6 +223,8 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
             // the same `re_…` the loser stops here rather than at the order
             // lock, so nothing is written at all.
             if (! $this->claimTheRefund($order, $payment, $providerReference, $amount)) {
+                $this->keepStockPickVisible($order, $stockReleases);
+
                 Log::warning('The provider announced this refund before it was recorded here; its own notification owns the credit note (#247).', [
                     'order_id' => $order->id,
                     'brand_id' => $order->brand_id,
@@ -275,6 +285,22 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
                 $order->forceFill(['status' => OrderStatus::Refunded])->save();
             }
 
+            // #190: stock goes back only for the product lines the operator
+            // named as not handed out; a refund names none by default.
+            // Lenient under the lock: the provider has already moved the
+            // money, so a pick that is stale by now (a parallel partial took
+            // the units) is clamped, never thrown.
+            if ($stockReleases !== null && $stockReleases !== []) {
+                $this->releaseOrderStock->release($order, $stockReleases, $actorUserId);
+            }
+
+            // A refunded order whose goods are not all back keeps the
+            // "stock not released" note, so the order page can offer the
+            // late "Return to stock".
+            if ($order->status === OrderStatus::Refunded) {
+                $this->releaseOrderStock->syncNote($order);
+            }
+
             $refundedAt = now()->toIso8601String();
 
             /** @var list<object> $events */
@@ -310,6 +336,31 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
 
             return $order->refresh();
         });
+    }
+
+    /**
+     * #190: the operator ticked lines as "not handed out yet", but this call
+     * recorded nothing (the order was already refunded or cancelled by whoever
+     * got there first). The pick is not applied — a replay must not release
+     * twice — so the order keeps its "stock not released" note and the log
+     * says why; the operator can still use "Return to stock".
+     *
+     * @param  list<StockReleaseSelectionData>|null  $stockReleases
+     */
+    private function keepStockPickVisible(?Order $order, ?array $stockReleases): void
+    {
+        if ($order === null || $stockReleases === null || $stockReleases === []) {
+            return;
+        }
+
+        Log::warning('A stock release was requested with a refund that was already recorded elsewhere; nothing put back (#190).', [
+            'order_id' => $order->id,
+            'order_status' => $order->status->value,
+        ]);
+
+        if (in_array($order->status, [OrderStatus::Refunded, OrderStatus::Cancelled], true)) {
+            $this->releaseOrderStock->syncNote($order);
+        }
     }
 
     /**

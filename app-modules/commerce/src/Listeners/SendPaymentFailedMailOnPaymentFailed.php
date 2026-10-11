@@ -8,13 +8,13 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Data\PaymentFailedMailData;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Platform\Brands\BrandUrl;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
 
@@ -43,7 +43,7 @@ final class SendPaymentFailedMailOnPaymentFailed
 {
     public function __construct(
         private readonly SendMessage $sendMessage,
-        private readonly BrandUrl $brandUrl,
+        private readonly PayerUrls $payerUrls,
         // One instance per class, not one per formatted value: the service
         // memoises the operator's chosen formats (review finding 6).
         private readonly OperatorDateTimeFormat $dates,
@@ -87,20 +87,20 @@ final class SendPaymentFailedMailOnPaymentFailed
         // The order's own page (Task 9 of the 2026-09-21 bugfix round): the
         // mail is about this order, so both the retry fallback and the
         // order link land on it rather than on the list.
-        $orderUrl = $this->absoluteUrl($event->brandId, 'commerce.mine.show', ['order' => $order->id]);
+        $orderUrl = $this->payerUrls->route($event->brandId, 'commerce.mine.show', ['order' => $order->id]);
 
         $retryUrl = $link === null
             ? $orderUrl
-            : $this->absoluteUrl($event->brandId, $link['route'], $link['parameters']);
+            : $this->payerUrls->route($event->brandId, $link['route'], $link['parameters']);
 
         $this->sendMessage->handle(new SendMessageRequest(
             recipientId: $order->payer_user_id,
             templateKey: 'commerce.payment-failed',
             payload: new PaymentFailedMailData(
-                orderNumberShort: strtoupper(substr($order->id, -8)),
+                orderNumberShort: SettlementInstructions::orderReference($order),
                 reason: $this->reasonSentence($event->reasonCode),
                 retryUrl: $retryUrl,
-                ordersUrl: $this->absoluteUrl($event->brandId, 'commerce.mine.index'),
+                ordersUrl: $this->payerUrls->route($event->brandId, 'commerce.mine.index'),
                 orderUrl: $orderUrl,
                 // #131, whole-branch review finding 2: the retry link is
                 // worth nothing if the payer does not know it has a
@@ -138,18 +138,5 @@ final class SendPaymentFailedMailOnPaymentFailed
             'canceled' => 'Die Zahlung wurde abgebrochen.',
             default => 'Die Zahlung konnte nicht abgeschlossen werden.',
         };
-    }
-
-    /**
-     * @param  array<string, string>  $parameters
-     */
-    private function absoluteUrl(string $brandId, string $routeName, array $parameters = []): string
-    {
-        $brand = Brand::query()->find($brandId);
-        $base = $brand === null ? null : $this->brandUrl->baseFor($brand);
-
-        return $base === null
-            ? route($routeName, $parameters, absolute: true)
-            : rtrim($base, '/').route($routeName, $parameters, absolute: false);
     }
 }

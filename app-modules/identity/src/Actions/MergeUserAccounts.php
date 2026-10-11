@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Identity\Actions;
 
 use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Enums\AccountState;
+use Konventix\Identity\Events\AccountMergeAborted;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Mail\AuthMailer;
 use Konventix\Identity\Models\Passkey;
@@ -90,11 +92,7 @@ final class MergeUserAccounts
      */
     public function handle(User $survivor, string $otherEmail, User $performedBy): AccountMergeReport
     {
-        $report = new AccountMergeReport;
-
-        $closed = $this->collecting($report, fn (): User => DB::transaction(
-            fn (): User => $this->merge($survivor, $otherEmail, $performedBy),
-        ));
+        [$report, $closed] = $this->mergeOnce($survivor, $otherEmail, $performedBy);
 
         // The closed account must not stay signed in: every session it still
         // has would act as an empty `Merged` user, and whatever it wrote
@@ -127,11 +125,65 @@ final class MergeUserAccounts
 
         try {
             $this->collecting($report, fn (): User => $this->merge($survivor, $otherEmail, $performedBy));
+        } catch (UniqueConstraintViolationException) {
+            throw $this->concurrentWrite();
         } finally {
             DB::rollBack();
         }
 
         return $report;
+    }
+
+    /**
+     * The merge transaction, run again once when a concurrent write for the
+     * surviving account hits a unique index between a listener's conflict
+     * check and its update (#432). On PostgreSQL a failed statement poisons
+     * the transaction, so the catch sits outside it: the whole attempt has
+     * rolled back and the second one sees the other write and resolves it as
+     * a conflict. A second failure aborts with a readable message and an
+     * audit entry; nothing was moved either time.
+     *
+     * @return array{0: AccountMergeReport, 1: User}
+     *
+     * @throws ValidationException
+     */
+    private function mergeOnce(User $survivor, string $otherEmail, User $performedBy): array
+    {
+        for ($attempt = 1; ; $attempt++) {
+            $report = new AccountMergeReport;
+
+            try {
+                $closed = $this->collecting($report, fn (): User => DB::transaction(
+                    fn (): User => $this->merge($survivor, $otherEmail, $performedBy),
+                ));
+
+                return [$report, $closed];
+            } catch (UniqueConstraintViolationException $exception) {
+                if ($attempt === 1) {
+                    continue;
+                }
+
+                report($exception);
+
+                $other = User::query()->where('email', $otherEmail)->first();
+
+                event(new AccountMergeAborted(
+                    survivingUserId: $survivor->getKey(),
+                    mergedUserId: $other?->getKey(),
+                    performedByUserId: $performedBy->getKey(),
+                    reason: 'unique_violation',
+                ));
+
+                throw $this->concurrentWrite();
+            }
+        }
+    }
+
+    private function concurrentWrite(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'email' => [__('One of the accounts changed while it was being merged. Nothing was moved - try again.')],
+        ]);
     }
 
     /**
@@ -232,12 +284,19 @@ final class MergeUserAccounts
             'two_factor_confirmed_at' => null,
         ])->save();
 
+        $report = app(AccountMergeReport::class);
+        $report->beginListeners();
+
         event(new AccountsMerged(
             survivingUserId: $survivor->getKey(),
             mergedUserId: $other->getKey(),
             performedByUserId: $performedBy->getKey(),
             mergedAt: now()->toIso8601String(),
         ));
+
+        // What waited for every module's listener (the crew badge behind a
+        // shift that stays on the closed account), still in the transaction.
+        $report->finishListeners();
 
         return $other;
     }

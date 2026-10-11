@@ -54,6 +54,7 @@ final class EscalateServerResults
     {
         $candidates = MatchResultReport::withoutBrandScope()
             ->where('source', ReportSource::GameServer->value)
+            ->whereNull('superseded_at')
             ->whereNull('escalated_at')
             ->where('created_at', '<=', $now->copy()->subMinute())
             ->orderBy('created_at')

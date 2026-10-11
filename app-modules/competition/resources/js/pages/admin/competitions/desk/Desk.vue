@@ -118,7 +118,7 @@ const stage = computed(() => props.desk.stage);
                 >{{ $t('Check-in desk') }}</Link
             >
             <Link
-                v-if="props.desk.powers.recordResults"
+                v-if="props.desk.powers.chatInbox"
                 :href="chatInbox(props.desk.competitionId).url"
                 class="underline underline-offset-4 hover:text-accent"
                 >{{ $t('Chat inbox') }}</Link
@@ -179,9 +179,7 @@ const stage = computed(() => props.desk.stage);
             />
 
             <ServerResultQueue
-                v-if="
-                    !stage.isLeaderboard && props.desk.serverResults.length > 0
-                "
+                v-if="props.desk.serverResults.length > 0"
                 :results="props.desk.serverResults"
                 :matches="props.desk.matches"
                 :can-record="props.desk.powers.recordResults"

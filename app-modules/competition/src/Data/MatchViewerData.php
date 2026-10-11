@@ -36,5 +36,7 @@ final class MatchViewerData extends Data
         public readonly bool $canConfirmServer = false,
         /** The pending game-server result is the desk's to confirm now (spec A8): the sides may dispute it or report their own. */
         public readonly bool $serverReportWithDesk = false,
+        /** The team the game server named as winner, null when it named none: a tied knockout score is settled by it, so the sides see it before they confirm (review S3b). */
+        public readonly ?string $serverReportWinnerName = null,
     ) {}
 }

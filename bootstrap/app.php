@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\CspReportController;
 use App\Http\Middleware\AssignCorrelationId;
 use App\Http\Middleware\AssignRequestContext;
 use App\Http\Middleware\HandleAppearance;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Extensibility\Http\Problems\ProblemRenderer;
+use Konventix\Identity\Http\Middleware\EnsureAccountIsActive;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -33,6 +35,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\OperatorContext;
 use Sentry\Laravel\Integration;
 use Spatie\Health\Http\Controllers\HealthCheckJsonResultsController;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -53,6 +56,13 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('health-json', HealthCheckJsonResultsController::class)
                 ->middleware(VerifyHealthSecret::class)
                 ->name('health.json');
+
+            // CSP violation reports (#399). Outside the `web` group on
+            // purpose: a browser posts them without a session or a CSRF
+            // token, from any brand or console host.
+            Route::post('csp-report', CspReportController::class)
+                ->middleware('throttle:csp-report')
+                ->name('csp.report');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -107,6 +117,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            // A locked or merged account's live session ends here (#432).
+            EnsureAccountIsActive::class,
             // Locale before Inertia shares it (ADR-0068).
             SetRequestLocale::class,
             HandleAppearance::class,
@@ -125,6 +137,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(
             before: AuthenticatesRequests::class,
             prepend: EnsureOperatorHost::class,
+        );
+
+        // A locked or merged account's session must end before `auth` reads
+        // it; without a priority slot the sorter runs `Authenticate` first
+        // (#432). The web group above carries it.
+        $middleware->prependToPriorityList(
+            before: AuthenticatesRequests::class,
+            prepend: EnsureAccountIsActive::class,
         );
 
         // The entrance device API marks every answer `no-store`, including
@@ -202,7 +222,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // The console's own 403 (#163): a brand-role or role-less account on
         // the admin host gets a page that says what to do, not Laravel's
         // bare error. Brand hosts keep the framework page.
-        $exceptions->render(function (Throwable $e, Request $request) {
+        $exceptions->render(function (Throwable $e, Request $request): ?SymfonyResponse {
             $is403 = $e instanceof AuthorizationException
                 || ($e instanceof HttpExceptionInterface && $e->getStatusCode() === 403);
 

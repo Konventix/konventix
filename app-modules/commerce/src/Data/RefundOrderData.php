@@ -66,7 +66,25 @@ final class RefundOrderData extends Data
          */
         #[Nullable, ArrayType, Max(100), DataCollectionOf(CreditNoteLineSelectionData::class)]
         public readonly array $lines = [],
+
+        /**
+         * #190: product lines whose units were not handed out yet and go
+         * back to stock with this refund. Empty (the default) releases
+         * nothing: a paid order's goods may already be with the buyer.
+         *
+         * @var list<StockReleaseSelectionData>
+         */
+        #[Nullable, ArrayType, Max(100), DataCollectionOf(StockReleaseSelectionData::class)]
+        public readonly array $stockReleases = [],
     ) {}
+
+    /**
+     * @return list<StockReleaseSelectionData>|null
+     */
+    public function stockReleaseLines(): ?array
+    {
+        return $this->stockReleases === [] ? null : $this->stockReleases;
+    }
 
     /**
      * Null rather than `[]` for the Actions below, which read "no selection"

@@ -112,10 +112,10 @@ async function onCancel(): Promise<void> {
             class="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 text-left hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             :class="coverageTone(shift.coverage)"
             :aria-expanded="expanded"
-            :aria-controls="panelId"
+            :aria-controls="expanded ? panelId : undefined"
             @click="expanded = !expanded"
         >
-            <span class="w-28 shrink-0 font-mono text-sm tabular-nums">
+            <span class="min-w-28 shrink-0 font-mono text-sm tabular-nums">
                 {{
                     formatRange(
                         shift.startsAt,

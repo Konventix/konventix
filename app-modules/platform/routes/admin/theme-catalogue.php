@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * The operator's theme catalogue (ADR-0074, D-THM-04). Loaded by the base
  * ModuleServiceProvider from `routes/admin/`, already wrapped in `web`, the
- * operator-host guard, `auth` and `can:platform.access-admin` — declare
+ * operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare
  * bare routes here. The capability (platform.manage-theme-catalogue) is
  * checked in the controller.
  *

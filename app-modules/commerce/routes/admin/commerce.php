@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Commerce's operator-console routes (ADR-0029). Loaded by the base
  * ModuleServiceProvider from `routes/admin/`, wrapped in `web`, the
- * operator-host guard, `auth`, and `can:platform.access-admin` — declare bare
+ * operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare bare
  * routes here, never re-apply those.
  */
 
@@ -62,6 +62,8 @@ Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPaymen
 // never came back (ADR-0057 point 4) — the deadline sweep does the same
 // thing automatically, this lets the operator do it earlier.
 Route::post('/orders/{order}/cancel-reversed', [OrderAdminController::class, 'cancelReversed'])->name('admin.orders.cancel-reversed');
+// #190: put the product lines of a cancelled or refunded paid order back into stock.
+Route::post('/orders/{order}/return-stock', [OrderAdminController::class, 'returnStock'])->name('admin.orders.return-stock');
 // #442: the operator gives up an unpaid transfer or door-payment order.
 // #359: the operator's reminder (once per day) and a later transfer due day.
 Route::post('/orders/{order}/remind', [OrderAdminController::class, 'remindPayment'])->name('admin.orders.remind');

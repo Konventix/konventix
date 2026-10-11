@@ -213,3 +213,112 @@ it('404s a brand user opening an account with no tie to the active brand, and hi
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('memberships', fn ($rows): bool => collect($rows)->pluck('brand')->all() === ['Alpha']));
 });
+
+it('404s a brand user writing to an account with no tie to the active brand', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'uw-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'uw-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users', 'identity.manage-users', 'identity.lock-user', 'identity.unlock-user']);
+
+    $stranger = User::factory()->create(['name' => 'Stranger']);
+    BrandMembership::factory()->create(['user_id' => $stranger->getKey(), 'brand_id' => $b->getKey()]);
+
+    $member = User::factory()->create(['name' => 'Member']);
+    BrandMembership::factory()->create(['user_id' => $member->getKey(), 'brand_id' => $a->getKey()]);
+
+    $base = 'http://admin.useredit.test/admin/users/';
+    $payload = ['name' => 'Renamed', 'email' => $stranger->email, 'locale' => 'en', 'timezone' => 'Europe/Berlin'];
+
+    $this->actingAs($console);
+    $this->put($base.$stranger->getKey(), $payload)->assertNotFound();
+    $this->post($base.$stranger->getKey().'/lock', ['reason' => 'nope'])->assertNotFound();
+    $this->post($base.$stranger->getKey().'/unlock')->assertNotFound();
+    $this->post($base.$stranger->getKey().'/merge/preview', ['email' => $member->email])->assertNotFound();
+    $this->post($base.$stranger->getKey().'/merge', ['email' => $member->email])->assertNotFound();
+
+    expect($stranger->refresh()->name)->toBe('Stranger')
+        ->and($stranger->state)->toBe(AccountState::Active);
+
+    // A member of the active brand is still reachable.
+    $this->post($base.$member->getKey().'/lock', ['reason' => 'abuse'])->assertRedirect();
+    expect($member->refresh()->state)->toBe(AccountState::Locked);
+});
+
+it('refuses a merge or preview that would close an account outside the brand user\'s reach', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'uc-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'uc-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users', 'identity.manage-users']);
+
+    $survivor = User::factory()->create();
+    BrandMembership::factory()->create(['user_id' => $survivor->getKey(), 'brand_id' => $a->getKey()]);
+    $outsider = User::factory()->create();
+    BrandMembership::factory()->create(['user_id' => $outsider->getKey(), 'brand_id' => $b->getKey()]);
+
+    $base = 'http://admin.useredit.test/admin/users/'.$survivor->getKey();
+
+    $this->actingAs($console);
+    $this->post($base.'/merge/preview', ['email' => $outsider->email])->assertSessionHasErrors('email');
+    $this->post($base.'/merge', ['email' => $outsider->email])->assertSessionHasErrors('email');
+
+    expect($outsider->refresh()->state)->toBe(AccountState::Active);
+});
+
+it('lets a brand user open an account tied to the active brand only through a role, and shows just that role', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'ur-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'ur-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+
+    // No membership anywhere: the only tie is a role on Alpha (and one on Beta).
+    $roleHolder = User::factory()->create();
+    brandConsoleUser($a, ['platform.access-admin'], $roleHolder);
+    brandConsoleUser($b, ['platform.access-admin'], $roleHolder);
+    expect(BrandMembership::withoutBrandScope()->where('user_id', $roleHolder->getKey())->exists())->toBeFalse();
+
+    $this->actingAs($console)
+        ->get("http://admin.useredit.test/admin/users/{$roleHolder->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('memberships', [])
+            ->where('roles', fn ($roles): bool => collect($roles)->pluck('brand')->unique()->values()->all() === ['Alpha']));
+});
+
+it('404s an operator user on an account known only to another operator, for every write and for merge', function (): void {
+    $admin = userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $own = Brand::factory()->for($operator)->create(['slug' => 'uo-own']);
+    $foreignBrand = Brand::factory()->for(Operator::factory()->create())->create(['slug' => 'uo-foreign']);
+
+    $foreigner = User::factory()->create(['name' => 'Foreigner']);
+    BrandMembership::factory()->create(['user_id' => $foreigner->getKey(), 'brand_id' => $foreignBrand->getKey()]);
+
+    $ours = User::factory()->create(['name' => 'Ours']);
+    BrandMembership::factory()->create(['user_id' => $ours->getKey(), 'brand_id' => $own->getKey()]);
+
+    $base = 'http://admin.useredit.test/admin/users/';
+    $payload = ['name' => 'Renamed', 'email' => $foreigner->email, 'locale' => 'en', 'timezone' => 'Europe/Berlin'];
+
+    $this->actingAs($admin);
+    $this->get($base.$foreigner->getKey().'/edit')->assertNotFound();
+    $this->put($base.$foreigner->getKey(), $payload)->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/lock', ['reason' => 'nope'])->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/unlock')->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/merge/preview', ['email' => $ours->email])->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/merge', ['email' => $ours->email])->assertNotFound();
+
+    // Naming the foreign account as the one to close answers like an unknown address.
+    $this->post($base.$ours->getKey().'/merge/preview', ['email' => $foreigner->email])->assertSessionHasErrors('email');
+    $this->post($base.$ours->getKey().'/merge', ['email' => $foreigner->email])->assertSessionHasErrors('email');
+
+    expect($foreigner->refresh()->name)->toBe('Foreigner')
+        ->and($foreigner->state)->toBe(AccountState::Active);
+
+    // Own accounts, and a member of both operators, stay reachable.
+    BrandMembership::factory()->create(['user_id' => $foreigner->getKey(), 'brand_id' => $own->getKey()]);
+    $this->post($base.$ours->getKey().'/lock', ['reason' => 'abuse'])->assertRedirect();
+    $this->get($base.$foreigner->getKey().'/edit')->assertOk();
+});

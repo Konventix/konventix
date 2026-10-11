@@ -30,6 +30,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property array<string, string> $variants
  * @property MediaAccess $access
  * @property CarbonImmutable|null $variants_generated_at
+ * @property CarbonImmutable|null $legacy_keys_checked_at
  * @property string|null $uploaded_by_user_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -70,6 +71,7 @@ class MediaItem extends Model
             'variants' => 'array',
             'access' => MediaAccess::class,
             'variants_generated_at' => 'datetime',
+            'legacy_keys_checked_at' => 'datetime',
         ];
     }
 

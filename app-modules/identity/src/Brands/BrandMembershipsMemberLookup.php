@@ -24,6 +24,20 @@ use Konventix\Platform\Brands\BrandMemberLookup;
  */
 final class BrandMembershipsMemberLookup implements BrandMemberLookup
 {
+    public function memberBrandIds(string $userId, array $brandIds): array
+    {
+        // Every scope off, not just the brand hatch: on the admin host the hatch
+        // narrows a brand-role moderator to their active brand, which would cut
+        // "known to the moderator's operator" (#431) down to one brand. The
+        // caller names the brands it means.
+        return array_values(BrandMembership::withoutGlobalScopes()
+            ->where('user_id', $userId)
+            ->whereIn('brand_id', $brandIds)
+            ->pluck('brand_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
     public function userIdsOf(string $brandId, ?CarbonInterface $joinedBy = null): array
     {
         return array_values(BrandMembership::withoutBrandScope()

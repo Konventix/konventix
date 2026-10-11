@@ -28,15 +28,11 @@ import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
-import {
-    billingAddress,
-    cancelReversed,
-    cancelUnpaid,
-    remind,
-} from '@/routes/admin/orders';
+import { billingAddress, cancelUnpaid, remind } from '@/routes/admin/orders';
 import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
 import ExtendDeadlineDialog from '../../../components/admin/ExtendDeadlineDialog.vue';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
+import OrderStockDialog from '../../../components/admin/OrderStockDialog.vue';
 import {
     legacySourceLabel,
     orderStatusLabel,
@@ -86,6 +82,8 @@ type Props = {
         /** The transfer's due day (Y-m-d), and when the payer was last reminded. */
         settlementDueOn: string | null;
         remindedAt: string | null;
+        /** #190: the sweep left product stock alone; check what was handed out. */
+        stockNote: string | null;
         paidAt: string | null;
         createdAt: string | null;
         /** #4: §14 Abs. 4 UStG applies above GermanVat's small-amount ceiling. */
@@ -157,6 +155,13 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+/** A payment's recorded failure reason; only the app's own codes get a label. */
+function failureReasonLabel(reason: string): string {
+    return reason === 'superseded'
+        ? trans('Replaced by another way to pay')
+        : reason;
+}
 
 function statusVariant(
     status: string,
@@ -258,25 +263,19 @@ function sendReminder(): void {
  * themed `useConfirm()` dialog the products page uses for its own
  * destructive action (`products/Edit.vue`).
  */
-async function submitCancelReversed(): Promise<void> {
-    if (
-        !(await ask({
-            title: trans(
-                'Cancel this order? Where an invoice exists it will be credited, and the reversed payment will no longer be chased.',
-            ),
-            confirmLabel: trans('Cancel order'),
-            destructive: true,
-        }))
-    ) {
-        return;
-    }
+const stockDialog = ref<'cancel' | 'return' | null>(null);
 
-    router.post(
-        cancelReversed(props.order.id).url,
-        {},
-        { preserveScroll: true },
-    );
-}
+/**
+ * #190: a cancelled or refunded paid order that still carries the "stock not
+ * released" note can have its product lines put back later.
+ */
+const canReturnStock = computed(
+    () =>
+        props.order.legacy === null &&
+        props.order.stockNote !== null &&
+        (props.order.status === 'cancelled' ||
+            props.order.status === 'refunded'),
+);
 
 async function submitCancelUnpaid(): Promise<void> {
     if (
@@ -372,6 +371,13 @@ const refundOpen = ref(false);
                         : $t('Refund order')
                 }}
             </Button>
+            <Button
+                v-if="canReturnStock"
+                variant="outline"
+                @click="stockDialog = 'return'"
+            >
+                {{ $t('Return to stock') }}
+            </Button>
             <Button v-if="canRemind" variant="outline" @click="sendReminder">
                 {{ $t('Send reminder') }}
             </Button>
@@ -393,12 +399,18 @@ const refundOpen = ref(false);
             <Button
                 v-if="!order.legacy && order.status === 'payment_reversed'"
                 variant="ghost"
-                @click="submitCancelReversed"
+                @click="stockDialog = 'cancel'"
             >
                 <XCircle class="size-4 text-danger" />
                 {{ $t('Cancel order') }}
             </Button>
         </AdminPageHeader>
+
+        <Alert v-if="order.stockNote">
+            <AlertCircle class="size-4" />
+            <AlertTitle>{{ $t('Stock') }}</AlertTitle>
+            <AlertDescription>{{ order.stockNote }}</AlertDescription>
+        </Alert>
 
         <p v-if="order.remindedAt" class="text-sm text-text-muted">
             {{
@@ -443,6 +455,16 @@ const refundOpen = ref(false);
             v-model:open="extendOpen"
             :order="order"
             :label="invoice?.number"
+        />
+
+        <OrderStockDialog
+            :open="stockDialog !== null"
+            :mode="stockDialog ?? 'return'"
+            :order-id="order.id"
+            :lines="lines"
+            @update:open="
+                (value: boolean) => (stockDialog = value ? stockDialog : null)
+            "
         />
 
         <OrderRefundDialog
@@ -1045,7 +1067,11 @@ const refundOpen = ref(false);
                                     v-if="payment.failureReason"
                                     class="mt-1 text-xs text-text-muted"
                                 >
-                                    {{ payment.failureReason }}
+                                    {{
+                                        failureReasonLabel(
+                                            payment.failureReason,
+                                        )
+                                    }}
                                 </p>
                             </TableCell>
                             <TableCell align="right">

@@ -68,6 +68,40 @@ it('keeps the survivor presence on an event both accounts were at', function ():
         ]]);
 });
 
+it('hands the door state over when only the closed account is in', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $eventId = (string) Str::ulid();
+    $kept = EventPresence::factory()->create(['event_id' => $eventId, 'user_id' => $survivor, 'last_direction' => 'out', 'hub_access' => false]);
+    $in = EventPresence::factory()->create(['event_id' => $eventId, 'user_id' => $closed, 'last_direction' => 'in', 'hub_access' => true, 'first_admitted_at' => now()->subDay()]);
+
+    identityMergeDispatch($survivor, $closed);
+
+    $kept->refresh();
+
+    expect($kept->last_direction)->toBe('in')
+        ->and($kept->hub_access)->toBeTrue()
+        ->and($kept->admission_id)->toBe($in->admission_id)
+        ->and($kept->first_admitted_at->lt($in->last_check_in_at))->toBeTrue()
+        ->and($kept->announced_hub_access)->toBeNull();
+});
+
+it('keeps the survivor door state when it is already in', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $eventId = (string) Str::ulid();
+    $kept = EventPresence::factory()->create(['event_id' => $eventId, 'user_id' => $survivor, 'last_direction' => 'in']);
+    EventPresence::factory()->create(['event_id' => $eventId, 'user_id' => $closed, 'last_direction' => 'in']);
+    $admission = $kept->admission_id;
+
+    identityMergeDispatch($survivor, $closed);
+
+    expect($kept->refresh()->admission_id)->toBe($admission)
+        ->and($kept->announced_hub_access)->toBeTrue();
+});
+
 it('changes nothing when the merge is delivered again', function (): void {
     $this->withBrand();
     $survivor = (string) Str::ulid();

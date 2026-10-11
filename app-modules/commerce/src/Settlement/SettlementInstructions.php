@@ -45,7 +45,16 @@ final class SettlementInstructions
      */
     public static function orderReference(Order $order): string
     {
-        return strtoupper(substr((string) $order->getKey(), -8));
+        return self::referenceOf((string) $order->getKey());
+    }
+
+    /**
+     * The same reference from an order id alone, for a caller that holds a
+     * row's `order_id` and not the order.
+     */
+    public static function referenceOf(string $orderId): string
+    {
+        return strtoupper(substr($orderId, -8));
     }
 
     /**
@@ -211,7 +220,7 @@ final class SettlementInstructions
     /**
      * Null for a row whose details name no account — never an empty block.
      */
-    private function payeeOf(SettlementAccount $account): ?PayeeAccountData
+    public function payeeOf(SettlementAccount $account): ?PayeeAccountData
     {
         $details = BankTransferDetailsData::ofDetails($account->details ?? []);
 

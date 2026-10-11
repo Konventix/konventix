@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventDetailsUpdated;
@@ -625,6 +626,30 @@ it('links the type console to the public event page a type is offered on', funct
         ->assertInertia(fn ($page) => $page
             ->component('admin/registration-types/Edit')
             ->where('eventPageUrl', 'http://localhost/events/sxlan-2027'));
+});
+
+it('reads the domains of only the brands whose types the page lists', function (): void {
+    $brand = $this->withBrand();
+    $eventId = registrationTypeEvent($brand);
+    [$operator, $admin] = registrationTypeOperator();
+    $brand->forceFill(['operator_id' => $operator->getKey()])->save();
+    $idle = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rt-idle']);
+
+    RegistrationType::factory()->create(['event_id' => $eventId, 'name' => 'Visitor']);
+
+    $bindings = [];
+    DB::listen(function ($query) use (&$bindings): void {
+        if (str_contains($query->sql, 'from "brand_domains" where "brand_id" in')) {
+            $bindings = array_merge($bindings, $query->bindings);
+        }
+    });
+
+    $this->actingAs($admin)
+        ->get('http://admin.regtypes.test/admin/registration-types')
+        ->assertOk();
+
+    expect($bindings)->toContain((string) $brand->getKey())
+        ->and($bindings)->not->toContain((string) $idle->getKey());
 });
 
 it('offers no event-page link while the event summary has not arrived', function (): void {

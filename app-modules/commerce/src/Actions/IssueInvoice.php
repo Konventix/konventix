@@ -39,13 +39,12 @@ use RuntimeException;
  * when the same order pays later, or when `OrderPaid` is replayed. The
  * order row is locked (`lockForUpdate`) *inside* the transaction, before
  * the existence check: `RecordPaymentSuccess::settleOrder()` already holds
- * this same lock for the `OrderPaid` path, but a manual booking
- * (`ManualSettlementAdapter::markOrderPaid()`) takes no lock of its own
- * before calling in, so two concurrent operator double-submits must
- * serialize here — the second call blocks until the first transaction
- * commits, then finds the invoice the first one just issued and returns
- * it, rather than both racing the existence check and drawing two numbers
- * for the same order.
+ * this same lock for the `OrderPaid` path, and `BookPayment` locks it too
+ * before booking; two concurrent callers (an operator double-submit, a
+ * booking racing a webhook) still serialize here — the second call blocks
+ * until the first transaction commits, then finds the invoice the first one
+ * just issued and returns it, rather than both racing the existence check
+ * and drawing two numbers for the same order.
  *
  * `$paid`, when given, is what turns this into ADR-0048's paid Rechnung:
  * the due date collapses to the issue date — the money already landed, so

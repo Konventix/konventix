@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Security\ContentSecurityPolicy;
 use Closure;
 use Illuminate\Foundation\Vite;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Konventix\Platform\Storage\MediaOrigins;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,29 +27,15 @@ use Symfony\Component\HttpFoundation\Response;
  * none of these headers. Closing that needs a Caddyfile the repository does
  * not have yet, and is its own piece of work.
  *
- * What is deliberately NOT here is a `script-src`. `resources/views/app.blade.php`
- * renders two inline blocks — the appearance probe and the theme loader
- * (ADR-0074) that run before the CSS loads — and Vite serves its dev client from a
- * second origin, so a script policy needs per-request nonces threaded through
- * Blade, Inertia and the Vite tag helper. That is its own piece of work; the
- * directives below need none of it and already close the framing, plugin and
- * base-URI holes.
+ * The Content-Security-Policy (#399) is nonce-based and enforced by default.
+ * The nonce is minted per request BEFORE the controller runs and handed to
+ * Vite, which stamps it on every tag it emits; the two inline scripts of
+ * `resources/views/app.blade.php` read it from there. `CSP_MODE`
+ * (config/security.php) is the rollback that needs no release. The policy
+ * itself is `ContentSecurityPolicy`.
  */
 final class SecurityHeaders
 {
-    /**
-     * Framing is forbidden outright rather than same-origin: nothing in this
-     * application frames a route of its own. The two `<iframe>` elements in
-     * the console render brand-controlled HTML through `srcdoc` with an empty
-     * `sandbox`, which no ancestor policy touches. `X-Frame-Options` rides
-     * along for browsers that still read it first.
-     *
-     * `object-src 'none'` kills the plugin-embedding path that `nosniff`
-     * alone does not, and `base-uri 'self'` stops an injected `<base>` from
-     * re-pointing every relative URL on the page.
-     */
-    private const CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
-
     /**
      * Every powerful feature this application never asks for, plus the one it
      * does: the camera, for the door scanner (`/entrance`) and the console's
@@ -68,13 +57,21 @@ final class SecurityHeaders
 
     public function handle(Request $request, Closure $next): Response
     {
+        // Minted for every request, here, before anything renders: Vite is a
+        // singleton that Octane does not reset between requests, so a nonce
+        // set once would be replayed to every later visitor and defeat the
+        // policy. The same value goes into the header below.
+        $nonce = base64_encode(random_bytes(16));
+        app(Vite::class)->useCspNonce($nonce);
+
         $response = $next($request);
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Permissions-Policy', self::PERMISSIONS_POLICY);
-        $response->headers->set('Content-Security-Policy', $this->contentSecurityPolicy($request));
+
+        $this->contentSecurityPolicy($request, $response, $nonce);
 
         // Only over TLS: a browser handed HSTS on a plain HTTP response is
         // being told to pin a scheme the local development stack does not
@@ -88,39 +85,155 @@ final class SecurityHeaders
     }
 
     /**
-     * ADR-0074, D-THM-12: stylesheets and fonts come from the application's
-     * own origin only. Theme files and theme fonts included — the
-     * application serves them itself rather than linking a bucket (plan
-     * "Resolved" 2), so no media origin needs naming. `'unsafe-inline'`
-     * covers server-rendered `style` attributes, the root template's inline
-     * `<style>` and Vite's dev-time style injection; the dev server's origin
-     * joins while `public/hot` exists. Pulse, Horizon and Telescope load
-     * Figtree from fonts.bunny.net and get neither directive rather than a
-     * broken page.
+     * Which policy a response gets (#399, ADR-0074 D-THM-12):
+     *
+     * - vendor dashboards (Pulse, Horizon, Telescope, health): framing, plugins
+     *   and base URI only — their views carry inline scripts and fonts from
+     *   foreign hosts that no nonce can reach;
+     * - JSON answers (token API, webhooks, XHR errors): `default-src 'none'`;
+     * - everything else: the nonce-based document policy. `CSP_MODE` decides
+     *   whether it is enforced, only reported, or replaced by the pre-#399
+     *   base policy; while enforced and `CSP_STRICT_STYLE_REPORT` is on, a
+     *   stricter style policy (no `'unsafe-inline'`) goes out as Report-Only,
+     *   sampled, to measure what the follow-up would break;
+     * - a local development app showing Laravel's debug page keeps the base
+     *   policy, because that page is made of inline scripts.
      */
-    private function contentSecurityPolicy(Request $request): string
+    private function contentSecurityPolicy(Request $request, Response $response, string $nonce): void
     {
+        $mode = (string) config('security.csp.mode', 'enforce');
+        $vite = $this->viteDevOrigin();
+
         if ($this->isVendorDashboard($request)) {
-            return self::CONTENT_SECURITY_POLICY;
+            $response->headers->set('Content-Security-Policy', ContentSecurityPolicy::vendorDashboard());
+
+            return;
         }
 
-        $sources = trim("'self' ".$this->viteDevOrigin());
+        if ($mode === 'off' || (config('app.debug') && app()->isLocal())) {
+            $response->headers->set('Content-Security-Policy', ContentSecurityPolicy::base($vite));
 
-        return self::CONTENT_SECURITY_POLICY."; style-src {$sources} 'unsafe-inline'; font-src {$sources}";
+            return;
+        }
+
+        if ($this->isData($request, $response)) {
+            $response->headers->set('Content-Security-Policy', ContentSecurityPolicy::data());
+
+            return;
+        }
+
+        $policy = $this->policy($request, $nonce, $vite);
+
+        $response->headers->set('Reporting-Endpoints', 'csp="'.config('security.csp.report_uri').'"');
+
+        if ($mode === 'report-only') {
+            $response->headers->set('Content-Security-Policy', ContentSecurityPolicy::base($vite));
+            $response->headers->set('Content-Security-Policy-Report-Only', $policy->document());
+
+            return;
+        }
+
+        $response->headers->set('Content-Security-Policy', $policy->document());
+
+        if ($this->sampleStrictStyleReport()) {
+            $response->headers->set('Content-Security-Policy-Report-Only', $policy->document(strictStyles: true));
+        }
     }
 
-    private function viteDevOrigin(): string
+    /**
+     * The nonce-only style policy is measurement, not protection: behind its
+     * own flag (`CSP_STRICT_STYLE_REPORT`, off by default) and, when on, sent
+     * with one request in `CSP_STRICT_STYLE_SAMPLE` so the report volume stays
+     * bounded.
+     */
+    private function sampleStrictStyleReport(): bool
+    {
+        if (! (bool) config('security.csp.strict_style_report', false)) {
+            return false;
+        }
+
+        return random_int(1, max(1, (int) config('security.csp.strict_style_sample', 20))) === 1;
+    }
+
+    private function policy(Request $request, string $nonce, ?string $vite): ContentSecurityPolicy
+    {
+        /** @var array{script?: string, style?: string, img?: string, connect?: string, frame?: string} $extra */
+        $extra = (array) config('security.csp.extra', []);
+
+        return new ContentSecurityPolicy(
+            nonce: $nonce,
+            secure: $request->isSecure(),
+            host: $request->getHttpHost(),
+            mediaOrigins: app(MediaOrigins::class)->forRequest(),
+            extra: $extra,
+            reportUri: (string) config('security.csp.report_uri', '/csp-report'),
+            viteOrigin: $vite,
+            devOrigins: $this->devOrigins($vite),
+        );
+    }
+
+    /**
+     * The dev server's websocket (HMR, only while `public/hot` exists) and, on
+     * a local app, the Reverb endpoint the bundle was built with
+     * (`VITE_REVERB_*`) — also for a plain `vite build` without the dev
+     * server, whose bundle connects to that endpoint directly instead of the
+     * same-host `/ws` of a deployment.
+     *
+     * @return list<string>
+     */
+    private function devOrigins(?string $vite): array
+    {
+        $origins = $vite === null ? [] : [preg_replace('#^http#', 'ws', $vite) ?? $vite];
+
+        if ($vite === null && ! app()->isLocal()) {
+            return [];
+        }
+
+        $reverb = (array) config('security.csp.dev_reverb', []);
+
+        if (is_string($reverb['host'] ?? null) && $reverb['host'] !== '') {
+            $scheme = ($reverb['scheme'] ?? 'http') === 'https' ? 'wss' : 'ws';
+            $port = $reverb['port'] ?? null;
+            $origins[] = $scheme.'://'.$reverb['host'].(is_numeric($port) ? ':'.$port : '');
+        }
+
+        return $origins;
+    }
+
+    /**
+     * Only an HTML page is a document. A JSON body, an image, a PDF, a font or
+     * a stylesheet loads nothing, so it gets the minimal policy without the
+     * per-brand media-origin lookup (a query for every media request). An
+     * Inertia visit answers JSON too, but a browser can show it as a page
+     * (history restore), so it keeps the document policy.
+     */
+    private function isData(Request $request, Response $response): bool
+    {
+        if ($request->headers->has('X-Inertia') || $response->headers->has('X-Inertia')) {
+            return false;
+        }
+
+        if ($response instanceof JsonResponse || $request->is('v1', 'v1/*')) {
+            return true;
+        }
+
+        $type = strtolower((string) $response->headers->get('Content-Type', ''));
+
+        return $type !== '' && ! str_contains($type, 'html');
+    }
+
+    private function viteDevOrigin(): ?string
     {
         $vite = app(Vite::class);
 
         if (! $vite->isRunningHot()) {
-            return '';
+            return null;
         }
 
         $parts = parse_url(trim((string) file_get_contents($vite->hotFile())));
 
         if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
-            return '';
+            return null;
         }
 
         return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');

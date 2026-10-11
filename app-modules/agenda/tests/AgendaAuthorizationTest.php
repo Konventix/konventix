@@ -10,6 +10,7 @@ use Konventix\Agenda\Actions\SaveAgendaItem;
 use Konventix\Agenda\Actions\SaveCompetitionSelection;
 use Konventix\Agenda\Actions\SaveLocations;
 use Konventix\Agenda\Actions\SaveTracks;
+use Konventix\Agenda\Data\AgendaItemData;
 use Konventix\Agenda\Data\CompetitionEntryData;
 use Konventix\Agenda\Data\LocationData;
 use Konventix\Agenda\Data\TrackData;
@@ -230,4 +231,30 @@ it('keeps a draft event out of the programme Query for a visitor and a person al
     $this->actingAs(User::factory()->create());
 
     expect(app(ActionDispatcher::class)->query(ProgrammeEventsQuery::class)->where('event_id', $draft->getKey())->exists())->toBeFalse();
+});
+
+it('refuses SaveAgendaItem for a track, location or event that is not the posted brand\'s own', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('agenda', $brand);
+    $event = agendaPublishedEvent($brand);
+    $eventId = (string) $event->getKey();
+    [$operator, $admin] = agendaAdminOperator($brand);
+
+    $ownTrack = Track::factory()->forEvent($eventId)->create();
+    $foreignTrack = Track::factory()->forEvent((string) Str::ulid())->create();
+    $foreignLocation = Location::factory()->forEvent((string) Str::ulid())->create();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+    $this->actingAs($admin->fresh());
+    app(ConsoleScope::class)->resolve($operator, $admin);
+    $dispatch = fn (string $event, AgendaItemData $data) => app(ActionDispatcher::class)
+        ->dispatch(SaveAgendaItem::class, $event, $brand->id, $data);
+
+    expect(fn () => $dispatch($eventId, agendaItemData(['trackId' => $foreignTrack->id])))->toThrow(AuthorizationDenied::class)
+        ->and(fn () => $dispatch($eventId, agendaItemData(['locationId' => $foreignLocation->id])))->toThrow(AuthorizationDenied::class)
+        ->and(fn () => $dispatch((string) Str::ulid(), agendaItemData()))->toThrow(AuthorizationDenied::class);
+
+    expect($dispatch($eventId, agendaItemData(['trackId' => $ownTrack->id]))->track_id)->toBe($ownTrack->id);
 });

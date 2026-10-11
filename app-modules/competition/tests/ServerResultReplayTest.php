@@ -81,6 +81,18 @@ it('files a replay with the identical score line again after a reschedule', func
         ]);
 });
 
+it('drops the pending server result when the match is rescheduled, with a note on the timeline (#429)', function (): void {
+    app(ScheduleMatch::class)->handle($this->match->fresh(), now()->addHour());
+
+    expect(serverResultPending($this->match))->toBeNull()
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_rejected', 'rescheduled']);
+
+    // The same line is a new result in the new play-through.
+    event(serverResultReported($this->match, [$this->a => 2, $this->b => 1], $this->a));
+
+    expect(serverResultPending($this->match))->not->toBeNull();
+});
+
 it('still drops a redelivery within the same play-through, and notes it once', function (): void {
     // A side's own report replaced the server's: same play-through.
     app(ReportMatchResult::class)->handle($this->match->fresh(), Entrant::withoutBrandScope()->findOrFail($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);

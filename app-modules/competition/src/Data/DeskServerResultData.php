@@ -18,6 +18,7 @@ final class DeskServerResultData extends Data
 {
     /**
      * @param  array<int, int|null>  $scores
+     * @param  list<string>  $sides  team names in slot order
      */
     public function __construct(
         public readonly string $matchId,
@@ -28,5 +29,9 @@ final class DeskServerResultData extends Data
         public readonly array $scores,
         public readonly string $reportedAt,
         public readonly string $escalatedAt,
+        public readonly ?string $stageName = null,
+        public readonly array $sides = [],
+        public readonly bool $disputed = false,
+        public readonly ?string $winnerName = null,
     ) {}
 }

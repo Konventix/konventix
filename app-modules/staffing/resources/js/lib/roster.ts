@@ -1,4 +1,9 @@
-import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import {
+    calendarDayInZone,
+    formatCalendarDate,
+    formatDateTime,
+} from '@/lib/datetime';
+import { existingWindow } from './timeline';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
 type Day = Konventix.Staffing.Data.RosterDayData;
@@ -117,7 +122,21 @@ export function formatRange(
 ): string {
     void locale;
 
-    return `${formatDateTime(startsAt, { ...clock, timeZone: timezone })}–${formatDateTime(endsAt, { ...clock, timeZone: timezone })}`;
+    const range = `${formatDateTime(startsAt, { ...clock, timeZone: timezone })}–${formatDateTime(endsAt, { ...clock, timeZone: timezone })}`;
+
+    return endsOnLaterDay(startsAt, endsAt, timezone) ? `${range} +1` : range;
+}
+
+/** Whether a shift ends on a later calendar day than it starts, on the event's clock. */
+function endsOnLaterDay(
+    startsAt: string,
+    endsAt: string,
+    timezone: string,
+): boolean {
+    return (
+        calendarDayInZone(endsAt, timezone) >
+        calendarDayInZone(startsAt, timezone)
+    );
 }
 
 /**
@@ -159,15 +178,85 @@ function nextDate(date: string): string {
  * The shift editor's day and two times as the wall-clock pair `ShiftInput`
  * reads (`Y-m-d\TH:i:s` in the event's zone). An end at or before the start
  * is a night shift and ends on the next morning — without that, a 22:00 to
- * 02:00 door shift could not be entered at all.
+ * 02:00 door shift could not be entered at all. A time the zone skips on a
+ * DST change (02:15 on the spring-forward Sunday) is moved to the clock that
+ * exists, so the editor and the server agree on what was saved; a start that
+ * moves takes the end along, so the shift keeps its length.
  */
 export function composeWindow(
     date: string,
     startTime: string,
     endTime: string,
+    timezone?: string,
 ): { startsAt: string; endsAt: string } {
+    const startWall = `${date}T${startTime}:00`;
+    const endWall = `${endTime <= startTime ? nextDate(date) : date}T${endTime}:00`;
+
+    return timezone === undefined
+        ? { startsAt: startWall, endsAt: endWall }
+        : existingWindow(startWall, endWall, timezone);
+}
+
+/** One role as `ShiftInput` reads it. */
+export type RoleBody = {
+    id: string | null;
+    name: string;
+    admissionRole: string;
+    requiredHeadcount: number;
+};
+
+/**
+ * The body of a shift write, shared by the editor and the timeline drop so
+ * the two cannot drift: the fields `ShiftInput` reads and nothing else (a
+ * role row may carry client-only keys). `version` is sent for an edit only.
+ */
+export function shiftBody(input: {
+    teamId: string;
+    title: string;
+    startsAt: string;
+    endsAt: string;
+    roles: readonly RoleBody[];
+    version?: number;
+}): {
+    teamId: string;
+    title: string;
+    startsAt: string;
+    endsAt: string;
+    roles: RoleBody[];
+    version?: number;
+} {
     return {
-        startsAt: `${date}T${startTime}:00`,
-        endsAt: `${endTime <= startTime ? nextDate(date) : date}T${endTime}:00`,
+        teamId: input.teamId,
+        title: input.title,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        roles: input.roles.map((role) => ({
+            id: role.id,
+            name: role.name,
+            admissionRole: role.admissionRole,
+            requiredHeadcount: role.requiredHeadcount,
+        })),
+        ...(input.version === undefined ? {} : { version: input.version }),
+    };
+}
+
+/** A role row in the editor: the body plus a client-only key, so a row keeps its identity while others come and go. */
+export type EditableRole = RoleBody & { key: string };
+
+let roleKeys = 0;
+
+/** A fresh, unsaved role row. */
+export function newRole(
+    over: Partial<Omit<EditableRole, 'key'>> = {},
+): EditableRole {
+    roleKeys += 1;
+
+    return {
+        id: null,
+        name: '',
+        admissionRole: 'crew',
+        requiredHeadcount: 1,
+        ...over,
+        key: `role-${roleKeys}`,
     };
 }

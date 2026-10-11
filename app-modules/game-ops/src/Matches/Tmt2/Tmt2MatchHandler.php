@@ -69,6 +69,15 @@ final class Tmt2MatchHandler implements MatchHandler
         'MATCH_UPDATE',
     ];
 
+    /**
+     * Listed match states in which TMT2 still accepts a new team or pool.
+     * TMT2 knows exactly ELECTION, MATCH_MAP and FINISHED (common/types/match.ts,
+     * `MatchStates`; a new match starts in ELECTION, backend/src/match.ts). The
+     * maps are not played yet in ELECTION only. Anything else, including a
+     * state we do not know, counts as running: such a match is never PATCHed.
+     */
+    private const array PRE_ELECTION_STATES = ['ELECTION'];
+
     public function configure(
         GameOpsConnection $connection,
         MatchSpec $spec,
@@ -80,8 +89,15 @@ final class Tmt2MatchHandler implements MatchHandler
             throw new HandlerRejected('TMT2 plays exactly two sides; this match has '.count($spec->sides).'.');
         }
 
+        // A name that filters down to nothing is no map; the size check runs
+        // on what is actually sent.
+        $mapPool = array_values(array_filter(
+            array_map(Tmt2Text::mapName(...), $spec->mapPool),
+            static fn (string $map): bool => $map !== '',
+        ));
+
         try {
-            $steps = ElectionSteps::for($spec->bestOf, count($spec->mapPool));
+            $steps = ElectionSteps::for($spec->bestOf, count($mapPool));
         } catch (InvalidArgumentException $exception) {
             throw new HandlerRejected($exception->getMessage());
         }
@@ -90,7 +106,13 @@ final class Tmt2MatchHandler implements MatchHandler
 
         // A retry after a lost answer must not create a second match on the
         // same server: TMT2 may have created the first one already.
-        $existing = $this->reuseExistingMatch($connection, $spec, $server, $webhook);
+        $desired = [
+            'mapPool' => $mapPool,
+            'teamA' => $this->team($teamA, 'Team 1'),
+            'teamB' => $this->team($teamB, 'Team 2'),
+            'electionSteps' => $steps,
+        ];
+        $existing = $this->reuseExistingMatch($connection, $spec, $server, $webhook, $desired);
 
         if ($existing !== null) {
             return $existing;
@@ -98,10 +120,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
         $response = $this->send($connection, 'POST', '/api/matches', [
             'passthrough' => $spec->sessionId,
-            'mapPool' => array_map(Tmt2Text::mapName(...), $spec->mapPool),
-            'teamA' => $this->team($teamA, 'Team 1'),
-            'teamB' => $this->team($teamB, 'Team 2'),
-            'electionSteps' => $steps,
+            ...$desired,
             'gameServer' => [
                 'ip' => $server->host,
                 'port' => $server->port,
@@ -130,8 +149,10 @@ final class Tmt2MatchHandler implements MatchHandler
      * headers, because a retry issues a new session token; every other live
      * match of the session (an extra duplicate, or one still on an earlier
      * attempt's server) is stopped. Null when there is nothing to reuse.
+     *
+     * @param  array<string, mixed>  $desired  teams, pool and election steps we would create the match with
      */
-    private function reuseExistingMatch(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, WebhookTarget $webhook): ?string
+    private function reuseExistingMatch(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, WebhookTarget $webhook, array $desired): ?string
     {
         $listed = $this->send($connection, 'GET', '/api/matches', query: ['passthrough' => $spec->sessionId])->json();
 
@@ -150,6 +171,7 @@ final class Tmt2MatchHandler implements MatchHandler
         usort($open, static fn (array $x, array $y): int => ($x['createdAt'] ?? 0) <=> ($y['createdAt'] ?? 0));
 
         $reused = null;
+        $reusedMatch = [];
 
         foreach ($open as $match) {
             $gameServer = is_array($match['gameServer'] ?? null) ? $match['gameServer'] : [];
@@ -157,6 +179,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
             if ($reused === null && $onThisServer) {
                 $reused = (string) $match['id'];
+                $reusedMatch = $match;
 
                 continue;
             }
@@ -165,13 +188,99 @@ final class Tmt2MatchHandler implements MatchHandler
         }
 
         if ($reused !== null) {
+            // The roster or the pool may have changed since the first attempt
+            // (a reschedule, a retry): a field that differs from what TMT2
+            // lists, or that it does not list, is sent again (#424).
+            // Only while TMT2 has not begun the election: a match that is
+            // already running is never reconfigured, it only gets the new
+            // webhook headers (review S3a M1).
+            $changed = in_array($reusedMatch['state'] ?? null, self::PRE_ELECTION_STATES, true)
+                ? array_filter(
+                    $desired,
+                    static fn (mixed $value, string $field): bool => ! self::sameConfiguration($field, $value, $reusedMatch[$field] ?? null),
+                    ARRAY_FILTER_USE_BOTH,
+                )
+                : [];
+
             $this->send($connection, 'PATCH', '/api/matches/'.rawurlencode($reused), [
+                ...$changed,
                 'webhookUrl' => $webhook->url,
                 'webhookHeaders' => $webhook->headers,
             ]);
         }
 
         return $reused;
+    }
+
+    /**
+     * Whether a listed match field says what we would send. A team is
+     * compared on the keys we set (TMT2 adds its own), its Steam ids as a set.
+     */
+    private static function sameConfiguration(string $field, mixed $desired, mixed $listed): bool
+    {
+        if (! is_array($listed)) {
+            return false;
+        }
+
+        if ($field === 'teamA' || $field === 'teamB') {
+            $steamIds = is_array($listed['playerSteamIds64'] ?? null) ? array_map('strval', $listed['playerSteamIds64']) : null;
+            $wanted = array_map('strval', $desired['playerSteamIds64']);
+            sort($wanted);
+
+            if ($steamIds === null) {
+                return false;
+            }
+
+            sort($steamIds);
+
+            return ($listed['name'] ?? null) === $desired['name']
+                && ($listed['passthrough'] ?? null) === $desired['passthrough']
+                && $steamIds === $wanted;
+        }
+
+        if ($field === 'mapPool') {
+            // A pool is a set: TMT2 may list it in another order.
+            $wanted = array_map('strval', $desired);
+            $have = array_map('strval', $listed);
+            sort($wanted);
+            sort($have);
+
+            return $have === $wanted;
+        }
+
+        return self::covers($desired, $listed);
+    }
+
+    /**
+     * Whether `$listed` says everything `$desired` does: arrays compare on the
+     * keys we set (TMT2 adds its own), lists keep their order, scalars compare
+     * as text so `1` and `"1"` agree.
+     */
+    private static function covers(mixed $desired, mixed $listed): bool
+    {
+        if (is_array($desired)) {
+            if (! is_array($listed)) {
+                return false;
+            }
+
+            if (array_is_list($desired) && count($desired) !== count($listed)) {
+                return false;
+            }
+
+            foreach ($desired as $key => $value) {
+                if (! array_key_exists($key, $listed) || ! self::covers($value, $listed[$key])) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if ($desired === null) {
+            return $listed === null;
+        }
+
+        return is_scalar($listed) && (string) $desired === (string) $listed;
     }
 
     public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState

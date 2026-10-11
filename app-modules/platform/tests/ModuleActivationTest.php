@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Konventix\Platform\Brands\BrandContext;
@@ -234,4 +235,21 @@ it('treats an unknown brand id as inactive and a kernel module as always active'
 
     expect($gate->isActiveForBrand('resources', $unknown))->toBeFalse()
         ->and($gate->isActiveForBrand('event', $unknown))->toBeTrue();
+});
+
+it('loads a brand once per request when asked for its modules repeatedly', function (): void {
+    $brand = Brand::factory()->create();
+    $gate = app(ModuleGate::class);
+    $queries = 0;
+    DB::listen(function ($query) use (&$queries): void {
+        if (str_contains($query->sql, 'from "brands"')) {
+            $queries++;
+        }
+    });
+
+    foreach (['resources', 'resources', 'resources'] as $module) {
+        $gate->isActiveForBrand($module, $brand->getKey());
+    }
+
+    expect($queries)->toBe(1);
 });

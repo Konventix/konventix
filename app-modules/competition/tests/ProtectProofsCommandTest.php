@@ -289,3 +289,51 @@ it('protects the proofs of two brands in one run', function (): void {
         expect(MediaItem::withoutBrandScope()->findOrFail($id)->path)->toMatch('#^'.$brandId.'/protected/[a-z0-9]{40}/report\.png$#');
     }
 });
+
+it('leaves a referenced public gallery image alone (#430)', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    Storage::fake('media');
+
+    [, $match] = competitionMatchWithProof($brandId);
+    $image = protectProofsLegacyItem($brandId, 'public');
+    MediaItem::withoutBrandScope()->whereKey($image)->update(['access' => MediaAccess::Public->value]);
+    MatchResultReport::query()->where('competition_match_id', $match->getKey())->sole()
+        ->forceFill(['proof_media_id' => $image])->save();
+
+    app(BrandContext::class)->forget();
+
+    $this->artisan('competition:protect-proofs')
+        ->expectsOutputToContain('Protected 0 proof image(s).')
+        ->assertSuccessful();
+
+    $item = MediaItem::withoutBrandScope()->findOrFail($image);
+
+    expect($item->access)->toBe(MediaAccess::Public)
+        ->and($item->path)->toBe("{$brandId}/public.png");
+});
+
+it('does not look at the storage again for an item whose old keys were checked clean (#430)', function (): void {
+    $brand = $this->withBrand();
+    $brandId = (string) $brand->getKey();
+    $disk = Storage::fake('media');
+
+    [, $match] = competitionMatchWithProof($brandId);
+    $legacy = protectProofsLegacyItem($brandId, 'report');
+    MatchResultReport::query()->where('competition_match_id', $match->getKey())->sole()
+        ->forceFill(['proof_media_id' => $legacy])->save();
+
+    app(BrandContext::class)->forget();
+
+    $this->artisan('competition:protect-proofs')->expectsOutputToContain('Protected 1 proof image(s).')->assertSuccessful();
+
+    expect(MediaItem::withoutBrandScope()->findOrFail($legacy)->legacy_keys_checked_at)->not->toBeNull();
+
+    // A stale copy that appears after the clean check is not searched for:
+    // the second run reads rows only.
+    $disk->put("{$brandId}/report.png", 'stale');
+
+    $this->artisan('competition:protect-proofs')->expectsOutputToContain('Protected 0 proof image(s).')->assertSuccessful();
+
+    expect($disk->exists("{$brandId}/report.png"))->toBeTrue();
+});

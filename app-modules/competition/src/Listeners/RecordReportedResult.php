@@ -123,20 +123,30 @@ final class RecordReportedResult
      */
     private function noteFailure(CompetitionMatch $match, MatchHistoryPayload $payload): void
     {
-        DB::transaction(function () use ($match, $payload): void {
+        $this->noteOnce($match, MatchHistoryKind::SessionFailed, $payload);
+    }
+
+    /**
+     * One timeline row of `$kind`, unless the match's current play-through
+     * (a void or a reschedule starts a new one, #421) already holds the
+     * same note under the lock.
+     */
+    private function noteOnce(CompetitionMatch $match, MatchHistoryKind $kind, MatchHistoryPayload $payload): void
+    {
+        DB::transaction(function () use ($match, $kind, $payload): void {
             $start = app(FileServerResult::class)->playThroughStart($match);
 
             $seen = MatchHistoryEntry::withoutBrandScope()
                 ->where('brand_id', $match->brand_id)
                 ->where('competition_match_id', $match->id)
-                ->where('kind', MatchHistoryKind::SessionFailed->value)
+                ->where('kind', $kind->value)
                 ->when($start !== null, static fn ($query) => $query->where('id', '>', $start))
                 ->lockForUpdate()
                 ->get()
                 ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
 
             if (! $seen) {
-                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionFailed, $payload);
+                app(RecordMatchHistory::class)->handle($match, $kind, $payload);
             }
         });
     }
@@ -154,7 +164,12 @@ final class RecordReportedResult
         $competition = Competition::withoutBrandScope()->whereKey($match->competition_id)->firstOrFail();
         $mode = $competition->gameServerResultModeInEffect();
 
-        if ($mode === GameServerResultMode::Automatic) {
+        // A tied score the server decided by naming a winner is never settled
+        // silently, not even in automatic mode: it waits for the desk (#429).
+        // In `sides_confirm` the sides may still confirm it (both must).
+        $tiedWithWinner = $winnerEntrantId !== null && $this->isTied($scores);
+
+        if ($mode === GameServerResultMode::Automatic && ! $tiedWithWinner) {
             app(ActionDispatcher::class)
                 ->as(Actor::system('competition:game-ops'))
                 ->dispatch(RecordMatchResult::class, $match, $scores, $winnerEntrantId);
@@ -168,6 +183,8 @@ final class RecordReportedResult
             return true;
         }
 
+        // Past the early returns, `automatic` is only a tied score with a
+        // winner named: like `desk_confirm` it is filed straight to the desk.
         $filer = app(FileServerResult::class);
 
         // Null is either a match that moved on under the lock (false: the
@@ -176,7 +193,7 @@ final class RecordReportedResult
         // disputed or rejected). That one is not filed again, but it is not
         // silent either: a note on the timeline, once (final review I1) —
         // the score line and the winner's entrant id, no personal data.
-        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm) !== null) {
+        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode !== GameServerResultMode::SidesConfirm) !== null) {
             return true;
         }
 
@@ -194,24 +211,26 @@ final class RecordReportedResult
     }
 
     /**
-     * `off`: what the server said, on the timeline only — once, however often
-     * it is redelivered.
+     * @param  array<string, int>  $scores
+     */
+    private function isTied(array $scores): bool
+    {
+        if ($scores === []) {
+            return false;
+        }
+
+        $best = max($scores);
+
+        return count(array_filter($scores, static fn (int $score): bool => $score === $best)) > 1;
+    }
+
+    /**
+     * `off`: what the server said, on the timeline only — once per
+     * play-through, however often it is redelivered.
      */
     private function noteOnly(CompetitionMatch $match, MatchHistoryPayload $payload): void
     {
-        DB::transaction(function () use ($match, $payload): void {
-            $seen = MatchHistoryEntry::withoutBrandScope()
-                ->where('brand_id', $match->brand_id)
-                ->where('competition_match_id', $match->id)
-                ->where('kind', MatchHistoryKind::SessionResult->value)
-                ->lockForUpdate()
-                ->get()
-                ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
-
-            if (! $seen) {
-                app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionResult, $payload);
-            }
-        });
+        $this->noteOnce($match, MatchHistoryKind::SessionResult, $payload);
     }
 
     private function sameNote(MatchHistoryPayload $stored, MatchHistoryPayload $new): bool

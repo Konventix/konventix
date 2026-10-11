@@ -104,3 +104,24 @@ it('changes nothing when the merge is delivered again', function (): void {
 
     expect(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
 });
+
+it('leaves a malformed side of a roster snapshot alone instead of aborting the merge (#432)', function (): void {
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $session = MatchSession::factory()->create([
+        'game_id' => $this->game->id,
+        'game_mode_id' => $this->mode->id,
+        'scheduled_at' => now()->addHours(2),
+        'sides' => [
+            ['entrant_id' => (string) Str::ulid(), 'name' => 'Team Alpha', 'member_user_ids' => [$closed]],
+            ['entrant_id' => (string) Str::ulid(), 'name' => $closed],
+        ],
+    ]);
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect($session->refresh()->sides[0]['member_user_ids'])->toBe([$survivor])
+        ->and($session->sides[1])->not->toHaveKey('member_user_ids')
+        ->and(collect(identityMergeLines($report, 'game-ops'))->pluck('count', 'what')->all())->toBe(['Match rosters' => 1])
+        ->and(collect(identityMergeLines($report, 'game-ops', 'conflicts'))->pluck('what')->all())->toBe(['Match roster with a malformed side']);
+});

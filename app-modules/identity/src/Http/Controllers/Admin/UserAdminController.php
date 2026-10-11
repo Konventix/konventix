@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\LockUserAccount;
@@ -21,6 +22,7 @@ use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -94,6 +96,7 @@ class UserAdminController
     public function edit(User $user, ConsoleScope $scope, Request $request): Response
     {
         Gate::authorize(Permission::ViewUsers->value);
+        $this->ensureAccountInScope($user, $scope);
 
         // For a brand user the hatch narrows this to the brand they work in
         // (#163); an operator user sees every membership.
@@ -114,7 +117,7 @@ class UserAdminController
             ->where('model_has_roles.model_id', $user->getKey())
             ->where('model_has_roles.model_type', $user->getMorphClass())
             ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn('model_has_roles.brand_id', $scope->brandIds()))
-            ->get(['roles.name', 'roles.brand_id']);
+            ->get(['roles.name', 'roles.brand_id', 'roles.default_key', 'roles.customized_at']);
 
         // An account with no tie to the brand a brand user works in does
         // not exist for them (404, not 403).
@@ -170,7 +173,7 @@ class UserAdminController
                 ->all(),
             'roles' => $roles
                 ->map(fn (object $role): array => [
-                    'name' => $role->name,
+                    'name' => Role::displayNameOf($role->name, $role->default_key, $role->customized_at),
                     'brand' => $brandNames[$role->brand_id] ?? $role->brand_id,
                 ])
                 ->values()
@@ -183,9 +186,10 @@ class UserAdminController
         ]);
     }
 
-    public function update(User $user, AdminUpdateUserData $data, UpdateUserAccount $action): RedirectResponse
+    public function update(User $user, AdminUpdateUserData $data, UpdateUserAccount $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
 
         $action->handle($user, $data);
 
@@ -194,9 +198,10 @@ class UserAdminController
         return to_route('admin.users.edit', $user);
     }
 
-    public function lock(User $user, Request $request, LockUserAccount $action): RedirectResponse
+    public function lock(User $user, Request $request, LockUserAccount $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::LockUser->value);
+        $this->ensureAccountInScope($user, $scope);
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
@@ -209,9 +214,10 @@ class UserAdminController
         return to_route('admin.users.edit', $user);
     }
 
-    public function unlock(User $user, UnlockUserAccount $action): RedirectResponse
+    public function unlock(User $user, UnlockUserAccount $action, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::UnlockUser->value);
+        $this->ensureAccountInScope($user, $scope);
 
         $action->handle($user);
 
@@ -225,9 +231,11 @@ class UserAdminController
      * would collide — the same transaction, rolled back. `ManageUsers`, like
      * the merge itself: a preview reads across every module's rows.
      */
-    public function previewMerge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request): RedirectResponse
+    public function previewMerge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
+        $this->ensureClosedAccountInScope($data->email, $scope);
 
         /** @var User $operator */
         $operator = $request->user();
@@ -246,9 +254,11 @@ class UserAdminController
      * the same capability `update()`/`lock()` already gate; merging two
      * accounts is account administration, not a new capability of its own.
      */
-    public function merge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request): RedirectResponse
+    public function merge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request, ConsoleScope $scope): RedirectResponse
     {
         Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
+        $this->ensureClosedAccountInScope($data->email, $scope);
 
         /** @var User $operator */
         $operator = $request->user();
@@ -259,5 +269,65 @@ class UserAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Accounts merged.')]);
 
         return to_route('admin.users.edit', $user);
+    }
+
+    /**
+     * An account with no tie to the brand a brand user works in does not
+     * exist for them (404, not 403) — the same guard `edit()` applies, so a
+     * write cannot reach what the page could not show (#370). An operator
+     * user reaches every account.
+     */
+    private function ensureAccountInScope(User $user, ConsoleScope $scope): void
+    {
+        abort_unless($this->accountInScope($user, $scope), 404);
+    }
+
+    /**
+     * The account a merge would close is named by address, so it needs the
+     * same tie test as the surviving one — otherwise a brand user could
+     * absorb (or preview absorbing) an account outside their console reach.
+     * Out of reach answers like an unknown address, so the form is no oracle
+     * for accounts of other brands.
+     */
+    private function ensureClosedAccountInScope(string $email, ConsoleScope $scope): void
+    {
+        $closed = User::query()->where('email', $email)->first();
+
+        if ($closed !== null && ! $this->accountInScope($closed, $scope)) {
+            throw ValidationException::withMessages([
+                'email' => [__('No account was found with that address.')],
+            ]);
+        }
+    }
+
+    /**
+     * Whether the account is one this console may touch (#370). A brand user
+     * needs a tie to the brand they work in. An operator user needs a tie to a
+     * brand of their own operator (membership or role, or a role on the
+     * operator itself); an account known only to another operator's brands
+     * does not exist for them. An account with no tie anywhere yet (just
+     * registered, not yet a member of any brand) is nobody's and stays
+     * reachable.
+     */
+    private function accountInScope(User $user, ConsoleScope $scope): bool
+    {
+        $roles = fn () => DB::table('model_has_roles')
+            ->where('model_id', $user->getKey())
+            ->where('model_type', $user->getMorphClass());
+
+        if ($scope->allBrandsAllowed()) {
+            $own = [...$scope->brandIds(), (string) $scope->operatorId()];
+
+            if (BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->whereIn('brand_id', $scope->brandIds())->exists()
+                || $roles()->whereIn('brand_id', $own)->exists()) {
+                return true;
+            }
+
+            return ! BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
+                && ! $roles()->exists();
+        }
+
+        return BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
+            || $roles()->whereIn('brand_id', $scope->brandIds())->exists();
     }
 }

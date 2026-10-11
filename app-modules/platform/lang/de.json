@@ -360,6 +360,7 @@
     "Comment hidden.": "Kommentar ausgeblendet.",
     "Comment removed.": "Kommentar entfernt.",
     "Reports closed.": "Meldungen abgeschlossen.",
+    "Reports closed. Not reset, because they are outside your reach for this person: :fields.": "Meldungen abgeschlossen. Nicht zurückgesetzt, weil du diese Person dafür nicht erreichst: :fields.",
     "Give a reason or leave the field out.": "Gib eine Begründung an oder lass das Feld weg.",
     "That decision does not fit this report.": "Diese Entscheidung passt nicht zu dieser Meldung.",
     "Reported content and comments waiting for approval, across everything the brands publish.": "Gemeldete Inhalte und Kommentare, die auf Freigabe warten, quer über alles, was die Brands veröffentlichen.",

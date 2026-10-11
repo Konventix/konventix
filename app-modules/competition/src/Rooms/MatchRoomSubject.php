@@ -10,6 +10,7 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Models\MatchSlot;
@@ -84,6 +85,13 @@ final class MatchRoomSubject implements RoomSubjectType
         );
     }
 
+    public function brandOf(string $subjectId): ?string
+    {
+        $brandId = CompetitionMatch::withoutBrandScope()->whereKey($subjectId)->value('brand_id');
+
+        return is_string($brandId) ? $brandId : null;
+    }
+
     public function canRead(Authenticatable $user, string $subjectId): bool
     {
         $match = $this->visible($subjectId);
@@ -119,6 +127,59 @@ final class MatchRoomSubject implements RoomSubjectType
             2 => 'side_b',
             default => $this->isStaff($user) ? 'staff' : null,
         };
+    }
+
+    public function rolesOf(array $users, string $subjectId): array
+    {
+        $match = $this->visible($subjectId);
+
+        if ($match === null || $users === []) {
+            return [];
+        }
+
+        $userIds = array_map($this->userKey(...), $users);
+
+        // One read for every person's side: the lowest slot position of an
+        // active entrant whose team they are on, as `positionOf()` has it.
+        $positions = [];
+
+        $slots = (new MatchSlot)->getTable();
+        $entrants = (new Entrant)->getTable();
+        $members = (new CompetitionTeamMember)->getTable();
+
+        $rows = MatchSlot::withoutBrandScope()
+            ->forBrand($match->brand_id)
+            ->where($slots.'.competition_match_id', $match->id)
+            ->join($entrants, $entrants.'.id', '=', $slots.'.entrant_id')
+            ->join($members, $members.'.competition_team_id', '=', $entrants.'.competition_team_id')
+            ->where($entrants.'.brand_id', $match->brand_id)
+            ->where($members.'.brand_id', $match->brand_id)
+            ->whereIn($entrants.'.state', $this->activeStates())
+            ->whereIn($members.'.user_id', $userIds)
+            ->get([$members.'.user_id as member_id', $slots.'.position as slot_position']);
+
+        foreach ($rows as $row) {
+            $member = (string) $row->getAttribute('member_id');
+            $position = (int) $row->getAttribute('slot_position');
+            $positions[$member] = min($positions[$member] ?? $position, $position);
+        }
+
+        $roles = [];
+
+        foreach ($users as $user) {
+            $key = $this->userKey($user);
+            $role = match ($positions[$key] ?? null) {
+                1 => 'side_a',
+                2 => 'side_b',
+                default => $this->isStaff($user) ? 'staff' : null,
+            };
+
+            if ($role !== null) {
+                $roles[$key] = $role;
+            }
+        }
+
+        return $roles;
     }
 
     /**

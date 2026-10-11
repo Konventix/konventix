@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Konventix\Community\Models\Room;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
-use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
@@ -33,10 +32,11 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
  * explicitly in `CommunityServiceProvider::registerListeners()` — discovery
  * is off and must stay off (`.ai/rules/listeners.md`).
  *
- * **Gated on the event's own brand** (ADR-0003): with `community` off
- * nothing here runs. `ModuleGate::isActiveForBrand()` rather than the
- * ambient check, because concluding or cancelling is an operator's act on
- * the admin host, where no brand is resolved.
+ * **Not gated on the module** (#428): closing starts the retention clock, and
+ * a brand that switches `community` off before its event ends must still see
+ * its rooms close and, in time, be swept — otherwise their lines, mutes and
+ * reports would be kept forever. The write touches only Community's own
+ * rooms of that event, which exist only if the module once was on.
  *
  * **Idempotent.** Only a room that is still open is touched, so a replayed
  * lifecycle event — or a cancellation arriving after a conclusion — cannot
@@ -62,10 +62,6 @@ final class CloseRoomOnEventClosed
 
     private function close(string $brandId, string $eventId, string $closedAt): void
     {
-        if (! app(ModuleGate::class)->isActiveForBrand('community', $brandId)) {
-            return;
-        }
-
         $at = CarbonImmutable::parse($closedAt)->utc();
 
         // `closed_at` is off `$fillable` on purpose — it starts the

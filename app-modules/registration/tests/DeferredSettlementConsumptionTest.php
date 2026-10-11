@@ -190,6 +190,20 @@ it('clears the deferral on cancellation', function (): void {
         ->and($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled);
 });
 
+it('does not announce on approval when the payment landed after the caller loaded the registration', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType(approval: true));
+    event(deferredRegOrderEvent($registration));
+
+    $stale = $registration->fresh();
+    $registration->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+
+    app(ApproveRegistration::class)->handle($stale, (string) Str::ulid());
+
+    Event::assertNotDispatched(RegistrationAwaitingDeferredSettlement::class);
+});
+
 it('leaves a paid registration alone', function (): void {
     $this->withBrand();
     Event::fake([RegistrationAwaitingDeferredSettlement::class]);
@@ -200,4 +214,66 @@ it('leaves a paid registration alone', function (): void {
 
     expect($registration->fresh()->settlement_deferred_via)->toBeNull();
     Event::assertNotDispatched(RegistrationAwaitingDeferredSettlement::class);
+});
+
+function deferredRegLineEvent(Registration $registration, ?string $brandId = null, string $provider = 'bank_transfer'): OrderLineSettlementDeferred
+{
+    return new OrderLineSettlementDeferred(
+        orderId: (string) Str::ulid(),
+        brandId: $brandId ?? $registration->brand_id,
+        kind: 'registration',
+        refId: $registration->id,
+        orderRequestKey: (string) Str::ulid(),
+        provider: $provider,
+        settlementAccountId: (string) Str::ulid(),
+        dueOn: $provider === 'bank_transfer' ? '2026-10-05' : null,
+    );
+}
+
+it('announces a cart order once when its order event and its registration line event arrive together', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType());
+
+    // What a cart order emits: the order-level event (settles a cart, so
+    // Registration ignores it) and one line event per registration.
+    event(new OrderSettlementDeferred((string) Str::ulid(), $registration->brand_id, 'cart', (string) Str::ulid(), 'bank_transfer', (string) Str::ulid(), '2026-10-05'));
+    event(deferredRegLineEvent($registration));
+
+    expect($registration->fresh()->settlement_deferred_via)->toBe('bank_transfer');
+    Event::assertDispatchedTimes(RegistrationAwaitingDeferredSettlement::class, 1);
+
+    // And both levels naming the same registration still announce once.
+    $direct = deferredRegRegistration(deferredRegType());
+    event(deferredRegOrderEvent($direct));
+    event(deferredRegLineEvent($direct));
+
+    expect($direct->fresh()->settlement_deferred_via)->toBe('bank_transfer');
+    Event::assertDispatchedTimes(RegistrationAwaitingDeferredSettlement::class, 2);
+});
+
+it('ignores a line event that names another brand\'s registration', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType());
+
+    event(deferredRegLineEvent($registration, brandId: (string) Str::ulid()));
+
+    $registration->refresh();
+    expect($registration->settlement_deferred_via)->toBeNull()
+        ->and($registration->cart_hold_expires_at)->not->toBeNull();
+    Event::assertNotDispatched(RegistrationAwaitingDeferredSettlement::class);
+});
+
+it('takes the same line event twice as one deferral', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType());
+    $event = deferredRegLineEvent($registration, provider: 'on_site');
+
+    event($event);
+    event($event);
+
+    expect($registration->fresh()->settlement_deferred_via)->toBe('on_site');
+    Event::assertDispatchedTimes(RegistrationAwaitingDeferredSettlement::class, 1);
 });

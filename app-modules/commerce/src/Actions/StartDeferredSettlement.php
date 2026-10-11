@@ -102,7 +102,11 @@ final class StartDeferredSettlement implements AuthorizesRows, AuthorizingAction
             }
 
             foreach ($open as $superseded) {
-                $superseded->forceFill(['status' => PaymentStatus::Expired])->save();
+                $superseded->forceFill([
+                    'status' => PaymentStatus::Expired,
+                    'failure_reason' => 'superseded',
+                    'failed_at' => now(),
+                ])->save();
             }
 
             $payment = new Payment([
@@ -118,7 +122,12 @@ final class StartDeferredSettlement implements AuthorizesRows, AuthorizingAction
             $payment->forceFill(['brand_id' => $locked->brand_id])->save();
 
             $dueOnDate = $dueOn?->toDateString();
-            $locked->forceFill(['settlement_due_on' => $dueOnDate])->save();
+            // A new start owes the payer a new confirmation (#373).
+            $locked->forceFill(['settlement_due_on' => $dueOnDate, 'settlement_confirmation_sent_at' => null])->save();
+
+            // The caller keeps using the instance it passed (the adapters
+            // and the checkout read the new due day off it).
+            $order->setRawAttributes($locked->getAttributes(), true);
 
             $this->dispatchAfterCommit($this->eventsFor($locked, $account, $dueOnDate));
 

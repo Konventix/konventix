@@ -3016,7 +3016,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Broadcasts per minute by outcome",
+      "title": "Broadcasts per minute by kind and outcome",
       "gridPos": {
         "w": 8,
         "h": 8,
@@ -3030,12 +3030,12 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (brand, outcome) (rate(konventix_community_shoutbox_broadcasts_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
-          "legendFormat": "{{brand}} {{outcome}}",
+          "expr": "sum by (brand, kind, outcome) (rate(konventix_community_shoutbox_broadcasts_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
+          "legendFormat": "{{brand}} {{kind}} {{outcome}}",
           "range": true
         }
       ],
-      "description": "sent against failed. A failed broadcast leaves the line on the wall for the next reload or reconnect; only the live push is lost.",
+      "description": "sent against failed, per room kind (event, competition, match). A failed broadcast leaves the line on the wall for the next reload or reconnect; only the live push is lost.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\ConnectSettlementAccount;
@@ -839,6 +840,23 @@ it('carries Compliance\'s missing-legal-text warning for a brand that sells with
         });
 });
 
+it('lists legal-text gaps only for the brands in the console scope, never another operator\'s', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'gap-foreign']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.settlement.test/admin/settlement-accounts')
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page) use ($brand, $foreign): void {
+            $notice = collect($page->toArray()['props']['slots'])
+                ->firstWhere('component', 'compliance/CheckoutLegalTextGapNotice');
+            $ids = collect($notice['props']['gaps'])->pluck('brandId')->all();
+
+            expect($ids)->toContain((string) $brand->getKey())
+                ->and($ids)->not->toContain((string) $foreign->getKey());
+        });
+});
+
 it('refuses a settlement account or commerce settings for a brand outside the console scope', function (): void {
     // `manage-settlement-account` is operator-only, so the brand user
     // cannot hold it; a foreign operator's brand is what stays out of reach.
@@ -1030,4 +1048,87 @@ it('preselects the console selection by listing its brand first (#379)', functio
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('selectedBrandId', null)
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->contains('Aaa') && collect($brands)->pluck('name')->contains('Zzz')));
+});
+
+/**
+ * #372: the console's limits on the transfer window (1 to 60 days), a second
+ * connect of the same deferred provider, and the on-site details PUT.
+ */
+function bankTransferPayload(string $brandId, int $window): array
+{
+    return [
+        'brandId' => $brandId,
+        'accountHolder' => 'SXLAN e.V.',
+        'iban' => 'DE89 3704 0044 0532 0130 00',
+        'bankName' => 'Commerzbank',
+        'paymentWindowDays' => $window,
+    ];
+}
+
+it('refuses a transfer window outside 1 to 60 days on connect and on edit, and accepts both bounds', function (int $window, bool $accepted): void {
+    [$admin, $brand] = settlementAdminOperator();
+    $url = 'http://admin.settlement.test/admin/settlement-accounts';
+    $other = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'sa-window-'.$window]);
+    $existing = SettlementAccount::factory()->bankTransfer(10)->create(['brand_id' => $other->getKey()]);
+
+    $this->actingAs($admin)->from($url)
+        ->post($url.'/bank-transfer', bankTransferPayload($brand->id, $window));
+
+    $exists = SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->exists();
+
+    if ($accepted) {
+        expect($exists)->toBeTrue();
+    } else {
+        expect($exists)->toBeFalse();
+        $this->actingAs($admin)->from($url)
+            ->put("{$url}/{$existing->id}/details", Arr::except(bankTransferPayload($brand->id, $window), 'brandId'))
+            ->assertSessionHasErrors('paymentWindowDays');
+        expect($existing->fresh()->details['payment_window_days'])->toBe(10);
+    }
+})->with([
+    'zero' => [0, false],
+    'negative' => [-3, false],
+    'over the maximum' => [61, false],
+    'minimum' => [1, true],
+    'maximum' => [60, true],
+]);
+
+it('refuses a second live row of the same deferred provider and keeps the first', function (): void {
+    [$admin, $brand] = settlementAdminOperator();
+    $url = 'http://admin.settlement.test/admin/settlement-accounts';
+
+    $this->actingAs($admin)->post($url.'/bank-transfer', bankTransferPayload($brand->id, 7))->assertRedirect();
+    $first = SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->sole();
+
+    $this->actingAs($admin)->from($url)
+        ->post($url.'/bank-transfer', bankTransferPayload($brand->id, 14))
+        ->assertSessionHasErrors('provider');
+
+    $this->actingAs($admin)->post($url.'/on-site', ['brandId' => $brand->id, 'instructions' => 'Foyer'])->assertRedirect();
+    $this->actingAs($admin)->from($url)
+        ->post($url.'/on-site', ['brandId' => $brand->id, 'instructions' => 'Anderes Foyer'])
+        ->assertSessionHasErrors('provider');
+
+    $rows = SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->get();
+    expect($rows)->toHaveCount(2)
+        ->and($rows->firstWhere('provider', 'bank_transfer')->id)->toBe($first->id)
+        ->and($rows->firstWhere('provider', 'bank_transfer')->details['payment_window_days'])->toBe(7)
+        ->and($rows->firstWhere('provider', 'on_site')->details)->toBe(['instructions' => 'Foyer']);
+});
+
+it('edits the on-site sentence in place, clears it, and caps it at 500 characters', function (): void {
+    [$admin] = settlementAdminOperator();
+    $account = SettlementAccount::factory()->onSite()->create();
+    $url = "http://admin.settlement.test/admin/settlement-accounts/{$account->id}/details";
+
+    $this->actingAs($admin)->put($url, ['instructions' => 'Kasse im Foyer'])->assertRedirect();
+    expect($account->fresh()->details)->toBe(['instructions' => 'Kasse im Foyer']);
+
+    $this->actingAs($admin)->from('http://admin.settlement.test/admin/settlement-accounts')
+        ->put($url, ['instructions' => str_repeat('x', 501)])
+        ->assertSessionHasErrors('instructions');
+    expect($account->fresh()->details)->toBe(['instructions' => 'Kasse im Foyer']);
+
+    $this->actingAs($admin)->put($url, ['instructions' => null])->assertRedirect();
+    expect($account->fresh()->details['instructions'] ?? null)->toBeNull();
 });

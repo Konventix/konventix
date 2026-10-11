@@ -85,13 +85,15 @@ trait ScopesToOperator
 
     /**
      * The brand picker, narrowed to the brands this console user may see
-     * that run Competition.
+     * that run Competition. A caller that already holds the id list passes it
+     * in: each `operatorBrandIds()` is one module-gate sweep (#370).
      *
+     * @param  list<string>|null  $brandIds
      * @return list<array{id: string, name: string}>
      */
-    private function operatorBrandOptions(): array
+    private function operatorBrandOptions(?array $brandIds = null): array
     {
-        $ids = $this->operatorBrandIds();
+        $ids = $brandIds ?? $this->operatorBrandIds();
 
         return array_values(array_filter(
             app(ConsoleScope::class)->brandOptions(),

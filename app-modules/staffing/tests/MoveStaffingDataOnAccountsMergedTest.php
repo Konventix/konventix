@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Actions\IssueCrewAdmission;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Models\User;
@@ -262,4 +263,29 @@ it('previews a merge without moving, releasing or forgetting anything', function
         ->and($double->state)->toBe(AssignmentState::Accepted)
         ->and(StafferMembership::withoutBrandScope()->where('user_id', $closed->getKey())->count())->toBe(1)
         ->and(Cache::get($key))->toBe('warm');
+});
+
+it('leaves the crew badge and its scans with a completed shift that stays on the closed account (#432)', function (): void {
+    $brand = $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $held = ShiftRole::factory()->create();
+    $free = ShiftRole::factory()->create();
+    $eventId = $held->shift()->withoutGlobalScopes()->firstOrFail()->event_id;
+    Assignment::factory()->create(['shift_role_id' => $held->getKey(), 'shift_id' => $held->shift_id, 'user_id' => $survivor]);
+    $stays = Assignment::factory()->create(['shift_role_id' => $held->getKey(), 'shift_id' => $held->shift_id, 'user_id' => $closed, 'state' => AssignmentState::Completed]);
+    $moves = Assignment::factory()->create(['shift_role_id' => $free->getKey(), 'shift_id' => $free->shift_id, 'user_id' => $closed, 'state' => AssignmentState::Completed]);
+    $stayingBadge = app(IssueCrewAdmission::class)->handle($stays->getKey(), $eventId, $brand->getKey(), $closed, 'crew');
+    $movingBadge = app(IssueCrewAdmission::class)->handle($moves->getKey(), $eventId, $brand->getKey(), $closed, 'crew');
+    $scan = CheckIn::factory()->create(['admission_id' => $stayingBadge->getKey(), 'holder_user_id' => $closed]);
+    $movingScan = CheckIn::factory()->create(['admission_id' => $movingBadge->getKey(), 'holder_user_id' => $closed]);
+
+    identityMergeDispatch($survivor, $closed);
+
+    expect($stays->refresh()->user_id)->toBe($closed)
+        ->and($stayingBadge->refresh()->holder_user_id)->toBe($closed)
+        ->and($scan->refresh()->holder_user_id)->toBe($closed)
+        ->and($moves->refresh()->user_id)->toBe($survivor)
+        ->and($movingBadge->refresh()->holder_user_id)->toBe($survivor)
+        ->and($movingScan->refresh()->holder_user_id)->toBe($survivor);
 });

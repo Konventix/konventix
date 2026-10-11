@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -288,4 +289,74 @@ it('does not run an after-commit callback in a preview', function (): void {
     app(MergeUserAccounts::class)->preview($survivor, 'closed@mergetx.test', $admin);
 
     expect($ran)->toBeFalse();
+});
+
+/**
+ * #432: a concurrent write for the survivor can hit a unique index between
+ * a listener's conflict check and its update. On PostgreSQL that poisons the
+ * transaction, so the merge is retried once from the top, and a second
+ * failure ends in a readable error and an audit entry instead of a 500.
+ */
+function identityMergeUniqueViolation(): UniqueConstraintViolationException
+{
+    return new UniqueConstraintViolationException('pgsql', 'insert into x', [], new RuntimeException('duplicate key value'));
+}
+
+it('retries the merge once when a concurrent write hits a unique index', function (): void {
+    Queue::fake();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $attempts = 0;
+    Event::listen(AccountsMerged::class, function () use (&$attempts): void {
+        if (++$attempts === 1) {
+            throw identityMergeUniqueViolation();
+        }
+    });
+
+    app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+
+    expect($attempts)->toBe(2)
+        ->and($closed->refresh()->state)->toBe(AccountState::Merged)
+        ->and($survivor->socialIdentities()->count())->toBe(1)
+        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merged')->count())->toBe(1)
+        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merge-aborted')->exists())->toBeFalse();
+});
+
+it('aborts with a readable error and an audit entry when the retry hits the unique index too', function (): void {
+    Queue::fake();
+    [$survivor, $closed, $admin] = identityMergePair();
+    $attempts = 0;
+    Event::listen(AccountsMerged::class, function () use (&$attempts): void {
+        $attempts++;
+
+        throw identityMergeUniqueViolation();
+    });
+
+    try {
+        app(MergeUserAccounts::class)->handle($survivor, 'closed@mergetx.test', $admin);
+        $this->fail('The merge should have been refused.');
+    } catch (ValidationException $e) {
+        expect($e->errors())->toHaveKey('email');
+    }
+
+    $entry = AuditLogEntry::query()->where('action', 'identity.accounts.merge-aborted')->sole();
+
+    expect($attempts)->toBe(2)
+        ->and($closed->refresh()->state)->toBe(AccountState::Active)
+        ->and($closed->socialIdentities()->count())->toBe(1)
+        ->and($entry->subject_id)->toBe($survivor->getKey())
+        ->and($entry->actor_user_id)->toBe($admin->getKey())
+        ->and($entry->context)->toBe(['merged_user_id' => $closed->getKey(), 'reason' => 'unique_violation'])
+        ->and(AuditLogEntry::query()->where('action', 'identity.accounts.merged')->exists())->toBeFalse()
+        ->and(identityMergeBindingIsReleased(null))->toBeTrue();
+
+    Queue::assertNothingPushed();
+});
+
+it('turns a unique violation in a preview into the same readable error', function (): void {
+    Queue::fake();
+    [$survivor, , $admin] = identityMergePair();
+    Event::listen(AccountsMerged::class, fn () => throw identityMergeUniqueViolation());
+
+    expect(fn () => app(MergeUserAccounts::class)->preview($survivor, 'closed@mergetx.test', $admin))
+        ->toThrow(ValidationException::class);
 });

@@ -11,6 +11,10 @@ use InvalidArgumentException;
 use Konventix\Community\Actions\Concerns\NotifiesProfileOwner;
 use Konventix\Community\Events\ProfileHidden;
 use Konventix\Community\Models\CommunityMember;
+use Konventix\Community\Profiles\ModerationReach;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
 
@@ -26,7 +30,7 @@ use Konventix\Platform\Enums\Permission;
  * of `$brandId` — the brand the report was filed on, also the audit entry's
  * and the owner notice's brand — and nothing on the person's other brands.
  */
-final class HideProfile implements AuthorizingAction
+final class HideProfile implements AuthorizesRows, AuthorizingAction
 {
     use NotifiesProfileOwner;
 
@@ -35,6 +39,16 @@ final class HideProfile implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::ModerateInteractions;
+    }
+
+    /**
+     * Row rule: the brand is inside the moderator's console reach (Community on
+     * there); the system actor (ResolveReport after its own gate) passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System
+            || app(ModerationReach::class)->allows((string) $arguments[1]);
     }
 
     public function handle(string $userId, string $brandId, string $reason, string $moderatorUserId): void

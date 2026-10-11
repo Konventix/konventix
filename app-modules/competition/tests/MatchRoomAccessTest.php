@@ -513,3 +513,51 @@ it('describes both kinds without a resolved brand, always naming the event, and 
         ->and((new MatchRoomSubject)->canRead($scene['sideA'], $match->id))->toBeFalse()
         ->and((new CompetitionRoomSubject)->canRead($scene['sideA'], $competition->id))->toBeFalse();
 });
+
+it('names a subject\'s brand with one cheap read, and null for a subject that does not exist (#428)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $scene = competitionRoomMatch();
+    $match = new MatchRoomSubject;
+    $competition = new CompetitionRoomSubject;
+
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    expect($match->brandOf($scene['match']->id))->toBe($brand->getKey())
+        ->and($competition->brandOf($scene['competition']->id))->toBe($brand->getKey())
+        ->and($match->brandOf((string) Str::ulid()))->toBeNull()
+        ->and($competition->brandOf((string) Str::ulid()))->toBeNull()
+        ->and($queries)->toBe(4);
+});
+
+it('answers the role of several people in two reads and agrees with roleOf() (#429)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $this->activateModule('competition', $brand);
+    $scene = competitionRoomMatch();
+    $desk = competitionRoomGrant(User::factory()->create(), $brand->getKey(), 'competition.record-results');
+    $stranger = User::factory()->create();
+    $this->actingAs($desk);
+    $match = new MatchRoomSubject;
+    $competition = new CompetitionRoomSubject;
+    $people = [$scene['sideA'], $scene['sideB'], $desk, $stranger];
+
+    $expected = [];
+    foreach ($people as $person) {
+        $role = $match->roleOf($person, $scene['match']->id);
+
+        if ($role !== null) {
+            $expected[(string) $person->getKey()] = $role;
+        }
+    }
+
+    expect($match->rolesOf($people, $scene['match']->id))->toBe($expected)
+        ->and($expected)->toHaveCount(3)
+        ->and($match->rolesOf([], $scene['match']->id))->toBe([])
+        ->and($competition->rolesOf($people, $scene['competition']->id))->toBe([(string) $desk->getKey() => 'staff'])
+        ->and($match->rolesOf($people, (string) Str::ulid()))->toBe([]);
+});

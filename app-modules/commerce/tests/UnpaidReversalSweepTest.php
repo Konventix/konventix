@@ -90,6 +90,11 @@ function sweepTestCheckIn(Order $order, string $registrationId): void
     ]);
 }
 
+// The race test registers a `PaymentReversal::retrieved` hook; drop it.
+afterEach(function (): void {
+    Event::forget('eloquent.retrieved: '.PaymentReversal::class);
+});
+
 it('cancels an order whose reversed payment went unpaid past the deadline', function (): void {
     $this->withBrand();
     [$order] = sweepTestReversedOrder();

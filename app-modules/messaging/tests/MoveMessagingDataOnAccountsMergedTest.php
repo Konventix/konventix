@@ -119,3 +119,18 @@ it('previews a merge without moving or deleting anything', function (): void {
         ->and($duplicate->fresh()?->recipient_id)->toBe((string) $closed->getKey())
         ->and($preference->fresh()?->recipient_id)->toBe((string) $closed->getKey());
 });
+
+it('leaves the merge receipt to the closed address on the closed account, also on a second delivery (#432)', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $receipt = MessageRecord::factory()->create(['recipient_id' => $closed, 'template_key' => 'identity.account-merged-closed']);
+    $other = MessageRecord::factory()->create(['recipient_id' => $closed, 'template_key' => 'orders.confirmed']);
+
+    identityMergeDispatch($survivor, $closed);
+    $again = identityMergeDispatch($survivor, $closed);
+
+    expect($receipt->refresh()->recipient_id)->toBe($closed)
+        ->and($other->refresh()->recipient_id)->toBe($survivor)
+        ->and($again->toArray())->toBe(['moved' => [], 'conflicts' => []]);
+});

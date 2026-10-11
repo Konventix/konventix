@@ -48,8 +48,8 @@ final class ApiTokenAdminController
             'tokens' => ApiToken::query()->where('operator_id', $operatorId)->latest()->get()
                 ->map(fn (ApiToken $token): ApiTokenRowData => ApiTokenRowData::ofModel($token))
                 ->all(),
-            'roles' => Role::query()->where('brand_id', $operatorId)->whereKey($heldRoleIds)->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Role $role): array => ['id' => (string) $role->getKey(), 'name' => $role->name])
+            'roles' => Role::query()->where('brand_id', $operatorId)->whereKey($heldRoleIds)->orderBy('name')->get(['id', 'name', 'default_key', 'customized_at'])
+                ->map(fn (Role $role): array => ['id' => (string) $role->getKey(), 'name' => $role->displayName()])
                 ->all(),
             'issuedSecret' => $request->session()->pull('issuedSecret'),
             'defaultExpiresAt' => now()->addDays(30)->toDateString(),

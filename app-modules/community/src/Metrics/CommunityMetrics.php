@@ -15,7 +15,7 @@ use Konventix\Platform\Observability\MetricKind;
  *   `Listeners\Metrics\RecordShoutboxMetrics` on this module's own
  *   `ShoutboxMessagePosted`. On event day it should move; flat while the hub
  *   is being viewed means nobody can post.
- * - `community_shoutbox_broadcasts_total{brand,outcome}` — `sent` or
+ * - `community_shoutbox_broadcasts_total{brand,kind,outcome}` — `sent` or
  *   `failed`, recorded by `Listeners\BroadcastToRoom` where the broadcast is
  *   sent. A failed broadcast is swallowed so that it cannot fail an accepted
  *   write, which makes it a silent failure by construction: this counter,
@@ -39,7 +39,7 @@ final class CommunityMetrics
     {
         return [
             new MetricDefinition('community_messages_posted_total', MetricKind::Counter, 'Shoutbox lines accepted.', ['brand']),
-            new MetricDefinition('community_shoutbox_broadcasts_total', MetricKind::Counter, 'Shoutbox broadcasts to a room channel, by outcome: sent, failed.', ['brand', 'outcome']),
+            new MetricDefinition('community_shoutbox_broadcasts_total', MetricKind::Counter, 'Broadcasts to a room channel, by room kind (event, competition, match; unknown for a vanished room) and outcome: sent, failed.', ['brand', 'kind', 'outcome']),
             new MetricDefinition('community_room_lines_total', MetricKind::Counter, 'Room lines stored, by room kind (event, competition, match) and source (web, game, system).', ['kind', 'source']),
         ];
     }

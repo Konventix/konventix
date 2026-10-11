@@ -10,6 +10,7 @@ use Konventix\Competition\Actions\ConfirmMatchResult;
 use Konventix\Competition\Actions\ConfirmServerResult;
 use Konventix\Competition\Actions\ConfirmServerResultAtDesk;
 use Konventix\Competition\Actions\DisputeMatchResult;
+use Konventix\Competition\Actions\RejectServerResult;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\ResolveDispute;
 use Konventix\Competition\Data\MatchReportData;
@@ -18,8 +19,10 @@ use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Identity\Models\User;
 
@@ -67,6 +70,54 @@ it('records the server result only once both sides confirmed', function (): void
         ->and($match->winner_entrant_id)->toBe($this->a)
         ->and(serverResultPending($match))->toBeNull()
         ->and(serverResultHistory($match))->toBe(['server_result_pending', 'server_result_confirmed', 'server_result_confirmed', 'recorded']);
+    Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('records a tied knockout map the server decided once both sides confirmed, for the winner it named (#429)', function (): void {
+    app(RejectServerResult::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', (string) serverResultPending($this->match)?->id);
+    event(serverResultReported($this->match, [$this->a => 1, $this->b => 1], $this->b));
+
+    expect(serverResultPending($this->match)?->winner_entrant_id)->toBe($this->b);
+
+    serverConfirmBy($this, $this->a);
+    expect($this->match->fresh()->state)->toBe(MatchState::Scheduled);
+    serverConfirmBy($this, $this->b);
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and($this->match->fresh()->winner_entrant_id)->toBe($this->b);
+});
+
+it('shows the sides the team the server named for a tied score before they confirm (S3b review)', function (): void {
+    app(RejectServerResult::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', (string) serverResultPending($this->match)?->id);
+    event(serverResultReported($this->match, [$this->a => 1, $this->b => 1], $this->b));
+
+    competitionPublicEvent((string) $this->brand->getKey(), $this->competition->event_id);
+    $player = User::factory()->create(['id' => $this->members[$this->a]]);
+    $teamName = CompetitionTeam::query()->whereKey(Entrant::query()->whereKey($this->b)->value('competition_team_id'))->value('name');
+
+    $this->actingAs($player)->get('/events/event-'.strtolower($this->competition->event_id).'/tournaments/main-cup/matches/'.$this->match->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.viewer.serverReportWinnerName', $teamName)
+            ->where('page.viewer.canConfirmServer', true));
+});
+
+it('records exactly once when the second confirmation and the desk race, whichever holds the lock first (#429)', function (): void {
+    Event::fake([MatchFinished::class]);
+
+    // A test cannot run two requests at once (every test shares one wrapping
+    // transaction), but it can do what the lock makes of a race: both
+    // requests loaded the match while it was still open, and the one that
+    // gets the lock second works on a stale model.
+    $stale = $this->match->fresh();
+    $second = $this->match->fresh();
+    serverConfirmBy($this, $this->a);
+
+    app(ConfirmServerResult::class)->handle($stale, serverConfirmEntrant($this->b), $this->members[$this->b]);
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and(fn () => app(ConfirmServerResult::class)->handle($second, serverConfirmEntrant($this->b), $this->members[$this->b]))->toThrow(Exception::class)
+        ->and(serverResultHistory($this->match))->toBe(['server_result_pending', 'server_result_confirmed', 'server_result_confirmed', 'recorded']);
     Event::assertDispatchedTimes(MatchFinished::class, 1);
 });
 
@@ -301,7 +352,29 @@ it('shows the desk the pending server report as evidence on a dispute, the claim
             ->where('desk.disputes.0.serverReport.reportedAt', fn (string $at): bool => $at !== ''));
 });
 
+it('keeps the server report as evidence when a side disagrees: the dispute card still shows it, and nothing is pending any more (#429)', function (): void {
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), new MatchReportData(scores: [1 => 2, 2 => 0]), $this->members[$this->a]);
+
+    expect($this->match->fresh()->isDisputed())->toBeTrue()
+        ->and(serverResultPending($this->match))->toBeNull()
+        ->and(MatchResultReport::withoutBrandScope()->where('competition_match_id', $this->match->id)->where('source', 'game_server')->whereNotNull('superseded_at')->count())->toBe(1);
+
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.record-results']);
+
+    $this->actingAs($desk)
+        ->get("http://admin.tournaments.test/admin/competitions/{$this->competition->id}/desk")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('desk.disputes', 1)
+            ->has('desk.disputes.0.reports', 2)
+            ->where('desk.disputes.0.serverReport.scores.1', 2)
+            ->where('desk.disputes.0.serverReport.scores.2', 1)
+            ->has('desk.serverResults', 0));
+});
+
 it('shows a dispute without a pending server report with no server evidence', function (): void {
+    app(RejectServerResult::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', (string) serverResultPending($this->match)?->id);
     app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
     app(DisputeMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), 'No.', $this->members[$this->a]);
 

@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\ReadsPendingServerReport;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
@@ -58,6 +59,7 @@ use Konventix\Competition\Models\Stage;
 final class ScheduleMatch
 {
     use GuardsCompetitionLifecycle;
+    use ReadsPendingServerReport;
 
     /**
      * @var list<MatchState>
@@ -83,6 +85,14 @@ final class ScheduleMatch
             $discipline = $competition->discipline()->withoutGlobalScopes()->firstOrFail();
 
             $previouslyAt = $match->scheduled_at;
+
+            // A game-server result still waiting belongs to the play-through
+            // that is being moved: the match will be played again (#421),
+            // and the old line must not be confirmed for it (#429). It goes,
+            // with a note on the timeline before the `rescheduled` row.
+            if ($previouslyAt !== null) {
+                $this->dropPendingServerReport($match);
+            }
 
             $match->forceFill(['state' => MatchState::Scheduled, 'scheduled_at' => $at])->save();
 
@@ -235,6 +245,24 @@ final class ScheduleMatch
         }
 
         return $names;
+    }
+
+    private function dropPendingServerReport(CompetitionMatch $match): void
+    {
+        $report = $this->pendingServerReport($match);
+
+        if ($report === null) {
+            return;
+        }
+
+        $scores = $report->normalisedScores();
+        $report->delete();
+
+        $this->history->handle(
+            $match,
+            MatchHistoryKind::ServerResultRejected,
+            new MatchHistoryPayload(scores: $scores, winnerEntrantId: $report->winner_entrant_id, note: __('The match was rescheduled. The game server result that was waiting was dropped.')),
+        );
     }
 
     private function guardTransition(CompetitionMatch $match): void

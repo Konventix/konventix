@@ -75,6 +75,7 @@ use Konventix\Platform\Locales\VariantAwareLoader;
 use Konventix\Platform\Metrics\PlatformMetrics;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Modules\RequestBrandLookup;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -98,6 +99,7 @@ use Konventix\Platform\Sponsors\NoSponsorDisplay;
 use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Platform\Storage\DiskResolver;
+use Konventix\Platform\Storage\MediaOrigins;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -327,6 +329,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
+        $this->app->scoped(RequestBrandLookup::class);
         $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
@@ -408,6 +411,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // including a brand's own bucket (ADR-0043 point 6) — and those must
         // not survive into the next request an Octane worker serves.
         $this->app->scoped(DiskResolver::class);
+
+        // Scoped: the CSP media origins depend on the request's brand(s) (#399).
+        $this->app->scoped(MediaOrigins::class);
 
         // Scoped for the same reason: it memoizes resolved media URLs, which
         // depend on the brand's storage settings and must not outlive the

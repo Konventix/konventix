@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Actions\ArchiveNotification;
+use Konventix\Messaging\Actions\UnarchiveNotification;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
 use Konventix\Messaging\Events\InboxChanged;
@@ -230,4 +232,21 @@ it('sends a page past the end back to the first page, in both views', function (
     InboxNotification::factory()->count(26)->create(['brand_id' => $brand->getKey(), 'recipient_id' => (string) $user->getKey()]);
     $this->actingAs($user)->get('/notifications?page=2')->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->count('notifications.data', 1)->where('notifications.current_page', 2));
+});
+
+it('restores from the committed row under a lock, not from a stale copy', function (): void {
+    [, , $row] = archiveOwn($this, ['read_at' => now(), 'archived_at' => now()]);
+    $stale = InboxNotification::withoutBrandScope()->findOrFail($row->getKey());
+    // A second tab restored it between this caller's read and its write.
+    InboxNotification::withoutBrandScope()->whereKey($row->getKey())->update(['archived_at' => null]);
+    Event::fake([InboxChanged::class]);
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    app(UnarchiveNotification::class)->handle($stale);
+
+    Event::assertNotDispatched(InboxChanged::class);
+    expect(collect($statements)->contains(fn (string $sql): bool => str_contains(strtolower($sql), 'for update')))->toBeTrue();
 });

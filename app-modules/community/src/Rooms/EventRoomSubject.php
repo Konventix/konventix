@@ -54,6 +54,17 @@ final class EventRoomSubject implements RoomSubjectType
         return ($brandId === null ? $summary : $summary->where('brand_id', $brandId))->exists();
     }
 
+    public function brandOf(string $subjectId): ?string
+    {
+        // One read of the event's summary, filtered by the resolved brand as
+        // `exists()` is; no description is built.
+        $summary = EventSummary::withoutBrandScope()->where('event_id', $subjectId);
+        $brandId = app(BrandContext::class)->id();
+        $found = ($brandId === null ? $summary : $summary->where('brand_id', $brandId))->value('brand_id');
+
+        return is_string($found) ? $found : null;
+    }
+
     /**
      * Brand: the room's own when one exists (the console and the sweep have
      * no resolved brand), else the brand the event belongs to, else the
@@ -106,5 +117,10 @@ final class EventRoomSubject implements RoomSubjectType
     public function roleOf(Authenticatable $user, string $subjectId): ?string
     {
         return null;
+    }
+
+    public function rolesOf(array $users, string $subjectId): array
+    {
+        return [];
     }
 }

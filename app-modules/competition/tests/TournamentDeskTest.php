@@ -153,6 +153,34 @@ it('403s the desk page and every desk write without a desk capability', function
     }
 });
 
+it('keeps the desk closed to a community moderator, and shows the Chat inbox link only to those with a desk power (#429)', function (): void {
+    $this->withBrand();
+    $competition = Competition::factory()->create();
+    Stage::factory()->create(['competition_id' => $competition->getKey()]);
+    $url = deskTestUrl('/competitions/'.$competition->getKey().'/desk');
+
+    $moderator = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'community.moderate-community']);
+
+    $this->actingAs($moderator)->get($url)->assertForbidden();
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($moderator)->get(deskTestUrl('/competitions'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canChatInbox', true));
+    $this->app->forgetScopedInstances();
+
+    $checkIn = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'competition.check-in-entrants']);
+
+    $this->actingAs($checkIn)->get($url)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('desk.powers.chatInbox', false));
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($checkIn)->get(deskTestUrl('/competitions'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canChatInbox', false));
+});
+
 it('keeps correcting away from the Tournament Desk role', function (): void {
     // §11's Tournament Desk: view, check-in, record, schedule — and not
     // `CorrectResults`, one of the admin's two operations with a blast

@@ -64,6 +64,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationConsentGiven;
 use Spatie\Prometheus\Facades\Prometheus;
@@ -628,7 +629,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
             props: static fn (array $context): array => [
                 'gaps' => array_map(
                     static fn (CheckoutLegalTextGapData $gap): array => $gap->toArray(),
-                    CheckoutLegalTextGapData::gapsForAllBrands(app(CheckoutLegalTexts::class)),
+                    CheckoutLegalTextGapData::gapsInConsoleScope(app(CheckoutLegalTexts::class), app(ConsoleScope::class)),
                 ),
                 'roles' => array_map(
                     static fn (CheckoutLegalTextRoleData $role): array => $role->toArray(),

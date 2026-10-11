@@ -745,6 +745,7 @@ declare namespace Konventix {
                 readonly lineGross: string;
                 readonly creditedQuantity: number;
                 readonly remainingQuantity: number;
+                readonly stockReleasable: number;
                 readonly listGross: string | null;
                 readonly discounts: {
                     code: string;
@@ -1522,6 +1523,7 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly rooms: Konventix.Competition.Data.DeskInboxRoomData[];
                 readonly canRecord: boolean;
+                readonly canOpenDesk: boolean;
             };
             export type DeskInboxRoomData = {
                 readonly kind: string;
@@ -1557,6 +1559,7 @@ declare namespace Konventix {
                 readonly recordResults: boolean;
                 readonly correctResults: boolean;
                 readonly manageSchedule: boolean;
+                readonly chatInbox: boolean;
             };
             export type DeskReportData = {
                 readonly entrantId: string;
@@ -1589,6 +1592,10 @@ declare namespace Konventix {
                 readonly scores: (number | null)[];
                 readonly reportedAt: string;
                 readonly escalatedAt: string;
+                readonly stageName: string | null;
+                readonly sides: string[];
+                readonly disputed: boolean;
+                readonly winnerName: string | null;
             };
             export type DeskSideData = {
                 readonly position: number;
@@ -1717,6 +1724,7 @@ declare namespace Konventix {
                 readonly serverReportConfirmedByYou: boolean;
                 readonly canConfirmServer: boolean;
                 readonly serverReportWithDesk: boolean;
+                readonly serverReportWinnerName: string | null;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;

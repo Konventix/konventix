@@ -30,6 +30,21 @@ class Role extends SpatieRole
     use HasUlids;
 
     /**
+     * The name to show people (#370): an untouched default role carries its
+     * English seed name and is shown through the catalog ("Entrance Desk" is
+     * "Einlass" in German); a customised or hand-made role is shown as stored.
+     */
+    public static function displayNameOf(string $name, ?string $defaultKey, mixed $customizedAt): string
+    {
+        return $defaultKey !== null && $customizedAt === null ? __($name) : $name;
+    }
+
+    public function displayName(): string
+    {
+        return self::displayNameOf((string) $this->name, $this->default_key, $this->customized_at);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

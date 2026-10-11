@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Models\Team;
@@ -85,4 +86,17 @@ it('404s for a team of another event of the same brand', function (): void {
     $this->actingAs($admin)->delete("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/teams/{$team->id}")
         ->assertNotFound();
     expect($team->refresh()->name)->toBe('Entrance');
+});
+
+it('404s the teams page for an event outside the console scope or with the module off', function (): void {
+    $brand = $this->withBrand();
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/teams";
+
+    $this->actingAs($admin)->get($url)->assertNotFound();
+
+    $this->activateModule('staffing', $brand);
+    $this->actingAs($admin)->get($url)->assertOk();
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/events/".(string) Str::ulid().'/staffing/teams')->assertNotFound();
 });

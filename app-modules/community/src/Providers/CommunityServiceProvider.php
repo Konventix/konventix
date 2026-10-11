@@ -263,8 +263,8 @@ class CommunityServiceProvider extends ModuleServiceProvider
      * `ParticipantAdmissionReplaced` deliberately excluded, see its own
      * docblock.
      *
-     * `CloseRoomOnEventClosed` (design §7) gates itself on the event's
-     * brand and starts the retention clock on `EventConcluded` and on
+     * `CloseRoomOnEventClosed` (design §7) is not gated on the module (#428)
+     * and starts the retention clock on `EventConcluded` and on
      * `EventCancelled` — a cancelled event never concludes, and its room
      * would otherwise never be swept. `BroadcastToRoom` is registered
      * **first** for both shoutbox events, so the room hears about a change

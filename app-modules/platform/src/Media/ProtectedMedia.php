@@ -157,8 +157,13 @@ final class ProtectedMedia
      * again: a public bucket keeps serving it. One `exists()` per key per
      * run buys that retry. Returns whether anything changed (a move, or a
      * stale copy removed); an unknown id is false, not an error.
+     *
+     * `$skipChecked` is for a sweep over many items (`competition:protect-proofs`
+     * on every deploy): an item whose old keys were checked clean is then not
+     * looked at again and costs no storage call (#430). An explicit call
+     * leaves it false and always checks.
      */
-    public function protect(string $mediaId): bool
+    public function protect(string $mediaId, bool $skipChecked = false): bool
     {
         $item = MediaItem::withoutBrandScope()->find($mediaId);
 
@@ -169,7 +174,15 @@ final class ProtectedMedia
         $keyed = self::segmentOf($item->path) !== null;
 
         if ($item->access === MediaAccess::Protected && $keyed) {
-            return $this->deleteStaleLegacyKeys($item);
+            // Checked clean before: no storage call again (#430).
+            if ($skipChecked && $item->legacy_keys_checked_at !== null) {
+                return false;
+            }
+
+            $removed = $this->deleteStaleLegacyKeys($item);
+            $this->markLegacyKeysChecked($mediaId);
+
+            return $removed;
         }
 
         $this->restrict([$mediaId]);
@@ -178,7 +191,30 @@ final class ProtectedMedia
             $this->rekey($mediaId);
         }
 
+        // A throwing `rekey()` never gets here, so a failed delete of the old
+        // keys is looked at again by the next run.
+        $this->markLegacyKeysChecked($mediaId);
+
         return true;
+    }
+
+    private function markLegacyKeysChecked(string $mediaId): void
+    {
+        MediaItem::withoutBrandScope()->whereKey($mediaId)->update(['legacy_keys_checked_at' => now()]);
+    }
+
+    /**
+     * The access level of each of these items, keyed by id; an unknown id is
+     * absent.
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, MediaAccess>
+     */
+    public function accessesOf(array $mediaIds): array
+    {
+        return MediaItem::withoutBrandScope()->whereKey($mediaIds)->get(['id', 'access'])
+            ->mapWithKeys(static fn (MediaItem $item): array => [$item->id => $item->access])
+            ->all();
     }
 
     /**

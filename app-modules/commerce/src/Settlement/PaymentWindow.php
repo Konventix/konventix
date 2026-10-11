@@ -10,6 +10,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Throwable;
@@ -68,9 +69,14 @@ final class PaymentWindow
 
     private const string SETTLES_REGISTRATION = 'registration';
 
+    private ?Order $pendingFor = null;
+
+    private ?Payment $pending = null;
+
     public function __construct(
         private readonly SettlementAdapterRegistry $registry,
         private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly DeferredDueDay $dueDay,
     ) {}
 
     /**
@@ -90,7 +96,7 @@ final class PaymentWindow
         if ($personSettled !== null) {
             return new SettlementPolicy(
                 route: $personSettled->provider,
-                endsAt: $personSettled->provider === SettlementAccount::PROVIDER_BANK_TRANSFER ? $this->endOfDueDay($order) : null,
+                endsAt: $personSettled->provider === SettlementAccount::PROVIDER_BANK_TRANSFER ? $this->dueDay->endsAt($order) : null,
                 enforced: false,
             );
         }
@@ -124,27 +130,6 @@ final class PaymentWindow
     }
 
     /**
-     * The last second of the transfer's due day in the brand's own calendar
-     * — the zone `BankTransferSettlementAdapter` counted the day in — as a
-     * UTC instant. End of day in UTC would read as the next morning in a
-     * zone east of it (a Berlin transfer due the 5th shown as "06.10. 01:59").
-     *
-     * Must stay equivalent to `CommerceGauges::deferredOrderRows()`'s overdue
-     * rule (today in the brand's zone > due day); #359 extracts both.
-     */
-    private function endOfDueDay(Order $order): ?CarbonInterface
-    {
-        if ($order->settlement_due_on === null) {
-            return null;
-        }
-
-        return Carbon::parse(
-            $order->settlement_due_on->toDateString(),
-            $this->brandTimezone->handle($order->brand_id),
-        )->endOfDay()->utc();
-    }
-
-    /**
      * Whether that window has closed. `<=` rather than `<` because the
      * sweep's own predicate is `created_at <= now() - MINUTES`: at the
      * exact boundary the sweep cancels, so the page must already refuse.
@@ -162,7 +147,23 @@ final class PaymentWindow
      */
     public function awaitsDeferredSettlement(Order $order): bool
     {
-        return $order->pendingDeferredPayment() !== null;
+        return $this->pendingDeferredPayment($order) !== null;
+    }
+
+    /**
+     * `Order::pendingDeferredPayment()` read once per Order instance: a pay
+     * page asks it for the refusal check and again for its props (#373).
+     * Remembers the last instance only (identity, not id), so a fresh
+     * instance — every request, every `fresh()` — always asks the database.
+     */
+    private function pendingDeferredPayment(Order $order): ?Payment
+    {
+        if ($this->pendingFor !== $order) {
+            $this->pending = $order->pendingDeferredPayment();
+            $this->pendingFor = $order;
+        }
+
+        return $this->pending;
     }
 
     /**
@@ -180,7 +181,7 @@ final class PaymentWindow
      */
     public function deferredSettlementProps(Order $order): array
     {
-        $via = $order->pendingDeferredPayment()?->provider;
+        $via = $this->pendingDeferredPayment($order)?->provider;
 
         return [
             'awaitingSettlementVia' => $via,
@@ -192,7 +193,7 @@ final class PaymentWindow
 
     /**
      * The transfer's due day has fully passed in the brand's own calendar
-     * — the rule of `endOfDueDay()` and `CommerceGauges::deferredOrderRows()`
+     * — `DeferredDueDay::hasPassed()`, the rule `CommerceGauges` shares
      * (today in the brand's zone > due day). The due day itself is not
      * overdue. Display only: nothing here cancels or closes the order.
      * (Moved here from `MyOrdersController::isPastDueDay()`.)
@@ -203,8 +204,7 @@ final class PaymentWindow
             return false;
         }
 
-        return now($this->brandTimezone->handle($order->brand_id))->toDateString()
-            > $order->settlement_due_on->toDateString();
+        return $this->dueDay->hasPassed($order->brand_id, $order->settlement_due_on->toDateString());
     }
 
     /**
@@ -213,7 +213,7 @@ final class PaymentWindow
      */
     public function brandToday(string $brandId): string
     {
-        return now($this->brandTimezone->handle($brandId))->toDateString();
+        return $this->dueDay->todayFor($brandId);
     }
 
     /**

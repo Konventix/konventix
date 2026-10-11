@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
-import { Plus, Trash2 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
@@ -18,16 +17,18 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { store, update } from '@/routes/admin/events/staffing/shifts';
-import { composeWindow, dayLabel, wallClockTime } from '../../lib/roster';
+import {
+    composeWindow,
+    dayLabel,
+    newRole,
+    shiftBody,
+    wallClockTime,
+} from '../../lib/roster';
+import type { EditableRole } from '../../lib/roster';
 import { actingShift } from '../../lib/rosterActions';
+import RoleFieldset from './RoleFieldset.vue';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
-type RoleInput = {
-    id: string | null;
-    name: string;
-    admissionRole: string;
-    requiredHeadcount: number;
-};
 
 /**
  * Create and edit one shift (design §4.2): team, title, day, start and end
@@ -57,7 +58,7 @@ const form = useForm<{
     day: string;
     startTime: string;
     endTime: string;
-    roles: RoleInput[];
+    roles: EditableRole[];
     version: number;
 }>({
     teamId: '',
@@ -85,12 +86,7 @@ const fields = computed(() => ({
     day: useFormField('day', { scope: scope.value }),
     startTime: useFormField('startTime', { scope: scope.value }),
     endTime: useFormField('endTime', { scope: scope.value, hint: true }),
-    roles: useFormField('roles', { scope: scope.value }),
 }));
-
-function roleField(index: number, name: keyof RoleInput) {
-    return useFormField(`roles.${index}.${name}`, { scope: scope.value });
-}
 
 function seed(shift: Shift | null): void {
     const tz = props.roster.event.timezone;
@@ -103,21 +99,16 @@ function seed(shift: Shift | null): void {
         startTime: shift ? wallClockTime(shift.startsAt, tz) : '',
         endTime: shift ? wallClockTime(shift.endsAt, tz) : '',
         roles: shift
-            ? shift.roles.map((role) => ({
-                  id: role.id,
-                  name: role.name,
-                  admissionRole: role.admissionRole,
-                  requiredHeadcount: role.requiredHeadcount,
-              }))
+            ? shift.roles.map((role) =>
+                  newRole({
+                      id: role.id,
+                      name: role.name,
+                      admissionRole: role.admissionRole,
+                      requiredHeadcount: role.requiredHeadcount,
+                  }),
+              )
             : canEditRoles.value
-              ? [
-                    {
-                        id: null,
-                        name: '',
-                        admissionRole: 'crew',
-                        requiredHeadcount: 1,
-                    },
-                ]
+              ? [newRole()]
               : [],
         version: shift?.version ?? 0,
     });
@@ -136,19 +127,6 @@ watch(
     },
     { immediate: true },
 );
-
-function addRole(): void {
-    form.roles.push({
-        id: null,
-        name: '',
-        admissionRole: 'crew',
-        requiredHeadcount: 1,
-    });
-}
-
-function removeRole(index: number): void {
-    form.roles.splice(index, 1);
-}
 
 /** After a version conflict: the fresh shift, or close when a filter hid it. */
 function reloadAfterConflict(): void {
@@ -183,14 +161,21 @@ function submit(): void {
     actingShift.value = null;
     conflict.value = null;
 
-    const span = composeWindow(day.date, form.startTime, form.endTime);
-    const payload = form.transform((data) => ({
-        teamId: data.teamId,
-        title: data.title,
-        ...span,
-        roles: data.roles,
-        ...(props.shift ? { version: data.version } : {}),
-    }));
+    const span = composeWindow(
+        day.date,
+        form.startTime,
+        form.endTime,
+        props.roster.event.timezone,
+    );
+    const payload = form.transform((data) =>
+        shiftBody({
+            teamId: data.teamId,
+            title: data.title,
+            ...span,
+            roles: data.roles,
+            ...(props.shift ? { version: data.version } : {}),
+        }),
+    );
     const options = {
         preserveScroll: true,
         onSuccess: () => emit('update:open', false),
@@ -356,12 +341,14 @@ function submit(): void {
                 <div v-if="!canEditRoles" class="flex flex-col gap-2">
                     <h3 class="text-sm font-medium">{{ $t('Roles') }}</h3>
                     <ul v-if="form.roles.length > 0" class="text-sm">
-                        <li
-                            v-for="role in form.roles"
-                            :key="role.id ?? role.name"
-                        >
-                            {{ role.name }} · {{ role.admissionRole }} ·
-                            {{ role.requiredHeadcount }}
+                        <li v-for="role in form.roles" :key="role.key">
+                            {{ role.name }} ·
+                            {{
+                                $t('badge role :role', {
+                                    role: role.admissionRole,
+                                })
+                            }}
+                            · ×{{ role.requiredHeadcount }}
                         </li>
                     </ul>
                     <p v-else class="text-sm text-text-muted">
@@ -369,122 +356,12 @@ function submit(): void {
                     </p>
                 </div>
 
-                <fieldset v-else class="flex flex-col gap-3">
-                    <legend class="mb-2 text-sm font-medium">
-                        {{ $t('Roles') }}
-                    </legend>
-                    <div
-                        v-for="(role, index) in form.roles"
-                        :key="role.id ?? `new-${index}`"
-                        class="grid items-start gap-2 sm:grid-cols-[1fr_1fr_6rem_auto]"
-                    >
-                        <div class="grid gap-1">
-                            <Label :for="roleField(index, 'name').id">
-                                {{ $t('Role') }}
-                            </Label>
-                            <Input
-                                v-model="role.name"
-                                v-bind="
-                                    roleField(index, 'name').inputAttrs(
-                                        errors[`roles.${index}.name`],
-                                    )
-                                "
-                                maxlength="80"
-                            />
-                            <InputError
-                                :id="roleField(index, 'name').errorId"
-                                :message="errors[`roles.${index}.name`]"
-                            />
-                        </div>
-                        <div class="grid gap-1">
-                            <Label :for="roleField(index, 'admissionRole').id">
-                                {{ $t('Badge role') }}
-                            </Label>
-                            <Input
-                                v-model="role.admissionRole"
-                                v-bind="
-                                    roleField(
-                                        index,
-                                        'admissionRole',
-                                    ).inputAttrs(
-                                        errors[`roles.${index}.admissionRole`],
-                                    )
-                                "
-                                maxlength="40"
-                            />
-                            <InputError
-                                :id="roleField(index, 'admissionRole').errorId"
-                                :message="
-                                    errors[`roles.${index}.admissionRole`]
-                                "
-                            />
-                        </div>
-                        <div class="grid gap-1">
-                            <Label
-                                :for="roleField(index, 'requiredHeadcount').id"
-                            >
-                                {{ $t('People') }}
-                            </Label>
-                            <Input
-                                v-model.number="role.requiredHeadcount"
-                                v-bind="
-                                    roleField(
-                                        index,
-                                        'requiredHeadcount',
-                                    ).inputAttrs(
-                                        errors[
-                                            `roles.${index}.requiredHeadcount`
-                                        ],
-                                    )
-                                "
-                                type="number"
-                                min="0"
-                                max="500"
-                            />
-                            <InputError
-                                :id="
-                                    roleField(index, 'requiredHeadcount')
-                                        .errorId
-                                "
-                                :message="
-                                    errors[`roles.${index}.requiredHeadcount`]
-                                "
-                            />
-                        </div>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            class="mt-6"
-                            :aria-label="
-                                $t('Remove role :name', {
-                                    name: role.name || String(index + 1),
-                                })
-                            "
-                            @click="removeRole(index)"
-                        >
-                            <Trash2 class="size-4" aria-hidden="true" />
-                        </Button>
-                    </div>
-                    <InputError
-                        :id="fields.roles.errorId"
-                        :message="errors.roles"
-                    />
-                    <div>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            :aria-describedby="
-                                fields.roles.describedBy(errors.roles)
-                            "
-                            @click="addRole"
-                        >
-                            <Plus class="size-4" aria-hidden="true" />
-                            {{ $t('Add role') }}
-                        </Button>
-                    </div>
-                </fieldset>
+                <RoleFieldset
+                    v-else
+                    v-model:roles="form.roles"
+                    :scope="scope"
+                    :errors="errors"
+                />
 
                 <div class="flex items-center gap-3">
                     <Button

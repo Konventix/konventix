@@ -15,6 +15,7 @@ interface ResetsSubjectFields
 {
     /**
      * @param  list<string>  $fields  keys of `describe()->resettable`
+     * @return list<string> labels of the fields that were left alone (the moderator is told); empty when all were reset
      */
-    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): void;
+    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): array;
 }

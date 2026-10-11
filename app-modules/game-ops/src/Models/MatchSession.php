@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 use Konventix\GameOps\Database\Factories\MatchSessionFactory;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
@@ -172,7 +173,7 @@ class MatchSession extends Model
     public function memberUserIds(): array
     {
         return array_values(array_unique(array_merge(...array_map(
-            static fn (array $side): array => $side['member_user_ids'],
+            static fn (array $side): array => Arr::get($side, 'member_user_ids') ?? [],
             $this->sides,
         ))));
     }

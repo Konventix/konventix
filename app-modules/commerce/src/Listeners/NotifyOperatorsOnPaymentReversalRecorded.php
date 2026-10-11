@@ -13,6 +13,7 @@ use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Operations\AdminUrl;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Permissions\PermissionHolders;
@@ -67,7 +68,7 @@ final class NotifyOperatorsOnPaymentReversalRecorded
             return;
         }
 
-        $orderNumberShort = strtoupper(substr($order->id, -8));
+        $orderNumberShort = SettlementInstructions::orderReference($order);
 
         $title = $noticeKind === OperationsNoticeKind::DisputeOpened
             ? "Dispute eröffnet: Bestellung {$orderNumberShort}"

@@ -9,7 +9,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchResultReport;
 
 /**
- * The match's one game-server report, if any (spec A8), read without the
+ * The match's one live game-server report, if any (spec A8; a superseded one is evidence only, #429), read without the
  * brand scope and under a row lock by default — every caller already holds
  * the match's lock, so the order is always match, then report.
  */
@@ -20,7 +20,8 @@ trait ReadsPendingServerReport
         $query = MatchResultReport::withoutBrandScope()
             ->where('brand_id', $match->brand_id)
             ->where('competition_match_id', $match->id)
-            ->where('source', ReportSource::GameServer->value);
+            ->where('source', ReportSource::GameServer->value)
+            ->whereNull('superseded_at');
 
         /** @var MatchResultReport|null */
         return ($lock ? $query->lockForUpdate() : $query)->first();

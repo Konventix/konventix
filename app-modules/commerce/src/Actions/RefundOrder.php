@@ -11,6 +11,7 @@ use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\GuardsCheckedInAdmissions;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
+use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
@@ -25,6 +26,7 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Compliance\Audit\AuditRecorder;
@@ -163,6 +165,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         private readonly SettlementAdapterRegistry $registry,
         private readonly AuditRecorder $auditRecorder,
         private readonly ResolveCreditNoteLines $resolveCreditNoteLines,
+        private readonly ReleaseOrderStock $releaseOrderStock,
     ) {}
 
     /**
@@ -175,6 +178,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
      * an actorless act rather than invent one.
      *
      * @param  list<CreditNoteLineSelectionData>|null  $creditLines  D-0.8.2-1's line-and-quantity selection; it decides `$amount` rather than being checked against one.
+     * @param  list<StockReleaseSelectionData>|null  $stockReleases  #190: the product lines the operator says were not handed out yet. A paid order's stock is never released by itself; only these go back, inside the refund's own transaction.
      */
     public function handle(
         Order $order,
@@ -188,6 +192,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         ?int $units = null,
         ?string $actorUserId = null,
         ?array $creditLines = null,
+        ?array $stockReleases = null,
     ): Order {
         // **Before the provider, not after** (D-REG-15). The money leg runs
         // first on purpose (#236), so the only place a replay can be stopped
@@ -224,6 +229,15 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         // cannot see — the same two-step the reduction key already uses.
         if ($creditLines !== null) {
             $amount = $this->resolveCreditNoteLines->handle($order, $creditLines)->totalGross;
+        }
+
+        // **Before the provider, like the line selection** (#190): a pick
+        // naming a line of another order, or more units than the line has
+        // left, refuses while nothing has moved. `RecordRefund` asks again
+        // under the order lock. The unapplied path undoes no sale, so it
+        // has no stock to put back.
+        if ($stockReleases !== null && $stockReleases !== [] && $unapplied === null) {
+            $this->releaseOrderStock->validate($order, $stockReleases);
         }
 
         // ADR-0037's guard protects a *sale*. Unapplied money paid for
@@ -302,6 +316,8 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
                 amountNet: $amountNet,
                 amountTax: $amountTax,
                 creditLines: $creditLines,
+                stockReleases: $stockReleases,
+                actorUserId: $actorUserId,
             );
         } catch (RefundEventRelayFailedException $e) {
             // The opposite of a refusal (#236 fix round 1, NEW-1): the record

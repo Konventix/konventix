@@ -65,9 +65,27 @@ it('adds nothing when the confirmation follows the payment', function (): void {
     $userId = (string) Str::ulid();
 
     $registrationId = deferredSeatAwaiting($eventId, $brand->id, $userId, [seatingGrantPayload([$type->id])]);
+    $claimId = seatingClaimFor($registrationId)->id;
     seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id])], $registrationId, $userId);
 
-    expect(ResourceClaim::query()->where('registration_id', $registrationId)->count())->toBe(1);
+    // The same claim across both events, not a second one beside it.
+    expect(ResourceClaim::query()->where('registration_id', $registrationId)->pluck('id')->all())->toBe([$claimId]);
+});
+
+it('keeps the one claim when the awaiting announcement arrives twice', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    $eventId = (string) Str::ulid();
+    seatingWindow($eventId, $brand->id);
+    $type = seatingCategory($eventId);
+    $userId = (string) Str::ulid();
+
+    $registrationId = deferredSeatAwaiting($eventId, $brand->id, $userId, [seatingGrantPayload([$type->id])]);
+    $claimId = seatingClaimFor($registrationId)->id;
+    deferredSeatAwaiting($eventId, $brand->id, $userId, [seatingGrantPayload([$type->id])], $registrationId);
+
+    expect(ResourceClaim::query()->where('registration_id', $registrationId)->pluck('id')->all())->toBe([$claimId])
+        ->and(seatingClaimFor($registrationId)->state)->toBe(ClaimState::Unplaced);
 });
 
 it('releases the claim when the awaiting registration is cancelled', function (): void {

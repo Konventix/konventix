@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Operator-console routes of the Extensibility module. Loaded by the base
  * ModuleServiceProvider from `routes/admin/`, wrapped in `web`, the
- * operator-host guard, `auth` and `can:platform.access-admin` — declare bare
+ * operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare bare
  * routes here.
  */
 

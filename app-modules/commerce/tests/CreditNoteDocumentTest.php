@@ -134,7 +134,9 @@ it('codes the document as a credit note referencing the invoice it corrects, wit
     $reader->getDocumentSummation($grandTotal, $duePayable, $lineTotal, $charge, $allowance, $taxBasis, $tax, $rounding, $totalPrepaid);
 
     expect($grandTotal)->toEqualWithDelta((float) $note->total_gross, 0.001)
-        ->and($duePayable)->toEqualWithDelta(0.0, 0.001);
+        ->and($duePayable)->toEqualWithDelta(0.0, 0.001)
+        // BR-CO-16: DuePayable = GrandTotal - TotalPrepaid.
+        ->and($totalPrepaid)->toEqualWithDelta((float) $note->total_gross, 0.001);
 
     expect($reader->firstDocumentInvoiceReferencedDocument())->toBeTrue();
 
@@ -631,6 +633,41 @@ it('states one tax group per rate on a partial credit note of a mixed-rate invoi
         // 19.00 + 7.00, summed from the printed lines — not 15% of 200.00,
         // which would have been 30.00.
         ->and($tax)->toEqualWithDelta(26.0, 0.001);
+});
+
+it('keeps BR-CO-16 on the document: TotalPrepaidAmount and DuePayableAmount = GrandTotal - TotalPrepaid, whole or partial (#445)', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('invoices');
+    Mail::fake();
+
+    [$order] = creditNoteDocMixedRateOrder();
+
+    $whole = app(IssueCreditNote::class)->handle($order, IssueCreditNote::REASON_REFUND);
+    $partialOrder = creditNoteDocMixedRateOrder();
+    $partial = app(IssueCreditNote::class)->handle(
+        order: $partialOrder[0],
+        reasonCode: IssueCreditNote::REASON_REFUND,
+        lines: [new CreditNoteLineSelectionData($partialOrder[1]->getKey(), 1)],
+    );
+
+    foreach ([$whole, $partial] as $note) {
+        (new GenerateCreditNoteDocument($note->id, $brand->id))
+            ->handle(app(CreditNoteDocumentRenderer::class), app(ActionDispatcher::class));
+
+        $bytes = Storage::disk('invoices')->get($note->refresh()->document_path);
+
+        // The CII XML as the validator sees it, not through the reader.
+        $xml = ZugferdDocumentPdfReader::getXmlFromContent($bytes);
+        $grand = (float) $note->total_gross;
+
+        preg_match('~<ram:TotalPrepaidAmount>([0-9.]+)</ram:TotalPrepaidAmount>~', $xml, $prepaid);
+        preg_match('~<ram:DuePayableAmount>([0-9.]+)</ram:DuePayableAmount>~', $xml, $due);
+        preg_match('~<ram:GrandTotalAmount>([0-9.]+)</ram:GrandTotalAmount>~', $xml, $grandXml);
+
+        expect($prepaid)->not->toBeEmpty()
+            ->and((float) $grandXml[1])->toEqualWithDelta($grand, 0.001)
+            ->and((float) $due[1])->toEqualWithDelta((float) $grandXml[1] - (float) $prepaid[1], 0.001);
+    }
 });
 
 it('prints the credited subset line by line with a per-rate breakdown (#7)', function (): void {

@@ -20,6 +20,10 @@ use Konventix\Registration\Models\Registration;
  * applies to confirmation. Before that, a seat pick would hand an
  * unreviewed applicant a place.
  *
+ * `awaitingSince` is the announce time: for a registration that needed review
+ * that is the approval, not the moment the payer deferred (no column keeps
+ * the latter) — the place is held from here on.
+ *
  * Dispatched after the outermost commit with the ambient brand restored
  * (.ai/rules/src.md). The relation is loaded through `LoadsRegistrationType`
  * because this runs from a Commerce listener, possibly on the admin host

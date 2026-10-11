@@ -79,6 +79,7 @@ final class DeskInbox
             ->where('brand_id', $brandId)
             ->whereIn('competition_match_id', $open->pluck('id'))
             ->where('source', ReportSource::GameServer->value)
+            ->whereNull('superseded_at')
             ->whereNotNull('escalated_at')
             ->get()
             ->keyBy('competition_match_id');
@@ -114,6 +115,9 @@ final class DeskInbox
                     scores: $report->normalisedScores(),
                     reportedAt: $report->created_at?->toIso8601String() ?? '',
                     escalatedAt: $report->escalated_at?->toIso8601String() ?? '',
+                    sides: $names,
+                    disputed: $match->isDisputed(),
+                    winnerName: $report->winner_entrant_id === null ? null : (string) ($teamNames[$teamOf[$report->winner_entrant_id] ?? ''] ?? '—'),
                 ),
             );
         }
@@ -123,6 +127,12 @@ final class DeskInbox
             name: $competition->name,
             rooms: $rooms,
             canRecord: Gate::allows(Permission::RecordResults->value),
+            canOpenDesk: Gate::any([
+                Permission::CheckInEntrants->value,
+                Permission::RecordResults->value,
+                Permission::CorrectResults->value,
+                Permission::ManageSchedule->value,
+            ]),
         );
     }
 }

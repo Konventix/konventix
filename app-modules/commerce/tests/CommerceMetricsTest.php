@@ -251,7 +251,9 @@ it('writes zero deferred rows for a brand with none, so a series never outlives 
 
     expect(commerceMetricsScrape())
         ->toContain('konventix_deferred_orders_open{brand="'.$brand->slug.'",provider="bank_transfer"} 0')
-        ->toContain('konventix_deferred_orders_open{brand="'.$brand->slug.'",provider="on_site"} 0');
+        ->toContain('konventix_deferred_orders_open{brand="'.$brand->slug.'",provider="on_site"} 0')
+        ->toContain('konventix_deferred_orders_overdue{brand="'.$brand->slug.'",provider="bank_transfer"} 0')
+        ->toContain('konventix_deferred_orders_overdue{brand="'.$brand->slug.'",provider="on_site"} 0');
 });
 
 it('reads overdue off the brand\'s own calendar day, not the UTC one', function (): void {

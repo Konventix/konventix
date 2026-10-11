@@ -6,10 +6,16 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventArchived;
+use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventUnpublished;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -109,4 +115,39 @@ it('exports the profile and the assignments the subject made, and blanks the ema
 
     expect(StafferProfile::query()->findOrFail($subjectId)->email)->toBe('')
         ->and(Assignment::withoutBrandScope()->whereKey([$held->id, $given->id])->count())->toBe(2);
+});
+
+it('builds the read models from their factories', function (): void {
+    $brand = $this->withBrand();
+    $userId = (string) Str::ulid();
+
+    $membership = StafferMembership::factory()->forUser($userId)->create();
+    $summary = EventSummary::factory()->create();
+
+    expect($membership->brand_id)->toBe($brand->getKey())
+        ->and($membership->user_id)->toBe($userId)
+        ->and($summary->brand_id)->toBe($brand->getKey())
+        ->and($summary->programmeDays())->toHaveCount(2);
+});
+
+it('projects every lifecycle state of an event, unpublishing back to announced', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $at = now()->toIso8601String();
+    $state = fn (): ?string => EventSummary::withoutBrandScope()->where('event_id', $eventId)->value('state');
+
+    event(new EventAnnounced($eventId, $brand->getKey(), $at));
+    expect($state())->toBe('announced');
+    event(new EventPublished($eventId, $brand->getKey(), $at));
+    expect($state())->toBe('published');
+    event(new EventUnpublished($eventId, $brand->getKey()));
+    expect($state())->toBe('announced');
+    event(new EventStarted($eventId, $brand->getKey(), $at));
+    expect($state())->toBe('running');
+    event(new EventConcluded($eventId, $brand->getKey(), $at));
+    expect($state())->toBe('concluded');
+    event(new EventCancelled($eventId, $brand->getKey(), 'weather', $at));
+    expect($state())->toBe('cancelled');
+    event(new EventArchived($eventId, $brand->getKey(), $at));
+    expect($state())->toBe('archived');
 });

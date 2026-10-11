@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Http\Controllers\Admin;
 
-use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,9 +17,13 @@ use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Data\ShiftRoleInput;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
+use Konventix\Staffing\Exceptions\RoleNameTaken;
 use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
+use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
+use Konventix\Staffing\Exceptions\TeamGone;
+use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -39,6 +42,7 @@ use Konventix\Staffing\Models\ShiftRole;
  */
 final class ShiftController
 {
+    use ResolvesActor;
     use ScopesToOperator;
 
     public function store(Request $request, string $event, CreateShift $createShift): RedirectResponse
@@ -78,7 +82,13 @@ final class ShiftController
 
         // Spec §5: without `manage-shift-roles` the roles must come back
         // exactly as stored — the editor then shows them read-only.
-        if (self::rolesChanged($model, $input)) {
+        // The version first: someone saving from a stale roster is told so,
+        // not that they may not change roles.
+        if (self::rolesChanged($model, $input) && ! Gate::allows(Permission::ManageShiftRoles->value)) {
+            if ($model->version !== (int) $validated['version']) {
+                throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
+            }
+
             Gate::authorize(Permission::ManageShiftRoles->value);
         }
 
@@ -94,14 +104,14 @@ final class ShiftController
             throw ValidationException::withMessages(['roles' => __('A role still has people on it.')]);
         } catch (ShiftOutsideEventSpan) {
             throw ValidationException::withMessages(['startsAt' => __('The shift lies outside the event.')]);
-        } catch (QueryException $e) {
+        } catch (ShiftRoleGone) {
+            throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
+        } catch (TeamGone) {
+            throw ValidationException::withMessages(['teamId' => __('That team no longer exists.')]);
+        } catch (RoleNameTaken) {
             // Names swapped between two roles pass `distinct` but collide
-            // row by row as `syncRoles()` renames them in turn.
-            if (str_contains($e->getMessage(), 'shift_roles_shift_id_name_unique')) {
-                throw ValidationException::withMessages(['roles' => __('Two roles of a shift cannot share a name.')]);
-            }
-
-            throw $e;
+            // row by row as the Action renames them in turn.
+            throw ValidationException::withMessages(['roles' => __('Two roles of a shift cannot share a name.')]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Shift saved.')]);
@@ -152,6 +162,11 @@ final class ShiftController
     private static function rules(): array
     {
         $rules = ShiftInput::rules();
+        // Role names are unique per shift (`shift_roles_shift_id_name_unique`).
+        // It lives here, not in `ShiftInput::rules()`: `distinct` on a wildcard
+        // key only means something in the lifted form rules, and would be a
+        // trap for anything validating the Data class on its own.
+        $rules['roles.*.name'] = ['distinct'];
 
         foreach (ShiftRoleInput::rules() as $field => $rule) {
             $key = "roles.*.{$field}";
@@ -203,10 +218,5 @@ final class ShiftController
         if ($shift->isCancelled()) {
             throw ValidationException::withMessages(['shift' => __('This shift is cancelled.')]);
         }
-    }
-
-    private static function actor(Request $request): string
-    {
-        return (string) ($request->user() ?? abort(401))->getAuthIdentifier();
     }
 }

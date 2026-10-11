@@ -232,6 +232,16 @@ function claim(scores: Record<number, number | null>): string {
                 }}
             </p>
             <p
+                v-if="props.viewer.serverReportWinnerName"
+                class="text-sm text-text"
+            >
+                {{
+                    $t('Server names :team as winner', {
+                        team: props.viewer.serverReportWinnerName,
+                    })
+                }}
+            </p>
+            <p
                 v-if="
                     props.viewer.serverReportConfirmedByYou &&
                     !props.viewer.serverReportWithDesk

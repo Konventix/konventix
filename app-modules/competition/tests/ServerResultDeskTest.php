@@ -9,6 +9,7 @@ use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\Stage;
 
 /**
  * Spec A8, the desk's side: `desk_confirm` files a game-server result
@@ -44,6 +45,23 @@ it('lists the server result in the desk\'s queue', function (): void {
             ->where('desk.serverResults.0.scores.2', 1));
 });
 
+it('lists the server result with its stage, sides and named winner while another stage is on screen (#429)', function (): void {
+    $other = Stage::factory()->format('single_elimination')->create(['competition_id' => $this->competition->getKey(), 'sequence' => 2, 'name' => 'Finals']);
+    $firstStageId = $this->match->stage_id;
+
+    $this->actingAs($this->desk)
+        ->get("http://admin.tournaments.test/admin/competitions/{$this->competition->id}/desk?stage={$other->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('desk.stage.id', $other->id)
+            ->has('desk.serverResults', 1)
+            ->where('desk.serverResults.0.matchId', $this->match->id)
+            ->where('desk.serverResults.0.stageName', Stage::withoutBrandScope()->findOrFail($firstStageId)->name)
+            ->has('desk.serverResults.0.sides', 2)
+            ->where('desk.serverResults.0.disputed', false)
+            ->where('desk.serverResults.0.winnerName', fn (string $name): bool => $name !== ''));
+});
+
 it('keeps a result out of the queue once its match is cancelled, though it was filed already escalated', function (): void {
     CompetitionMatch::withoutBrandScope()->whereKey($this->match->id)->update(['state' => MatchState::Cancelled->value]);
 
@@ -72,6 +90,18 @@ it('records a confirmed server result through the desk, once', function (): void
         ->and(serverResultPending($match))->toBeNull()
         ->and(serverResultHistory($match))->toBe(['server_result_pending', 'server_result_confirmed', 'recorded']);
     Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+it('records a tied knockout score at the desk for the winner the server named (#429)', function (): void {
+    $this->actingAs($this->desk)->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/reject", ['reportId' => serverResultReportId($this->match)])->assertSessionHasNoErrors();
+    event(serverResultReported($this->match, [$this->a => 1, $this->b => 1], $this->b));
+
+    $this->actingAs($this->desk)
+        ->post("http://admin.tournaments.test/admin/competition-matches/{$this->match->id}/server-result/confirm", ['reportId' => serverResultReportId($this->match)])
+        ->assertSessionHasNoErrors();
+
+    expect($this->match->fresh()->state)->toBe(MatchState::Finished)
+        ->and($this->match->fresh()->winner_entrant_id)->toBe($this->b);
 });
 
 it('rejects a server result with a note and leaves the match to normal reporting', function (): void {

@@ -94,7 +94,7 @@ final class ConfirmServerResult
                 return $match->refresh();
             }
 
-            return $this->settleMatch($match, $scores, $this->winnerFromScores($match, $scores), $confirmedByUserId);
+            return $this->settleMatch($match, $scores, $this->winnerOfServerReport($match, $report), $confirmedByUserId);
         });
     }
 }

@@ -61,7 +61,7 @@ final class RoomAccess
         // reads every room *on its brand*, never another brand's (D-COM-04).
         // No resolved brand answers nothing above, so the console is not
         // reached here.
-        if ($type->describe($subjectId)->brandId !== $brandId) {
+        if ($type->brandOf($subjectId) !== $brandId) {
             return null;
         }
 

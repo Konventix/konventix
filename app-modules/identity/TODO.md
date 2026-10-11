@@ -536,7 +536,7 @@ person behind it. The value here is in what is left out.
       person" step it needs a grant of its own rather than a second reader of
       this key.
 
-- [ ] Nothing checks `users.state` on a request that is already authenticated.
+- [x] (#432, `Http\Middleware\EnsureAccountIsActive`, web group + priority slot before `auth`) Nothing checked `users.state` on a request that is already authenticated.
       A merge (#285) now destroys the closed account's sessions after the
       commit, but `LockUserAccount` and any other state change still leave a
       live session working until it idles out, because no web middleware logs

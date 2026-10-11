@@ -27,4 +27,13 @@ interface BrandMemberLookup
      * @return list<string>
      */
     public function userIdsOf(string $brandId, ?CarbonInterface $joinedBy = null): array;
+
+    /**
+     * Which of `$brandIds` the account holds a membership of — the one source
+     * for "is this person known to that operator" (#431).
+     *
+     * @param  array<int, string>  $brandIds
+     * @return list<string>
+     */
+    public function memberBrandIds(string $userId, array $brandIds): array;
 }

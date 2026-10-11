@@ -14,6 +14,8 @@ type Mode = 'move' | 'start' | 'end';
  */
 const props = defineProps<{
     block: Block;
+    /** Read out after the title: the lane's team is only drawn, not named, on the block. */
+    teamName: string;
     /** Position inside the lane track, in percent of the displayed hours. */
     left: number;
     width: number;
@@ -66,7 +68,10 @@ function grab(event: PointerEvent, mode: Mode): void {
         @contextmenu="draggable && $event.preventDefault()"
         @click="emit('open')"
     >
-        <span class="truncate font-medium">{{ block.title }}</span>
+        <span class="truncate font-medium"
+            >{{ block.title
+            }}<span class="sr-only"> · {{ teamName }}</span></span
+        >
         <span class="truncate text-text-muted tabular-nums">
             {{ range }} · {{ block.filled }} / {{ block.required }}
             <span class="sr-only">{{ $t('slots filled') }}</span>

@@ -200,3 +200,19 @@ it('heals an event room an old pod created without its event_id: resolved, posta
 
     Event::assertDispatched(ShoutboxMessagePosted::class, fn (ShoutboxMessagePosted $e): bool => $e->eventId === $eventId);
 });
+
+it('resolves a subject\'s brand through brandOf() without describing it, and reads roles for several people at once (#428)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $subjectId = (string) Str::ulid();
+    $rules = new ArrayObject;
+    $type = roomsFakeSubjectType(RoomSubjectKind::MatchRoom, 'competition', [$subjectId], $rules);
+    $a = User::factory()->create();
+    $b = User::factory()->create();
+    $rules['roles'] = [(string) $a->getKey() => 'side_a'];
+
+    expect($type->brandOf($subjectId))->toBe($brand->getKey())
+        ->and($type->brandOf((string) Str::ulid()))->toBeNull()
+        ->and($type->rolesOf([$a, $b], $subjectId))->toBe([(string) $a->getKey() => 'side_a']);
+});

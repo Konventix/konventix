@@ -394,3 +394,111 @@ it('gives a brand user only the ULID for a member outside their brand, and treat
                 ->and($members[$inside->id])->toMatchArray(['name' => null, 'email' => 'blank@example.test']);
         });
 });
+
+// ---- Console scope: what a brand user can and cannot reach (#370) ----
+
+it('404s a brand user updating, assigning or revoking another brand\'s role, and writes nothing', function (): void {
+    [$operator] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-s-mine']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-s-theirs']);
+    $theirs = brandRole($b->getKey(), 'Theirs');
+    $holder = User::factory()->create();
+    $newcomer = User::factory()->create();
+    DB::table('model_has_roles')->insert([
+        'role_id' => $theirs->getKey(),
+        'model_type' => $holder->getMorphClass(),
+        'model_id' => $holder->getKey(),
+        'brand_id' => $b->getKey(),
+    ]);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'platform.manage-roles']);
+
+    $this->actingAs($user);
+    $this->put("http://admin.roles.test/admin/roles/{$theirs->getKey()}", ['name' => 'Hijacked', 'permissions' => ['platform.access-admin']])->assertNotFound();
+    $this->post('http://admin.roles.test/admin/roles/assign', ['role_id' => $theirs->getKey(), 'user_id' => $newcomer->getKey()])->assertNotFound();
+    $this->post('http://admin.roles.test/admin/roles/revoke', ['role_id' => $theirs->getKey(), 'user_id' => $holder->getKey()])->assertNotFound();
+
+    expect($theirs->fresh()->name)->toBe('Theirs')
+        ->and($theirs->fresh()->permissions)->toBeEmpty();
+    $this->assertDatabaseMissing('model_has_roles', ['role_id' => $theirs->getKey(), 'model_id' => $newcomer->getKey()]);
+    $this->assertDatabaseHas('model_has_roles', ['role_id' => $theirs->getKey(), 'model_id' => $holder->getKey()]);
+});
+
+it('keeps the operator scope out of a brand user\'s reach', function (): void {
+    [$operator] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-o-mine']);
+    $operatorRole = Role::query()->where('brand_id', $operator->getKey())->sole();
+    $target = User::factory()->create();
+    $user = brandConsoleUser($a, ['platform.access-admin', 'platform.manage-roles']);
+
+    $this->actingAs($user);
+    $this->get("http://admin.roles.test/admin/roles/{$operatorRole->getKey()}/edit")->assertNotFound();
+    $this->put("http://admin.roles.test/admin/roles/{$operatorRole->getKey()}", ['name' => 'Taken over'])->assertNotFound();
+    $this->post('http://admin.roles.test/admin/roles/assign', ['role_id' => $operatorRole->getKey(), 'user_id' => $target->getKey()])->assertNotFound();
+    $this->post('http://admin.roles.test/admin/roles', ['brand_id' => $operator->getKey(), 'name' => 'Sneaky'])->assertNotFound();
+
+    // Asking for the operator scope on the index falls back to the brand's own roles.
+    $this->get("http://admin.roles.test/admin/roles?brand={$operator->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('selectedBrandId', $a->getKey()));
+
+    expect($operatorRole->fresh()->name)->toBe('Operator Admin')
+        ->and(Role::query()->where('name', 'Sneaky')->exists())->toBeFalse();
+    $this->assertDatabaseMissing('model_has_roles', ['role_id' => $operatorRole->getKey(), 'model_id' => $target->getKey()]);
+});
+
+it('hides the operator entry from a brand user\'s role index', function (): void {
+    [$operator] = rolesOperator();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'rl-i-mine']);
+    $user = brandConsoleUser($a, ['platform.access-admin', 'platform.manage-roles']);
+
+    $this->actingAs($user)
+        ->get('http://admin.roles.test/admin/roles')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('brands', fn ($brands): bool => collect($brands)->pluck('id')->all() === [$a->getKey()]
+                && collect($brands)->every(fn (array $brand): bool => ($brand['operator'] ?? false) === false)));
+});
+
+it('opens the operator-scope role on the edit screen for an operator user, with the full catalogue', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $operatorRole = Role::query()->where('brand_id', $operator->getKey())->sole();
+
+    $this->actingAs($admin)
+        ->get("http://admin.roles.test/admin/roles/{$operatorRole->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/roles/Edit')
+            ->where('operatorScope', true)
+            ->where('role.brandId', $operator->getKey())
+            ->where('catalog', fn ($groups): bool => collect($groups)->flatMap(fn ($g) => $g['permissions'])->contains('platform.manage-operator')));
+});
+
+it('shows an untouched default role through the catalog and a customised one as stored', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $admin->forceFill(['locale' => 'de'])->save();
+
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    $untouched = brandRole($brand->id, 'Entrance Desk');
+    $untouched->forceFill(['default_key' => 'admission.entrance'])->save();
+    $custom = brandRole($brand->id, 'Entrance Desk Nord');
+    $custom->forceFill(['default_key' => 'admission.entrance-nord', 'customized_at' => now()])->save();
+    $renamed = brandRole($brand->id, 'Entrance Desk Sued');
+    $renamed->forceFill(['default_key' => null])->save();
+
+    $this->actingAs($admin)
+        ->get("http://admin.roles.test/admin/roles?brand={$brand->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('roles', fn ($roles) => collect($roles)->pluck('displayName', 'name')->all() === [
+                'Entrance Desk' => 'Einlass',
+                'Entrance Desk Nord' => 'Entrance Desk Nord',
+                'Entrance Desk Sued' => 'Entrance Desk Sued',
+            ]));
+
+    app()->setLocale('en');
+    expect($untouched->displayName())->toBe('Entrance Desk');
+    app()->setLocale('de');
+    expect($untouched->displayName())->toBe('Einlass')
+        ->and($custom->displayName())->toBe('Entrance Desk Nord');
+});

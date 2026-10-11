@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Brand theme editor routes (ADR-0008, ADR-0029). Loaded by the base
  * ModuleServiceProvider from `routes/admin/`, already wrapped in `web`, the
- * operator-host guard, `auth`, and `can:platform.access-admin` — declare bare
+ * operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare bare
  * routes here, never re-apply those. The per-operation capability
  * (platform.manage-brand-theme) is checked in the controller.
  *

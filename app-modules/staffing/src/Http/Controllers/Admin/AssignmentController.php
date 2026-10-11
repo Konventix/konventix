@@ -21,6 +21,7 @@ use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
+use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\StafferMembership;
@@ -43,6 +44,7 @@ use Konventix\Staffing\Models\StafferProfile;
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AssignmentController
 {
+    use ResolvesActor;
     use ScopesToOperator;
 
     public function assign(Request $request, string $event, string $role, AssignShiftRole $assignShiftRole): RedirectResponse
@@ -64,7 +66,7 @@ final class AssignmentController
         try {
             $assignShiftRole->handle($model, $userId, self::actor($request));
         } catch (ShiftRoleUnavailableException $refusal) {
-            throw ValidationException::withMessages(['userId' => self::refusal($refusal)]);
+            throw ValidationException::withMessages(['userId' => self::refusal($refusal, onBehalf: true)]);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Assigned.')]);
@@ -136,9 +138,14 @@ final class AssignmentController
 
         $model = $this->findAssignment($this->findEventSummary($event), $assignment);
 
+        // Releasing twice is a no-op in the Action; the toast must not claim a change.
+        $wasLive = $model->state->occupiesSlot();
+
         $releaseAssignment->handle($model, actorUserId: self::actor($request));
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Released.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $wasLive
+            ? __('Released.')
+            : __('This slot was already released.')]);
 
         return back();
     }
@@ -201,18 +208,18 @@ final class AssignmentController
         }
     }
 
-    private static function refusal(ShiftRoleUnavailableException $refusal): string
+    /**
+     * @param  bool  $onBehalf  a lead places someone else, so "you" would be wrong
+     */
+    private static function refusal(ShiftRoleUnavailableException $refusal, bool $onBehalf = false): string
     {
         return match ($refusal->reason) {
             ShiftRoleUnavailableException::REASON_FULL => __('This role is already full.'),
             ShiftRoleUnavailableException::REASON_NOT_PUBLISHED => __('This shift is not published yet.'),
             ShiftRoleUnavailableException::REASON_CANCELLED => __('This shift is cancelled.'),
-            default => __('You already hold a slot on this shift.'),
+            default => $onBehalf
+                ? __('That person already holds a slot on this shift.')
+                : __('You already hold a slot on this shift.'),
         };
-    }
-
-    private static function actor(Request $request): string
-    {
-        return (string) ($request->user() ?? abort(401))->getAuthIdentifier();
     }
 }

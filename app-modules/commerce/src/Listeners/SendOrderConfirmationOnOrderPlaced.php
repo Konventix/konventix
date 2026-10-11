@@ -16,6 +16,7 @@ use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
@@ -112,7 +113,7 @@ final class SendOrderConfirmationOnOrderPlaced
             recipientId: $order->payer_user_id,
             templateKey: 'commerce.order-confirmation',
             payload: new OrderConfirmationMailData(
-                orderNumberShort: strtoupper(substr($order->id, -8)),
+                orderNumberShort: SettlementInstructions::orderReference($order),
                 recipientName: $order->billing_party?->displayName(),
                 // On the brand's clock, not the deployment's (#131/#5): a mail
                 // that names an hour the payer never saw is a mail about a

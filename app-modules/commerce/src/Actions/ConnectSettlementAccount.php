@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\SettlementAccountConnected;
+use Konventix\Commerce\Events\SettlementAccountDetailsChanged;
 use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Platform\Authorization\Actor;
@@ -83,6 +84,7 @@ final class ConnectSettlementAccount implements AuthorizesRows, AuthorizingActio
                 brandId: $brandId,
                 provider: $provider,
                 connectedAt: $account->connected_at->toIso8601String(),
+                ibanMasked: SettlementAccountDetailsChanged::maskIban($details['iban'] ?? null),
             ));
 
             return $account;
