@@ -80,8 +80,15 @@ final class Tmt2MatchHandler implements MatchHandler
             throw new HandlerRejected('TMT2 plays exactly two sides; this match has '.count($spec->sides).'.');
         }
 
+        // A name that filters down to nothing is no map; the size check runs
+        // on what is actually sent.
+        $mapPool = array_values(array_filter(
+            array_map(Tmt2Text::mapName(...), $spec->mapPool),
+            static fn (string $map): bool => $map !== '',
+        ));
+
         try {
-            $steps = ElectionSteps::for($spec->bestOf, count($spec->mapPool));
+            $steps = ElectionSteps::for($spec->bestOf, count($mapPool));
         } catch (InvalidArgumentException $exception) {
             throw new HandlerRejected($exception->getMessage());
         }
@@ -98,7 +105,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
         $response = $this->send($connection, 'POST', '/api/matches', [
             'passthrough' => $spec->sessionId,
-            'mapPool' => array_map(Tmt2Text::mapName(...), $spec->mapPool),
+            'mapPool' => $mapPool,
             'teamA' => $this->team($teamA, 'Team 1'),
             'teamB' => $this->team($teamB, 'Team 2'),
             'electionSteps' => $steps,

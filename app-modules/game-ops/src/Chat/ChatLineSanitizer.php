@@ -13,10 +13,11 @@ use Normalizer;
  *
  * 1. NFKC first, so a fullwidth `；` or `＂` becomes the ASCII character the
  *    allowlist then removes, and ligatures become letters;
- * 2. keep letters and digits of every script, the space (U+0020 only — a
+ * 2. keep letters, combining marks (not rcon-active; Devanagari and other
+ *    scripts need them) and digits of every script, the space (U+0020 only — a
  *    newline, tab or any other separator is dropped), and
  *    `.,!?:()+-_/'#@&%*=<>[]`; everything else goes — `"`, `;`, `\`,
- *    control and format characters, combining marks, emoji;
+ *    control and format characters, emoji;
  * 3. collapse runs of spaces and trim;
  * 4. cut to `game-ops.chat.max_line` (120) graphemes, the last one `…`,
  *    and then to as many code points: a grapheme has no length bound (a
@@ -52,7 +53,7 @@ final class ChatLineSanitizer
 {
     private const string ELLIPSIS = '…';
 
-    private const string UNSAFE = '/[^\p{L}\p{N} .,!?:()+\-_\/\'#@&%*=<>\[\]…]/u';
+    private const string UNSAFE = '/[^\p{L}\p{M}\p{N} .,!?:()+\-_\/\'#@&%*=<>\[\]…]/u';
 
     public static function forRcon(string $line): ?string
     {
