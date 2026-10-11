@@ -9,7 +9,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { followThemeSelection } from '@/lib/brandTheme';
 import { configureDateTime } from '@/lib/datetime';
-import { documentTitle } from '@/lib/documentTitle';
+import { brandNameOf, documentTitle } from '@/lib/documentTitle';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
@@ -47,17 +47,12 @@ configureEcho({
  * deployment's (ADR-0001) — a visitor on a brand host must never read the
  * operator's application name in their browser tab.
  *
- * `resolve()` is the earliest hook that sees the page, and it runs before
- * the head is rendered, on the server for the initial response and again on
- * every client visit. It is assigned synchronously, before the page chunk is
- * awaited, because `createInertiaApp` runs once per SSR *process* rather
- * than once per request: two brands rendering concurrently share this
- * module. Narrowing the window to zero would mean Inertia handing the page
- * to the title callback, which it does not do — so the fallback below is the
- * only thing at stake, and it is only ever another brand of the same
- * operator.
+ * Inertia v3 hands the title callback the page of the app instance that
+ * renders the head (`titleCallback(title, page.value)`), in the browser as
+ * under SSR, so the suffix is read off that page's `name` prop. There is no
+ * module state: one SSR process serving two brands at once cannot mix them.
  */
-let documentTitleSuffix = import.meta.env.VITE_APP_NAME || 'Konventix';
+const fallbackBrandName = import.meta.env.VITE_APP_NAME || 'Konventix';
 
 /**
  * Module-local Inertia page resolution (.ai/rules/resources.md): a page
@@ -152,14 +147,9 @@ function applyDateTimeSettings(props?: Partial<SharedProps>): void {
 }
 
 createInertiaApp({
-    title: (title) => documentTitle(title, documentTitleSuffix),
+    title: (title, page) =>
+        documentTitle(title, brandNameOf(page.props, fallbackBrandName)),
     resolve: async (name, visit) => {
-        const brandName = visit?.props?.name;
-
-        if (typeof brandName === 'string' && brandName !== '') {
-            documentTitleSuffix = brandName;
-        }
-
         const loader = pageLoaders.get(name);
 
         if (!loader) {
