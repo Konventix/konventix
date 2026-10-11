@@ -21,6 +21,7 @@ use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
+use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\StafferMembership;
@@ -43,6 +44,7 @@ use Konventix\Staffing\Models\StafferProfile;
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AssignmentController
 {
+    use ResolvesActor;
     use ScopesToOperator;
 
     public function assign(Request $request, string $event, string $role, AssignShiftRole $assignShiftRole): RedirectResponse
@@ -209,10 +211,5 @@ final class AssignmentController
             ShiftRoleUnavailableException::REASON_CANCELLED => __('This shift is cancelled.'),
             default => __('You already hold a slot on this shift.'),
         };
-    }
-
-    private static function actor(Request $request): string
-    {
-        return (string) ($request->user() ?? abort(401))->getAuthIdentifier();
     }
 }

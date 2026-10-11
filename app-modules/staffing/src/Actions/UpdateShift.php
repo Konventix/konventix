@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
+use Konventix\Staffing\Exceptions\RoleNameTaken;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\EventSummary;
@@ -95,6 +97,19 @@ final class UpdateShift
      * must free the name before claiming it again.
      */
     private function syncRoles(Shift $shift, ShiftInput $input): void
+    {
+        try {
+            $this->writeRoles($shift, $input);
+        } catch (QueryException $e) {
+            if (str_contains($e->getMessage(), RoleNameTaken::CONSTRAINT)) {
+                throw RoleNameTaken::onShift($shift->id);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function writeRoles(Shift $shift, ShiftInput $input): void
     {
         $existing = ShiftRole::withoutBrandScope()
             ->where('brand_id', $shift->brand_id)
