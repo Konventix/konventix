@@ -16,6 +16,7 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
@@ -79,6 +80,14 @@ final class EventStateAnnouncer
                 isPrimary: $venue->id === $primary?->id,
             ));
         }
+
+        // The full venue set, so a read model can prune rows of venues the
+        // event no longer has (#452).
+        event(new EventVenuesReplayed(
+            eventId: $event->id,
+            brandId: $event->brand_id,
+            venueIds: array_values($event->venues->pluck('id')->map(strval(...))->all()),
+        ));
 
         if ($withState) {
             $lifecycle = self::lifecycleEventFor($event);

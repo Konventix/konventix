@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Resources\Listeners;
 
 use Illuminate\Support\Str;
+use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
@@ -56,6 +57,20 @@ final class ProjectEventVenue
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
             ->where('venue_id', $event->venueId)
+            ->delete();
+    }
+
+    /**
+     * A replay's closing marker (#452): the event's rows for venues the
+     * replay did not just re-emit are stale (a missed `VenueUnassigned`).
+     * Only this event's rows; other events are untouched.
+     */
+    public function handleReplayed(EventVenuesReplayed $event): void
+    {
+        ResourceEventVenue::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->where('event_id', $event->eventId)
+            ->whereNotIn('venue_id', $event->venueIds)
             ->delete();
     }
 

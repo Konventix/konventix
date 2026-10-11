@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Platform\Models\Brand;
@@ -43,6 +44,25 @@ it('projects the venues of an event and moves the primary flag', function (): vo
 
     expect($rows)->toHaveCount(1)
         ->and($rows->first()->name)->toBe('Mensa Neu');
+});
+
+it('drops venues of the event a replay did not re-emit and leaves other events alone (#452)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = seatingEventWindow($brand);
+    $otherEventId = seatingEventWindow($brand, 'Other');
+    $kept = seatingVenue($brand, $eventId, 'Mensa', primary: true);
+    $stale = seatingVenue($brand, $eventId, 'Aula');
+    $other = seatingVenue($brand, $otherEventId, 'Foyer', primary: true);
+
+    event(new EventVenuesReplayed(eventId: $eventId, brandId: $brand->getKey(), venueIds: [$kept]));
+
+    expect(ResourceEventVenue::withoutBrandScope()->where('event_id', $eventId)->pluck('venue_id')->all())->toBe([$kept])
+        ->and(ResourceEventVenue::withoutBrandScope()->where('event_id', $otherEventId)->pluck('venue_id')->all())->toBe([$other])
+        ->and(ResourceEventVenue::withoutBrandScope()->where('venue_id', $stale)->exists())->toBeFalse();
+
+    event(new EventVenuesReplayed(eventId: $eventId, brandId: $brand->getKey(), venueIds: []));
+
+    expect(ResourceEventVenue::withoutBrandScope()->where('event_id', $eventId)->count())->toBe(0);
 });
 
 it('creates a plan on the chosen venue of the event', function (): void {

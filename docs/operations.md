@@ -328,7 +328,9 @@ Two commands, safe to re-run, neither one specific to a single event:
   of the event (primary last), which also fills Resources'
   `resource_event_venues` — run it once after deploying that migration, or
   the plan dialog offers no venue for events whose venues were assigned
-  earlier. Since #292 the same run also carries each
+  earlier. The run also closes each event with `EventVenuesReplayed`, so
+  Resources drops venue rows of that event the run did not re-emit (a missed
+  unassignment, #452). Since #292 the same run also carries each
   event's `banner_media_id` into both summaries.
   Since 0.9.0 the run also re-emits `EventDaysChanged` with each event's
   current day set, which fills Admission's `entrance_event_profiles.days`

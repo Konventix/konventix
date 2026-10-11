@@ -16,6 +16,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
@@ -489,6 +490,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(VenueAssigned::class, [ProjectEventVenue::class, 'handleAssigned']);
         Event::listen(VenueUnassigned::class, [ProjectEventVenue::class, 'handleUnassigned']);
         Event::listen(VenueUpdated::class, [ProjectEventVenue::class, 'handleUpdated']);
+        Event::listen(EventVenuesReplayed::class, [ProjectEventVenue::class, 'handleReplayed']);
 
         // Admissions, for the seat-per-ticket picker (#292 §6.1). Ungated:
         // a read model stays current whether or not a brand seats anybody.
