@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useFormField } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { manualServer } from '@/routes/admin/game-ops/sessions';
@@ -168,14 +169,13 @@ function submit(): void {
                     <Label :for="catalogueField.id">{{
                         $t('Catalogue server')
                     }}</Label>
-                    <select
+                    <NativeSelect
                         v-bind="
                             catalogueField.inputAttrs(
                                 pick.errors.staticServerId,
                             )
                         "
                         v-model="pick.staticServerId"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         required
                     >
                         <option value="" disabled>
@@ -189,7 +189,7 @@ function submit(): void {
                         >
                             {{ optionLabel(option) }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError
                         :id="catalogueField.errorId"
                         :message="pick.errors.staticServerId"

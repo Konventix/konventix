@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { preselectBrandId } from '@/lib/selectionFilters';
@@ -154,10 +155,9 @@ function submit(): void {
             <form class="grid gap-4" @submit.prevent="submit">
                 <div v-if="server === null" class="grid gap-2">
                     <Label for="static-server-brand">{{ $t('Brand') }}</Label>
-                    <select
+                    <NativeSelect
                         id="static-server-brand"
                         v-model="form.brand_id"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                     >
                         <option
                             v-for="brand in brands"
@@ -166,7 +166,7 @@ function submit(): void {
                         >
                             {{ brand.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.brand_id" />
                 </div>
                 <div class="grid gap-2">
@@ -181,11 +181,7 @@ function submit(): void {
                 </div>
                 <div class="grid gap-2">
                     <Label for="static-server-game">{{ $t('Game') }}</Label>
-                    <select
-                        id="static-server-game"
-                        v-model="form.gameId"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="static-server-game" v-model="form.gameId">
                         <option value="">{{ $t('Any game') }}</option>
                         <option
                             v-for="game in brandGames"
@@ -194,7 +190,7 @@ function submit(): void {
                         >
                             {{ game.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.gameId" />
                 </div>
                 <div class="grid gap-2">

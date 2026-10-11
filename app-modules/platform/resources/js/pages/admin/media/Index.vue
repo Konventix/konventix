@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
@@ -270,10 +271,9 @@ const columns = computed<ColumnDef<MediaRow>[]>(() => [
                                 <Label for="media-brand">{{
                                     $t('Brand')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="media-brand"
                                     v-model="form.brand_id"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="brand in props.brands"
@@ -282,7 +282,7 @@ const columns = computed<ColumnDef<MediaRow>[]>(() => [
                                     >
                                         {{ brand.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.brand_id" />
                             </div>
                             <div class="grid gap-2">

@@ -9,7 +9,7 @@ import { show as showProduct } from '@/routes/commerce/shop';
 /**
  * The brand's public shop listing (ADR-0047, Task 8) — every published
  * product, brand-scoped by `BelongsToBrand` like any other brand host page.
- * The variant `<select>` and quantity picker live one level down, on
+ * The variant select and quantity picker live one level down, on
  * `Show.vue`; this screen only ever links there.
  *
  * Goods are not all a brand sells (#240): Registration contributes its own

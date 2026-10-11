@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as disciplinesIndex,
@@ -152,10 +153,9 @@ function submit(): void {
                             <Label for="discipline-kind">{{
                                 $t('Kind')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="discipline-kind"
                                 v-model="form.kind"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="value in props.options.kind"
@@ -164,7 +164,7 @@ function submit(): void {
                                 >
                                     {{ disciplineKindLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.kind" />
                         </div>
                         <div class="sm:col-span-2">
@@ -185,10 +185,9 @@ function submit(): void {
                                 <Label for="discipline-game-server-results">{{
                                     $t('Results from the game server')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="discipline-game-server-results"
                                     v-model="form.gameServerResults"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="value in props.options
@@ -198,7 +197,7 @@ function submit(): void {
                                     >
                                         {{ gameServerResultsLabel(value) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <p class="text-xs text-text-muted">
                                     {{
                                         $t(
@@ -275,10 +274,9 @@ function submit(): void {
                             <Label for="discipline-linked-provider">
                                 {{ $t('Required linked account') }}
                             </Label>
-                            <select
+                            <NativeSelect
                                 id="discipline-linked-provider"
                                 v-model="form.requiresLinkedProvider"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option :value="null">{{ $t('None') }}</option>
                                 <option
@@ -289,7 +287,7 @@ function submit(): void {
                                 >
                                     {{ provider.label }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(

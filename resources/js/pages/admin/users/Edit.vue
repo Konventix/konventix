@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import {
@@ -56,7 +57,7 @@ const props = defineProps<Props>();
 const form = useForm({
     name: props.user.name,
     email: props.user.email,
-    // '' is "Default" — a <select> has no null, and `UpdateUserAccount`
+    // '' is "Default" — a select has no null, and `UpdateUserAccount`
     // stores it as null again.
     locale: props.user.locale ?? '',
     timezone: props.user.timezone ?? '',
@@ -144,10 +145,9 @@ function submitUnlock(): void {
                                 <Label for="user-locale">{{
                                     $t('Language')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="user-locale"
                                     v-model="form.locale"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option value="">
                                         {{ $t('Default (follows the brand)') }}
@@ -159,7 +159,7 @@ function submitUnlock(): void {
                                     >
                                         {{ option.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.locale" />
                             </div>
                             <div class="grid gap-2">

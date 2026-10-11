@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { fixtureTypeLabel } from '../labels';
 import { tokenVar } from '../tokens';
 import type { DraftElement, PlanElement } from './document';
@@ -135,12 +136,11 @@ function onFlag(
         <template v-if="element.kind === 'zone' || element.kind === 'fixture'">
             <div class="grid gap-1">
                 <Label for="inspector-token">{{ $t('Fill token') }}</Label>
-                <select
+                <NativeSelect
                     id="inspector-token"
                     :value="element.token ?? ''"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
                     @change="
-                        (event) =>
+                        (event: Event) =>
                             patch('token', (draft) => {
                                 draft.token = ((
                                     event.target as HTMLSelectElement
@@ -152,7 +152,7 @@ function onFlag(
                     <option v-for="token in TOKENS" :key="token" :value="token">
                         {{ token }}
                     </option>
-                </select>
+                </NativeSelect>
                 <span
                     v-if="element.token"
                     class="inline-block h-3 w-8 rounded"
@@ -165,12 +165,11 @@ function onFlag(
         <template v-if="element.kind === 'fixture'">
             <div class="grid gap-1">
                 <Label for="inspector-fixture">{{ $t('Fixture') }}</Label>
-                <select
+                <NativeSelect
                     id="inspector-fixture"
                     :value="element.fixtureType ?? 'custom'"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
                     @change="
-                        (event) =>
+                        (event: Event) =>
                             patch('fixtureType', (draft) => {
                                 draft.fixtureType = (
                                     event.target as HTMLSelectElement
@@ -185,23 +184,22 @@ function onFlag(
                     >
                         {{ fixtureTypeLabel(fixture) }}
                     </option>
-                </select>
+                </NativeSelect>
             </div>
         </template>
 
         <template v-if="element.kind === 'group'">
             <div class="grid gap-1">
                 <Label for="inspector-layout">{{ $t('Layout') }}</Label>
-                <select
+                <NativeSelect
                     id="inspector-layout"
                     :value="element.layout?.type ?? ''"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
                     @change="setLayoutType"
                 >
                     <option value="" disabled>{{ $t('Choose…') }}</option>
                     <option value="linear">{{ $t('Linear') }}</option>
                     <option value="grid">{{ $t('Grid') }}</option>
-                </select>
+                </NativeSelect>
             </div>
             <template v-if="element.layout">
                 <div v-if="element.layout.type === 'linear'" class="grid gap-1">
@@ -336,10 +334,9 @@ function onFlag(
         <template v-if="element.kind === 'place'">
             <div class="grid gap-1">
                 <Label for="inspector-category">{{ $t('Category') }}</Label>
-                <select
+                <NativeSelect
                     id="inspector-category"
                     :value="element.resourceTypeId ?? ''"
-                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
                     :aria-invalid="element.resourceTypeId === null"
                     @change="onCategory"
                 >
@@ -351,7 +348,7 @@ function onFlag(
                     >
                         {{ category.name }}
                     </option>
-                </select>
+                </NativeSelect>
             </div>
             <label class="flex items-center gap-2 text-sm text-text">
                 <Checkbox

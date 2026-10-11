@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import { upload as uploadPlan } from '@/routes/admin/plans';
@@ -85,11 +86,7 @@ function submit(): void {
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <div class="grid gap-2">
                     <Label for="import-brand">{{ $t('Brand') }}</Label>
-                    <select
-                        id="import-brand"
-                        v-model="form.brand_id"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="import-brand" v-model="form.brand_id">
                         <option
                             v-for="brand in props.brands"
                             :key="brand.id"
@@ -97,16 +94,12 @@ function submit(): void {
                         >
                             {{ brand.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.brand_id" />
                 </div>
                 <div class="grid gap-2">
                     <Label for="import-event">{{ $t('Event') }}</Label>
-                    <select
-                        id="import-event"
-                        v-model="form.eventId"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="import-event" v-model="form.eventId">
                         <option value="" disabled>
                             {{ $t('Choose an event') }}
                         </option>
@@ -117,7 +110,7 @@ function submit(): void {
                         >
                             {{ event.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.eventId" />
                 </div>
                 <div class="grid gap-2">

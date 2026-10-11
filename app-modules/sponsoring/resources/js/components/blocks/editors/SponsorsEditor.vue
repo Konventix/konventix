@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { BlockEditorProps } from '@/types/blocks';
 import { choiceLabel } from '../../../lib/choiceLabel';
 import { moveDown, moveUp, withId, withoutId } from '../../../lib/order';
@@ -119,9 +120,8 @@ function add(): void {
 
         <div class="grid gap-2">
             <Label :for="`${id}-size`">{{ $t('Logo size') }}</Label>
-            <select
+            <NativeSelect
                 :id="`${id}-size`"
-                class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                 :value="props.modelValue.logoSize"
                 @change="
                     set(
@@ -133,7 +133,7 @@ function add(): void {
             >
                 <option value="small">{{ $t('Small') }}</option>
                 <option value="large">{{ $t('Large') }}</option>
-            </select>
+            </NativeSelect>
             <InputError :message="props.errors.logoSize" />
         </div>
 
@@ -228,10 +228,10 @@ function add(): void {
             </p>
 
             <div v-if="addable.length > 0" class="flex items-center gap-2">
-                <select
+                <NativeSelect
                     v-model="addChoice"
                     :aria-label="$t('Choose a sponsor')"
-                    class="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                    class="flex-1"
                 >
                     <option value="">{{ $t('Choose a sponsor') }}</option>
                     <option
@@ -241,7 +241,7 @@ function add(): void {
                     >
                         {{ choiceLabel(choice) }}
                     </option>
-                </select>
+                </NativeSelect>
                 <Button
                     type="button"
                     variant="secondary"

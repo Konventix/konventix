@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     archive as archiveCondition,
@@ -152,10 +153,9 @@ function archive(): void {
                             <Label for="condition-event">{{
                                 $t('Event')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="condition-event"
                                 v-model="form.eventId"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option :value="null">
                                     {{ $t('Every event of this brand') }}
@@ -167,7 +167,7 @@ function archive(): void {
                                 >
                                     {{ event.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
@@ -283,11 +283,10 @@ function archive(): void {
                         <CardTitle>{{ $t('Verification') }}</CardTitle>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-4">
-                        <select
+                        <NativeSelect
                             id="condition-verification"
                             v-model="form.verification"
                             :aria-label="$t('Verification')"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         >
                             <option
                                 v-for="value in props.options.verification"
@@ -296,7 +295,7 @@ function archive(): void {
                             >
                                 {{ verificationLabel(value) }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <p class="text-sm text-text-muted">
                             <template
                                 v-if="form.verification === 'self_declared'"

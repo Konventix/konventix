@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatMoney } from '@/lib/money';
 import { refund } from '@/routes/admin/orders';
@@ -423,10 +424,9 @@ function returnFocus(): void {
 
                 <div class="grid gap-2">
                     <Label for="refund-reason">{{ $t('Reason') }}</Label>
-                    <select
+                    <NativeSelect
                         id="refund-reason"
                         v-model="form.reasonCode"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         :aria-invalid="
                             form.errors.reasonCode ? true : undefined
                         "
@@ -449,7 +449,7 @@ function returnFocus(): void {
                         >
                             {{ reason.label }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError
                         id="refund-reason-error"
                         :message="form.errors.reasonCode"

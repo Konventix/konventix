@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
@@ -400,10 +401,9 @@ function submit(): void {
                                 <Label for="policy-brand">{{
                                     $t('Scope')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="policy-brand"
                                     v-model="form.brand_id"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     aria-describedby="policy-brand-hint"
                                 >
                                     <option
@@ -419,7 +419,7 @@ function submit(): void {
                                     >
                                         {{ brand.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <p
                                     id="policy-brand-hint"
                                     class="text-xs text-text-muted"
@@ -436,10 +436,9 @@ function submit(): void {
                                 <Label for="policy-checkout-role">
                                     {{ $t('Checkout role') }}
                                 </Label>
-                                <select
+                                <NativeSelect
                                     id="policy-checkout-role"
                                     v-model="checkoutRoleChoice"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     aria-describedby="policy-checkout-role-hint"
                                 >
                                     <option value="">
@@ -456,7 +455,7 @@ function submit(): void {
                                     >
                                         {{ role.name }} ({{ role.slug }})
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <p
                                     id="policy-checkout-role-hint"
                                     class="text-xs text-text-muted"

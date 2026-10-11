@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
 import { useConfirm } from '@/composables/useConfirm';
 import { useDragReorder } from '@/composables/useDragReorder';
@@ -185,11 +186,7 @@ async function remove(): Promise<void> {
                     </div>
                     <div class="grid gap-2">
                         <Label for="product-event">{{ $t('Event') }}</Label>
-                        <select
-                            id="product-event"
-                            v-model="form.eventId"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                        >
+                        <NativeSelect id="product-event" v-model="form.eventId">
                             <option :value="null">{{ $t('No event') }}</option>
                             <option
                                 v-for="event in props.events"
@@ -198,7 +195,7 @@ async function remove(): Promise<void> {
                             >
                                 {{ event.name }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
@@ -222,10 +219,9 @@ async function remove(): Promise<void> {
                         <Label for="product-tax-class">{{
                             $t('Tax class')
                         }}</Label>
-                        <select
+                        <NativeSelect
                             id="product-tax-class"
                             v-model="form.taxClass"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         >
                             <option
                                 v-for="taxClass in props.taxClasses"
@@ -234,17 +230,16 @@ async function remove(): Promise<void> {
                             >
                                 {{ taxClassLabel(taxClass) }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.taxClass" />
                     </div>
                     <div class="grid gap-2">
                         <Label for="product-price-display">
                             {{ $t('Price display') }}
                         </Label>
-                        <select
+                        <NativeSelect
                             id="product-price-display"
                             v-model="form.priceDisplay"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         >
                             <option
                                 v-for="priceDisplay in props.priceDisplays"
@@ -253,7 +248,7 @@ async function remove(): Promise<void> {
                             >
                                 {{ priceDisplayLabel(priceDisplay) }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.priceDisplay" />
                     </div>
                     <div class="grid gap-2">

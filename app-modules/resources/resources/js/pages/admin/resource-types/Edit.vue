@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as typesIndex,
@@ -128,11 +129,10 @@ function submit(): void {
                             <Label for="category-event">{{
                                 $t('Event')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="category-event"
                                 v-model="form.eventId"
                                 :disabled="frozen"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:opacity-60"
                             >
                                 <option
                                     v-for="event in props.events"
@@ -141,16 +141,15 @@ function submit(): void {
                                 >
                                     {{ event.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.eventId" />
                         </div>
                         <div class="grid gap-2">
                             <Label for="category-mode">{{ $t('Mode') }}</Label>
-                            <select
+                            <NativeSelect
                                 id="category-mode"
                                 v-model="form.mode"
                                 :disabled="frozen"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:opacity-60"
                             >
                                 <option
                                     v-for="value in props.options.mode"
@@ -159,7 +158,7 @@ function submit(): void {
                                 >
                                     {{ capacityModeLabel(value) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <InputError :message="form.errors.mode" />
                         </div>
                         <div class="grid gap-2">
@@ -222,10 +221,10 @@ function submit(): void {
                                     }"
                                     aria-hidden="true"
                                 />
-                                <select
+                                <NativeSelect
                                     id="category-token"
                                     v-model="form.token"
-                                    class="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-sm"
+                                    class="flex-1"
                                 >
                                     <option
                                         v-for="value in props.options.token"
@@ -234,7 +233,7 @@ function submit(): void {
                                     >
                                         {{ value }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                             </div>
                             <InputError :message="form.errors.token" />
                         </div>

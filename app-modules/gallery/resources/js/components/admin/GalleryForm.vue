@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
@@ -188,9 +189,8 @@ async function destroy(): Promise<void> {
                         class="grid gap-2"
                     >
                         <Label for="gallery-brand">{{ $t('Brand') }}</Label>
-                        <select
+                        <NativeSelect
                             id="gallery-brand"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             :value="props.brand.id"
                             @change="switchBrand"
                         >
@@ -201,7 +201,7 @@ async function destroy(): Promise<void> {
                             >
                                 {{ option.name }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.brand_id" />
                     </div>
 
@@ -292,10 +292,9 @@ async function destroy(): Promise<void> {
 
                     <div class="grid gap-2">
                         <Label for="gallery-event">{{ $t('Event') }}</Label>
-                        <select
+                        <NativeSelect
                             id="gallery-event"
                             v-model="form.eventId"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             aria-describedby="gallery-event-hint"
                             :aria-required="form.visibility === 'event'"
                         >
@@ -307,7 +306,7 @@ async function destroy(): Promise<void> {
                             >
                                 {{ event.name }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <p
                             id="gallery-event-hint"
                             class="text-xs text-text-muted"
@@ -349,10 +348,9 @@ async function destroy(): Promise<void> {
                     <div v-if="props.gallery !== null" class="grid gap-2">
                         <Label for="gallery-cover">{{ $t('Cover') }}</Label>
                         <div class="flex items-center gap-3">
-                            <select
+                            <NativeSelect
                                 id="gallery-cover"
                                 v-model="form.coverImageId"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option :value="null">
                                     {{ $t('First image') }}
@@ -370,7 +368,7 @@ async function destroy(): Promise<void> {
                                         })
                                     }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <img
                                 v-if="
                                     readyImages.find(

@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { formatDateTime } from '@/lib/datetime';
 import { decide as decideCondition } from '@/routes/admin/registrations/entry-conditions';
 import {
@@ -172,9 +173,9 @@ function decide(
                     >
                         {{ $t('Reason') }}
                     </label>
-                    <select
+                    <NativeSelect
                         :id="`refuse-reason-${row.conditionId}`"
-                        class="h-8 rounded-md border border-border bg-surface px-2 text-xs"
+                        class="h-8 px-2 text-xs"
                         @change="
                             decide(
                                 row.conditionId,
@@ -193,7 +194,7 @@ function decide(
                         >
                             {{ entryConditionReasonLabel(code) }}
                         </option>
-                    </select>
+                    </NativeSelect>
                 </template>
             </div>
         </div>

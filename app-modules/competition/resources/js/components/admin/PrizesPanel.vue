@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
-import { blankRow, moveRow, payloadOf, rowsOf } from './prizeRows';
 import { update as updatePrizes } from '@/routes/admin/competitions/prizes';
+import { blankRow, moveRow, payloadOf, rowsOf } from './prizeRows';
 
 /**
  * Competition › Prizes (competition sponsors and prizes design §4,
@@ -181,10 +182,9 @@ function submit(): void {
                                 <Label :for="`${id}-${row.key}-sponsor`">{{
                                     $t('Provided by')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     :id="`${id}-${row.key}-sponsor`"
                                     v-model="row.sponsorId"
-                                    class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                                 >
                                     <option :value="null">
                                         {{ $t('No sponsor') }}
@@ -205,7 +205,7 @@ function submit(): void {
                                     >
                                         {{ sponsorLabel(sponsor) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="errorFor(index, 'sponsorId')"
                                 />

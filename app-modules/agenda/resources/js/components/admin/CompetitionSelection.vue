@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatDateTime } from '@/lib/datetime';
 import { update as updateCompetitions } from '@/routes/admin/events/agenda/competitions';
@@ -252,11 +253,10 @@ const savedTracks = computed(() =>
                                 >
                                     {{ $t('Track') }}
                                 </Label>
-                                <select
+                                <NativeSelect
                                     :id="`competition-${row.competitionId}-track`"
                                     :value="row.trackId ?? ''"
                                     :disabled="!row.selected"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm disabled:opacity-50"
                                     @change="
                                         row.trackId =
                                             ($event.target as HTMLSelectElement)
@@ -273,7 +273,7 @@ const savedTracks = computed(() =>
                                     >
                                         {{ track.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="errorFor(row, 'trackId')"
                                 />

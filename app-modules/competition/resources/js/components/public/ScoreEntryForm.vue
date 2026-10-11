@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { store } from '@/routes/competition/score-entries';
 import ProofUpload from './ProofUpload.vue';
@@ -92,10 +93,9 @@ function submit(): void {
                 class="flex flex-col gap-1"
             >
                 <Label for="score-heat">{{ $t('Heat') }}</Label>
-                <select
+                <NativeSelect
                     id="score-heat"
                     v-model="form.heat"
-                    class="rounded-controls edge-controls border-input bg-surface px-3 py-2 text-sm text-text shadow-controls-flat"
                     :aria-invalid="form.errors.heat ? 'true' : undefined"
                     :aria-describedby="
                         form.errors.heat ? 'score-heat-error' : undefined
@@ -108,7 +108,7 @@ function submit(): void {
                     >
                         {{ $t('Heat :heat', { heat: String(heat) }) }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError id="score-heat-error" :message="form.errors.heat" />
             </div>
         </div>

@@ -4,6 +4,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { login } from '@/routes';
 import { store as enterStore } from '@/routes/competition/entries';
 import {
@@ -149,10 +150,9 @@ function withdrawInterest(): void {
                         $t('Sign up your team')
                     }}</Label>
                     <div class="flex flex-wrap gap-2">
-                        <select
+                        <NativeSelect
                             id="entry-team"
                             v-model="entry.teamId"
-                            class="rounded-controls edge-controls border-input bg-surface px-3 py-2 text-sm text-text shadow-controls-flat"
                             :aria-invalid="
                                 entry.errors.teamId ? 'true' : undefined
                             "
@@ -169,7 +169,7 @@ function withdrawInterest(): void {
                                     props.competition.teamSize
                                 }})
                             </option>
-                        </select>
+                        </NativeSelect>
                         <Button type="submit" :disabled="entry.processing">
                             {{ $t('Sign up for this tournament') }}
                         </Button>

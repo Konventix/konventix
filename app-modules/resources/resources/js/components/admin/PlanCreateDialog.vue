@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import { store as storePlan } from '@/routes/admin/plans';
@@ -94,11 +95,7 @@ function submit(): void {
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <div class="grid gap-2">
                     <Label for="plan-brand">{{ $t('Brand') }}</Label>
-                    <select
-                        id="plan-brand"
-                        v-model="form.brand_id"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="plan-brand" v-model="form.brand_id">
                         <option
                             v-for="brand in props.brands"
                             :key="brand.id"
@@ -106,16 +103,12 @@ function submit(): void {
                         >
                             {{ brand.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.brand_id" />
                 </div>
                 <div class="grid gap-2">
                     <Label for="plan-event">{{ $t('Event') }}</Label>
-                    <select
-                        id="plan-event"
-                        v-model="form.eventId"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="plan-event" v-model="form.eventId">
                         <option value="" disabled>
                             {{ $t('Choose an event') }}
                         </option>
@@ -126,16 +119,12 @@ function submit(): void {
                         >
                             {{ event.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.eventId" />
                 </div>
                 <div v-if="venuesForEvent.length > 0" class="grid gap-2">
                     <Label for="plan-venue">{{ $t('Venue') }}</Label>
-                    <select
-                        id="plan-venue"
-                        v-model="form.venueId"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="plan-venue" v-model="form.venueId">
                         <option
                             v-for="venue in venuesForEvent"
                             :key="venue.id"
@@ -143,7 +132,7 @@ function submit(): void {
                         >
                             {{ venue.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.venueId" />
                 </div>
                 <div class="grid gap-2">

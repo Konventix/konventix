@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { reduceQuantity } from '@/routes/admin/registrations';
 import { quantityReductionReasonLabel } from '../../lib/labels';
@@ -133,10 +134,9 @@ function submit(): void {
                 </div>
                 <div class="grid gap-2">
                     <Label for="reduce-reason">{{ $t('Reason') }}</Label>
-                    <select
+                    <NativeSelect
                         id="reduce-reason"
                         v-model="form.reasonCode"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         :aria-invalid="
                             form.errors.reasonCode ? true : undefined
                         "
@@ -157,7 +157,7 @@ function submit(): void {
                         >
                             {{ quantityReductionReasonLabel(reason) }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError
                         id="reduce-reason-error"
                         :message="form.errors.reasonCode"

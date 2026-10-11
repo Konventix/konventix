@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
@@ -300,10 +301,9 @@ const columns = [
                                 <Label for="quota-brand">{{
                                     $t('Brand')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="quota-brand"
                                     v-model="createForm.brand_id"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="brand in props.brands"
@@ -312,7 +312,7 @@ const columns = [
                                     >
                                         {{ brand.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="createForm.errors.brand_id"
                                 />
@@ -329,10 +329,9 @@ const columns = [
                                 <Label for="quota-category">{{
                                     $t('Category')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="quota-category"
                                     v-model="createForm.resourceTypeId"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option :value="null">
                                         {{ $t('No category — a plain quota') }}
@@ -344,7 +343,7 @@ const columns = [
                                     >
                                         {{ categoryLabel(category) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError
                                     :message="createForm.errors.resourceTypeId"
                                 />
@@ -408,10 +407,9 @@ const columns = [
                         <Label for="edit-quota-category">{{
                             $t('Category')
                         }}</Label>
-                        <select
+                        <NativeSelect
                             id="edit-quota-category"
                             v-model="editForm.resourceTypeId"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         >
                             <option :value="null">
                                 {{ $t('No category — a plain quota') }}
@@ -423,7 +421,7 @@ const columns = [
                             >
                                 {{ categoryLabel(category) }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="editForm.errors.resourceTypeId" />
                     </div>
                     <div class="grid gap-2">

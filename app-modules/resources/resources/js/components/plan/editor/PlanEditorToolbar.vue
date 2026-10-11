@@ -12,6 +12,7 @@ import {
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { SnapStep } from './snap';
 import { SNAP_STEPS } from './snap';
 import type { PlanStore, Tool } from './usePlanStore';
@@ -120,16 +121,16 @@ function onSnapChange(event: Event): void {
 
         <label class="ml-auto flex items-center gap-2 text-sm text-text-muted">
             {{ $t('Grid') }}
-            <select
+            <NativeSelect
                 :value="snapStep"
                 :aria-label="$t('Snap step in millimetres')"
-                class="h-8 rounded-md border border-border bg-surface px-2 text-sm text-text"
+                class="h-8 px-2"
                 @change="onSnapChange"
             >
                 <option v-for="step in SNAP_STEPS" :key="step" :value="step">
                     {{ step }} mm
                 </option>
-            </select>
+            </NativeSelect>
         </label>
     </div>
 </template>

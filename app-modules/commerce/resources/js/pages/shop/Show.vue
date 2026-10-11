@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
@@ -132,13 +133,12 @@ function addToCart(): void {
         <div
             class="flex flex-col gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
-            <div class="grid gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
                 <Label for="shop-variant">{{ $t('Variant') }}</Label>
-                <select
+                <NativeSelect
                     id="shop-variant"
                     v-model="selectedVariantId"
                     :disabled="props.product.soldOut"
-                    class="h-9 rounded-controls edge-controls border-border bg-surface px-3 text-sm shadow-controls-flat disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     <option
                         v-for="variant in props.product.variants"
@@ -166,7 +166,7 @@ function addToCart(): void {
                             }}
                         </template>
                     </option>
-                </select>
+                </NativeSelect>
             </div>
 
             <div class="grid gap-2">

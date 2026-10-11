@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatDateTime, withDateTimeSettings } from '@/lib/datetime';
 import { update } from '@/routes/admin/settings/operator';
@@ -296,12 +297,12 @@ function submit(): void {
                 </CardHeader>
                 <CardContent class="grid gap-2">
                     <Label for="locale">{{ $t('Default language') }}</Label>
-                    <select
+                    <NativeSelect
                         id="locale"
                         v-model="form.locale"
                         required
                         aria-describedby="locale-hint"
-                        class="h-9 max-w-xs rounded-md border border-border bg-surface px-3 text-sm"
+                        class="max-w-xs"
                     >
                         <option
                             v-for="option in page.props.locales"
@@ -310,7 +311,7 @@ function submit(): void {
                         >
                             {{ option.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <p id="locale-hint" class="text-xs text-text-muted">
                         {{
                             $t(
@@ -337,11 +338,7 @@ function submit(): void {
 
                     <div class="grid gap-2">
                         <Label for="dateFormat">{{ $t('Date format') }}</Label>
-                        <select
-                            id="dateFormat"
-                            v-model="form.dateFormat"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                        >
+                        <NativeSelect id="dateFormat" v-model="form.dateFormat">
                             <option value="DD.MM.YYYY">
                                 {{ $t('DD.MM.YYYY') }}
                             </option>
@@ -351,24 +348,20 @@ function submit(): void {
                             <option value="YYYY-MM-DD">
                                 {{ $t('YYYY-MM-DD') }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.dateFormat" />
                     </div>
 
                     <div class="grid gap-2">
                         <Label for="timeFormat">{{ $t('Time format') }}</Label>
-                        <select
-                            id="timeFormat"
-                            v-model="form.timeFormat"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                        >
+                        <NativeSelect id="timeFormat" v-model="form.timeFormat">
                             <option value="24h">
                                 {{ $t('24-hour (14:05)') }}
                             </option>
                             <option value="12h">
                                 {{ $t('12-hour (2:05 PM)') }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.timeFormat" />
                     </div>
 

@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { formatDateTime } from '@/lib/datetime';
 import { board as boardRoute } from '@/routes/admin/competitions';
 import BlockModal from '../../../../components/admin/board/BlockModal.vue';
@@ -144,8 +145,8 @@ function choose(eventId: string): void {
         <div class="flex flex-wrap items-end gap-4 text-sm">
             <label class="flex items-center gap-2">
                 <span>{{ $t('Event') }}</span>
-                <select
-                    class="rounded-md border border-border bg-surface px-2 py-1"
+                <NativeSelect
+                    class="h-8 px-2"
                     :value="props.page.selectedEventId ?? ''"
                     @change="choose(($event.target as HTMLSelectElement).value)"
                 >
@@ -159,7 +160,7 @@ function choose(eventId: string): void {
                     >
                         {{ event.name }}
                     </option>
-                </select>
+                </NativeSelect>
             </label>
 
             <BoardBoxSizeSelect v-if="board" v-model="box" @change="refetch" />

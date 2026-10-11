@@ -4,6 +4,7 @@ import { ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { rename as renameTeam } from '@/routes/admin/competition-teams';
 import {
     add as addMember,
@@ -134,10 +135,10 @@ function move(member: Member): void {
                         $t('Move :name to', { name: member.displayName })
                     }}</label
                 >
-                <select
+                <NativeSelect
                     :id="`move-${props.teamId}-${member.userId}`"
                     v-model="moveTo[member.userId]"
-                    class="h-8 rounded-md border border-border bg-surface px-2 text-sm"
+                    class="h-8 px-2"
                 >
                     <option :value="undefined" disabled>
                         {{ $t('Move to…') }}
@@ -151,7 +152,7 @@ function move(member: Member): void {
                     >
                         {{ team.name }}
                     </option>
-                </select>
+                </NativeSelect>
                 <Button
                     size="sm"
                     variant="outline"

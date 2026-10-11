@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { BlockEditorProps } from '@/types/blocks';
 
 type Data = Konventix.Platform.Data.Blocks.CardsBlockData;
@@ -125,9 +126,8 @@ function removeCard(index: number): void {
 
             <div class="grid gap-2">
                 <Label :for="`${id}-icon-${index}`">{{ $t('Icon') }}</Label>
-                <select
+                <NativeSelect
                     :id="`${id}-icon-${index}`"
-                    class="rounded-md border border-border bg-surface px-3 py-2 text-sm"
                     :value="card.icon ?? ''"
                     @change="
                         setCard(
@@ -145,7 +145,7 @@ function removeCard(index: number): void {
                     >
                         {{ iconLabel(icon) }}
                     </option>
-                </select>
+                </NativeSelect>
                 <InputError :message="props.errors[`cards.${index}.icon`]" />
             </div>
         </div>

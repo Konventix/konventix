@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatDateTime, withZoneName } from '@/lib/datetime';
 import {
@@ -228,10 +229,9 @@ function sendTestMail(): void {
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="entry-type">{{ $t('Type') }}</Label>
-                                <select
+                                <NativeSelect
                                     id="entry-type"
                                     v-model="form.type"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="type in props.types"
@@ -240,17 +240,16 @@ function sendTestMail(): void {
                                     >
                                         {{ contentTypeLabel(type) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.type" />
                             </div>
                             <div class="grid gap-2">
                                 <Label for="entry-audience">{{
                                     $t('Visibility')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="entry-audience"
                                     v-model="form.audience"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="audience in props.audiences"
@@ -259,7 +258,7 @@ function sendTestMail(): void {
                                     >
                                         {{ audienceLabel(audience) }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.audience" />
                             </div>
                         </div>
@@ -309,10 +308,9 @@ function sendTestMail(): void {
                             <Label for="entry-urgency">{{
                                 $t('Urgency')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="entry-urgency"
                                 v-model="form.urgency"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="urgency in props.urgencies"
@@ -321,7 +319,7 @@ function sendTestMail(): void {
                                 >
                                     {{ urgencyLabel(urgency) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
@@ -361,10 +359,9 @@ function sendTestMail(): void {
                             <Label for="entry-notification-audience">{{
                                 $t('Notify')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="entry-notification-audience"
                                 v-model="form.notificationAudience"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="notificationAudience in props.notificationAudiences"
@@ -377,7 +374,7 @@ function sendTestMail(): void {
                                         )
                                     }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(

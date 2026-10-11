@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
 import { focusFirstInvalid } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
@@ -281,11 +282,7 @@ function toggle(): void {
                     </div>
                     <div class="grid gap-2">
                         <Label for="coupon-kind">{{ $t('Kind') }}</Label>
-                        <select
-                            id="coupon-kind"
-                            v-model="form.kind"
-                            class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                        >
+                        <NativeSelect id="coupon-kind" v-model="form.kind">
                             <option
                                 v-for="kind in props.kinds"
                                 :key="kind"
@@ -293,7 +290,7 @@ function toggle(): void {
                             >
                                 {{ couponKindLabel(kind) }}
                             </option>
-                        </select>
+                        </NativeSelect>
                         <InputError :message="form.errors.kind" />
                     </div>
                     <div class="grid gap-2">
@@ -468,10 +465,9 @@ function toggle(): void {
                             <Label for="coupon-target-kind">{{
                                 $t('Kind')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="coupon-target-kind"
                                 v-model="pickKind"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="kind in props.targetKinds"
@@ -480,16 +476,15 @@ function toggle(): void {
                                 >
                                     {{ couponTargetKindLabel(kind) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div class="grid min-w-56 gap-1">
                             <Label for="coupon-target">{{
                                 $t('Target')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="coupon-target"
                                 v-model="pickTarget"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="" disabled>
                                     {{ $t('Pick one…') }}
@@ -501,7 +496,7 @@ function toggle(): void {
                                 >
                                     {{ option.label }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                         </div>
                         <Button
                             type="button"
@@ -573,10 +568,9 @@ function toggle(): void {
                             <Label for="coupon-audience-rule">{{
                                 $t('Rule')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="coupon-audience-rule"
                                 v-model="pickRule"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option
                                     v-for="rule in props.audienceRules"
@@ -585,16 +579,15 @@ function toggle(): void {
                                 >
                                     {{ couponAudienceRuleLabel(rule) }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div class="grid min-w-56 gap-1">
                             <Label for="coupon-audience-event">{{
                                 $t('Event')
                             }}</Label>
-                            <select
+                            <NativeSelect
                                 id="coupon-audience-event"
                                 v-model="pickEvent"
-                                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                             >
                                 <option value="" disabled>
                                     {{ $t('Pick one…') }}
@@ -606,7 +599,7 @@ function toggle(): void {
                                 >
                                     {{ event.name }}
                                 </option>
-                            </select>
+                            </NativeSelect>
                         </div>
                         <Button
                             type="button"

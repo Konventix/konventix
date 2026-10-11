@@ -7,6 +7,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 
 /**
@@ -68,11 +69,7 @@ function submit(): void {
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <div class="grid gap-2">
                     <Label for="mute-minutes">{{ $t('Duration') }}</Label>
-                    <select
-                        id="mute-minutes"
-                        v-model="form.minutes"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm text-text"
-                    >
+                    <NativeSelect id="mute-minutes" v-model="form.minutes">
                         <option
                             v-for="duration in durations"
                             :key="String(duration.minutes)"
@@ -80,7 +77,7 @@ function submit(): void {
                         >
                             {{ duration.label }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.minutes" />
                 </div>
                 <div class="grid gap-2">

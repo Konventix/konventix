@@ -5,6 +5,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * A video-game discipline's game, mode and map pool (ADR-0062, GameOps
@@ -90,11 +91,7 @@ const mapErrors = computed(() =>
     <div class="flex flex-col gap-4">
         <div class="grid gap-2">
             <Label for="discipline-game">{{ $t('Game') }}</Label>
-            <select
-                id="discipline-game"
-                v-model="gameId"
-                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-            >
+            <NativeSelect id="discipline-game" v-model="gameId">
                 <option value="">{{ $t('No game') }}</option>
                 <option
                     v-for="game in props.catalogue"
@@ -110,7 +107,7 @@ const mapErrors = computed(() =>
                 <option v-if="unknownGame" :value="gameId">
                     {{ $t('Unknown game (:id)', { id: gameId }) }}
                 </option>
-            </select>
+            </NativeSelect>
             <p class="text-xs text-text-muted">
                 {{
                     $t(
@@ -123,11 +120,7 @@ const mapErrors = computed(() =>
 
         <div v-if="selectedGame" class="grid gap-2">
             <Label for="discipline-game-mode">{{ $t('Game mode') }}</Label>
-            <select
-                id="discipline-game-mode"
-                v-model="modeKey"
-                class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-            >
+            <NativeSelect id="discipline-game-mode" v-model="modeKey">
                 <option :value="null">{{ $t('No mode') }}</option>
                 <option
                     v-for="mode in selectedGame.modes"
@@ -136,7 +129,7 @@ const mapErrors = computed(() =>
                 >
                     {{ mode.name }}
                 </option>
-            </select>
+            </NativeSelect>
             <p class="text-xs text-text-muted">
                 {{ $t('Picking a mode suggests its team size.') }}
             </p>

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatMoney } from '@/lib/money';
 import { bookPayment } from '@/routes/admin/orders';
@@ -153,10 +154,9 @@ function submit(): void {
 
                 <div class="grid gap-2">
                     <Label for="book-method">{{ $t('Payment method') }}</Label>
-                    <select
+                    <NativeSelect
                         id="book-method"
                         v-model="form.method"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                         :aria-invalid="form.errors.method ? true : undefined"
                         :aria-describedby="
                             form.errors.method ? 'book-method-error' : undefined
@@ -169,7 +169,7 @@ function submit(): void {
                         >
                             {{ method.label }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError
                         id="book-method-error"
                         :message="form.errors.method"

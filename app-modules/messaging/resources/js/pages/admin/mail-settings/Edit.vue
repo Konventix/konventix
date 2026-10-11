@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     test as sendTestMail,
@@ -242,10 +243,9 @@ function blankToNull(value: number | string | null): number | null {
                                 <Label for="smtp-scheme">{{
                                     $t('Scheme')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="smtp-scheme"
                                     v-model="form.smtpScheme"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option :value="null">
                                         {{ $t('Automatic') }}
@@ -256,7 +256,7 @@ function blankToNull(value: number | string | null): number | null {
                                     <option value="smtps">
                                         {{ 'smtps (TLS)' }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.smtpScheme" />
                             </div>
                         </template>

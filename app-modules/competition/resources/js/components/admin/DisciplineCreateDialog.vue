@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import { store as storeDiscipline } from '@/routes/admin/disciplines';
@@ -99,11 +100,7 @@ function submit(): void {
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <div class="grid gap-2">
                     <Label for="discipline-brand">{{ $t('Brand') }}</Label>
-                    <select
-                        id="discipline-brand"
-                        v-model="form.brand_id"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="discipline-brand" v-model="form.brand_id">
                         <option
                             v-for="brand in props.brands"
                             :key="brand.id"
@@ -111,17 +108,13 @@ function submit(): void {
                         >
                             {{ brand.name }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <InputError :message="form.errors.brand_id" />
                 </div>
 
                 <div class="grid gap-2">
                     <Label for="discipline-kind">{{ $t('Kind') }}</Label>
-                    <select
-                        id="discipline-kind"
-                        v-model="form.kind"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
-                    >
+                    <NativeSelect id="discipline-kind" v-model="form.kind">
                         <option
                             v-for="value in props.options.kind"
                             :key="value"
@@ -129,7 +122,7 @@ function submit(): void {
                         >
                             {{ disciplineKindLabel(value) }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <p class="text-xs text-text-muted">
                         {{
                             $t(
@@ -200,10 +193,9 @@ function submit(): void {
                     <Label for="discipline-linked-provider">
                         {{ $t('Required linked account') }}
                     </Label>
-                    <select
+                    <NativeSelect
                         id="discipline-linked-provider"
                         v-model="form.requiresLinkedProvider"
-                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                     >
                         <option :value="null">{{ $t('None') }}</option>
                         <option
@@ -213,7 +205,7 @@ function submit(): void {
                         >
                             {{ provider.label }}
                         </option>
-                    </select>
+                    </NativeSelect>
                     <p class="text-xs text-text-muted">
                         {{
                             $t(

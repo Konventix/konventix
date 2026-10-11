@@ -10,6 +10,7 @@ import StatusEmojiField from '@/components/StatusEmojiField.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { browserTimezone } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
@@ -432,11 +433,10 @@ function submitBanner(event: Event): void {
 
             <div class="grid gap-2">
                 <Label :for="fields.timezone.id">{{ $t('Timezone') }}</Label>
-                <select
+                <NativeSelect
                     v-bind="fields.timezone.inputAttrs(errors.timezone)"
                     v-model="timezone"
                     name="timezone"
-                    class="h-9 rounded-controls edge-controls border-border bg-surface px-3 text-sm shadow-controls-flat"
                 >
                     <option value="">
                         {{ $t('Browser (:zone)', { zone: browserZone }) }}
@@ -444,7 +444,7 @@ function submitBanner(event: Event): void {
                     <option v-for="zone in timezones" :key="zone" :value="zone">
                         {{ zone }}
                     </option>
-                </select>
+                </NativeSelect>
                 <p :id="fields.timezone.hintId" class="text-sm text-text-muted">
                     {{
                         $t(
@@ -461,11 +461,10 @@ function submitBanner(event: Event): void {
 
             <div class="grid gap-2">
                 <Label :for="fields.locale.id">{{ $t('Language') }}</Label>
-                <select
+                <NativeSelect
                     v-bind="fields.locale.inputAttrs(errors.locale)"
                     v-model="locale"
                     name="locale"
-                    class="h-9 rounded-controls edge-controls border-border bg-surface px-3 text-sm shadow-controls-flat"
                 >
                     <option value="">
                         {{ $t('Default (:name)', { name: siteLanguage }) }}
@@ -477,7 +476,7 @@ function submitBanner(event: Event): void {
                     >
                         {{ option.name }}
                     </option>
-                </select>
+                </NativeSelect>
                 <p :id="fields.locale.hintId" class="text-sm text-text-muted">
                     {{
                         $t('Leave it on Default to follow the site’s language.')

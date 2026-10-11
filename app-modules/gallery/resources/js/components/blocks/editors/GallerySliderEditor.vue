@@ -3,6 +3,7 @@ import { useId } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { BlockEditorProps } from '@/types/blocks';
 import { useGalleryChoices } from './useGalleryChoices';
 
@@ -30,9 +31,8 @@ const { choices, loading, failed } = useGalleryChoices(
     <div class="grid gap-4">
         <div class="grid gap-2">
             <Label :for="`${id}-gallery`">{{ $t('Gallery') }}</Label>
-            <select
+            <NativeSelect
                 :id="`${id}-gallery`"
-                class="rounded-controls edge-controls bg-surface px-3 py-2 text-sm"
                 :value="props.modelValue.galleryId"
                 @change="
                     set('galleryId', ($event.target as HTMLSelectElement).value)
@@ -55,7 +55,7 @@ const { choices, loading, failed } = useGalleryChoices(
                         ({{ $t('Event participants only') }})
                     </template>
                 </option>
-            </select>
+            </NativeSelect>
             <p v-if="loading" class="text-sm text-text-muted">
                 {{ $t('Loading…') }}
             </p>

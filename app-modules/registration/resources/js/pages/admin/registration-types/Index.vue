@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
@@ -320,10 +321,9 @@ function submit(): void {
                                 <Label for="type-brand">{{
                                     $t('Brand')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="type-brand"
                                     v-model="form.brand_id"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option
                                         v-for="brand in props.brands"
@@ -332,7 +332,7 @@ function submit(): void {
                                     >
                                         {{ brand.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.brand_id" />
                             </div>
 
@@ -340,10 +340,9 @@ function submit(): void {
                                 <Label for="type-event">{{
                                     $t('Event')
                                 }}</Label>
-                                <select
+                                <NativeSelect
                                     id="type-event"
                                     v-model="form.eventId"
-                                    class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                 >
                                     <option value="" disabled>
                                         {{ $t('Choose an event') }}
@@ -355,7 +354,7 @@ function submit(): void {
                                     >
                                         {{ event.name }}
                                     </option>
-                                </select>
+                                </NativeSelect>
                                 <InputError :message="form.errors.eventId" />
                             </div>
 
@@ -370,10 +369,9 @@ function submit(): void {
                                     <Label for="type-visibility">
                                         {{ $t('Visibility') }}
                                     </Label>
-                                    <select
+                                    <NativeSelect
                                         id="type-visibility"
                                         v-model="form.visibility"
-                                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     >
                                         <option
                                             v-for="value in props.options
@@ -383,7 +381,7 @@ function submit(): void {
                                         >
                                             {{ visibilityLabel(value) }}
                                         </option>
-                                    </select>
+                                    </NativeSelect>
                                     <InputError
                                         :message="form.errors.visibility"
                                     />
@@ -392,10 +390,9 @@ function submit(): void {
                                     <Label for="type-approval">{{
                                         $t('Approval')
                                     }}</Label>
-                                    <select
+                                    <NativeSelect
                                         id="type-approval"
                                         v-model="form.approval"
-                                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     >
                                         <option
                                             v-for="value in props.options
@@ -405,7 +402,7 @@ function submit(): void {
                                         >
                                             {{ approvalLabel(value) }}
                                         </option>
-                                    </select>
+                                    </NativeSelect>
                                     <InputError
                                         :message="form.errors.approval"
                                     />
@@ -414,10 +411,9 @@ function submit(): void {
                                     <Label for="type-settlement">
                                         {{ $t('Settlement') }}
                                     </Label>
-                                    <select
+                                    <NativeSelect
                                         id="type-settlement"
                                         v-model="form.settlement"
-                                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     >
                                         <option
                                             v-for="value in props.options
@@ -427,7 +423,7 @@ function submit(): void {
                                         >
                                             {{ settlementLabel(value) }}
                                         </option>
-                                    </select>
+                                    </NativeSelect>
                                     <InputError
                                         :message="form.errors.settlement"
                                     />
@@ -436,10 +432,9 @@ function submit(): void {
                                     <Label for="type-gate">
                                         {{ $t('Confirmation gate') }}
                                     </Label>
-                                    <select
+                                    <NativeSelect
                                         id="type-gate"
                                         v-model="form.confirmationGate"
-                                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     >
                                         <option
                                             v-for="value in props.options
@@ -449,7 +444,7 @@ function submit(): void {
                                         >
                                             {{ confirmationGateLabel(value) }}
                                         </option>
-                                    </select>
+                                    </NativeSelect>
                                     <InputError
                                         :message="form.errors.confirmationGate"
                                     />
@@ -476,10 +471,9 @@ function submit(): void {
                                     <Label for="type-tax">{{
                                         $t('Tax class')
                                     }}</Label>
-                                    <select
+                                    <NativeSelect
                                         id="type-tax"
                                         v-model="form.priceDeclaration.taxClass"
-                                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     >
                                         <option
                                             v-for="value in props.options
@@ -489,16 +483,15 @@ function submit(): void {
                                         >
                                             {{ taxClassLabel(value) }}
                                         </option>
-                                    </select>
+                                    </NativeSelect>
                                 </div>
                                 <div class="grid gap-2">
                                     <Label for="type-display">{{
                                         $t('Display')
                                     }}</Label>
-                                    <select
+                                    <NativeSelect
                                         id="type-display"
                                         v-model="form.priceDeclaration.display"
-                                        class="h-9 rounded-md border border-border bg-surface px-3 text-sm"
                                     >
                                         <option
                                             v-for="value in props.options
@@ -508,7 +501,7 @@ function submit(): void {
                                         >
                                             {{ priceDisplayLabel(value) }}
                                         </option>
-                                    </select>
+                                    </NativeSelect>
                                 </div>
                                 <InputError
                                     class="col-span-3"
