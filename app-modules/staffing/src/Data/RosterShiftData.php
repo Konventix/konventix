@@ -71,6 +71,11 @@ final class RosterShiftData extends Data
             return self::COVERAGE_DRAFT;
         }
 
+        // A published shift with no roles has nothing to staff yet: not covered.
+        if ($roles === []) {
+            return self::COVERAGE_GAP;
+        }
+
         $full = true;
         $coveredWithOffers = true;
         $anyOffered = false;

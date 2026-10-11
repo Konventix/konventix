@@ -8,6 +8,7 @@ use Konventix\Staffing\Actions\ClaimShiftRole;
 use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\PublishShift;
+use Konventix\Staffing\Data\RosterShiftData;
 use Konventix\Staffing\Models\StafferProfile;
 
 /**
@@ -76,4 +77,25 @@ it('lists the event\'s teams with their shift counts', function (): void {
             ->where('teams.0.name', 'Entrance')
             ->where('teams.0.requiresApproval', true)
             ->where('teams.0.shiftCount', 1));
+});
+
+it('echoes only the filters that name a team or day the event has', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $base = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing";
+
+    $this->actingAs($admin)->get($base.'?team=nope&day=nope&gaps=1')
+        ->assertInertia(fn ($page) => $page->where('filters.team', null)->where('filters.day', null)->where('filters.gaps', true));
+    $this->actingAs($admin)->get($base.'?team='.$team->id.'&day=d1')
+        ->assertInertia(fn ($page) => $page->where('filters.team', $team->id)->where('filters.day', 'd1'));
+});
+
+it('counts a published shift without roles as a gap, never as full', function (): void {
+    expect(RosterShiftData::coverageOf('published', []))->toBe('gap')
+        ->and(RosterShiftData::coverageOf('draft', []))->toBe('draft')
+        ->and(RosterShiftData::coverageOf('cancelled', []))->toBe('cancelled');
 });
