@@ -41,11 +41,14 @@ Found while building, not yet done:
       `Unhealthy` / `Closed` with the row's (#423).
 - [ ] A `Destroyed` that arrives before its own `Live` leaves a dead
       server's details.
-- [ ] A retry reuses an open TMT2 match on the same server (and stops
-      others), but does not reconfigure it when the roster or pool changed
-      inside the retry window, and a `PATCH` refusal on it leaves it with
-      the old token (the desk's configure anyway heals this); aborting a
-      match on an old server runs TMT2's end commands there.
+- [x] A retry reuses an open TMT2 match on the same server (and stops
+      others) and reconfigures it when the roster or pool changed, but only
+      while TMT2 lists it before the map election (`SCHEDULED`,
+      `WAITING_FOR_CONNECTION`; confirm the names against a real TMT2, #424);
+      a running match only gets the new webhook headers (#430).
+- [ ] A `PATCH` refusal on a reused match leaves it with the old token (the
+      desk's configure anyway heals this); aborting a match on an old server
+      runs TMT2's end commands there.
 - [x] The reconcile's liveness pass now runs after the lease, renewal, reclaim and resume passes (#424).
 - [x] `ProjectPlayerAccount` projects only `steam` (`PROVIDERS`), so a
       second provider with long ids never reaches the short columns (final

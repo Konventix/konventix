@@ -1195,13 +1195,17 @@ in the scheduler or web pod); a room already swept has nothing left to
 delete. If the scheduler role was down for days, the next run catches up —
 there is no window it can miss.
 
-One gap to know: a room is closed only by `EventConcluded` or
-`EventCancelled` *while `community` is on for the brand*. A brand that
-switches the module off between opening its wall and closing the event
-leaves that room open, and the sweep never reaches it. `event:replay-details
---with-state` is **not** the repair: it re-emits only the event's *current*
-lifecycle event, which for an archived event is `EventArchived`. Set the
-room's clock by hand from the event's own instant instead:
+A room closes on `EventConcluded` or `EventCancelled` whether or not
+`community` is still on for the brand (#428): a brand that switches the
+module off before its event ends still sees the rooms close, and the sweep
+deletes their contents on schedule. A room whose event ended *before* it was
+first opened (a competition or match room created after the event) is born
+closed; that is intended, so a tournament desk that opens a chat after the
+event ended finds it read-only. To close the rooms of an event that ended
+while this fix was not yet deployed, set the clock by hand from the event's
+own instant (`event:replay-details --with-state` is **not** the repair: it
+re-emits only the event's *current* lifecycle event, which for an archived
+event is `EventArchived`):
 
 ```
 kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute '$e = Konventix\Event\Models\Event::withoutBrandScope()->findOrFail("EVENT_ULID"); echo Konventix\Community\Models\Room::withoutBrandScope()->where("event_id", $e->id)->whereNull("closed_at")->update(["closed_at" => $e->concluded_at ?? $e->cancelled_at]);'
@@ -1265,6 +1269,18 @@ nulled, the report kept), nulls their ULID wherever they acted as a
 moderator on somebody else's row (who removed a line, locked a room, placed
 a mute, resolved a report), and deletes their mutes and badges. Online and
 away are never on disk, so there is nothing to erase for them.
+
+**A socket that ignores `leave: true`.** When a heartbeat is refused with
+404 and `leave: true` (the person lost access: admission ended, a roster
+changed, the room closed for them), Konventix's own client unsubscribes from the
+room channel at once. Reverb authorises a private channel only when it is
+subscribed and never again, so a modified client that ignores `leave: true`
+keeps receiving the room's live lines until its socket drops (a reload, a
+deploy, the idle timeout). It receives nothing new through the HTTP endpoints,
+which refuse it. There is deliberately no server-side kick (#428): the lines
+are what the person could read a moment before, and the next reconnect is
+authorised afresh. If a room must be silenced at once, lock it (the desk) or
+restart Reverb.
 
 **What to watch** (Platform dashboard, row "Shoutbox").
 `konventix_community_messages_posted_total{brand}` counts lines accepted.
