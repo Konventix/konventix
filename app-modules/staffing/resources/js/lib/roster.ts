@@ -1,4 +1,8 @@
-import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import {
+    calendarDayInZone,
+    formatCalendarDate,
+    formatDateTime,
+} from '@/lib/datetime';
 import { existingWindow } from './timeline';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
@@ -129,14 +133,10 @@ function endsOnLaterDay(
     endsAt: string,
     timezone: string,
 ): boolean {
-    const day = new Intl.DateTimeFormat('en-CA', {
-        timeZone: timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    });
-
-    return day.format(new Date(endsAt)) > day.format(new Date(startsAt));
+    return (
+        calendarDayInZone(endsAt, timezone) >
+        calendarDayInZone(startsAt, timezone)
+    );
 }
 
 /**

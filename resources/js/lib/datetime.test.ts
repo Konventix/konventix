@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
     browserTimezone,
+    calendarDayInZone,
     configureDateTime,
     formatCalendarDate,
     formatDate,
@@ -347,5 +348,20 @@ describe('a bare time of day', () => {
         configureDateTime({ timeFormat: '12h' });
         expect(formatTime('18:30')).toBe('6:30 PM');
         expect(formatTime('00:05')).toBe('12:05 AM');
+    });
+});
+
+describe('calendarDayInZone', () => {
+    it('names the day on the zone’s own clock, not the reader’s', () => {
+        // 22:30 UTC is already the next morning in Berlin (CEST), still the same day in Lisbon (WEST: 23:30).
+        expect(calendarDayInZone('2026-07-10T22:30:00Z', 'Europe/Berlin')).toBe(
+            '2026-07-11',
+        );
+        expect(calendarDayInZone('2026-07-10T22:30:00Z', 'Europe/Lisbon')).toBe(
+            '2026-07-10',
+        );
+        expect(calendarDayInZone('2026-07-10T22:30:00Z', 'UTC')).toBe(
+            '2026-07-10',
+        );
     });
 });

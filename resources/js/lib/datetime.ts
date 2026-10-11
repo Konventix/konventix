@@ -533,3 +533,17 @@ export function browserTimezone(): string {
     return (resolvedBrowserTimezone ??=
         Intl.DateTimeFormat().resolvedOptions().timeZone);
 }
+
+/**
+ * The calendar day (`YYYY-MM-DD`) an instant falls on in `timezone` — the
+ * zone's own wall clock, whatever the reader's zone or clock setting. Sortable
+ * as text, so two instants compare by day with `<` / `>`.
+ */
+export function calendarDayInZone(instant: string, timezone: string): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date(instant));
+}
