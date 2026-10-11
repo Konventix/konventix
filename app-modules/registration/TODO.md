@@ -210,7 +210,7 @@
       converts free — a settlement-mode change is not a price change.
       Follow-up, not blocking: nothing shows a queued registrant the price
       their spot is held at, on `/my/registrations` or in the offer mail.
-- [ ] `RegistrationStatsController`'s per-type "sold" figure sums capacity
+- [x] (#92 D1: capacity/remaining are now the tightest quota, sold counts units) `RegistrationStatsController`'s per-type "sold" figure sums capacity
       across every quota a type references and treats Submitted/Approved/
       Confirmed as equally "sold" — fine for the dashboard skeleton, but the
       real quota-composition/waiting-list question below should settle

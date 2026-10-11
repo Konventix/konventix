@@ -326,5 +326,10 @@
     "Your payment time ran out. Your registration stands — pay now to settle it.": "Deine Zahlungszeit ist abgelaufen. Deine Anmeldung bleibt bestehen — bezahle jetzt, um sie abzuschließen.",
     "There is nothing to pay for this registration right now.": "Für diese Anmeldung ist gerade nichts zu bezahlen.",
     "These codes cannot be used here.": "Diese Codes gelten hier nicht.",
-    "Reserved for :minutes minutes once in your cart.": "Reserviert für :minutes Minuten, sobald es in deinem Warenkorb liegt."
+    "Reserved for :minutes minutes once in your cart.": "Reserviert für :minutes Minuten, sobald es in deinem Warenkorb liegt.",
+    "Sales since the start": "Verkäufe seit Verkaufsstart",
+    "Confirmed registrations, cumulative": "Bestätigte Anmeldungen, kumuliert",
+    "Date": "Datum",
+    "No confirmed registrations yet.": "Noch keine bestätigten Anmeldungen.",
+    "Show as table": "Als Tabelle anzeigen"
 }

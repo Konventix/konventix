@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import StatCard from '@/components/admin/StatCard.vue';
+import LineChart from '@/components/charts/LineChart.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,6 +43,10 @@ type RegistrationTypeRow = {
 type RegistrationStats = {
     brandId: string | null;
     counts: Record<string, number>;
+    salesCurve: {
+        timezone: string;
+        days: { date: string; count: number; total: number }[];
+    };
     types: RegistrationTypeRow[];
 };
 
@@ -73,6 +78,19 @@ const createUrl = computed(
         }).url,
 );
 const loading = ref(true);
+
+// Dates arrive as brand-timezone calendar days; format them as plain days
+// (UTC) so the browser's own zone cannot shift them.
+const curvePoints = computed(() =>
+    (stats.value?.salesCurve?.days ?? []).map((day) => ({
+        label: new Intl.DateTimeFormat(undefined, {
+            day: 'numeric',
+            month: 'short',
+            timeZone: 'UTC',
+        }).format(new Date(`${day.date}T00:00:00Z`)),
+        value: day.total,
+    })),
+);
 
 async function load(): Promise<void> {
     loading.value = true;
@@ -130,6 +148,20 @@ watch(
                     "
                 />
             </div>
+
+            <section class="flex flex-col gap-2">
+                <h3 class="text-sm font-medium text-text">
+                    {{ $t('Sales since the start') }}
+                </h3>
+                <LineChart
+                    :points="curvePoints"
+                    :title="$t('Confirmed registrations, cumulative')"
+                    :value-label="$t('Confirmed')"
+                    :label-header="$t('Date')"
+                    :empty-text="$t('No confirmed registrations yet.')"
+                    :table-label="$t('Show as table')"
+                />
+            </section>
 
             <div class="flex flex-wrap items-center justify-end gap-2">
                 <Button as-child size="sm" variant="outline">
