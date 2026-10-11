@@ -60,7 +60,7 @@ it('shows Shop only with a published product and Cart only with live lines', fun
         ->not->toContain('Cart'));
 
     // Signed in with an empty cart: still no Cart entry.
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
 
     $this->actingAs($user)->get('/')->assertInertia(fn (AssertableInertia $page) => expect(shopSurfacesNavLabels($page))->not->toContain('Cart'));
 

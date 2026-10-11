@@ -80,7 +80,7 @@ it('lets a system actor open a cart for a payer, and keeps the static shim worki
     $payer = User::factory()->create();
 
     $viaSystem = app(ActionDispatcher::class)->as(Actor::system('commerce:test'))->dispatch(OpenCart::class, $brand->getKey(), (string) $payer->getKey());
-    $viaShim = OpenCart::for($brand->getKey(), (string) $payer->getKey());
+    $viaShim = app(OpenCart::class)->handle($brand->getKey(), (string) $payer->getKey());
 
     expect($viaShim->getKey())->toBe($viaSystem->getKey());
 });

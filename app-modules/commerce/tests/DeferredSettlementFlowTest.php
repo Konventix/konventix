@@ -98,7 +98,7 @@ it('takes an on-site cart order from checkout through booking to a confirmed, se
     $account = SettlementAccount::factory()->onSite()->create();
     $registration = deferredFlowSeatedRegistration($brand, (string) $user->getKey());
 
-    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), (string) $user->getKey());
     CartLine::factory()->forCart($cart)->registration()->create([
         'ref_id' => $registration->id,
         'label' => 'Weekend Ticket',
@@ -155,7 +155,7 @@ it('refuses a cart checkout whose order the sweep cancelled before the provider 
     $brand = deferredFlowBrand();
     $user = User::factory()->create();
     $account = SettlementAccount::factory()->onSite()->create();
-    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), (string) $user->getKey());
     CartLine::factory()->forCart($cart)->registration()->create(['unit_amount_net' => '50.00']);
 
     $cancel = function (Order $order): void {

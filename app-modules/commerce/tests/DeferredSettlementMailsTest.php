@@ -254,8 +254,8 @@ it('sends the reminder only for an order that awaits a transfer', function (): v
     deferredStart('on_site', $door, $atTheDoor);
     $mails = app(SendSettlementInstructions::class);
 
-    expect($mails->remindBankTransfer($awaiting->fresh()))->toBeTrue()
-        ->and($mails->remindBankTransfer($atTheDoor->fresh()))->toBeFalse();
+    expect($mails->handle($awaiting->fresh(), SendSettlementInstructions::REMIND_BANK_TRANSFER))->toBeTrue()
+        ->and($mails->handle($atTheDoor->fresh(), SendSettlementInstructions::REMIND_BANK_TRANSFER))->toBeFalse();
 
     $reminder = deferredMailsSent(SendSettlementInstructions::TEMPLATE_REMINDER)->sole()->message;
     $invoice = Invoice::query()->where('order_id', $awaiting->id)->sole();
@@ -270,7 +270,7 @@ it('sends nothing for an order without a payer account', function (): void {
     $order = Order::factory()->create(['status' => OrderStatus::Pending, 'payer_user_id' => null, 'total_gross' => '119.00']);
     deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $transfer);
 
-    expect(app(SendSettlementInstructions::class)->confirmBankTransfer($order))->toBeFalse()
+    expect(app(SendSettlementInstructions::class)->handle($order, SendSettlementInstructions::CONFIRM_BANK_TRANSFER))->toBeFalse()
         ->and(Queue::pushed(SendQueuedMessage::class))->toHaveCount(0);
 });
 

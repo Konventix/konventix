@@ -266,12 +266,12 @@ it('falls back to one line at the summed total when the request lines disagree o
         ->and($line->unit_amount_net)->toBe('270.00');
 });
 
-it('returns the same cart on a second OpenCart::for() call', function (): void {
+it('returns the same cart on a second OpenCart::handle() call', function (): void {
     $brand = $this->withBrand();
     $payerUserId = (string) Str::ulid();
 
-    $first = OpenCart::for($brand->getKey(), $payerUserId);
-    $second = OpenCart::for($brand->getKey(), $payerUserId);
+    $first = app(OpenCart::class)->handle($brand->getKey(), $payerUserId);
+    $second = app(OpenCart::class)->handle($brand->getKey(), $payerUserId);
 
     expect($second->getKey())->toBe($first->getKey())
         ->and(Cart::withoutBrandScope()->where('brand_id', $brand->getKey())->where('payer_user_id', $payerUserId)->count())->toBe(1);

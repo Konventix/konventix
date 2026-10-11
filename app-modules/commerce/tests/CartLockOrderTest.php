@@ -185,7 +185,7 @@ it('locks the cart row before the cart_lines insert when a registration line is 
     $brand = $this->withBrand();
     $registrantId = (string) Str::ulid();
 
-    // `OpenCart::for()` runs outside the transaction — the very reason two
+    // `OpenCart::handle()` runs outside the transaction — the very reason two
     // concurrent settlement requests of one buyer meet on the same row — so
     // the cart is opened here and the logged call is the second request.
     app(PlaceRegistrationLineInCart::class)->handle(

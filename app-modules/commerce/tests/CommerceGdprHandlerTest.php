@@ -79,16 +79,16 @@ it('exports the subject\'s carts across every brand of the operator (ADR-0047, A
     $user = User::factory()->create();
 
     $variant = ProductVariant::factory()->for(Product::factory(), 'product')->withCapacity(10)->create();
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     app(AddProductToCart::class)->handle($cart, $variant, 2);
 
     // Another payer's cart must not appear, but this payer's cart on a
     // different brand of the same operator now does — the request spans
     // the operator (ADR-0050).
-    OpenCart::for($brand->getKey(), (string) Str::ulid());
+    app(OpenCart::class)->handle($brand->getKey(), (string) Str::ulid());
     $elsewhere = Brand::factory()->create();
     $this->withBrand($elsewhere);
-    $alsoMine = OpenCart::for($elsewhere->getKey(), $user->getKey());
+    $alsoMine = app(OpenCart::class)->handle($elsewhere->getKey(), $user->getKey());
     $this->withBrand($brand);
 
     $export = (new CommerceGdprHandler)->exportFor(SubjectRef::forUser($user->getKey()));
@@ -108,7 +108,7 @@ it('deletes an open cart on erasure, releasing a product line\'s stock', functio
     $user = User::factory()->create();
 
     $variant = ProductVariant::factory()->for(Product::factory(), 'product')->withCapacity(10)->create();
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     app(AddProductToCart::class)->handle($cart, $variant, 3);
     expect($variant->fresh()->stock_consumed)->toBe(3);
 
@@ -122,7 +122,7 @@ it('emits CartLineRemoved for a registration line on erasure, so Registration le
     $brand = $this->withBrand();
     $user = User::factory()->create();
 
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     $requestKey = (string) Str::ulid();
     CartLine::factory()->forCart($cart)->registration($requestKey)->create();
 

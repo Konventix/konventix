@@ -90,9 +90,9 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
     ) {}
 
     /**
-     * The dispatcher's door: `$mail` names one of the three mails. The
-     * methods below stay public — `SendInvoiceMail` (an Action) and the
-     * mail tests call them directly.
+     * The only door: `$mail` names one of the three mails. The per-mail
+     * methods below are private, so no class outside the dispatcher (or an
+     * Action calling `handle()`) can reach a mail around authorisation.
      */
     public function handle(Order $order, string $mail): bool
     {
@@ -104,17 +104,17 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
         };
     }
 
-    public function confirmBankTransfer(Order $order): bool
+    private function confirmBankTransfer(Order $order): bool
     {
         return $this->sendBankTransfer($order, self::TEMPLATE_BANK_TRANSFER);
     }
 
-    public function remindBankTransfer(Order $order): bool
+    private function remindBankTransfer(Order $order): bool
     {
         return $this->sendBankTransfer($order, self::TEMPLATE_REMINDER);
     }
 
-    public function confirmOnSite(Order $order): bool
+    private function confirmOnSite(Order $order): bool
     {
         $instructions = $this->instructions->onSiteFor($order);
 

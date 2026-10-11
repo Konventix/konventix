@@ -60,7 +60,7 @@ BaFin/ZAG licensing.
   snapshotted from the settlement request, kept for audit. Frozen at
   creation; a later edit of the type's window does not reach it, and the
   checkout deliberately does not enforce it (#218).
-  `OpenCart::for(brandId, payerUserId)` finds a payer's open cart or opens
+  `OpenCart::handle(brandId, payerUserId)` finds a payer's open cart or opens
   one, `brand_id` set explicitly rather than from ambient context (a queue
   or admin caller has none) — the partial unique index
   `carts_one_open_per_payer` makes a second concurrent one for the same
@@ -90,7 +90,7 @@ BaFin/ZAG licensing.
   the foreign key makes every `cart_lines` write take `FOR KEY SHARE` on the
   parent and `touchExpiry()` then asks the same row for `FOR NO KEY UPDATE`,
   so two concurrent writes on one cart each held a share the other's
-  escalation waited for. `OpenCart::for()` runs outside the transaction, so
+  escalation waited for. `OpenCart::handle()` runs outside the transaction, so
   two settlement requests of one buyer really do arrive on the same row.
   The sweep's own order is the opposite pair — the cart first, then the
   variants its lines name, which it cannot know before it has read them —

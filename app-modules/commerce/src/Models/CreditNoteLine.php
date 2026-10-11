@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -86,17 +87,21 @@ class CreditNoteLine extends Model
      * resolves no brand, and a relation read would silently come back empty
      * there (`.ai/rules/app-modules-src.md`).
      *
+     * `$base` is an already-scoped builder (the console Query's) to run the
+     * sum on; the brand pin applies either way.
+     *
      * @param  list<string>  $orderLineIds
+     * @param  Builder<self>|null  $base
      * @return array<string, int>
      */
-    public static function creditedQuantitiesFor(string $brandId, array $orderLineIds): array
+    public static function creditedQuantitiesFor(string $brandId, array $orderLineIds, ?Builder $base = null): array
     {
         if ($orderLineIds === []) {
             return [];
         }
 
         /** @var array<string, int> $credited */
-        $credited = self::withoutBrandScope()
+        $credited = ($base ?? self::withoutBrandScope())
             ->where('brand_id', $brandId)
             ->whereIn('order_line_id', $orderLineIds)
             ->selectRaw('order_line_id, sum(quantity) as credited')

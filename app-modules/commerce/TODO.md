@@ -412,7 +412,7 @@
       closing it means splitting the sweep into an unlocked read, a sorted
       variant lock and a re-read under the cart lock. Worth doing when the
       sweep is next opened; not worth a behaviour change in 0.8.1.
-- [ ] PlaceRegistrationLineInCart's read-then-insert can lose a race to cart_lines_request_key_unique and throw a QueryException out of a listener, the same shape PlaceOrderFromSettlementRequest carries. The 2026-08-27 rush never surfaced it (0 × 5xx across 754 arrivals), so this stays a converge-on-conflict cleanup — catch the violation and re-read the line the winner created, as OpenCart::for() already does.
+- [ ] PlaceRegistrationLineInCart's read-then-insert can lose a race to cart_lines_request_key_unique and throw a QueryException out of a listener, the same shape PlaceOrderFromSettlementRequest carries. The 2026-08-27 rush never surfaced it (0 × 5xx across 754 arrivals), so this stays a converge-on-conflict cleanup — catch the violation and re-read the line the winner created, as OpenCart::handle() already does.
 - [ ] The reversal mail still sends a cart order the neutral interim text
       rather than a pay link, though the link works since #186 — see
       `SendPaymentReversedMailOnPaymentReversed::send()` (#186 criterion 3,
@@ -876,7 +876,7 @@
       `CreateOrderOnSettlementRequested` now branches on `RegistrationSettlementRequested`
       instead of always placing an order: an `instant` settlement request on a
       brand with `commerce:shop` (retired, ADR-0080) active goes to the new
-      `PlaceRegistrationLineInCart` (`OpenCart::for()` the registrant's own
+      `PlaceRegistrationLineInCart` (`OpenCart::handle()` the registrant's own
       cart, one `registration`-kind line per settlement request — idempotent
       on `(cart, kind, request_key)` via `cart_lines_request_key_unique`,
       `quantity` fixed at 1 with `unit_amount_net` the sum of every request
@@ -897,7 +897,7 @@
       `checked_out_order_id`) and `CartLine` (`kind`: `product` or
       `registration`, `ref_id`, `request_key`, a settlement-time snapshot
       of `label`/`unit_amount_net`/`tax_class`, exactly like `OrderLine`'s
-      but taken one step earlier). `OpenCart::for(brandId, payerUserId)`
+      but taken one step earlier). `OpenCart::handle(brandId, payerUserId)`
       finds a payer's open cart or opens one, `brand_id` explicit rather
       than from ambient context — a queue or admin caller has none — with
       the partial unique index `carts_one_open_per_payer` closing the same

@@ -31,7 +31,7 @@ function missLockoutCart(Brand $brand, User $payer): void
 {
     $brand->operator()->associate(Operator::factory()->create())->save();
     $variant = ProductVariant::factory()->for(Product::factory()->published()->create(['unit_amount_net' => '10.00']), 'product')->withCapacity(10)->create();
-    $cart = OpenCart::for((string) $brand->getKey(), (string) $payer->getKey());
+    $cart = app(OpenCart::class)->handle((string) $brand->getKey(), (string) $payer->getKey());
     app(AddProductToCart::class)->handle($cart, $variant, 1);
 }
 

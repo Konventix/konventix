@@ -414,7 +414,7 @@ it('names no repayment deadline on an order that was never reversed', function (
  * `CreateOrderOnSettlementRequested` writes the settlement request's
  * `registrantUserId` onto the order (ADR-0044) and
  * `PlaceRegistrationLineInCart` opens the cart as
- * `OpenCart::for($brandId, $registrantUserId)` — an invariant that lived in
+ * `app(OpenCart::class)->handle($brandId, $registrantUserId)` — an invariant that lived in
  * two other files and nothing asserted. Adding a payer check to the slot
  * instead would hide the block on every order with a null payer (booked by
  * hand, or placed before ADR-0044), so the invariant is what is pinned.

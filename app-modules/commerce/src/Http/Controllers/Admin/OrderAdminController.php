@@ -23,7 +23,6 @@ use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
-use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
@@ -35,6 +34,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Orders\OrderConsoleFigures;
 use Konventix\Commerce\Queries\OrderCreditedLinesQuery;
 use Konventix\Commerce\Queries\OrderCreditNotesQuery;
 use Konventix\Commerce\Queries\OrderInvoicesQuery;
@@ -399,9 +399,7 @@ class OrderAdminController
     }
 
     /**
-     * Which provider settled each of these orders, keyed by order id: the
-     * latest succeeded payment per order (ADR-0046) — the same lookup
-     * `Payment::latestProviderByOrder()` makes, run on the scoped builder.
+     * Which provider settled each of these orders, keyed by order id (ADR-0046).
      *
      * @param  Builder<Payment>  $payments  `OrderPaymentsQuery`'s builder
      * @param  iterable<string>  $orderIds
@@ -409,19 +407,12 @@ class OrderAdminController
      */
     private function providersByOrder(Builder $payments, iterable $orderIds): Collection
     {
-        return $payments
-            ->whereIn('order_id', $orderIds)
-            ->where('status', PaymentStatus::Succeeded)
-            ->orderByDesc('received_at')
-            ->get()
-            ->unique('order_id')
-            ->pluck('provider', 'order_id');
+        return OrderConsoleFigures::providerByOrder($payments, $orderIds);
     }
 
     /**
-     * What is already credited per order line (#7, D-0.8.2-1) — the same
-     * sum `CreditNoteLine::creditedQuantitiesFor()` makes, run on the
-     * scoped builder and pinned to the order's own brand.
+     * What is already credited per order line (#7, D-0.8.2-1), pinned to the
+     * order's own brand.
      *
      * @param  list<string>  $brandIds
      * @param  list<string>  $orderLineIds
@@ -429,21 +420,11 @@ class OrderAdminController
      */
     private function creditedQuantities(ActionDispatcher $dispatcher, array $brandIds, string $brandId, array $orderLineIds): array
     {
-        if ($orderLineIds === []) {
-            return [];
-        }
-
-        /** @var array<string, int> $credited */
-        $credited = $dispatcher->query(OrderCreditedLinesQuery::class, $brandIds)
-            ->forBrand($brandId)
-            ->whereIn('order_line_id', $orderLineIds)
-            ->selectRaw('order_line_id, sum(quantity) as credited')
-            ->groupBy('order_line_id')
-            ->pluck('credited', 'order_line_id')
-            ->map(fn (mixed $quantity): int => (int) $quantity)
-            ->all();
-
-        return $credited;
+        return OrderConsoleFigures::creditedQuantities(
+            $dispatcher->query(OrderCreditedLinesQuery::class, $brandIds),
+            $brandId,
+            $orderLineIds,
+        );
     }
 
     /**
