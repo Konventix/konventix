@@ -97,6 +97,9 @@ async function runSearch(value: string): Promise<void> {
 
 watch(term, (value) => {
     clearTimeout(timer);
+    // Searching from the first keystroke: "no match" must not flash while the
+    // debounce runs.
+    searching.value = value.trim() !== '';
     timer = setTimeout(() => void runSearch(value), 250);
 });
 
