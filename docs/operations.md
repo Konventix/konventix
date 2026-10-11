@@ -1268,8 +1268,10 @@ away are never on disk, so there is nothing to erase for them.
 
 **What to watch** (Platform dashboard, row "Shoutbox").
 `konventix_community_messages_posted_total{brand}` counts lines accepted.
-`konventix_community_shoutbox_broadcasts_total{brand,outcome}` counts the
-live push of a line or a removal to the room, `sent` or `failed`. A
+`konventix_community_shoutbox_broadcasts_total{brand,kind,outcome}` counts the
+live push of a line or a removal to the room, `sent` or `failed`, by the
+room's kind (`event`, `competition`, `match`; `unknown` for a room that
+vanished). A
 removal made at the desk is pushed with the room brand's Reverb
 credentials, not the admin host's (which has none). A failed push never
 fails the post or the removal — the change is already saved — but an open

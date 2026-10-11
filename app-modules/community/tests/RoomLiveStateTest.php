@@ -369,8 +369,23 @@ it('counts the room pushes under the room brand, sent and failed', function (): 
     $rendered = (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
 
     expect($rendered)
-        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",outcome="sent"} 1')
-        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",outcome="failed"} 1');
+        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="event",outcome="sent"} 1')
+        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="event",outcome="failed"} 1');
+});
+
+it('labels the room pushes with the room\'s kind (#428)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $room = Room::factory()->create(['subject_type' => RoomSubjectKind::MatchRoom]);
+
+    communityLiveDispatch(LockRoom::class, $room, (string) Str::ulid());
+
+    $slug = BrandSlugs::of($brand->getKey());
+    $rendered = (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples());
+
+    expect($rendered)
+        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="match",outcome="sent"} 1')
+        ->not->toContain('kind="event"');
 });
 
 // One answer to "what stops this viewer writing" for the push, the heartbeat

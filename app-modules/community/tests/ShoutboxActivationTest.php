@@ -173,8 +173,8 @@ it('counts a posted line under the brand slug, and its broadcast and a removal\'
     // removal is not a posted line.
     expect(shoutboxActivationMetricsRendered())
         ->toContain('konventix_community_messages_posted_total{brand="'.$slug.'"} 1')
-        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",outcome="sent"} 2')
-        ->not->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",outcome="failed"}');
+        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="event",outcome="sent"} 2')
+        ->not->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="event",outcome="failed"}');
 });
 
 // The broadcast is swallowed so an accepted line is never refused, which
@@ -199,8 +199,8 @@ it('counts a broadcast that failed, reports it, and keeps the line', function ()
     expect(Message::query()->whereKey($message->id)->exists())->toBeTrue()
         ->and(shoutboxActivationMetricsRendered())
         ->toContain('konventix_community_messages_posted_total{brand="'.$slug.'"} 1')
-        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",outcome="failed"} 1')
-        ->not->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",outcome="sent"}');
+        ->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="event",outcome="failed"} 1')
+        ->not->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.$slug.'",kind="event",outcome="sent"}');
 
     Exceptions::assertReported(BroadcastException::class);
 });

@@ -13,11 +13,13 @@ use Konventix\Community\Events\RoomLineRecorded;
 use Konventix\Community\Events\RoomStateChanged;
 use Konventix\Community\Events\ShoutboxMessagePosted;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
+use Konventix\Community\Models\Room;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Observability\Metrics;
 use Konventix\Platform\Realtime\BrandBroadcasting;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 use Throwable;
 
 /**
@@ -80,6 +82,7 @@ final class BroadcastToRoom
     public function handle(MuteChanged|PresenceChanged|RoomLineRecorded|RoomStateChanged|ShoutboxMessagePosted|ShoutboxMessageRemoved $event): void
     {
         $brand = null;
+        $kind = $this->roomKind($event->roomId);
 
         try {
             $brand = $this->roomBrand($event->brandId);
@@ -102,8 +105,25 @@ final class BroadcastToRoom
 
         app(Metrics::class)->increment('community_shoutbox_broadcasts_total', [
             'brand' => $brand instanceof Brand ? $brand->slug : BrandSlugs::UNKNOWN,
+            'kind' => $kind,
             'outcome' => $outcome,
         ]);
+    }
+
+    /**
+     * The room's subject kind for the metric label (event, competition,
+     * match), `unknown` for a room that is gone or a read that fails: the
+     * label must never be the reason a broadcast is lost or a count missing.
+     */
+    private function roomKind(string $roomId): string
+    {
+        try {
+            $kind = Room::withoutBrandScope()->whereKey($roomId)->value('subject_type');
+        } catch (Throwable) {
+            return 'unknown';
+        }
+
+        return $kind instanceof RoomSubjectKind ? $kind->value : (is_string($kind) ? $kind : 'unknown');
     }
 
     /**
