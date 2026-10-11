@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Staffing\Actions\CancelShift;
 use Konventix\Staffing\Actions\ClaimShiftRole;
 use Konventix\Staffing\Actions\CreateShift;
@@ -20,6 +22,7 @@ use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\TeamHasShifts;
+use Konventix\Staffing\Models\Team;
 
 it('creates a draft shift with its roles inside the event span', function (): void {
     $this->withBrand();
@@ -121,4 +124,34 @@ it('refuses editing a cancelled shift', function (): void {
     expect($after->version)->toBe($cancelled->version)
         ->and($after->starts_at->setTimezone('Europe/Berlin')->format('H:i'))->toBe('18:00')
         ->and($after->shiftRoles()->pluck('id')->all())->toBe($roleIds);
+});
+
+it('announces a shift change in the brand of the edit even when the commit comes after the brand block', function (): void {
+    $brand = $this->withBrand();
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    app(PublishShift::class)->handle($shift);
+    $heard = [];
+    Event::listen(ShiftChanged::class, function () use (&$heard): void {
+        $heard[] = app(BrandContext::class)->current()?->getKey();
+    });
+
+    DB::transaction(function () use ($brand, $shift, $team): void {
+        app(BrandContext::class)->withBrand($brand, fn () => app(UpdateShift::class)->handle($shift->refresh(), staffingInput($team->id, '2026-11-20T19:00:00', '2026-11-20T23:00:00'), expectedVersion: 1));
+        app(BrandContext::class)->forget();
+    });
+
+    expect($heard)->toBe([$brand->getKey()]);
+});
+
+it('deletes an empty team and treats a second delete as done', function (): void {
+    $this->withBrand();
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+
+    app(DeleteTeam::class)->handle($team);
+    app(DeleteTeam::class)->handle($team);
+
+    expect(Team::withoutBrandScope()->whereKey($team->id)->exists())->toBeFalse();
 });

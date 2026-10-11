@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Events\ShiftChanged;
@@ -30,6 +31,7 @@ use Konventix\Staffing\Models\Team;
  */
 final class UpdateShift
 {
+    use AnnouncesAfterCommit;
     use ResolvesShiftWindow;
 
     public function handle(Shift $shift, ShiftInput $input, int $expectedVersion): Shift
@@ -72,7 +74,7 @@ final class UpdateShift
             ])->save();
 
             if ($timeOrTeamChanged && $locked->isPublished()) {
-                $event = new ShiftChanged(
+                $this->announce(new ShiftChanged(
                     shiftId: $locked->id,
                     teamId: $team->id,
                     eventId: $locked->event_id,
@@ -80,11 +82,7 @@ final class UpdateShift
                     startsAt: $start->toIso8601String(),
                     endsAt: $end->toIso8601String(),
                     changedAt: now()->toIso8601String(),
-                );
-
-                DB::afterCommit(static function () use ($event): void {
-                    event($event);
-                });
+                ));
             }
 
             return $locked->refresh();
