@@ -17,3 +17,17 @@ export function documentTitle(title: string, suffix: string): string {
 
     return title ? `${title} - ${safeSuffix}` : safeSuffix;
 }
+
+/**
+ * The brand name a page was rendered for: its own `name` prop, or the
+ * fallback when the prop is missing or empty. Pure on purpose — the title
+ * callback gets the page per Vue app, so nothing is shared between requests.
+ */
+export function brandNameOf(
+    props: object | undefined,
+    fallback: string,
+): string {
+    const name = (props as { name?: unknown } | undefined)?.name;
+
+    return typeof name === 'string' && name !== '' ? name : fallback;
+}

@@ -32,7 +32,7 @@ use Konventix\Platform\Models\Operator;
  * `/pay/order/{order}` — the order-addressed way back to a payment that
  * failed (GitLab #5, review 6 findings 1, 2 and 4).
  *
- * Order-scoped rather than cart-scoped: `OpenCart::for()` opens a second
+ * Order-scoped rather than cart-scoped: `OpenCart::handle()` opens a second
  * cart the moment the payer adds one more product, so "the newest cart" is
  * not the one the mail was about. Naming the order cannot be ambiguous, and
  * it keeps the cart page — whose line controls need an open cart — out of

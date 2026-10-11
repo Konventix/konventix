@@ -77,7 +77,7 @@ function cartCheckoutVariant(int $capacity = 10): ProductVariant
 function cartCheckoutMixedCart(Brand $brand, string $payerUserId, ?string $registrationId = null): Cart
 {
     $variant = cartCheckoutVariant();
-    $cart = OpenCart::for($brand->getKey(), $payerUserId);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $payerUserId);
     app(AddProductToCart::class)->handle($cart, $variant, 2);
 
     $registrationId ??= (string) Str::ulid();
@@ -143,7 +143,7 @@ it('checks out a multi-unit registration line at unit times quantity', function 
     $user = User::factory()->create();
     $registrationId = (string) Str::ulid();
 
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     app(PlaceRegistrationLineInCart::class)->handle(
         brandId: $brand->getKey(),
         registrantUserId: $user->getKey(),
@@ -279,7 +279,7 @@ it('issues a Rechnung with the cart\'s billing party once the checkout is paid, 
  */
 function cartCheckoutSingleLineCart(Brand $brand, string $payerUserId, string $unitAmountNet): Cart
 {
-    $cart = OpenCart::for($brand->getKey(), $payerUserId);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $payerUserId);
     CartLine::factory()->forCart($cart)->registration()->create([
         'ref_id' => (string) Str::ulid(),
         'label' => 'Season Pass',
@@ -625,7 +625,7 @@ it('updates a product line quantity through the update endpoint', function (): v
     $brand = cartCheckoutBrand();
     $user = User::factory()->create();
     $variant = cartCheckoutVariant(10);
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     $line = app(AddProductToCart::class)->handle($cart, $variant, 2);
 
     test()->actingAs($user)
@@ -639,7 +639,7 @@ it('updates a product line quantity through the update endpoint', function (): v
 it('refuses a quantity change on a registration line through the update endpoint', function (): void {
     $brand = cartCheckoutBrand();
     $user = User::factory()->create();
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create();
 
     test()->actingAs($user)
@@ -651,7 +651,7 @@ it('404s a line belonging to another payer\'s cart', function (): void {
     $brand = cartCheckoutBrand();
     $owner = User::factory()->create();
     $intruder = User::factory()->create();
-    $cart = OpenCart::for($brand->getKey(), $owner->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $owner->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create();
 
     test()->actingAs($intruder)
@@ -663,7 +663,7 @@ it('removes a product line through the destroy endpoint and releases its stock',
     $brand = cartCheckoutBrand();
     $user = User::factory()->create();
     $variant = cartCheckoutVariant(10);
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     $line = app(AddProductToCart::class)->handle($cart, $variant, 4);
 
     test()->actingAs($user)
@@ -678,7 +678,7 @@ it('soft-removes a registration line through the destroy endpoint and offers it 
     $brand = cartCheckoutBrand();
     Event::fake([CartLineRemoved::class]);
     $user = User::factory()->create();
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create(['label' => 'Visitor Ticket']);
 
     test()->actingAs($user)
@@ -701,7 +701,7 @@ it('soft-removes a registration line through the destroy endpoint and offers it 
 it('puts a removed line back through the restore endpoint, and 404s a second undo', function (): void {
     $brand = cartCheckoutBrand();
     $user = User::factory()->create();
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create();
 
     test()->actingAs($user)->delete("/cart/lines/{$line->id}")->assertRedirect();
@@ -722,7 +722,7 @@ it('404s the restore endpoint for another payer\'s removed line', function (): v
     $brand = cartCheckoutBrand();
     $owner = User::factory()->create();
     $intruder = User::factory()->create();
-    $cart = OpenCart::for($brand->getKey(), $owner->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $owner->getKey());
     $line = CartLine::factory()->forCart($cart)->registration()->create();
 
     test()->actingAs($owner)->delete("/cart/lines/{$line->id}")->assertRedirect();
@@ -752,7 +752,7 @@ it('shares cart.count for a signed-in payer and zero otherwise', function (): vo
         ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.count', 0));
 
     $variant = cartCheckoutVariant(10);
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     app(AddProductToCart::class)->handle($cart, $variant, 2);
     CartLine::factory()->forCart($cart)->registration()->create();
 

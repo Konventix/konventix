@@ -185,10 +185,10 @@ it('offers on_site to a cart holding a registration, never to a cart of shop pro
     SettlementAccount::factory()->onSite()->create();
     $offered = app(OfferedSettlementAccounts::class);
 
-    $shopOnly = OpenCart::for($brand->getKey(), (string) Str::ulid());
+    $shopOnly = app(OpenCart::class)->handle($brand->getKey(), (string) Str::ulid());
     CartLine::factory()->forCart($shopOnly)->create(['kind' => CartLineKind::Product]);
 
-    $mixed = OpenCart::for($brand->getKey(), (string) Str::ulid());
+    $mixed = app(OpenCart::class)->handle($brand->getKey(), (string) Str::ulid());
     CartLine::factory()->forCart($mixed)->create(['kind' => CartLineKind::Product]);
     CartLine::factory()->forCart($mixed)->registration()->create(['position' => 1]);
 
@@ -200,7 +200,7 @@ it('ignores removed lines when it decides a cart is shop products only', functio
     $brand = deferredCheckoutBrand();
     SettlementAccount::factory()->onSite()->create();
 
-    $cart = OpenCart::for($brand->getKey(), (string) Str::ulid());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), (string) Str::ulid());
     CartLine::factory()->forCart($cart)->create(['kind' => CartLineKind::Product]);
     CartLine::factory()->forCart($cart)->registration()->create(['position' => 1, 'removed_at' => now()]);
 
@@ -211,7 +211,7 @@ it('checks a cart out on site: order placed, pending on_site payment, payer sent
     $brand = deferredCheckoutBrand();
     $user = User::factory()->create();
     $account = SettlementAccount::factory()->onSite()->create();
-    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), (string) $user->getKey());
     CartLine::factory()->forCart($cart)->registration()->create(['unit_amount_net' => '50.00']);
 
     $redirect = app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
@@ -226,7 +226,7 @@ it('refuses on_site for a cart of shop products only before any order exists', f
     $brand = deferredCheckoutBrand();
     $user = User::factory()->create();
     $account = SettlementAccount::factory()->onSite()->create();
-    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), (string) $user->getKey());
     CartLine::factory()->forCart($cart)->create(['kind' => CartLineKind::Product]);
 
     expect(fn () => app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
@@ -252,7 +252,7 @@ it('keeps an on-site cart order payable on its pay page though it carries no hol
     $user = User::factory()->create();
     SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
     $account = SettlementAccount::factory()->onSite()->create();
-    $cart = OpenCart::for($brand->getKey(), (string) $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), (string) $user->getKey());
     CartLine::factory()->forCart($cart)->registration()->create(['unit_amount_net' => '50.00']);
     app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
     $order = Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->sole();

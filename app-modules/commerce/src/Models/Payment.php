@@ -113,12 +113,16 @@ class Payment extends Model
      * this same lookup. Escapes BrandScope explicitly (ADR-0010): every
      * caller runs on the operator admin host.
      *
+     * `$base` is an already-scoped builder (the console Query's) to run the
+     * lookup on; without it the lookup reads every brand.
+     *
      * @param  iterable<string>  $orderIds
+     * @param  Builder<self>|null  $base
      * @return Collection<string, string>
      */
-    public static function latestProviderByOrder(iterable $orderIds): Collection
+    public static function latestProviderByOrder(iterable $orderIds, ?Builder $base = null): Collection
     {
-        return self::withoutBrandScope()
+        return ($base ?? self::withoutBrandScope())
             ->whereIn('order_id', $orderIds)
             ->where('status', PaymentStatus::Succeeded)
             ->orderByDesc('received_at')

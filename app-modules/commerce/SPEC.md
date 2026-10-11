@@ -60,7 +60,7 @@ BaFin/ZAG licensing.
   snapshotted from the settlement request, kept for audit. Frozen at
   creation; a later edit of the type's window does not reach it, and the
   checkout deliberately does not enforce it (#218).
-  `OpenCart::for(brandId, payerUserId)` finds a payer's open cart or opens
+  `OpenCart::handle(brandId, payerUserId)` finds a payer's open cart or opens
   one, `brand_id` set explicitly rather than from ambient context (a queue
   or admin caller has none) — the partial unique index
   `carts_one_open_per_payer` makes a second concurrent one for the same
@@ -90,7 +90,7 @@ BaFin/ZAG licensing.
   the foreign key makes every `cart_lines` write take `FOR KEY SHARE` on the
   parent and `touchExpiry()` then asks the same row for `FOR NO KEY UPDATE`,
   so two concurrent writes on one cart each held a share the other's
-  escalation waited for. `OpenCart::for()` runs outside the transaction, so
+  escalation waited for. `OpenCart::handle()` runs outside the transaction, so
   two settlement requests of one buyer really do arrive on the same row.
   The sweep's own order is the opposite pair — the cart first, then the
   variants its lines name, which it cannot know before it has read them —
@@ -874,9 +874,9 @@ in-app + mail default, push opt-in) is suppressible, not digestable.
 | `commerce.invoice-paid` | `SendInvoiceMail`, same call site, when `Invoice::isPaid()` | The invoice's billing party, by address | — |
 | `commerce.credit-note-issued` | `SendCreditNoteMail`, called by `GenerateCreditNoteDocument` once a credit note's ZUGFeRD archive seals | The credit note's billing party, by address | — |
 | `commerce.order-confirmation` | `SendOrderConfirmationOnOrderPlaced` on `OrderPlaced`, only for `settlesType === 'cart'` and a non-deferred `settlementProvider` (ADR-0071: a deferred choice hears from the confirmation below instead) | The order's payer (`payer_user_id`) | — |
-| `commerce.order-confirmation-bank-transfer` | `SendSettlementInstructions::confirmBankTransfer()` — from `SendInvoiceMail` once the placement invoice's archive is sealed (with the PDF), or from `ConfirmDeferredSettlementOnOrderSettlementDeferred` when the invoice is held (§14 UStG address missing), already existed, or will not exist at all (a repayment after a reversal: the old invoice is paid, so the mail names the order reference and attaches only the GiroCode) (ADR-0071 point 5) | The order's payer | — (contractual) |
+| `commerce.order-confirmation-bank-transfer` | `SendSettlementInstructions::handle()` with `CONFIRM_BANK_TRANSFER` — from `SendInvoiceMail` once the placement invoice's archive is sealed (with the PDF), or from `ConfirmDeferredSettlementOnOrderSettlementDeferred` when the invoice is held (§14 UStG address missing), already existed, or will not exist at all (a repayment after a reversal: the old invoice is paid, so the mail names the order reference and attaches only the GiroCode) (ADR-0071 point 5) | The order's payer | — (contractual) |
 | `commerce.order-confirmation-on-site` | `ConfirmDeferredSettlementOnOrderSettlementDeferred` on `OrderSettlementDeferred` with `provider = on_site` | The order's payer | — (contractual) |
-| `commerce.payment-reminder` | `SendSettlementInstructions::remindBankTransfer()`, only from a person's click (#359; ADR-0071 point 7, never a sweep) | The order's payer | — (contractual) |
+| `commerce.payment-reminder` | `SendSettlementInstructions::handle()` with `REMIND_BANK_TRANSFER`, only from a person's click (#359; ADR-0071 point 7, never a sweep) | The order's payer | — (contractual) |
 | `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
 | `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
 | `commerce.payment-reversed` / `commerce.payment-reversed-manual` | `SendPaymentReversedMailOnPaymentReversed` on `PaymentReversed`, only for an order now `payment_reversed` (ADR-0057 point 8): `-manual` where there is no pay link (a cart order). Both carry the amount, the reason, the `repay_due_on` deadline and, when the brand has a live `bank_transfer` row, its bank details with the order reference (#188) | The order's payer | — |

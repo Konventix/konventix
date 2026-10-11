@@ -33,6 +33,8 @@ use Konventix\Commerce\Data\RegistrationSettlementData;
 use Konventix\Commerce\Data\ShopProductData;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CouponRedeemed;
@@ -1593,6 +1595,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     ->orderByDesc('id')
                     ->first();
 
+                // A registration paid through the cart has an order that
+                // settles the *cart* (`settles_type = cart`), so the lookup
+                // above misses it (#288). Once that order has moved past
+                // pending/cancelled it is the registration's settlement and
+                // renders through the same mapping as a direct one.
+                $cartOf = null;
+
+                if ($order === null) {
+                    // Resolved once: the line, its cart and the cart's order
+                    // feed both the settled-order check and the cart card.
+                    $cartOf = self::cartOfRegistration($context['registrationId']);
+                    $order = self::settledOrderOf($cartOf);
+                }
+
                 if ($order === null) {
                     // No order is no longer the same as nothing to pay:
                     // an `instant` settlement is a cart line instead
@@ -1601,7 +1617,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     // correct and common answer (ADR-0026).
                     return [
                         'settlement' => null,
-                        'cart' => self::cartSettlementFor($context['registrationId'])?->toArray(),
+                        'cart' => self::cartSettlementFor($cartOf)?->toArray(),
                     ];
                 }
 
@@ -1724,24 +1740,16 @@ class CommerceServiceProvider extends ModuleServiceProvider
      * `static`, called from the static slot closure that outlives this
      * provider under Octane; `OperatorSettings` is resolved at call time
      * rather than captured, for the same reason.
+     *
+     * @param  array{line: CartLine, cart: Cart, order: ?Order}|null  $cartOf
      */
-    private static function cartSettlementFor(string $registrationId): ?RegistrationCartSettlementData
+    private static function cartSettlementFor(?array $cartOf): ?RegistrationCartSettlementData
     {
-        $line = CartLine::query()
-            ->where('kind', CartLineKind::Registration)
-            ->where('ref_id', $registrationId)
-            ->latest('created_at')
-            ->first();
-
-        if ($line === null) {
+        if ($cartOf === null) {
             return null;
         }
 
-        $cart = Cart::query()->whereKey($line->cart_id)->first();
-
-        if ($cart === null) {
-            return null;
-        }
+        ['line' => $line, 'cart' => $cart, 'order' => $order] = $cartOf;
 
         $settings = app(OperatorSettings::class);
 
@@ -1749,7 +1757,54 @@ class CommerceServiceProvider extends ModuleServiceProvider
             $cart,
             $settings->currencyForBrand($line->brand_id),
             self::grossOfLine($line, $settings),
+            $order?->status,
         );
+    }
+
+    /**
+     * The cart's order when it is past "checkout started" and not dead:
+     * paid, reversed, refunded and the like, which the registration page
+     * must show as a settlement rather than as a started checkout (#288).
+     *
+     * @param  array{line: CartLine, cart: Cart, order: ?Order}|null  $cartOf
+     */
+    private static function settledOrderOf(?array $cartOf): ?Order
+    {
+        $order = $cartOf['order'] ?? null;
+
+        return $order !== null && ! in_array($order->status, [OrderStatus::Pending, OrderStatus::Cancelled], true)
+            ? $order
+            : null;
+    }
+
+    private static function checkedOutOrderOf(Cart $cart): ?Order
+    {
+        if ($cart->status !== CartStatus::CheckedOut || $cart->checked_out_order_id === null) {
+            return null;
+        }
+
+        return Order::query()->whereKey($cart->checked_out_order_id)->first();
+    }
+
+    /**
+     * A registration's newest cart line, its cart and the order that cart
+     * became (if any), looked up once.
+     *
+     * @return array{line: CartLine, cart: Cart, order: ?Order}|null
+     */
+    private static function cartOfRegistration(string $registrationId): ?array
+    {
+        $line = CartLine::query()
+            ->where('kind', CartLineKind::Registration)
+            ->where('ref_id', $registrationId)
+            ->latest('created_at')
+            ->first();
+
+        $cart = $line === null ? null : Cart::query()->whereKey($line->cart_id)->first();
+
+        return $line === null || $cart === null
+            ? null
+            : ['line' => $line, 'cart' => $cart, 'order' => self::checkedOutOrderOf($cart)];
     }
 
     /**

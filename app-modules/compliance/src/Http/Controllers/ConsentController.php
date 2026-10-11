@@ -12,6 +12,7 @@ use Konventix\Compliance\Actions\WithdrawConsent;
 use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
+use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\Policy;
@@ -111,11 +112,26 @@ final class ConsentController
         // GitLab #380).
         $request->session()->forget([EnsureContractConsent::ACT_SESSION_KEY, EnsureContractConsent::CONTEXT_SESSION_KEY]);
 
+        // Agreeing answers the post-login notice too (GitLab #380).
+        $request->session()->forget(FlagOutstandingContractConsent::NOTICE_SESSION_KEY);
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Thank you — your agreement is recorded.')]);
 
         // Back to wherever the gate interrupted, when it was the gate that
         // sent them here; the brand's front page otherwise.
         return redirect()->intended('/');
+    }
+
+    /**
+     * "Later" on the post-login consent notice: clears the session flag, so
+     * the banner stays away until the next login. Nothing is recorded — the
+     * consent stays outstanding.
+     */
+    public function dismissNotice(Request $request): RedirectResponse
+    {
+        $request->session()->forget(FlagOutstandingContractConsent::NOTICE_SESSION_KEY);
+
+        return back();
     }
 
     /**

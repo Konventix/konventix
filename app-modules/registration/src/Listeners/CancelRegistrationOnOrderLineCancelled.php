@@ -6,6 +6,10 @@ namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Registration\Actions\CancelRegistrationForUndoneOrder;
+use Konventix\Registration\Actions\RecordPayableLapsed;
+use Konventix\Registration\Enums\PaymentStatus;
+use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\Registration;
 
 /**
  * The per-line counterpart of `CancelRegistrationOnOrderUndone` (ADR-0057
@@ -36,6 +40,9 @@ use Konventix\Registration\Actions\CancelRegistrationForUndoneOrder;
  * quota and the admission stayed standing, and the same button on a direct
  * order released them.
  *
+ * A third reason, `cancelled_unpaid` (#442), follows the lapsed-window rule:
+ * confirmed + payment pending lapses the payable, a provisional one cancels.
+ *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as `RecordPaymentOnOrderLineSettled`.
  */
@@ -57,8 +64,12 @@ final class CancelRegistrationOnOrderLineCancelled
      */
     private const string REASON_ORDER_REFUNDED = 'order_refunded';
 
+    /** #442: an operator gave up the unpaid order; the lapsed-window rule. */
+    private const string REASON_CANCELLED_UNPAID = 'cancelled_unpaid';
+
     public function __construct(
         private readonly CancelRegistrationForUndoneOrder $action,
+        private readonly RecordPayableLapsed $recordPayableLapsed,
     ) {}
 
     public function handle(OrderLineCancelled $event): void
@@ -70,11 +81,37 @@ final class CancelRegistrationOnOrderLineCancelled
         $reasonCode = match ($event->reasonCode) {
             self::REASON_REVERSAL_UNPAID => CancelRegistrationForUndoneOrder::REASON_PAYMENT_REVERSED,
             self::REASON_ORDER_REFUNDED => CancelRegistrationForUndoneOrder::REASON_ORDER_REFUNDED,
+            self::REASON_CANCELLED_UNPAID => CancelRegistrationForUndoneOrder::REASON_CANCELLED_UNPAID,
             default => null,
         };
 
         if ($reasonCode === null) {
             return;
+        }
+
+        // `cancelled_unpaid` is the lapsed-window rule: no cart line expires
+        // here, so a confirmed registration with a pending payment lapses its
+        // payable (`RecordPayableLapsed`) instead of being cancelled.
+        if ($event->reasonCode === self::REASON_CANCELLED_UNPAID) {
+            $registration = Registration::withoutBrandScope()
+                ->where('brand_id', $event->brandId)
+                ->whereKey($event->refId)
+                ->first();
+
+            if ($registration !== null
+                && $registration->status === RegistrationStatus::Confirmed
+                && $registration->payment_status === PaymentStatus::Pending) {
+                $this->recordPayableLapsed->handle($registration, self::REASON_CANCELLED_UNPAID);
+
+                return;
+            }
+
+            // Never void a confirmed registration that is already paid (e.g.
+            // an unpaid amendment order on a paid registration): only a
+            // not-yet-confirmed one is cancelled below.
+            if ($registration !== null && $registration->status === RegistrationStatus::Confirmed) {
+                return;
+            }
         }
 
         $this->action->handle(

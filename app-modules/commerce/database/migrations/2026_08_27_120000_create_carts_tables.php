@@ -19,7 +19,7 @@ return new class extends Migration
      * application check — the same reasoning ADR-0020's exclusion
      * constraint and `entrants_one_live_per_team` already apply here: a
      * double-tapped "add to cart" is exactly the race a read-then-write
-     * check loses, so `OpenCart::for()` attempts the insert and lets the
+     * check loses, so `OpenCart::handle()` attempts the insert and lets the
      * constraint refuse the second one.
      *
      * `cart_lines.kind` is `product` or `registration` (ADR-0047 point 3):

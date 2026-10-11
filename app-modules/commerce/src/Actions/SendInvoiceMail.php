@@ -47,7 +47,7 @@ use Spatie\LaravelData\DataCollection;
  * conditional of its own (`.ai/rules/app-modules-src.md`).
  *
  * ADR-0071 point 5: an open invoice whose order awaits a bank transfer is
- * handed to `SendSettlementInstructions::confirmBankTransfer()` instead —
+ * handed to `SendSettlementInstructions::handle()` instead —
  * that mail carries this PDF plus the transfer block and GiroCode. Should
  * it not go out, the invoice mail below is the fallback, so the Rechnung
  * is never left undelivered.
@@ -95,7 +95,7 @@ final class SendInvoiceMail implements AuthorizesRows, AuthorizingAction
 
             if ($order !== null
                 && $order->pendingDeferredPayment()?->provider === SettlementAccount::PROVIDER_BANK_TRANSFER
-                && $this->settlementInstructions->confirmBankTransfer($order)) {
+                && $this->settlementInstructions->handle($order, SendSettlementInstructions::CONFIRM_BANK_TRANSFER)) {
                 return;
             }
         }

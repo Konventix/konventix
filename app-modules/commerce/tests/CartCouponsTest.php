@@ -51,7 +51,7 @@ function cartCouponsCart(Brand $brand, User $payer): array
     $typeId = (string) Str::ulid();
     $product = Product::factory()->published()->create(['unit_amount_net' => '10.00']);
     $variant = ProductVariant::factory()->for($product, 'product')->withCapacity(10)->create();
-    $cart = OpenCart::for((string) $brand->getKey(), (string) $payer->getKey());
+    $cart = app(OpenCart::class)->handle((string) $brand->getKey(), (string) $payer->getKey());
     $shirt = app(AddProductToCart::class)->handle($cart, $variant, 2);
 
     // The shape `PlaceRegistrationLineInCart` writes: the settlement

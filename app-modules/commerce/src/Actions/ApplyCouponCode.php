@@ -38,6 +38,11 @@ use LogicException;
  * a code is a cart write, so the hold slides like on every other.
  * A refused code counts as a miss and too many lock the payer's code entry
  * (`CouponMissLimiter`, spec §12).
+ *
+ * `$reapplication` (#441) is the system putting back a code the buyer had
+ * already entered — "Pay now" after an expired checkout. It is the same
+ * validation, but it is not the buyer typing: it neither waits behind a
+ * lockout nor ever counts as a miss.
  */
 final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
 {
@@ -65,15 +70,15 @@ final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ValidationException while the payer is locked out of code entry (spec §12)
      */
-    public function handle(Cart $cart, string $code): CouponCheck
+    public function handle(Cart $cart, string $code, bool $reapplication = false): CouponCheck
     {
         $payerId = (string) $cart->payer_user_id;
 
-        if ($this->misses->lockedForSeconds($payerId) > 0) {
+        if (! $reapplication && $this->misses->lockedForSeconds($payerId) > 0) {
             throw ValidationException::withMessages(['code' => $this->misses->message($payerId)]);
         }
 
-        return DB::transaction(function () use ($cart, $code): CouponCheck {
+        return DB::transaction(function () use ($cart, $code, $reapplication): CouponCheck {
             $locked = $this->lockCart((string) $cart->getKey());
 
             if (! $locked->isOpen()) {
@@ -99,7 +104,7 @@ final class ApplyCouponCode implements AuthorizesRows, AuthorizingAction
             );
 
             if (! $check->isValid()) {
-                if ($check->refusal === CouponRefusal::Unknown) {
+                if (! $reapplication && $check->refusal === CouponRefusal::Unknown) {
                     $this->misses->miss((string) $locked->payer_user_id);
                 }
 

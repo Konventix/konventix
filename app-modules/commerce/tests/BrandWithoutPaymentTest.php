@@ -24,7 +24,7 @@ function noPaymentCart(string $payerUserId): Cart
     $brand = test()->withBrand();
     $brand->operator()->associate(Operator::query()->first() ?? Operator::factory()->create())->save();
 
-    $cart = OpenCart::for($brand->getKey(), $payerUserId);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $payerUserId);
     CartLine::factory()->forCart($cart)->registration()->create([
         'ref_id' => (string) Str::ulid(),
         'label' => 'Season Pass',

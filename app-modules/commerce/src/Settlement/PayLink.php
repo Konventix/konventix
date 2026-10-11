@@ -27,7 +27,7 @@ use Konventix\Commerce\Models\PaymentReversal;
  *   (`commerce.pay.show`, ADR-0039);
  * - every other order — a cart order (ADR-0047) — pays on
  *   `commerce.pay.order.show`, which is addressed by the order id itself.
- *   A cart-addressed link could not be trusted: `OpenCart::for()` opens a
+ *   A cart-addressed link could not be trusted: `OpenCart::handle()` opens a
  *   second cart as soon as the payer adds one more product, and "the
  *   newest cart" is then not the one the mail was about.
  * - null when there is nothing to pay — a settled or cancelled order gets

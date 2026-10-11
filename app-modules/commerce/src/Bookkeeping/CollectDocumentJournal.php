@@ -33,22 +33,6 @@ final class CollectDocumentJournal
     /**
      * @return list<JournalEntry>
      */
-    public function handle(
-        string $operatorId,
-        CarbonInterface $from,
-        CarbonInterface $to,
-        BookkeepingSettings $settings,
-    ): array {
-        return $this->collect($operatorId, $from, $to, $settings);
-    }
-
-    /**
-     * The controller's entry point: the collector is a read service, not an
-     * Action, and the ADR-0015 architecture test keeps `->handle(` out of
-     * controllers. `handle()` stays for callers that already use it.
-     *
-     * @return list<JournalEntry>
-     */
     public function collect(
         string $operatorId,
         CarbonInterface $from,

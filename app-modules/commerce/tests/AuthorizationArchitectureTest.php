@@ -123,3 +123,19 @@ it('names every Commerce system actor commerce:<what>', function (): void {
 
     expect($violations)->toBe([], implode("\n", $violations));
 });
+
+it('keeps the unchecked OpenCart doorway closed (#436)', function (): void {
+    // The needle is assembled so this file does not match itself.
+    $needle = 'OpenCart::'.'for(';
+    $violations = [];
+
+    foreach (['src', 'tests'] as $dir) {
+        foreach (Finder::create()->files()->in(base_path('app-modules/commerce/'.$dir))->name('*.php') as $file) {
+            if (str_contains(commerceWithoutComments($file->getContents()), $needle)) {
+                $violations[] = $file->getRelativePathname();
+            }
+        }
+    }
+
+    expect($violations)->toBe([], "OpenCart has no static doorway; use the dispatcher or app(OpenCart::class)->handle():\n".implode("\n", $violations));
+});

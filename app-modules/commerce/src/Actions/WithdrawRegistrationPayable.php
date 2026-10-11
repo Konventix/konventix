@@ -7,21 +7,15 @@ namespace Konventix\Commerce\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Konventix\Commerce\Actions\Concerns\CancelsAnUnpaidOrder;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
-use Konventix\Commerce\Enums\PaymentStatus;
-use Konventix\Commerce\Events\OrderCancelled;
-use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
-use Konventix\Commerce\Models\CreditNote;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
-use Konventix\Commerce\Models\Payment;
-use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -68,6 +62,7 @@ use Konventix\Platform\Authorization\Capability;
  */
 final class WithdrawRegistrationPayable implements AuthorizesRows, AuthorizingAction
 {
+    use CancelsAnUnpaidOrder;
     use LocksTheCartBeforeItsLines;
 
     public function __construct(
@@ -183,7 +178,7 @@ final class WithdrawRegistrationPayable implements AuthorizesRows, AuthorizingAc
             }
         }
 
-        $creditNote = $this->creditNoteFor($order);
+        $creditNote = $this->creditNoteForCancelled($order, $this->issueCreditNote);
 
         if (! $isDirect && $order->settles_type === 'cart') {
             $this->endCheckedOutCart($order->settles_id, $registrationId);
@@ -191,41 +186,15 @@ final class WithdrawRegistrationPayable implements AuthorizesRows, AuthorizingAc
 
         $order->forceFill(['status' => OrderStatus::Cancelled])->save();
 
-        Payment::withoutBrandScope()
-            ->where('order_id', $order->id)
-            ->where('status', PaymentStatus::Pending->value)
-            ->whereIn('provider', SettlementAccount::PERSON_SETTLED_PROVIDERS)
-            ->update(['status' => PaymentStatus::Expired->value]);
+        $this->expirePersonSettledPayments($order);
 
-        $cancelledAt = now()->toIso8601String();
-
-        $events = [new OrderCancelled(
-            orderId: $order->id,
-            brandId: $order->brand_id,
-            settlesType: $order->settles_type,
-            settlesId: $order->settles_id,
-            cancelledByUserId: null,
-            reasonCode: self::REASON_REGISTRATION_CANCELLED,
-            creditNoteId: $creditNote?->id,
-            cancelledAt: $cancelledAt,
-        )];
-
-        if (! $isDirect) {
-            foreach ($lines as $line) {
-                $events[] = new OrderLineCancelled(
-                    orderId: $order->id,
-                    brandId: $order->brand_id,
-                    kind: (string) $line->settles_kind,
-                    refId: (string) $line->settles_ref,
-                    orderRequestKey: $order->request_key,
-                    reasonCode: self::REASON_REGISTRATION_CANCELLED,
-                    cancelledByUserId: null,
-                    cancelledAt: $cancelledAt,
-                );
-            }
-        }
-
-        return $events;
+        return $this->cancellationEventsFor(
+            $order,
+            self::REASON_REGISTRATION_CANCELLED,
+            null,
+            $creditNote,
+            $isDirect ? [] : $lines,
+        );
     }
 
     /**
@@ -247,21 +216,5 @@ final class WithdrawRegistrationPayable implements AuthorizesRows, AuthorizingAc
             ->whereKey($cartId)
             ->where('status', CartStatus::CheckedOut)
             ->update(['status' => CartStatus::Expired]);
-    }
-
-    /**
-     * A credit note corrects an *invoice* (ADR-0031); an order without one
-     * has no document to correct (see `CancelOrderForUnpaidReversal`).
-     */
-    private function creditNoteFor(Order $order): ?CreditNote
-    {
-        $invoiced = Invoice::withoutBrandScope()
-            ->where('brand_id', $order->brand_id)
-            ->where('order_id', $order->id)
-            ->exists();
-
-        return $invoiced
-            ? $this->issueCreditNote->handle($order, IssueCreditNote::REASON_CANCELLATION)
-            : null;
     }
 }

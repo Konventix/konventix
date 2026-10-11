@@ -121,7 +121,7 @@ function consentGateCart(Brand $brand, string $payerUserId): Cart
 {
     $product = Product::factory()->published()->create(['unit_amount_net' => '10.00']);
     $variant = ProductVariant::factory()->for($product, 'product')->withCapacity(10)->create();
-    $cart = OpenCart::for($brand->getKey(), $payerUserId);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $payerUserId);
     app(AddProductToCart::class)->handle($cart, $variant, 1);
 
     return $cart->fresh();

@@ -151,7 +151,7 @@ it('collects all brands of the operator and only its own, inside the period', fu
     bookkeepingInvoice($foreign, 'FRG-2026-00001', '2026-07-15', [['class' => TaxClass::Standard, 'gross' => '99.00']]);
 
     [$from, $to] = bookkeepingPeriod();
-    $entries = app(CollectDocumentJournal::class)->handle(
+    $entries = app(CollectDocumentJournal::class)->collect(
         $operator->getKey(),
         $from,
         $to,
@@ -173,7 +173,7 @@ it('splits a mixed-rate invoice into one bucket per revenue account', function (
     ]);
 
     [$from, $to] = bookkeepingPeriod();
-    $entries = app(CollectDocumentJournal::class)->handle(
+    $entries = app(CollectDocumentJournal::class)->collect(
         $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
     );
 
@@ -195,7 +195,7 @@ it('books reverse charge and small business on their own accounts', function ():
         treatment: TaxTreatment::SmallBusiness);
 
     [$from, $to] = bookkeepingPeriod();
-    $entries = app(CollectDocumentJournal::class)->handle(
+    $entries = app(CollectDocumentJournal::class)->collect(
         $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
     );
 
@@ -216,7 +216,7 @@ it('pro-rates a partial credit note across the invoice buckets without inventing
     bookkeepingCreditNote($brand, $invoice, 'GS-SXL-2026-00001', '70.00', '2026-07-05');
 
     [$from, $to] = bookkeepingPeriod();
-    $entries = app(CollectDocumentJournal::class)->handle(
+    $entries = app(CollectDocumentJournal::class)->collect(
         $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
     );
 
@@ -251,7 +251,7 @@ it('writes an EXTF batch DATEV recognizes', function (): void {
 
     [$from, $to] = bookkeepingPeriod();
     $settings = BookkeepingSettings::forOperator($operator->getKey());
-    $entries = app(CollectDocumentJournal::class)->handle($operator->getKey(), $from, $to, $settings);
+    $entries = app(CollectDocumentJournal::class)->collect($operator->getKey(), $from, $to, $settings);
 
     $writer = new DatevBuchungsstapelWriter;
     $bytes = $writer->build($settings, $entries, $from, $to, Carbon::create(2026, 8, 16, 12));
@@ -304,7 +304,7 @@ it('carries the VAT ID on reverse-charge rows and encodes CP1252', function (): 
 
     [$from, $to] = bookkeepingPeriod();
     $settings = BookkeepingSettings::forOperator($operator->getKey());
-    $entries = app(CollectDocumentJournal::class)->handle($operator->getKey(), $from, $to, $settings);
+    $entries = app(CollectDocumentJournal::class)->collect($operator->getKey(), $from, $to, $settings);
 
     $bytes = (new DatevBuchungsstapelWriter)->build($settings, $entries, $from, $to, Carbon::create(2026, 8, 16));
 
@@ -324,7 +324,7 @@ it('writes the readable journal with one line per document', function (): void {
     bookkeepingInvoice($brand, 'SXL-2026-00001', '2026-07-10', [['class' => TaxClass::Standard, 'gross' => '119.00']]);
 
     [$from, $to] = bookkeepingPeriod();
-    $entries = app(CollectDocumentJournal::class)->handle(
+    $entries = app(CollectDocumentJournal::class)->collect(
         $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
     );
 
@@ -345,7 +345,7 @@ it('names the settlement provider on the readable journal (ADR-0046)', function 
     bookkeepingInvoice($brand, 'SXL-2026-00002', '2026-07-11', [['class' => TaxClass::Standard, 'gross' => '50.00']]);
 
     [$from, $to] = bookkeepingPeriod();
-    $entries = app(CollectDocumentJournal::class)->handle(
+    $entries = app(CollectDocumentJournal::class)->collect(
         $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
     );
 
@@ -369,7 +369,7 @@ it('carries the settlement provider on the Beleginfo row (ADR-0046)', function (
 
     [$from, $to] = bookkeepingPeriod();
     $settings = BookkeepingSettings::forOperator($operator->getKey());
-    $entries = app(CollectDocumentJournal::class)->handle($operator->getKey(), $from, $to, $settings);
+    $entries = app(CollectDocumentJournal::class)->collect($operator->getKey(), $from, $to, $settings);
 
     $bytes = (new DatevBuchungsstapelWriter)->build($settings, $entries, $from, $to, Carbon::create(2026, 8, 16, 12));
     $content = mb_convert_encoding($bytes, 'UTF-8', 'Windows-1252');

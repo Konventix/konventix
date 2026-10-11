@@ -203,3 +203,41 @@ it('clears a stale consent redirect when nothing is outstanding any more', funct
 
     expect($session->has(FlagOutstandingContractConsent::SESSION_KEY))->toBeFalse();
 });
+
+/*
+ * #380 follow-up (acceptance on staging, 02.10.2026): an operator-wide text
+ * whose new version is published and effective is outstanding for an account
+ * that agreed to the previous one — but only a CONTRACT-based text puts the
+ * consent screen into the login redirect. A consent-based one (the staging
+ * `privacy` v2 was `consent`) is left to the `require-consent` route gate,
+ * by design (see FlagOutstandingContractConsent).
+ */
+it('re-raises an operator-wide text after a new version, at login only when it is contract-based', function (LawfulBasis $basis, bool $loginFlag): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+
+    $policy = Policy::factory()->operatorWide()->create(['slug' => 'privacy', 'name' => 'Operator Privacy']);
+    $v1 = PolicyVersion::factory()->for($policy)->operatorWide()->published()->create([
+        'requires_consent' => true,
+        'lawful_basis' => $basis,
+    ]);
+    Consent::factory()->for($v1, 'policyVersion')->create(['subject_id' => $user->getKey()]);
+
+    $outstanding = app(OutstandingConsents::class);
+    expect($outstanding->subjectHasOutstanding($user->getKey()))->toBeFalse();
+
+    $v1->forceFill(['state' => PolicyVersionState::Superseded])->save();
+    PolicyVersion::factory()->for($policy)->operatorWide()->published()->create([
+        'requires_consent' => true,
+        'lawful_basis' => $basis,
+    ]);
+
+    $session = contractReconsentSession();
+    event(new Login('web', $user, false));
+
+    expect($outstanding->subjectHasOutstanding($user->getKey()))->toBeTrue()
+        ->and($session->has(FlagOutstandingContractConsent::SESSION_KEY))->toBe($loginFlag);
+})->with([
+    'contract' => [LawfulBasis::Contract, true],
+    'consent' => [LawfulBasis::Consent, false],
+]);

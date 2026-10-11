@@ -26,7 +26,7 @@ use Konventix\Commerce\Models\Cart;
  * `FOR UPDATE` on the parent needs nothing raised later, and a second one
  * waits at that lock instead of deadlocking behind it.
  *
- * `OpenCart::for()` runs **outside** the transaction, so two concurrent
+ * `OpenCart::handle()` runs **outside** the transaction, so two concurrent
  * settlement requests of one buyer (a double-submitted form, a queue retry)
  * resolve the *same* cart row and really do arrive here together. The lock
  * therefore belongs inside the transaction that does the writing, not next

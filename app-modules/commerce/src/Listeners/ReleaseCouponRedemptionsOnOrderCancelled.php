@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Listeners;
 
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
+use Konventix\Commerce\Actions\CancelUnpaidOrder;
 use Konventix\Commerce\Actions\ExpireRegistrationOrders;
 use Konventix\Commerce\Actions\ReleaseCouponRedemptions;
 use Konventix\Commerce\Actions\WithdrawRegistrationPayable;
@@ -14,7 +15,7 @@ use Konventix\Platform\Authorization\Actor;
 
 /**
  * Spec §7, ruling R9: an order cancelled because it never got paid — the
- * payment window lapsed, the registration ended first — or cancelled after a
+ * payment window lapsed, the registration ended first, an operator gave up a transfer nobody made — or cancelled after a
  * reversal left it unpaid gives its uses back. Any other reason is an
  * operator calling off an order whose money they keep: the use stays spent.
  */
@@ -25,6 +26,7 @@ final class ReleaseCouponRedemptionsOnOrderCancelled
         ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED,
         WithdrawRegistrationPayable::REASON_REGISTRATION_CANCELLED,
         CancelOrderForUnpaidReversal::REASON_REVERSAL_UNPAID,
+        CancelUnpaidOrder::REASON_CANCELLED_UNPAID,
     ];
 
     public function __construct(private readonly ActionDispatcher $dispatcher) {}

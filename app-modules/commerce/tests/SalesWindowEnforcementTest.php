@@ -132,7 +132,7 @@ it('checks out a registration line whose sale has ended since it was placed', fu
     $user = User::factory()->create();
     $account = cartCheckoutAccount();
 
-    $cart = OpenCart::for($brand->getKey(), $user->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
     CartLine::factory()->forCart($cart)->registration()->create([
         'label' => 'Weekend Ticket',
         'unit_amount_net' => '50.00',

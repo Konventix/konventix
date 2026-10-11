@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentTitle } from './documentTitle';
+import { brandNameOf, documentTitle } from './documentTitle';
 
 describe('documentTitle', () => {
     it('joins the page title and the brand name', () => {
@@ -23,5 +23,30 @@ describe('documentTitle', () => {
         expect(documentTitle('Tom &amp; Jerry', 'B')).toBe(
             'Tom &amp; Jerry - B',
         );
+    });
+});
+
+describe('brandNameOf', () => {
+    it('reads the brand from the page it is given', () => {
+        expect(brandNameOf({ name: 'Brand A' }, 'Fallback')).toBe('Brand A');
+    });
+
+    it('falls back when the page carries no usable name', () => {
+        expect(brandNameOf({}, 'Fallback')).toBe('Fallback');
+        expect(brandNameOf({ name: '' }, 'Fallback')).toBe('Fallback');
+        expect(brandNameOf({ name: 3 }, 'Fallback')).toBe('Fallback');
+        expect(brandNameOf(undefined, 'Fallback')).toBe('Fallback');
+    });
+
+    it('keeps interleaved titles on their own brand', () => {
+        // The title callback receives each app's own page, so computing the
+        // two titles in any order cannot leak one brand into the other.
+        const pageA = { name: 'Brand A' };
+        const pageB = { name: 'Brand B' };
+        const titleB = documentTitle('Home', brandNameOf(pageB, 'F'));
+        const titleA = documentTitle('Home', brandNameOf(pageA, 'F'));
+
+        expect(titleA).toBe('Home - Brand A');
+        expect(titleB).toBe('Home - Brand B');
     });
 });

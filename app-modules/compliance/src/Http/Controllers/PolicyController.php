@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
+use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsents;
@@ -100,6 +101,10 @@ final class PolicyController
         $versions = $outstanding->forSubjectAndAct($subjectId, EnsureContractConsent::parkedContext($request));
 
         if ($versions->isEmpty()) {
+            // Nothing is outstanding any more (consent arrived another way),
+            // so the post-login notice has nothing left to point at.
+            $request->session()->forget(FlagOutstandingContractConsent::NOTICE_SESSION_KEY);
+
             return redirect()->intended('/');
         }
 

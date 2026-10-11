@@ -56,6 +56,8 @@ Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPaymen
 // never came back (ADR-0057 point 4) — the deadline sweep does the same
 // thing automatically, this lets the operator do it earlier.
 Route::post('/orders/{order}/cancel-reversed', [OrderAdminController::class, 'cancelReversed'])->name('admin.orders.cancel-reversed');
+// #442: the operator gives up an unpaid transfer or door-payment order.
+Route::post('/orders/{order}/cancel-unpaid', [OrderAdminController::class, 'cancelUnpaid'])->name('admin.orders.cancel-unpaid');
 // #73: the operator's refund, the first console surface `RefundOrder` has
 // ever had (ADR-0037). Whole by default; a partial one names invoice lines
 // and quantities and is computed per line through `TaxCalculator` (#7,

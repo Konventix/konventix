@@ -32,9 +32,6 @@ use Konventix\Platform\Authorization\Capability;
  * read-then-write race `EnterCompetition`'s `entrants_one_live_per_team`
  * closes. This attempts the insert and, on a lost race, re-reads the cart
  * the other request created rather than treating the conflict as an error.
- *
- * `for()` remains as the non-dispatching doorway the existing tests and
- * in-module callers use; it only delegates to `handle()`.
  */
 final class OpenCart implements AuthorizesRows, AuthorizingAction
 {
@@ -48,11 +45,6 @@ final class OpenCart implements AuthorizesRows, AuthorizingAction
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
         return $this->mayActAsPayer($actor, isset($arguments[1]) ? (string) $arguments[1] : null);
-    }
-
-    public static function for(string $brandId, string $payerUserId): Cart
-    {
-        return app(self::class)->handle($brandId, $payerUserId);
     }
 
     public function handle(string $brandId, string $payerUserId): Cart

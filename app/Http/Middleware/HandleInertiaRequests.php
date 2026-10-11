@@ -119,6 +119,11 @@ class HandleInertiaRequests extends Middleware
             // shop, profile settings, a Steam signup's very first page) an
             // unconfirmed address was identifiable and unprompted.
             'emailVerified' => $request->user()?->hasVerifiedEmail(),
+            // GitLab #380: the non-blocking "a required text changed" notice,
+            // `{titles, url}` while Compliance's login listener has left it
+            // on the session, null otherwise. Read by key, never imported
+            // (ADR-0004); no query happens here.
+            'consentNotice' => $request->hasSession() ? $request->session()->get('compliance.consent_notice') : null,
             // #433: the deployment's VAPID public key, so the push prompt
             // banner (messaging) can offer notifications on any page, not
             // only on the settings page that used to receive it as its own
