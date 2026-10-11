@@ -245,6 +245,21 @@ it('adds the dev server origins only while Vite runs hot', function (): void {
     $this->get('/')->assertOk();
 });
 
+it('names the local Reverb endpoint even when Vite is not running hot, but never outside local', function (): void {
+    config(['security.csp.dev_reverb' => ['host' => 'localhost', 'port' => '8080', 'scheme' => 'http'], 'app.debug' => false]);
+    $this->withBrand();
+
+    app()->detectEnvironment(fn (): string => 'local');
+    $local = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    app()->detectEnvironment(fn (): string => 'production');
+    $production = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    expect($local['connect-src'])->toContain('ws://localhost:8080')
+        ->and($local['connect-src'])->not->toContain('ws://localhost:5173')
+        ->and($production['connect-src'])->not->toContain('ws://localhost:8080');
+});
+
 it('names no dev origin when Vite is not running', function (): void {
     $this->withBrand();
 

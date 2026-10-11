@@ -168,19 +168,26 @@ final class SecurityHeaders
             extra: $extra,
             reportUri: (string) config('security.csp.report_uri', '/csp-report'),
             viteOrigin: $vite,
-            devOrigins: $vite === null ? [] : $this->devOrigins($vite),
+            devOrigins: $this->devOrigins($vite),
         );
     }
 
     /**
-     * The dev server's websocket (HMR) and the Reverb endpoint the dev bundle
-     * was built with — only while `public/hot` exists.
+     * The dev server's websocket (HMR, only while `public/hot` exists) and, on
+     * a local app, the Reverb endpoint the bundle was built with
+     * (`VITE_REVERB_*`) — also for a plain `vite build` without the dev
+     * server, whose bundle connects to that endpoint directly instead of the
+     * same-host `/ws` of a deployment.
      *
      * @return list<string>
      */
-    private function devOrigins(string $vite): array
+    private function devOrigins(?string $vite): array
     {
-        $origins = [preg_replace('#^http#', 'ws', $vite) ?? $vite];
+        $origins = $vite === null ? [] : [preg_replace('#^http#', 'ws', $vite) ?? $vite];
+
+        if ($vite === null && ! app()->isLocal()) {
+            return [];
+        }
 
         $reverb = (array) config('security.csp.dev_reverb', []);
 

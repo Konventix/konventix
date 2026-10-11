@@ -42,8 +42,8 @@ return [
             'frame' => env('CSP_EXTRA_FRAME_SRC', ''),
         ],
 
-        // Local development only, read while the Vite dev server runs: the
-        // Reverb endpoint the dev bundle was built with (VITE_REVERB_*).
+        // Local development only (hot or not): the Reverb endpoint the dev
+        // bundle was built with (VITE_REVERB_*).
         'dev_reverb' => [
             'host' => env('VITE_REVERB_HOST'),
             'port' => env('VITE_REVERB_PORT'),
