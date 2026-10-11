@@ -190,6 +190,7 @@ final class TournamentDesk
                 recordResults: $mayRecordResults,
                 correctResults: $mayCorrectResults,
                 manageSchedule: Gate::allows(Permission::ManageSchedule->value),
+                chatInbox: $mayRecordResults || Gate::allows('community.moderate-community'),
             ),
             stages: Stage::withoutBrandScope()
                 ->where('brand_id', $competition->brand_id)

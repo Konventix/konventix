@@ -19,5 +19,7 @@ final class DeskPowersData extends Data
         public readonly bool $recordResults,
         public readonly bool $correctResults,
         public readonly bool $manageSchedule,
+        /** The chat inbox opens for the desk and for moderators of the community (spec A7.2). */
+        public readonly bool $chatInbox,
     ) {}
 }

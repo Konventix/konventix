@@ -118,7 +118,7 @@ const stage = computed(() => props.desk.stage);
                 >{{ $t('Check-in desk') }}</Link
             >
             <Link
-                v-if="props.desk.powers.recordResults"
+                v-if="props.desk.powers.chatInbox"
                 :href="chatInbox(props.desk.competitionId).url"
                 class="underline underline-offset-4 hover:text-accent"
                 >{{ $t('Chat inbox') }}</Link

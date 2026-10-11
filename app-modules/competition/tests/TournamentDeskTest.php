@@ -153,6 +153,30 @@ it('403s the desk page and every desk write without a desk capability', function
     }
 });
 
+it('opens the desk for a moderator of the community, with only the chat inbox link (#429)', function (): void {
+    $this->withBrand();
+    $competition = Competition::factory()->create();
+    Stage::factory()->create(['competition_id' => $competition->getKey()]);
+    $url = deskTestUrl('/competitions/'.$competition->getKey().'/desk');
+
+    $moderator = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'community.moderate-community']);
+
+    $this->actingAs($moderator)->get($url)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('desk.powers.chatInbox', true)
+            ->where('desk.powers.recordResults', false)
+            ->where('desk.powers.manageSchedule', false)
+            ->where('desk.powers.checkInEntrants', false));
+    $this->app->forgetScopedInstances();
+
+    $checkIn = deskTestAdmin(['platform.access-admin', 'competition.view-competitions', 'competition.check-in-entrants']);
+
+    $this->actingAs($checkIn)->get($url)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('desk.powers.chatInbox', false));
+});
+
 it('keeps correcting away from the Tournament Desk role', function (): void {
     // §11's Tournament Desk: view, check-in, record, schedule — and not
     // `CorrectResults`, one of the admin's two operations with a blast

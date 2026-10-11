@@ -1558,6 +1558,7 @@ declare namespace Konventix {
                 readonly recordResults: boolean;
                 readonly correctResults: boolean;
                 readonly manageSchedule: boolean;
+                readonly chatInbox: boolean;
             };
             export type DeskReportData = {
                 readonly entrantId: string;

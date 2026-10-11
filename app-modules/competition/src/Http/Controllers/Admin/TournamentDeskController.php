@@ -68,7 +68,9 @@ class TournamentDeskController
 
     public function show(Request $request, string $competition, TournamentDesk $desk): Response
     {
-        abort_unless(Gate::any(array_map(fn (Permission $power): string => $power->value, self::DESK_POWERS)), 403);
+        // A moderator of the community reaches the desk too, for the chat
+        // inbox link (#429): every other power stays off for them.
+        abort_unless(Gate::any([...array_map(fn (Permission $power): string => $power->value, self::DESK_POWERS), 'community.moderate-community']), 403);
 
         /** @var Competition $model */
         $model = Competition::withoutBrandScope()->findOrFail($competition);
