@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\DisconnectSettlementAccount;
@@ -27,6 +28,13 @@ use Konventix\Messaging\Data\MailSettingsData;
  * payer-facing deadline is the transfer's due day (or none), and the
  * reconcile sweep never asks a PSP about money no PSP holds.
  */
+// The race tests register `Order::retrieved` hooks; drop them so no later
+// test in the process inherits one (only the `retrieved` event, never the
+// model's own `creating` hooks).
+afterEach(function (): void {
+    Event::forget('eloquent.retrieved: '.Order::class);
+});
+
 beforeEach(function (): void {
     $this->travelTo(Carbon::parse('2026-09-28 12:00:00'));
 });
@@ -136,6 +144,7 @@ it('never asks a provider about a deferred payment in the reconcile sweep', func
     // the query's own `whereNotNull('external_id')` would keep the row out
     // and this could never fail. Any PSP call would be a stray request.
     $this->withBrand();
+    $payments = [];
     Http::preventStrayRequests();
     Http::fake();
 

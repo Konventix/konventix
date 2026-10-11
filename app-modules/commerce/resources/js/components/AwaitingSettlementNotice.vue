@@ -36,12 +36,14 @@ const props = withDefaults(
         v-if="props.via === 'bank_transfer' || props.via === 'on_site'"
         role="status"
         data-testid="awaiting-settlement-notice"
-        class="flex min-w-0 flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-sm break-words"
-        :class="
+        class="flex min-w-0 flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 break-words"
+        :class="[
+            // The banner keeps the order page's own text size.
+            props.variant === 'banner' ? '' : 'text-sm',
             props.variant === 'banner' && props.overdue
                 ? 'text-warning'
-                : 'text-text-muted'
-        "
+                : 'text-text-muted',
+        ]"
     >
         <template v-if="props.variant === 'summary'">
             <span

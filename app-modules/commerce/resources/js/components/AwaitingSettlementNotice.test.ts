@@ -78,6 +78,7 @@ describe('AwaitingSettlementNotice', () => {
         expect(wrapper.text()).toContain('Waiting for your bank transfer.');
         expect(wrapper.find('a').exists()).toBe(false);
         expect(wrapper.classes()).toContain('text-text-muted');
+        expect(wrapper.classes()).not.toContain('text-sm');
     });
 
     it('words the overdue transfer banner as a warning', () => {
