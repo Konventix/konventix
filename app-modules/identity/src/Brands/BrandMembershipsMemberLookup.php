@@ -24,6 +24,16 @@ use Konventix\Platform\Brands\BrandMemberLookup;
  */
 final class BrandMembershipsMemberLookup implements BrandMemberLookup
 {
+    public function memberBrandIds(string $userId, array $brandIds): array
+    {
+        return array_values(BrandMembership::withoutBrandScope()
+            ->where('user_id', $userId)
+            ->whereIn('brand_id', $brandIds)
+            ->pluck('brand_id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
     public function userIdsOf(string $brandId, ?CarbonInterface $joinedBy = null): array
     {
         return array_values(BrandMembership::withoutBrandScope()

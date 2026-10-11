@@ -38,6 +38,15 @@ use Konventix\Platform\Models\InteractionReport;
  */
 final class ResolveReport
 {
+    /**
+     * Labels of the fields the last `handle()` could not reset (the person is
+     * out of the moderator's reach for them); the controller tells the
+     * moderator. The action is resolved per call, so this is not shared state.
+     *
+     * @var list<string>
+     */
+    public array $skippedFields = [];
+
     public function __construct(
         private readonly Counters $counters,
         private readonly Subjects $subjects,
@@ -115,7 +124,7 @@ final class ResolveReport
             }
 
             if ($resolution === ReportResolution::FieldsReset) {
-                $resettable?->resetFields($fields, $reason ?? __('Changed after a report.'), $moderatorUserId);
+                $this->skippedFields = $resettable?->resetFields($fields, $reason ?? __('Changed after a report.'), $moderatorUserId) ?? [];
             }
 
             return $open->count();

@@ -71,13 +71,14 @@ final readonly class Subject
      * report was filed on.
      *
      * @param  list<string>  $fields
+     * @return list<string> labels of the fields the type left alone
      */
-    public function resetFields(array $fields, string $reason, string $moderatorUserId): void
+    public function resetFields(array $fields, string $reason, string $moderatorUserId): array
     {
         if (! $this->type instanceof ResetsSubjectFields) {
             throw new LogicException('This subject type offers no field reset.');
         }
 
-        $this->type->resetSubjectFields($this->id, $fields, $reason, $moderatorUserId, $this->brandId);
+        return $this->type->resetSubjectFields($this->id, $fields, $reason, $moderatorUserId, $this->brandId);
     }
 }

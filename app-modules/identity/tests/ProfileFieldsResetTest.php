@@ -26,6 +26,7 @@ function profileResetRequest(User $user, string $brandId, array $fields): Profil
 it('clears the chosen columns and announces the new profile', function (): void {
     $brand = $this->withBrand();
     $user = User::factory()->create(['tagline' => 'Mine', 'status_emoji' => '🚀', 'social_links' => ['x' => 'ada']]);
+    BrandMembership::factory()->create(['user_id' => $user->getKey(), 'brand_id' => $brand->getKey()]);
     Event::fake([UserProfileUpdated::class]);
 
     event(profileResetRequest($user, (string) $brand->getKey(), ['tagline', 'social_links']));

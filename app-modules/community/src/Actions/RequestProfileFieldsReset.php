@@ -10,13 +10,13 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Konventix\Community\Actions\Concerns\NotifiesProfileOwner;
 use Konventix\Community\Events\ProfileFieldsResetRequested;
-use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Profiles\ModerationReach;
 use Konventix\Community\Profiles\ProfileFields;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 
@@ -50,8 +50,9 @@ final class RequestProfileFieldsReset implements AuthorizesRows, AuthorizingActi
 
     /**
      * @param  list<string>  $fields
+     * @return list<string> the requested fields that are left alone (the person is not a member of the moderator's operator)
      */
-    public function handle(string $userId, string $brandId, array $fields, string $reason, string $moderatorUserId): void
+    public function handle(string $userId, string $brandId, array $fields, string $reason, string $moderatorUserId): array
     {
         $fields = array_values(array_intersect(ProfileFields::KEYS, $fields));
 
@@ -72,6 +73,8 @@ final class RequestProfileFieldsReset implements AuthorizesRows, AuthorizingActi
         }
 
         DB::afterCommit(static fn () => event($event));
+
+        return array_values(array_diff($fields, $told));
     }
 
     /**
@@ -89,14 +92,11 @@ final class RequestProfileFieldsReset implements AuthorizesRows, AuthorizingActi
         $operatorId = Brand::query()->whereKey($brandId)->value('operator_id');
         $brandIds = $operatorId === null
             ? [$brandId]
-            : Brand::query()->where('operator_id', $operatorId)->pluck('id')->map(strval(...))->all();
+            : Brand::query()->where('operator_id', $operatorId)->pluck('id')->map(strval(...))->values()->all();
 
-        $members = CommunityMember::withoutBrandScope()
-            ->where('user_id', $userId)
-            ->whereIn('brand_id', $brandIds)
-            ->pluck('brand_id')
-            ->map(strval(...))
-            ->all();
+        // The same rule Identity applies when it resets (ResetProfileFields): one
+        // membership source, behind Platform's lookup, so told and done agree.
+        $members = app(BrandMemberLookup::class)->memberBrandIds($userId, $brandIds);
 
         if ($members === []) {
             return [];

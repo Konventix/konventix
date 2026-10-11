@@ -455,11 +455,12 @@ it('clears an account-wide field on every brand but only tells about what was re
 it('names only the fields that were reset: an image field without a membership on the brand is left out', function (): void {
     $brandA = $this->withBrand();
     $this->activateModule('community', $brandA);
-    $brandB = Brand::factory()->create();
+    $brandB = Brand::factory()->create(['operator_id' => $brandA->operator_id]);
     $this->activateModule('community', $brandB);
     $idA = (string) $brandA->getKey();
     $idB = (string) $brandB->getKey();
     $owner = communityModeratedAccount($idA, 'wallowner');
+    profileModerationKnown($owner, $idA);
     $moderator = (string) User::factory()->create()->getKey();
     $system = app(ActionDispatcher::class)->as(Actor::system('test'));
 
@@ -482,6 +483,7 @@ it('tells the owner even when Identity\'s listener throws', function (): void {
     $this->activateModule('community', $brand);
     $brandId = (string) $brand->getKey();
     $owner = communityModeratedAccount($brandId, 'wallowner');
+    profileModerationKnown($owner, $brandId);
     Event::listen(ProfileFieldsResetRequested::class, function (): void {
         throw new RuntimeException('Identity is down');
     });
@@ -533,4 +535,21 @@ it('does not clear the account columns of a person the moderator\'s operator doe
 
     expect(User::query()->findOrFail($owner->getKey())->tagline)->toBe('Keep me')
         ->and(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(0);
+});
+
+it('tells the moderator which fields were left alone for a person unknown to their operator', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $owner = communityModeratedAccount($brandId, 'wallowner');
+    $system = app(ActionDispatcher::class)->as(Actor::system('test'));
+
+    // Not a member of the operator's brands (Identity's source): nothing is reset, and the caller hears so.
+    expect($system->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['tagline'], 'Reason', (string) User::factory()->create()->getKey()))
+        ->toBe(['tagline']);
+
+    profileModerationKnown($owner, $brandId);
+
+    expect($system->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $brandId, ['tagline'], 'Reason', (string) User::factory()->create()->getKey()))
+        ->toBe([]);
 });

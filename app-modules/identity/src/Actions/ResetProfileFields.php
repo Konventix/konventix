@@ -9,6 +9,7 @@ use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -94,11 +95,9 @@ final class ResetProfileFields
 
         $brandIds = $brand->operator_id === null
             ? [(string) $brand->getKey()]
-            : Brand::query()->where('operator_id', $brand->operator_id)->pluck('id')->map(strval(...))->all();
+            : Brand::query()->where('operator_id', $brand->operator_id)->pluck('id')->map(strval(...))->values()->all();
 
-        return BrandMembership::withoutBrandScope()
-            ->where('user_id', $user->getKey())
-            ->whereIn('brand_id', $brandIds)
-            ->exists();
+        // Community's told-list asks the same lookup, so told and done agree (#431).
+        return app(BrandMemberLookup::class)->memberBrandIds((string) $user->getKey(), $brandIds) !== [];
     }
 }

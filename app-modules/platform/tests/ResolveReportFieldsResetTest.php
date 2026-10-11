@@ -68,9 +68,11 @@ final class FieldsResetFixtureType implements ResetsSubjectFields, SubjectType
 
     public function removeSubject(string $id, string $reason, string $moderatorUserId): void {}
 
-    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): void
+    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): array
     {
         $this->resets[] = ['id' => $id, 'fields' => $fields, 'reason' => $reason, 'moderator' => $moderatorUserId, 'brand' => $brandId];
+
+        return in_array('avatar', $fields, true) ? ['Avatar'] : [];
     }
 }
 
@@ -88,9 +90,10 @@ function fieldsResetScene(Brand $brand): array
 it('closes the reports and hands the chosen fields to the subject type', function (): void {
     [$type, $id, $moderator] = fieldsResetScene($brand = $this->withBrand());
 
-    $closed = app(ResolveReport::class)->handle((string) $brand->getKey(), 'fixture', 'profile-like', $id, ReportState::Upheld, ReportResolution::FieldsReset, $moderator, 'Keep it friendly', ['tagline', 'avatar']);
+    $closed = ($action = app(ResolveReport::class))->handle((string) $brand->getKey(), 'fixture', 'profile-like', $id, ReportState::Upheld, ReportResolution::FieldsReset, $moderator, 'Keep it friendly', ['tagline', 'avatar']);
 
     expect($closed)->toBe(1)
+        ->and($action->skippedFields)->toBe(['Avatar'])
         ->and($type->resets)->toBe([['id' => $id, 'fields' => ['tagline', 'avatar'], 'reason' => 'Keep it friendly', 'moderator' => $moderator, 'brand' => (string) $brand->getKey()]]);
 
     $audit = DB::table('audit_log_entries')->where('action', 'platform.interactions.report-resolved')->where('subject_id', $id)->sole();

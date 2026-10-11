@@ -146,7 +146,9 @@ final class ModerationController
             throw ValidationException::withMessages(['resolution' => __('That decision does not fit this report.')]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Reports closed.')]);
+        Inertia::flash('toast', $resolveReport->skippedFields === []
+            ? ['type' => 'success', 'message' => __('Reports closed.')]
+            : ['type' => 'warning', 'message' => __('Reports closed. Not reset, because they are outside your reach for this person: :fields.', ['fields' => implode(', ', $resolveReport->skippedFields)])]);
 
         return back();
     }
