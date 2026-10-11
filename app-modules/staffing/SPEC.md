@@ -138,7 +138,9 @@ idempotent (`docs/operations.md`, "Staffing").
   whose profile allows listing, by handle, never an address (ADR-0065) —
   and a marker on whoever is on shift right now. At most twelve people per
   team card, the rest counted. Member lists are cached for a minute per
-  event and forgotten on every roster, profile or avatar change.
+  event and forgotten on every roster, profile or avatar change. Renaming
+  or re-tagging a team is deliberately not one of those changes (#371): the
+  list may show the old team name for up to a minute, which is accepted.
 
 ## Open questions
 
