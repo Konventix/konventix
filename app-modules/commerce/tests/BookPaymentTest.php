@@ -187,6 +187,25 @@ it('refuses the same money twice on a cancelled order but records a different tr
     Event::assertDispatchedTimes(PaymentUnapplied::class, 3);
 });
 
+it('records an identical booking on a cancelled order as a second transfer after ten minutes', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $order = deferredCartOrder(['registration'], OrderStatus::Cancelled);
+
+    Event::fake([PaymentUnapplied::class]);
+
+    $post = fn () => $this->actingAs($admin)
+        ->postJson(bookPaymentUrl($order), commerceBookingPayload($order, ['reference' => 'RE-9']));
+
+    $post()->assertRedirect();
+    $this->travel(9)->minutes();
+    $post()->assertStatus(422)->assertInvalid(['order']);
+    $this->travel(2)->minutes();
+    $post()->assertRedirect();
+
+    expect(Payment::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(2);
+});
+
 it('refuses a malformed amount from a direct dispatch with a domain error', function (): void {
     $this->withBrand();
     $order = Order::factory()->create(['status' => OrderStatus::Pending, 'total_gross' => '100.00']);

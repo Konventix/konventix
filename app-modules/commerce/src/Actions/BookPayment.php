@@ -57,6 +57,9 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
 
+    /** #449: how long an identical booking on a cancelled order counts as a double click. */
+    public const DOUBLE_BOOKING_WINDOW_MINUTES = 10;
+
     public static function capability(): BackedEnum
     {
         return Permission::BookPayment;
@@ -126,7 +129,9 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
             // The same money twice (a double click) is not a second
             // transfer: a cancelled order never turns paid, so the status
             // guard above cannot catch the repeat. A different amount or
-            // reference is a different transfer and is recorded.
+            // reference is a different transfer and is recorded, and so is an
+            // identical one after the window: a payer who really sent the
+            // same transfer twice (#449).
             if ($locked->status === OrderStatus::Cancelled && $this->alreadyRecorded($locked, $reference)) {
                 throw new RuntimeException(__('A payment with the same amount and reference was already recorded for this order.'));
             }
@@ -187,7 +192,8 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
         $query = Payment::withoutBrandScope()
             ->where('order_id', $order->id)
             ->where('status', PaymentStatus::Succeeded->value)
-            ->where('amount', $order->total_gross);
+            ->where('amount', $order->total_gross)
+            ->where('created_at', '>=', now()->subMinutes(self::DOUBLE_BOOKING_WINDOW_MINUTES));
 
         return ($reference === null ? $query->whereNull('reference') : $query->where('reference', $reference))->exists();
     }
