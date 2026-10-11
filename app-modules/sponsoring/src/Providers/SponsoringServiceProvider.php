@@ -26,6 +26,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Sponsoring\Blocks\SponsorHeroBlock;
 use Konventix\Sponsoring\Blocks\SponsorsBlock;
 use Konventix\Sponsoring\Data\PublicSponsorData;
@@ -36,6 +37,7 @@ use Konventix\Sponsoring\Listeners\ProjectCompetitionSummary;
 use Konventix\Sponsoring\Listeners\ProjectEventSummary;
 use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\PublicSponsors;
+use Konventix\Sponsoring\Support\SponsoringSponsorDisplay;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -72,6 +74,17 @@ class SponsoringServiceProvider extends ModuleServiceProvider
             DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', ...Permission::cases()),
             DefaultRole::of('sponsoring.event-sponsors', 'Event Sponsors', Permission::SelectEventSponsors),
         ];
+    }
+
+    /**
+     * D-CSP-04: Sponsoring is the one module that can say how a sponsor
+     * looks to another module. Platform binds `NoSponsorDisplay` with
+     * `singletonIf`, so this wins whichever provider registers first.
+     * `bind`, not a singleton: nothing here may outlive a request.
+     */
+    protected function registerBindings(): void
+    {
+        $this->app->bind(SponsorDisplay::class, SponsoringSponsorDisplay::class);
     }
 
     /**
