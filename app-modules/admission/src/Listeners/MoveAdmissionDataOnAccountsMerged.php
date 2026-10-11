@@ -13,7 +13,8 @@ use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
  * #285 (spec B8): the person's tickets move — the ones they hold and the
- * ones they bought, for themselves or for others — with the claim links
+ * ones they bought, for themselves or for others (a crew badge follows its
+ * assignment, see `moveCrewBadgesAndScans()`) — with the claim links
  * they used, the scans made on them (`check_ins.holder_user_id`, so attendance
  * follows the person) and their presence per event. No event is announced: every
  * module that projects a holder (Platform's hub access, Resources,
@@ -41,11 +42,14 @@ final class MoveAdmissionDataOnAccountsMerged
         $from = $event->mergedUserId;
         $to = $event->survivingUserId;
 
-        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
+        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->where('holder_user_id', $from)->whereNull('assignment_id')->update(['holder_user_id' => $to]));
         $report->record(self::MODULE, 'Tickets bought', Admission::withoutBrandScope()->where('buyer_user_id', $from)->update(['buyer_user_id' => $to]));
         $report->record(self::MODULE, 'Claimed ticket links', AdmissionClaimLink::withoutBrandScope()->where('claimed_by_user_id', $from)->update(['claimed_by_user_id' => $to]));
 
-        $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
+        // Crew badges and the scans on them follow their assignment, which
+        // Staffing may have left on the closed account: decided after every
+        // listener has run (#432).
+        $report->afterListeners(fn () => $this->moveCrewBadgesAndScans($from, $to, $report));
 
         $this->carryDoorState($from, $to);
 
@@ -61,6 +65,30 @@ final class MoveAdmissionDataOnAccountsMerged
         }
 
         $report->record(self::MODULE, 'Event presence', EventPresence::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
+    }
+
+    /**
+     * A crew badge (`assignment_id` set) stays with its assignment: where
+     * Staffing kept a completed shift on the closed account, the badge and
+     * the scans made on it stay there too instead of the person holding a
+     * badge for a shift their account no longer owns. Every other badge and
+     * scan moves, together with the ticket scans of the ordinary tickets.
+     */
+    private function moveCrewBadgesAndScans(string $from, string $to, AccountMergeReport $report): void
+    {
+        $kept = $report->keptOnClosedAccount('staffing.assignment');
+        $keptBadges = $kept === [] ? [] : Admission::withoutBrandScope()->whereIn('assignment_id', $kept)->pluck('id')->all();
+
+        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()
+            ->where('holder_user_id', $from)
+            ->whereNotNull('assignment_id')
+            ->when($keptBadges !== [], fn ($query) => $query->whereNotIn('id', $keptBadges))
+            ->update(['holder_user_id' => $to]));
+
+        $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()
+            ->where('holder_user_id', $from)
+            ->when($keptBadges !== [], fn ($query) => $query->where(fn ($inner) => $inner->whereNull('admission_id')->orWhereNotIn('admission_id', $keptBadges)))
+            ->update(['holder_user_id' => $to]));
     }
 
     private function carryDoorState(string $from, string $to): void

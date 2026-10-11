@@ -284,12 +284,19 @@ final class MergeUserAccounts
             'two_factor_confirmed_at' => null,
         ])->save();
 
+        $report = app(AccountMergeReport::class);
+        $report->beginListeners();
+
         event(new AccountsMerged(
             survivingUserId: $survivor->getKey(),
             mergedUserId: $other->getKey(),
             performedByUserId: $performedBy->getKey(),
             mergedAt: now()->toIso8601String(),
         ));
+
+        // What waited for every module's listener (the crew badge behind a
+        // shift that stays on the closed account), still in the transaction.
+        $report->finishListeners();
 
         return $other;
     }

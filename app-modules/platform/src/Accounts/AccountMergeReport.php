@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Accounts;
 
+use Closure;
+
 /**
  * What an account merge moved and where two rows of the same person
  * collided (#285, spec B8). Identity's `MergeUserAccounts` binds a fresh
@@ -30,7 +32,69 @@ final class AccountMergeReport
     /** @var list<array{module: string, what: string, resolution: string, detail?: string}> */
     private array $conflicts = [];
 
+    /** @var array<string, array<string, true>> kind => ids that stay on the closed account */
+    private array $kept = [];
+
+    /** @var list<Closure(): void> */
+    private array $afterListeners = [];
+
+    private bool $listening = false;
+
     public function __construct(private readonly bool $dryRun = false) {}
+
+    /**
+     * A row one module leaves on the closed account on purpose (a completed
+     * shift that collides with the survivor's), named by `$kind` and id so a
+     * module whose rows hang off it (the crew badge behind an assignment)
+     * can leave those behind too (#432). Ids of rows, never of people.
+     */
+    public function keepOnClosedAccount(string $kind, string $id): void
+    {
+        $this->kept[$kind][$id] = true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function keptOnClosedAccount(string $kind): array
+    {
+        return array_map(strval(...), array_keys($this->kept[$kind] ?? []));
+    }
+
+    /**
+     * Work that needs every other module's listener to have decided first
+     * (it reads `keptOnClosedAccount()`). Runs inside the merge transaction
+     * once all listeners are through; where no merge is collecting (a listener
+     * driven on its own) it runs at once.
+     *
+     * @param  Closure(): void  $work
+     */
+    public function afterListeners(Closure $work): void
+    {
+        if (! $this->listening) {
+            $work();
+
+            return;
+        }
+
+        $this->afterListeners[] = $work;
+    }
+
+    public function beginListeners(): void
+    {
+        $this->listening = true;
+    }
+
+    public function finishListeners(): void
+    {
+        $this->listening = false;
+        $queued = $this->afterListeners;
+        $this->afterListeners = [];
+
+        foreach ($queued as $work) {
+            $work();
+        }
+    }
 
     public function record(string $module, string $what, int $count): void
     {

@@ -87,12 +87,17 @@ function identityMergeDispatch(string $survivorId, string $mergedId, bool $dryRu
     app()->instance(AccountMergeReport::class, $report);
 
     try {
+        // As MergeUserAccounts does: work that waits for every listener runs last.
+        $report->beginListeners();
+
         event(new AccountsMerged(
             survivingUserId: $survivorId,
             mergedUserId: $mergedId,
             performedByUserId: (string) Str::ulid(),
             mergedAt: now()->toIso8601String(),
         ));
+
+        $report->finishListeners();
     } finally {
         app()->forgetInstance(AccountMergeReport::class);
     }

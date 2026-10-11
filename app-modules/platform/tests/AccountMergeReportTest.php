@@ -60,3 +60,29 @@ it('is a scoped binding, fresh for every request', function (): void {
 
     expect(app(AccountMergeReport::class)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
 });
+
+it('runs work that waits for the listeners last, or at once when nothing is collecting', function (): void {
+    $log = [];
+    $report = new AccountMergeReport;
+
+    $report->afterListeners(function () use (&$log): void {
+        $log[] = 'immediate';
+    });
+    $report->beginListeners();
+    $report->afterListeners(function () use (&$log): void {
+        $log[] = 'queued';
+    });
+    $log[] = 'listener';
+    $report->finishListeners();
+
+    expect($log)->toBe(['immediate', 'listener', 'queued']);
+});
+
+it('remembers the rows a module keeps on the closed account by kind', function (): void {
+    $report = new AccountMergeReport;
+    $report->keepOnClosedAccount('staffing.assignment', 'a1');
+    $report->keepOnClosedAccount('staffing.assignment', 'a1');
+
+    expect($report->keptOnClosedAccount('staffing.assignment'))->toBe(['a1'])
+        ->and($report->keptOnClosedAccount('other'))->toBe([]);
+});

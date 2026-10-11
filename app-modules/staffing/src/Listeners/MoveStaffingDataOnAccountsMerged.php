@@ -36,7 +36,10 @@ use Konventix\Staffing\Models\StafferMembership;
  *   without it the survivor would hold a live badge for a released slot.
  * - offered: `declined`, moves. No badge exists for an offer.
  * - completed: untouched and not moved — it stays on the closed account
- *   (history is not rewritten) and is reported.
+ *   (history is not rewritten) and is reported. Its crew badge stays with it:
+ *   the assignment is registered with the report as kept on the closed
+ *   account (`KEPT_KIND`) and Admission's listener leaves the badge and its
+ *   scans there (#432).
  *
  * The person still fills the slot through the survivor's assignment, but a
  * role needing two or more people is now one short: the shift may be under
@@ -48,6 +51,9 @@ final class MoveStaffingDataOnAccountsMerged
     private const string MODULE = 'staffing';
 
     public const string REASON = 'account_merged';
+
+    /** The `AccountMergeReport::keepOnClosedAccount()` kind Admission reads to leave the crew badge behind. */
+    public const string KEPT_KIND = 'staffing.assignment';
 
     private const array LIVE = [
         AssignmentState::Offered->value,
@@ -110,6 +116,7 @@ final class MoveStaffingDataOnAccountsMerged
         foreach ($colliding as $assignment) {
             if ($assignment->state === AssignmentState::Completed) {
                 $stays[] = $assignment->getKey();
+                $report->keepOnClosedAccount(self::KEPT_KIND, (string) $assignment->getKey());
                 $report->conflict(self::MODULE, 'Shift role both accounts were assigned to', "The surviving account keeps its assignment; the closed account's completed shift stays on the closed account.");
 
                 continue;
