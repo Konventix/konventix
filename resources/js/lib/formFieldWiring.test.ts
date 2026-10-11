@@ -286,3 +286,75 @@ describe('form errors reach the field (#180)', () => {
         }
     });
 });
+
+/**
+ * Staffing's console forms (#371): each file with the number of
+ * `<InputError` tags its template holds, the same reminder the purchase path
+ * has — a new error on a listed file changes the count and fails the first
+ * test, the cue to wire it through `useFormField` and to focus it.
+ */
+const STAFFING_FILES: Record<string, number> = {
+    '/app-modules/staffing/resources/js/components/roster/AssignDialog.vue': 1,
+    '/app-modules/staffing/resources/js/components/roster/ShiftEditorDialog.vue': 9,
+    '/app-modules/staffing/resources/js/components/roster/ShiftPanel.vue': 1,
+    '/app-modules/staffing/resources/js/components/teams/TeamEditorDialog.vue': 3,
+    '/app-modules/staffing/resources/js/pages/admin/staffing/Teams.vue': 1,
+};
+
+/** The staffing files whose visits owe `onError` a focus on the refused field. */
+const STAFFING_VISIT_FOCUS: Record<string, number> = {
+    '/app-modules/staffing/resources/js/components/roster/AssignDialog.vue': 1,
+    '/app-modules/staffing/resources/js/components/roster/ShiftEditorDialog.vue': 2,
+    '/app-modules/staffing/resources/js/components/teams/TeamEditorDialog.vue': 1,
+};
+
+describe('staffing form errors reach the field (#371)', () => {
+    const files = Object.entries(STAFFING_FILES);
+
+    it('finds every listed file with its InputError count', () => {
+        for (const [file, count] of files) {
+            expect(sources[file], file).toBeDefined();
+            expect(
+                openingTags(sources[file] ?? '', 'InputError').length,
+                file,
+            ).toBe(count);
+        }
+    });
+
+    it('binds every InputError id through useFormField and writes no id by hand', () => {
+        for (const [file] of files) {
+            expect(sources[file], file).toContain(
+                "from '@/composables/useFormField'",
+            );
+
+            for (const tag of openingTags(sources[file] ?? '', 'InputError')) {
+                expect(tag, file).toMatch(/\s:id="[^"]*errorId[^"]*"/);
+                expect(tag, file).not.toMatch(/\sid="/);
+            }
+        }
+    });
+
+    it('turns native validation off on the two editor forms', () => {
+        for (const file of [
+            '/app-modules/staffing/resources/js/components/roster/ShiftEditorDialog.vue',
+            '/app-modules/staffing/resources/js/components/teams/TeamEditorDialog.vue',
+        ]) {
+            const forms = openingTags(sources[file] ?? '', 'form');
+
+            expect(forms, file).toHaveLength(1);
+            expect(attributeNames(forms[0]), file).toMatch(
+                /\snovalidate(?=[\s=/>])/,
+            );
+        }
+    });
+
+    it('moves focus after a failed visit', () => {
+        for (const [file, count] of Object.entries(STAFFING_VISIT_FOCUS)) {
+            expect(sources[file], file).toBeDefined();
+            expect(
+                (sources[file] ?? '').split('focusFirstInvalid(').length - 1,
+                file,
+            ).toBe(count);
+        }
+    });
+});

@@ -41,6 +41,28 @@ describe('groupByDay', () => {
         expect(groups.map((g) => g.key)).toEqual(['d1', 'd2', 'other']);
         expect(groups[2].shifts[0].id).toBe('x');
     });
+
+    it('parks a day id the calendar does not know under "other" and orders each group by start', () => {
+        const days = [{ dayId: 'd1', date: '2026-11-20', label: 'Fr' }];
+        const groups = groupByDay(
+            [
+                shift({
+                    id: 'late',
+                    startsAt: '2026-11-20T20:00:00+01:00',
+                }),
+                shift({
+                    id: 'early',
+                    startsAt: '2026-11-20T09:00:00+01:00',
+                }),
+                shift({ id: 'ghost', dayId: 'gone' }),
+            ],
+            days,
+        );
+
+        expect(groups.map((g) => g.key)).toEqual(['d1', 'other']);
+        expect(groups[0].shifts.map((s) => s.id)).toEqual(['early', 'late']);
+        expect(groups[1].shifts.map((s) => s.id)).toEqual(['ghost']);
+    });
 });
 
 describe('coverageTone', () => {

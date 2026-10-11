@@ -6,6 +6,7 @@ import {
     existingWallClock,
     hourBounds,
     layoutDay,
+    minutesOnDay,
     snapMinutes,
     toWallClock,
 } from './timeline';
@@ -200,6 +201,12 @@ describe('snapping and clamping', () => {
     it('formats wall clock', () => {
         expect(toWallClock('2026-11-20', 1125)).toBe('2026-11-20T18:45:00');
     });
+
+    it('rolls a wall clock past midnight into the next day, also over a month end', () => {
+        expect(toWallClock('2026-11-20', 1560)).toBe('2026-11-21T02:00:00');
+        expect(toWallClock('2026-11-30', 1440)).toBe('2026-12-01T00:00:00');
+        expect(toWallClock('2026-12-31', 1470)).toBe('2027-01-01T00:30:00');
+    });
 });
 
 describe('daylight saving time', () => {
@@ -228,6 +235,28 @@ describe('daylight saving time', () => {
     it('keeps a clock that occurs twice when the clocks go back', () => {
         expect(existingWallClock('2026-10-25T02:30:00', tz)).toBe(
             '2026-10-25T02:30:00',
+        );
+    });
+});
+
+describe('minutesOnDay', () => {
+    it('counts minutes of the displayed day on the event clock, unclipped', () => {
+        expect(
+            minutesOnDay('2026-11-20T18:30:00+01:00', '2026-11-20', tz),
+        ).toBe(1110);
+        // 02:00 the next morning is past 24 h, not clipped to the day.
+        expect(
+            minutesOnDay('2026-11-21T02:00:00+01:00', '2026-11-20', tz),
+        ).toBe(1560);
+        // The same instant seen from the next day's grid is before its start.
+        expect(
+            minutesOnDay('2026-11-20T23:00:00+01:00', '2026-11-21', tz),
+        ).toBe(-60);
+    });
+
+    it('reads the clock of the event, not the offset of the instant', () => {
+        expect(minutesOnDay('2026-11-20T17:00:00Z', '2026-11-20', tz)).toBe(
+            1080,
         );
     });
 });
