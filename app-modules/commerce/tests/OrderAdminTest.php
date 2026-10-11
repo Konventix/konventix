@@ -1587,3 +1587,25 @@ it('never names an unapplied payment on a cancelled order as its method (#359)',
     expect($props['order']['method'])->toBeNull()
         ->and($props['order']['methodLabel'])->toBeNull();
 });
+
+it('takes provider and method from the same settling payment row (#359)', function (): void {
+    [, $admin] = commerceOperator();
+
+    $this->withBrand();
+    $order = Order::factory()->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => 'manual', 'method' => PaymentMethod::Cash, 'received_at' => now()->subDay(),
+    ]);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => 'stripe', 'method' => null, 'received_at' => now(),
+    ]);
+
+    $row = collect($this->actingAs($admin)
+        ->get('http://admin.commerce.test/admin/orders')
+        ->assertOk()
+        ->viewData('page')['props']['orders']['data'])->firstWhere('id', $order->id);
+
+    expect($row['providerLabel'])->toBe('Stripe')
+        ->and($row['method'])->toBeNull()
+        ->and($row['methodLabel'])->toBeNull();
+});

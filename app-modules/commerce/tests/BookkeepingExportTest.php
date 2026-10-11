@@ -486,3 +486,26 @@ it('does not export an unapplied payment on a cancelled order as its method (#35
 
     expect($entries[0]->method)->toBeNull();
 });
+
+it('falls back to the invoice\'s frozen payment method for an order paid and later cancelled, credit note included (#359)', function (): void {
+    [$operator] = bookkeepingOperator();
+    $brand = bookkeepingBrand($operator, 'SXLan');
+
+    $invoice = bookkeepingInvoice($brand, 'SXL-2026-00014', '2026-07-10', [['class' => TaxClass::Standard, 'gross' => '119.00']]);
+    $invoice->forceFill(['paid_provider' => 'on_site', 'paid_method' => PaymentMethod::Cash->value])->save();
+    $invoice->order->forceFill(['status' => OrderStatus::Cancelled])->save();
+    Payment::factory()->succeeded()->create([
+        'brand_id' => $brand->id, 'order_id' => $invoice->order_id, 'provider' => 'on_site', 'method' => null,
+    ]);
+    bookkeepingCreditNote($brand, $invoice, 'SXL-2026-G0001', '119.00', '2026-07-12');
+
+    [$from, $to] = bookkeepingPeriod();
+    $entries = app(CollectDocumentJournal::class)->collect(
+        $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
+    );
+
+    expect($entries)->toHaveCount(2)
+        ->and($entries[0]->provider)->toBe('on_site')
+        ->and($entries[0]->method)->toBe(PaymentMethod::Cash->value)
+        ->and($entries[1]->method)->toBe(PaymentMethod::Cash->value);
+});

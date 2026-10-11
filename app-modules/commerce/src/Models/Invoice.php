@@ -23,7 +23,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * The only columns written after issuance are the document fields, which
  * the generation job fills exactly once, the dunning fields, and the
  * payment snapshot (`paid_at`, `paid_via`, `paid_provider`,
- * `payment_reference`), which `MarkInvoicePaid` writes exactly once when an
+ * `paid_method`, `payment_reference`), which `MarkInvoicePaid` writes exactly once when an
  * invoice issued open is paid later (spec 2026-09-24 §4.3). None of those
  * re-renders the archived document.
  *

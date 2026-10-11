@@ -200,3 +200,23 @@ it('names provider, method and reference on a paid order, but not an unapplied p
             ->where('order.paymentProviderLabel', null)
             ->where('order.paymentMethodLabel', null));
 });
+
+it('takes provider and method from the same latest settling payment (#359)', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+
+    $order = Order::factory()->forPayer($me->getKey())->paid()->create();
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->getKey(), 'provider' => 'manual', 'method' => PaymentMethod::Cash, 'received_at' => now()->subDay(),
+    ]);
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->getKey(), 'provider' => 'stripe', 'method' => null, 'received_at' => now(),
+    ]);
+
+    $this->actingAs($me)
+        ->get('/my/orders/'.$order->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('order.paymentProviderLabel', 'Stripe')
+            ->where('order.paymentMethodLabel', null));
+});

@@ -72,6 +72,21 @@ final class CollectDocumentJournal
             $invoices->pluck('order_id')->merge($creditNotes->pluck('order_id'))->unique(),
         );
 
+        // An order paid for real and later cancelled or refunded has no live
+        // settling payment, but its invoice froze how it was paid at issue
+        // (#359): the frozen method is the fallback, a credit note uses its
+        // invoice's.
+        $invoiceMethodByOrder = $invoices->whereNotNull('paid_method')->pluck('paid_method', 'order_id');
+
+        $invoiceMethodById = Invoice::withoutBrandScope()
+            ->whereIn('id', $creditNotes->pluck('invoice_id')->filter()->unique())
+            ->whereNotNull('paid_method')
+            ->pluck('paid_method', 'id');
+
+        $bookedMethod = fn (string $orderId): ?string => $methodByOrder->has($orderId)
+            ? $methodByOrder[$orderId]->value
+            : null;
+
         foreach ($invoices as $invoice) {
             $entries[] = new JournalEntry(
                 kind: JournalEntry::KIND_INVOICE,
@@ -88,7 +103,7 @@ final class CollectDocumentJournal
                 totalGross: $invoice->total_gross,
                 buckets: $this->invoiceBuckets($invoice, $settings),
                 provider: $providerByOrder->get($invoice->order_id),
-                method: $methodByOrder->get($invoice->order_id)?->value,
+                method: $bookedMethod($invoice->order_id) ?? $invoice->paid_method,
             );
         }
 
@@ -108,7 +123,9 @@ final class CollectDocumentJournal
                 totalGross: $creditNote->total_gross,
                 buckets: $this->creditNoteBuckets($creditNote, $settings),
                 provider: $providerByOrder->get($creditNote->order_id),
-                method: $methodByOrder->get($creditNote->order_id)?->value,
+                method: $bookedMethod($creditNote->order_id)
+                    ?? $invoiceMethodById->get((string) $creditNote->invoice_id)
+                    ?? $invoiceMethodByOrder->get($creditNote->order_id),
             );
         }
 
