@@ -178,3 +178,38 @@ it('refuses --venue naming no venue of the event and creates no plan', function 
 
     expect($plan)->toBeNull();
 });
+
+it('a save after a venue change copies the new venue onto new places', function (): void {
+    $brand = $this->withBrand();
+    $eventId = seatingEventWindow($brand);
+    $mensa = seatingVenue($brand, $eventId, 'Mensa', primary: true);
+    $aula = seatingVenue($brand, $eventId, 'Aula');
+    $type = seatingCategory($eventId);
+    $plan = seatingPlan($eventId);
+    $plan->forceFill(['venue_id' => $mensa])->save();
+
+    $a = seatingPlace($type->id, 'A-01');
+    seatingSave($plan, seatingDocument([$a]));
+    app(ChangePlanVenue::class)->handle($plan->fresh(), $aula);
+
+    $b = seatingPlace($type->id, 'A-02', ['x' => 800]);
+    seatingSave($plan->fresh(), seatingDocument([$a, $b]));
+
+    expect(seatingPlaces($plan)->pluck('venue_id')->unique()->all())->toBe([$aula]);
+});
+
+it('refuses --venue by name when two venues of the event share it', function (): void {
+    $brand = $this->withBrand();
+    $eventId = seatingEvent($brand);
+    seatingCategory($eventId, 'seat');
+    seatingVenue($brand, $eventId, 'Halle', primary: true);
+    seatingVenue($brand, $eventId, 'Halle');
+
+    $exit = $this->artisan('resources:plan-import', [
+        'file' => 'app-modules/resources/database/seeders/plans/example-160.json',
+        '--event' => $eventId, '--name' => 'Hall', '--brand' => $brand->slug, '--category' => 'seat', '--venue' => 'halle',
+    ])->run();
+
+    expect($exit)->toBe(1)
+        ->and(Plan::withoutBrandScope()->where('event_id', $eventId)->exists())->toBeFalse();
+});

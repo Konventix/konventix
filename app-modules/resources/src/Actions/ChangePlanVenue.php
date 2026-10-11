@@ -34,6 +34,12 @@ final class ChangePlanVenue implements AuthorizingAction, DryRunSafe
     public function handle(Plan $plan, ?string $venueId): Plan
     {
         return DB::transaction(function () use ($plan, $venueId): Plan {
+            // Lock order plan, then resources, like SavePlan and
+            // UnpublishPlan: a concurrent save cannot project places with
+            // the old venue after this commit.
+            Plan::withoutBrandScope()->whereKey($plan->getKey())->lockForUpdate()->firstOrFail();
+            $plan->refresh();
+
             $venueId = self::resolve($plan->brand_id, $plan->event_id, $venueId, useDefault: false);
 
             $plan->forceFill(['venue_id' => $venueId])->save();

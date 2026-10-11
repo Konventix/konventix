@@ -183,7 +183,15 @@ final class PlanImportCommand extends Command
             return $venues->firstWhere('is_primary', true)?->venue_id;
         }
 
-        $venue = $venues->first(fn (ResourceEventVenue $venue): bool => $venue->venue_id === $option || strcasecmp($venue->name, $option) === 0);
+        $matches = $venues->filter(fn (ResourceEventVenue $venue): bool => $venue->venue_id === $option || strcasecmp($venue->name, $option) === 0);
+
+        if ($matches->count() > 1) {
+            $this->error(sprintf('Several venues of the event are named [%s]; pass the venue ULID: %s.', $option, $matches->pluck('venue_id')->implode(', ')));
+
+            return false;
+        }
+
+        $venue = $matches->first();
 
         if ($venue === null) {
             $this->error(sprintf(
