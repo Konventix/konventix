@@ -712,5 +712,15 @@
     "The number has 4 to 12 letters or digits.": "Die Nummer hat 4 bis 12 Buchstaben oder Ziffern.",
     "More orders match. Narrow the search.": "Es passen weitere Bestellungen. Grenze die Suche ein.",
     "Attendees": "Teilnehmende",
-    "Search": "Suchen"
+    "Search": "Suchen",
+    "Revenue & open payments": "Umsatz & offene Zahlungen",
+    "No orders for this event yet.": "Für diese Veranstaltung gibt es noch keine Bestellungen.",
+    "Paid, gross": "Brutto bezahlt",
+    "1 order": "1 Bestellung",
+    ":count orders": ":count Bestellungen",
+    "of which refunded: :amount": "davon erstattet: :amount",
+    "Open: :provider": "Offen: :provider",
+    "Open payments: :provider": "Offene Zahlungen: :provider",
+    "Orders spanning several events and orders with only products are not counted.": "Bestellungen über mehrere Veranstaltungen und reine Produktbestellungen werden nicht mitgezählt.",
+    "Could not load revenue figures.": "Die Umsatzzahlen konnten nicht geladen werden."
 }

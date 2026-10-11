@@ -1599,6 +1599,16 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerSlots(): void
     {
+        // The Event dashboard's money card (#92): fetches its own numbers from
+        // `CommerceStatsController` and renders nothing without `ViewOrders`.
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'event.admin.dashboard',
+            module: 'commerce',
+            component: 'commerce/EventRevenueCard',
+            props: [],
+            order: 30,
+        );
+
         $this->app->make(SlotRegistry::class)->add(
             slot: 'registration.mine.show',
             module: 'commerce',

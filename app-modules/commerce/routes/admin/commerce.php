@@ -12,6 +12,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Commerce\Http\Controllers\Admin\BookkeepingExportController;
 use Konventix\Commerce\Http\Controllers\Admin\CommerceBrandSettingsAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\CommerceStatsController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponCodeAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CouponRedemptionAdminController;
@@ -118,6 +119,10 @@ Route::get('/bookkeeping', [BookkeepingExportController::class, 'index'])->name(
 Route::put('/bookkeeping/settings', [BookkeepingExportController::class, 'saveSettings'])->name('admin.bookkeeping.settings');
 Route::get('/bookkeeping/datev', [BookkeepingExportController::class, 'downloadDatev'])->name('admin.bookkeeping.datev');
 Route::get('/bookkeeping/journal', [BookkeepingExportController::class, 'downloadJournal'])->name('admin.bookkeeping.journal');
+
+// The Event dashboard's money card (#92): one event's paid and open sums,
+// `commerce.view-orders`, read through Queries.
+Route::get('/events/{event}/commerce-stats', CommerceStatsController::class)->name('admin.events.commerce-stats');
 
 // The door cash desk "Kasse" (#360, ADR-0018): `commerce.book-manual-payment`,
 // not the check-in capability. All of it spends the `commerce-pos` budget
