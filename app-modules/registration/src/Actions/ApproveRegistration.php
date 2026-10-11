@@ -62,6 +62,10 @@ final class ApproveRegistration
                 $registration = $this->confirmRegistration->handle($registration);
             }
 
+            // Re-read: a payment may have landed since the caller loaded the
+            // model, and both checks below depend on it.
+            $registration->refresh();
+
             // The symmetric half of RecordOrderPaidForRegistration's
             // approval-precondition rule: on an on_payment gate whose payment
             // landed before review, approval is the last missing input, so

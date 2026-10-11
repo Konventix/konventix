@@ -190,6 +190,20 @@ it('clears the deferral on cancellation', function (): void {
         ->and($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled);
 });
 
+it('does not announce on approval when the payment landed after the caller loaded the registration', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType(approval: true));
+    event(deferredRegOrderEvent($registration));
+
+    $stale = $registration->fresh();
+    $registration->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+
+    app(ApproveRegistration::class)->handle($stale, (string) Str::ulid());
+
+    Event::assertNotDispatched(RegistrationAwaitingDeferredSettlement::class);
+});
+
 it('leaves a paid registration alone', function (): void {
     $this->withBrand();
     Event::fake([RegistrationAwaitingDeferredSettlement::class]);

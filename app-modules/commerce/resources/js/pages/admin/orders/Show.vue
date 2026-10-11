@@ -158,6 +158,13 @@ type Props = {
 
 const props = defineProps<Props>();
 
+/** A payment's recorded failure reason; only the app's own codes get a label. */
+function failureReasonLabel(reason: string): string {
+    return reason === 'superseded'
+        ? trans('Replaced by another way to pay')
+        : reason;
+}
+
 function statusVariant(
     status: string,
 ): 'default' | 'secondary' | 'destructive' {
@@ -1045,7 +1052,11 @@ const refundOpen = ref(false);
                                     v-if="payment.failureReason"
                                     class="mt-1 text-xs text-text-muted"
                                 >
-                                    {{ payment.failureReason }}
+                                    {{
+                                        failureReasonLabel(
+                                            payment.failureReason,
+                                        )
+                                    }}
                                 </p>
                             </TableCell>
                             <TableCell align="right">
