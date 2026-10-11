@@ -245,6 +245,27 @@ it('404s a brand user writing to an account with no tie to the active brand', fu
     expect($member->refresh()->state)->toBe(AccountState::Locked);
 });
 
+it('refuses a merge or preview that would close an account outside the brand user\'s reach', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'uc-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'uc-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users', 'identity.manage-users']);
+
+    $survivor = User::factory()->create();
+    BrandMembership::factory()->create(['user_id' => $survivor->getKey(), 'brand_id' => $a->getKey()]);
+    $outsider = User::factory()->create();
+    BrandMembership::factory()->create(['user_id' => $outsider->getKey(), 'brand_id' => $b->getKey()]);
+
+    $base = 'http://admin.useredit.test/admin/users/'.$survivor->getKey();
+
+    $this->actingAs($console);
+    $this->post($base.'/merge/preview', ['email' => $outsider->email])->assertSessionHasErrors('email');
+    $this->post($base.'/merge', ['email' => $outsider->email])->assertSessionHasErrors('email');
+
+    expect($outsider->refresh()->state)->toBe(AccountState::Active);
+});
+
 it('lets a brand user open an account tied to the active brand only through a role, and shows just that role', function (): void {
     userAdminOperator();
     $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();

@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\LockUserAccount;
@@ -232,6 +233,7 @@ class UserAdminController
     {
         Gate::authorize(Permission::ManageUsers->value);
         $this->ensureAccountInScope($user, $scope);
+        $this->ensureClosedAccountInScope($data->email, $scope);
 
         /** @var User $operator */
         $operator = $request->user();
@@ -254,6 +256,7 @@ class UserAdminController
     {
         Gate::authorize(Permission::ManageUsers->value);
         $this->ensureAccountInScope($user, $scope);
+        $this->ensureClosedAccountInScope($data->email, $scope);
 
         /** @var User $operator */
         $operator = $request->user();
@@ -274,17 +277,38 @@ class UserAdminController
      */
     private function ensureAccountInScope(User $user, ConsoleScope $scope): void
     {
+        abort_unless($this->accountInScope($user, $scope), 404);
+    }
+
+    /**
+     * The account a merge would close is named by address, so it needs the
+     * same tie test as the surviving one — otherwise a brand user could
+     * absorb (or preview absorbing) an account outside their console reach.
+     * Out of reach answers like an unknown address, so the form is no oracle
+     * for accounts of other brands.
+     */
+    private function ensureClosedAccountInScope(string $email, ConsoleScope $scope): void
+    {
+        $closed = User::query()->where('email', $email)->first();
+
+        if ($closed !== null && ! $this->accountInScope($closed, $scope)) {
+            throw ValidationException::withMessages([
+                'email' => [__('No account was found with that address.')],
+            ]);
+        }
+    }
+
+    private function accountInScope(User $user, ConsoleScope $scope): bool
+    {
         if ($scope->allBrandsAllowed()) {
-            return;
+            return true;
         }
 
-        $tied = BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
+        return BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
             || DB::table('model_has_roles')
                 ->where('model_id', $user->getKey())
                 ->where('model_type', $user->getMorphClass())
                 ->whereIn('brand_id', $scope->brandIds())
                 ->exists();
-
-        abort_unless($tied, 404);
     }
 }
