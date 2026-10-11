@@ -79,6 +79,7 @@ final class DeskInbox
             ->where('brand_id', $brandId)
             ->whereIn('competition_match_id', $open->pluck('id'))
             ->where('source', ReportSource::GameServer->value)
+            ->whereNull('superseded_at')
             ->whereNotNull('escalated_at')
             ->get()
             ->keyBy('competition_match_id');

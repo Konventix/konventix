@@ -289,13 +289,15 @@ final class TournamentDesk
             ->get()
             ->groupBy('competition_match_id');
 
-        // The game server's pending result, as evidence beside the claims
-        // (spec A8). The winner it named is on its `server_result_pending`
+        // The game server's result, as evidence beside the claims (spec A8):
+        // the latest one, a superseded report included (#429). The winner it named is on its `server_result_pending`
         // entry; the report itself keeps only the score line.
         $serverReports = MatchResultReport::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_match_id', $ids)
             ->where('source', ReportSource::GameServer->value)
+            ->orderBy('created_at')
+            ->orderBy('id')
             ->get()
             ->keyBy('competition_match_id');
 
@@ -377,6 +379,7 @@ final class TournamentDesk
             ->where('brand_id', $competition->brand_id)
             ->whereIn('competition_match_id', $open->keys())
             ->where('source', ReportSource::GameServer->value)
+            ->whereNull('superseded_at')
             ->whereNotNull('escalated_at')
             ->orderBy('escalated_at')
             ->orderBy('id')

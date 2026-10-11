@@ -745,6 +745,7 @@ final class TournamentPages
         $server = MatchResultReport::query()
             ->where('competition_match_id', $match->id)
             ->where('source', ReportSource::GameServer->value)
+            ->whereNull('superseded_at')
             ->first();
 
         $powers = MatchPowers::of($competition, $match, $data, $own, $opposing, $server, $position);

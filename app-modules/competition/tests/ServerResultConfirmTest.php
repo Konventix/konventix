@@ -10,6 +10,7 @@ use Konventix\Competition\Actions\ConfirmMatchResult;
 use Konventix\Competition\Actions\ConfirmServerResult;
 use Konventix\Competition\Actions\ConfirmServerResultAtDesk;
 use Konventix\Competition\Actions\DisputeMatchResult;
+use Konventix\Competition\Actions\RejectServerResult;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\ResolveDispute;
 use Konventix\Competition\Data\MatchReportData;
@@ -20,6 +21,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
+use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Identity\Models\User;
 
@@ -301,7 +303,29 @@ it('shows the desk the pending server report as evidence on a dispute, the claim
             ->where('desk.disputes.0.serverReport.reportedAt', fn (string $at): bool => $at !== ''));
 });
 
+it('keeps the server report as evidence when a side disagrees: the dispute card still shows it, and nothing is pending any more (#429)', function (): void {
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
+    app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), new MatchReportData(scores: [1 => 2, 2 => 0]), $this->members[$this->a]);
+
+    expect($this->match->fresh()->isDisputed())->toBeTrue()
+        ->and(serverResultPending($this->match))->toBeNull()
+        ->and(MatchResultReport::withoutBrandScope()->where('competition_match_id', $this->match->id)->where('source', 'game_server')->whereNotNull('superseded_at')->count())->toBe(1);
+
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.record-results']);
+
+    $this->actingAs($desk)
+        ->get("http://admin.tournaments.test/admin/competitions/{$this->competition->id}/desk")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('desk.disputes', 1)
+            ->has('desk.disputes.0.reports', 2)
+            ->where('desk.disputes.0.serverReport.scores.1', 2)
+            ->where('desk.disputes.0.serverReport.scores.2', 1)
+            ->has('desk.serverResults', 0));
+});
+
 it('shows a dispute without a pending server report with no server evidence', function (): void {
+    app(RejectServerResult::class)->handle($this->match->fresh(), '01JDESK0000000000000000000', (string) serverResultPending($this->match)?->id);
     app(ReportMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->b), new MatchReportData(scores: [1 => 1, 2 => 2]), $this->members[$this->b]);
     app(DisputeMatchResult::class)->handle($this->match->fresh(), serverConfirmEntrant($this->a), 'No.', $this->members[$this->a]);
 

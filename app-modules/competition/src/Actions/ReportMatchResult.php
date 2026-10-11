@@ -124,8 +124,9 @@ final class ReportMatchResult
             // A side's own claim replaces a pending game-server result (spec
             // A8): from here the ordinary report/confirm flow decides. The
             // history keeps the server's `server_result_pending` and this
-            // `reported` row side by side.
-            $this->pendingServerReport($match)?->delete();
+            // `reported` row side by side, and the report itself stays,
+            // marked superseded, as evidence for a dispute (#429).
+            $this->pendingServerReport($match)?->forceFill(['superseded_at' => now()])->save();
 
             $this->proofs->recordUsage($proofMediaId, $match->brand_id, 'match_result_report', $report->id);
 

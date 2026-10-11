@@ -47,6 +47,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property ReportSource $source
  * @property array<int|string, mixed>|null $confirmed_positions slot position => the entrant ULID that confirmed a game-server report from it (json; read through confirmedPositions())
  * @property CarbonInterface|null $escalated_at when a game-server report went to the desk
+ * @property CarbonInterface|null $superseded_at when a side's own report replaced a game-server report; kept as dispute evidence, never pending again
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
  */
@@ -68,7 +69,7 @@ class MatchResultReport extends Model
 
     protected $fillable = [
         'competition_match_id', 'entrant_id', 'reported_by_user_id', 'scores', 'proof_media_id',
-        'source', 'confirmed_positions', 'escalated_at',
+        'source', 'confirmed_positions', 'escalated_at', 'superseded_at',
     ];
 
     /**
@@ -188,6 +189,7 @@ class MatchResultReport extends Model
             'source' => ReportSource::class,
             'confirmed_positions' => 'array',
             'escalated_at' => 'datetime',
+            'superseded_at' => 'datetime',
         ];
     }
 }

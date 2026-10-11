@@ -106,6 +106,7 @@ final class RecordMatchResult implements AuthorizingAction
                 ->where('brand_id', $match->brand_id)
                 ->where('competition_match_id', $match->id)
                 ->where('source', ReportSource::GameServer->value)
+                ->whereNull('superseded_at')
                 ->delete();
 
             // GameOps is owed one `MatchFinished` per play-through (D-CMP-12,

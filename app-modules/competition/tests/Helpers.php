@@ -597,6 +597,7 @@ function serverResultPending(CompetitionMatch $match): ?MatchResultReport
     return MatchResultReport::withoutBrandScope()
         ->where('competition_match_id', $match->id)
         ->where('source', ReportSource::GameServer->value)
+        ->whereNull('superseded_at')
         ->first();
 }
 
