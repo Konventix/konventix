@@ -11,6 +11,7 @@ use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\Actor;
@@ -77,7 +78,17 @@ final class ReturnOrderStock implements AuthorizesRows, AuthorizingAction
                     action: self::AUDIT_HANDLED,
                     subjectId: (string) $locked->getKey(),
                     brandId: $locked->brand_id,
-                    context: ['stock_note' => $locked->stock_note],
+                    context: [
+                        'stock_note' => $locked->stock_note,
+                        'remaining_lines' => OrderLine::withoutBrandScope()
+                            ->where('order_id', $locked->getKey())
+                            ->where('settles_kind', 'product')
+                            ->whereColumn('quantity', '>', 'stock_released')
+                            ->orderBy('position')
+                            ->get()
+                            ->map(static fn (OrderLine $line): string => $line->getKey().' x'.($line->quantity - $line->stock_released))
+                            ->implode(', '),
+                    ],
                     actorUserId: $actorUserId,
                 );
                 $locked->forceFill(['stock_note' => null])->save();

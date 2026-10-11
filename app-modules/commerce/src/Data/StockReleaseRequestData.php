@@ -23,12 +23,12 @@ use Spatie\LaravelData\Data;
 final class StockReleaseRequestData extends Data
 {
     public function __construct(
-        /** @var list<StockReleaseSelectionData> */
+        /** @var list<StockReleaseSelectionData>|null */
         #[Nullable, ArrayType, Max(100), DataCollectionOf(StockReleaseSelectionData::class)]
-        public readonly array $stockReleases = [],
+        public readonly ?array $stockReleases = [],
 
         #[Nullable, BooleanType]
-        public readonly bool $handedOut = false,
+        public readonly ?bool $handedOut = false,
     ) {}
 
     /**
@@ -36,6 +36,6 @@ final class StockReleaseRequestData extends Data
      */
     public function selection(): array
     {
-        return $this->stockReleases;
+        return $this->stockReleases ?? [];
     }
 }

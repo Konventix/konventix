@@ -685,7 +685,7 @@ class OrderAdminController
         $model = $dispatcher->query(OrdersToRefundQuery::class, $scope->brandIds())->findOrFail($order);
 
         try {
-            $dispatcher->dispatch(ReturnOrderStock::class, $model, $data->selection(), $data->handedOut, (string) $request->user()->getAuthIdentifier());
+            $dispatcher->dispatch(ReturnOrderStock::class, $model, $data->selection(), $data->handedOut === true, (string) $request->user()->getAuthIdentifier());
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
