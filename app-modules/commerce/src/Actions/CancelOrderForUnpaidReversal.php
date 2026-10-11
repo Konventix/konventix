@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderLineCancelled;
@@ -15,6 +16,8 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -93,6 +96,13 @@ final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingA
             $creditNote = $this->creditNoteFor($locked);
 
             $locked->forceFill(['status' => OrderStatus::Cancelled])->save();
+
+            // A transfer or door row still awaited goes with the order.
+            Payment::withoutBrandScope()
+                ->where('order_id', $locked->id)
+                ->where('status', PaymentStatus::Pending->value)
+                ->whereIn('provider', SettlementAccount::PERSON_SETTLED_PROVIDERS)
+                ->update(['status' => PaymentStatus::Expired->value]);
 
             $cancelledAt = now();
 

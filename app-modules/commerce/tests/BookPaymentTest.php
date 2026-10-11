@@ -167,6 +167,37 @@ it('records money for a cancelled order as unapplied and leaves the order cancel
     Event::assertNotDispatched(OrderLineSettled::class);
 });
 
+it('refuses the same money twice on a cancelled order but records a different transfer', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $order = deferredCartOrder(['registration'], OrderStatus::Cancelled);
+
+    Event::fake([PaymentUnapplied::class]);
+
+    $post = fn (array $overrides) => $this->actingAs($admin)
+        ->postJson(bookPaymentUrl($order), commerceBookingPayload($order, $overrides));
+
+    $post(['reference' => 'RE-1'])->assertRedirect();
+    $post(['reference' => 'RE-1'])->assertStatus(422)->assertInvalid(['order']);
+    $post(['reference' => 'RE-2'])->assertRedirect();
+    $post([])->assertRedirect();
+    $post([])->assertStatus(422)->assertInvalid(['order']);
+
+    expect(Payment::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(3);
+    Event::assertDispatchedTimes(PaymentUnapplied::class, 3);
+});
+
+it('refuses a malformed amount from a direct dispatch with a domain error', function (): void {
+    $this->withBrand();
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'total_gross' => '100.00']);
+
+    foreach (['1e2', ' 100', '100.', '1,00', '-100.00', '100.001', ''] as $amount) {
+        expect(fn () => commerceBookPayment($order, amount: $amount))->toThrow(RuntimeException::class, 'must equal the order total');
+    }
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Pending);
+});
+
 it('403s the booking without the capability', function (): void {
     [, $admin] = commerceOperator(['platform.access-admin', 'commerce.view-orders']);
     $this->withBrand();

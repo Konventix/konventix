@@ -113,12 +113,20 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
             // is the whole receivable. Decimal strings, never floats.
             $gross = $locked->total_gross;
 
-            if (! is_numeric($amount) || bccomp($amount, $gross, 2) !== 0) {
+            if (! preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || ! is_numeric($amount) || bccomp($amount, $gross, 2) !== 0) {
                 throw new RuntimeException(sprintf(
                     'The amount [%s] must equal the order total [%s] until partial payments exist.',
                     $amount,
                     $gross,
                 ));
+            }
+
+            // The same money twice (a double click) is not a second
+            // transfer: a cancelled order never turns paid, so the status
+            // guard above cannot catch the repeat. A different amount or
+            // reference is a different transfer and is recorded.
+            if ($locked->status === OrderStatus::Cancelled && $this->alreadyRecorded($locked, $reference)) {
+                throw new RuntimeException('A payment with the same amount and reference was already recorded for this order.');
             }
 
             // A cancelled order's deferred rows were expired by the
@@ -170,6 +178,16 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
         }
 
         return $actor->type === ActorType::User ? $actor->id : $actor->onBehalfOfUserId();
+    }
+
+    private function alreadyRecorded(Order $order, ?string $reference): bool
+    {
+        $query = Payment::withoutBrandScope()
+            ->where('order_id', $order->id)
+            ->where('status', PaymentStatus::Succeeded->value)
+            ->where('amount', $order->total_gross);
+
+        return ($reference === null ? $query->whereNull('reference') : $query->where('reference', $reference))->exists();
     }
 
     private function blankToNull(?string $value): ?string
