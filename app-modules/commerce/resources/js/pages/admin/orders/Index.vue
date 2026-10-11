@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { Download } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
@@ -7,15 +7,6 @@ import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
-import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
@@ -26,9 +17,9 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
-import { formatMoney } from '@/lib/money';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
-import { bookPayment, index as ordersIndex } from '@/routes/admin/orders';
+import { index as ordersIndex } from '@/routes/admin/orders';
+import BookPaymentDialog from '../../components/admin/BookPaymentDialog.vue';
 import { orderColumns, reversalColumn } from './columns';
 import type { OrderListRow, OrderRow } from './columns';
 import { canBookPayment } from './reversals';
@@ -136,27 +127,13 @@ const rows = computed<OrderListRow[]>(() =>
     })),
 );
 
-/** The order awaiting "really book this payment?" confirmation. */
+/** The order the booking dialog is open for (#359). */
 const bookingOrder = ref<OrderListRow | null>(null);
-const booking = ref(false);
+const bookingOpen = ref(false);
 
-function confirmBooking(): void {
-    if (bookingOrder.value === null) {
-        return;
-    }
-
-    booking.value = true;
-    router.post(
-        bookPayment(bookingOrder.value.id).url,
-        {},
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                booking.value = false;
-                bookingOrder.value = null;
-            },
-        },
-    );
+function openBooking(row: OrderListRow): void {
+    bookingOrder.value = row;
+    bookingOpen.value = true;
 }
 
 /**
@@ -191,7 +168,7 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
                       {
                           label: trans('Book payment'),
                           inline: true,
-                          onSelect: () => (bookingOrder.value = row),
+                          onSelect: () => openBooking(row),
                       },
                   ]
                 : []),
@@ -240,46 +217,10 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
             @update:page="setPage"
         />
 
-        <Dialog
-            :open="bookingOrder !== null"
-            @update:open="(value) => !value && (bookingOrder = null)"
-        >
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ $t('Book manual payment') }}</DialogTitle>
-                    <DialogDescription>
-                        {{ $t('Mark as paid by bank transfer:') }}
-                        <span class="font-medium">{{
-                            bookingOrder?.invoice?.number ?? bookingOrder?.id
-                        }}</span>
-                        ({{
-                            bookingOrder
-                                ? formatMoney(
-                                      bookingOrder.totalGross,
-                                      bookingOrder.currency,
-                                  )
-                                : ''
-                        }}).
-                        {{
-                            $t(
-                                'Registration will be notified and an on-payment confirmation completes immediately.',
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                    <Button
-                        variant="secondary"
-                        :disabled="booking"
-                        @click="bookingOrder = null"
-                    >
-                        {{ $t('Cancel') }}
-                    </Button>
-                    <Button :disabled="booking" @click="confirmBooking">
-                        {{ $t('Book payment') }}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <BookPaymentDialog
+            v-model:open="bookingOpen"
+            :order="bookingOrder"
+            :label="bookingOrder?.invoice?.number ?? bookingOrder?.id"
+        />
     </div>
 </template>

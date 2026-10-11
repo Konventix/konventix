@@ -68,7 +68,7 @@ final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingA
 
     public static function capability(): BackedEnum
     {
-        return Permission::BookManualPayment;
+        return Permission::BookPayment;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool

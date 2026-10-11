@@ -29,6 +29,8 @@ export type OrderRow = {
     provider: string | null;
     /** #295: the predecessor system a hand-copied order was paid in. */
     legacySource: string | null;
+    /** Today in the brand's own calendar — the booking dialog's default day (#359). */
+    brandToday: string;
     reversals: OrderReversal[];
     unappliedPayment: UnappliedPayment | null;
     paidAt: string | null;

@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Database\Seeders\Demo;
 
 use Illuminate\Support\Collection;
-use Konventix\Commerce\Actions\BookManualPayment;
+use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Actions\RaiseDunningLevel;
 use Konventix\Commerce\Actions\SaveProduct;
 use Konventix\Commerce\Data\ProductVariantData;
 use Konventix\Commerce\Data\SaveProductData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Models\BookkeepingSettings;
@@ -50,7 +51,7 @@ final class DemoCommerceSeeder
 {
     public function __construct(
         private readonly SubmitRegistration $submit,
-        private readonly BookManualPayment $bookPayment,
+        private readonly BookPayment $bookPayment,
         private readonly IssueCreditNote $issueCreditNote,
         private readonly RaiseDunningLevel $raiseDunning,
         private readonly SaveProduct $saveProduct,
@@ -211,7 +212,7 @@ final class DemoCommerceSeeder
                         ->first();
 
                     if ($order !== null) {
-                        $this->bookPayment->handle($order);
+                        $this->bookPayment->handle($order, PaymentMethod::BankTransfer, (string) $order->total_gross, now());
                     }
                 }
             });

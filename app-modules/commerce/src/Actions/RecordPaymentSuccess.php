@@ -32,13 +32,13 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * All reads escape BrandScope explicitly (ADR-0010): this runs on the
  * stateless api surface, where no brand is resolved from the host.
  *
- * Dispatched as a named system actor by the webhooks and the reconciliation sweep (ADR-0015); BookManualPayment, the expiry sweeps, the deferred-settlement booking and PlaceOrderFromCart (a €0 order's `none` payment) call handle() from inside their own Action.
+ * Dispatched as a named system actor by the webhooks and the reconciliation sweep (ADR-0015); BookPayment, the expiry sweeps, the deferred-settlement booking and PlaceOrderFromCart (a €0 order's `none` payment) call handle() from inside their own Action.
  */
 final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
 {
     public static function capability(): BackedEnum
     {
-        return Permission::BookManualPayment;
+        return Permission::BookPayment;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
@@ -60,7 +60,9 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
 
             $locked->forceFill([
                 'status' => PaymentStatus::Succeeded,
-                'received_at' => now(),
+                // A booking by a person (BookPayment) states when the money
+                // arrived; every PSP success is "now".
+                'received_at' => $locked->received_at ?? now(),
                 'failure_reason' => null,
                 'failed_at' => null,
             ])->save();

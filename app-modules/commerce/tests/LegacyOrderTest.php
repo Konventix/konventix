@@ -206,7 +206,7 @@ it('422s booking a manual payment on a legacy order', function (): void {
     // The legacy reason, not "not pending": the order *is* paid, and the
     // operator should read why nothing can be booked against it.
     $this->actingAs($admin)
-        ->postJson("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->postJson("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertStatus(422)
         ->assertInvalid(['order' => 'settled outside this instance (eventula); nothing can be booked against it']);
 

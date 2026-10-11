@@ -72,7 +72,7 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
 
     public static function capability(): BackedEnum
     {
-        return Permission::BookManualPayment;
+        return Permission::BookPayment;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool

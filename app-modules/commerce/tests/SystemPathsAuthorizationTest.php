@@ -457,7 +457,7 @@ it('lets a person with the matching capability send the three mails inside a res
         'billing_party' => $invoice->billing_party,
         'seller' => $invoice->seller,
     ]);
-    systemPathsAdmin($brand, [CommercePermission::IssueInvoices, CommercePermission::IssueCreditNotes, CommercePermission::BookManualPayment]);
+    systemPathsAdmin($brand, [CommercePermission::IssueInvoices, CommercePermission::IssueCreditNotes, CommercePermission::BookPayment]);
     Log::spy();
     $dispatcher = app(ActionDispatcher::class);
 

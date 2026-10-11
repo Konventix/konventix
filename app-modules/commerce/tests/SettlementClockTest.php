@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Actions\ExpireCarts;
 use Konventix\Commerce\Actions\ExpireRegistrationOrders;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
@@ -267,7 +266,7 @@ it('books a backfilled manual row through the one success path and expires an ol
     $transfer->forceFill(['created_at' => now()->subHour()])->save();
     $manual = deferredPendingPayment($order, SettlementAccount::PROVIDER_MANUAL);
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and($manual->refresh()->status)->toBe(PaymentStatus::Succeeded)
@@ -281,7 +280,7 @@ it('books a backfilled manual row on its own', function (): void {
     $migration = require base_path('app-modules/commerce/database/migrations/2026_10_08_200000_record_the_settlement_route_of_orders_waiting_for_a_person.php');
     $migration->up();
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 
     $row = Payment::withoutBrandScope()->where('order_id', $order->id)->firstOrFail();
 

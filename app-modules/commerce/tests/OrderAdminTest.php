@@ -96,7 +96,7 @@ it('books a manual payment, emitting OrderPaid', function (): void {
     Event::fake([OrderPaid::class]);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertRedirect();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
@@ -114,7 +114,7 @@ it('403s payment booking without the book-manual-payment capability', function (
     $order = Order::factory()->create(['status' => OrderStatus::Pending]);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertForbidden();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
@@ -763,7 +763,7 @@ it('books a manual payment on a payment_reversed order, the way the console now 
     Event::fake([OrderPaid::class]);
 
     $this->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertRedirect();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);

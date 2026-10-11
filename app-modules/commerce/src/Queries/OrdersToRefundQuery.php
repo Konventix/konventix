@@ -13,7 +13,7 @@ use Konventix\Platform\Authorization\Query;
 
 /**
  * The orders a person may refund: `OrdersQuery`'s rows under `IssueRefunds`,
- * deliberately not `BookManualPayment` — taking money in and giving it back
+ * deliberately not `BookPayment` — taking money in and giving it back
  * are different decisions (ADR-0013).
  *
  * Argument `[0]` is the list of brand ULIDs (the console passes

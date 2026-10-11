@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
@@ -408,4 +410,32 @@ function commerceAssertDenied(string $action, mixed ...$arguments): void
     expect($audit)->not->toBeNull()
         ->and($audit->actor_type)->toBe('user')
         ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+}
+
+/**
+ * Books the order's full gross by bank transfer through `BookPayment`
+ * (#359), the way the old amount-less `BookManualPayment::handle($order)`
+ * did — for tests that need an order paid by a booking, not for the
+ * booking's own rules.
+ */
+function commerceBookPayment(Order $order, PaymentMethod $method = PaymentMethod::BankTransfer, ?string $amount = null): Order
+{
+    return app(BookPayment::class)->handle($order, $method, $amount ?? (string) $order->total_gross, now());
+}
+
+/**
+ * The booking dialog's fields for an order (#359): by transfer, the full
+ * gross, received today — what the console posts when nothing is edited.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function commerceBookingPayload(Order $order, array $overrides = []): array
+{
+    return [
+        'method' => 'bank_transfer',
+        'amount' => (string) $order->total_gross,
+        'receivedOn' => now()->toDateString(),
+        ...$overrides,
+    ];
 }

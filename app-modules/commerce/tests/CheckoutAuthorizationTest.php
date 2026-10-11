@@ -69,7 +69,7 @@ final class CheckoutAuthorizationTestFakeStripe implements StripeApi
 
 /**
  * A pending registration order owed by `$payerUserId` — null for the
- * manually booked one (`BookManualPayment` leaves the column empty, since
+ * manually booked one (`BookPayment` leaves the column empty, since
  * nobody paid for it online).
  *
  * @return array{0: string, 1: Order, 2: SettlementAccount}
@@ -129,7 +129,7 @@ it('refuses another signed-in user a checkout start on an order they do not owe 
 });
 
 it('refuses every signed-in user an order that names no payer (#185)', function (): void {
-    // A manual booking (`BookManualPayment`) leaves `payer_user_id` empty:
+    // A manual booking (`BookPayment`) leaves `payer_user_id` empty:
     // it was settled by hand and has no business being paid online.
     $this->withBrand();
     [$registrationId, $order, $account] = checkoutAuthOrder(null);

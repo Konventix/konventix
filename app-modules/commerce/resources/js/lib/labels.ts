@@ -187,3 +187,20 @@ export function myCouponCodeStatusLabel(status: string): string {
 
     return labels[status] ?? status;
 }
+
+/**
+ * How booked money reached the operator (#359) — `PaymentMethod`'s wire
+ * values. The enum is inbound only (the booking dialog posts it), so no
+ * generated type carries it; the server validates the value.
+ */
+export type PaymentMethod =
+    'bank_transfer' | 'cash' | 'card_terminal' | 'other';
+
+export function paymentMethodLabels(): Record<PaymentMethod, string> {
+    return {
+        bank_transfer: trans('Bank transfer'),
+        cash: trans('Cash'),
+        card_terminal: trans('Card terminal (SumUp)'),
+        other: trans('Other'),
+    };
+}

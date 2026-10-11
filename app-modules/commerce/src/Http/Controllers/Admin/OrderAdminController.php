@@ -12,12 +12,13 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
-use Konventix\Commerce\Actions\BookManualPayment;
+use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\CancelUnpaidOrder;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
+use Konventix\Commerce\Data\BookPaymentData;
 use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
@@ -46,6 +47,7 @@ use Konventix\Commerce\Queries\OrdersQuery;
 use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
+use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -65,7 +67,7 @@ use RuntimeException;
  * `withoutBrandScope()` escape hatch deliberately.
  *
  * Dispatcher-only (ADR-0015, spec Part D): reads go through the Queries of
- * `Konventix\Commerce\Queries`, writes through `BookManualPayment`,
+ * `Konventix\Commerce\Queries`, writes through `BookPayment`,
  * `AddBillingAddressToOrder`, `CancelOrderForUnpaidReversal` and `RefundOrder`,
  * whose capability and row rule the dispatcher checks. Each write finds its
  * order through the Query that carries the write's own capability, so the 403
@@ -76,7 +78,7 @@ class OrderAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window): Response
     {
         $brandIds = $scope->brandIds();
         // The Query first: it is the capability check, so a person without
@@ -153,8 +155,11 @@ class OrderAdminController
             ->unique('order_id')
             ->keyBy('order_id');
 
+        // The booking dialog's default received day, per brand (#359).
+        $todayByBrand = [];
+
         return Inertia::render('admin/orders/Index', [
-            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $reversalsByOrder, $unappliedByOrder): array {
+            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand): array {
                 /** @var Invoice|null $invoice */
                 $invoice = $invoices->get($order->id);
 
@@ -186,6 +191,7 @@ class OrderAdminController
                     // #295: a sale copied in from Eventula, so the list can
                     // badge it; null for every order this instance sold.
                     'legacySource' => $order->legacy_source,
+                    'brandToday' => $todayByBrand[$order->brand_id] ??= $window->brandToday($order->brand_id),
                     'invoice' => $invoice === null ? null : [
                         'id' => $invoice->getKey(),
                         'number' => $invoice->invoice_number,
@@ -218,7 +224,7 @@ class OrderAdminController
      * One order end to end: lines, invoice, payment attempts and credit
      * notes. Every related read is its own Query, scoped to the console's brands.
      */
-    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
+    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window): Response
     {
         $brandIds = $scope->brandIds();
 
@@ -274,6 +280,8 @@ class OrderAdminController
                 'totalGross' => $model->total_gross,
                 'taxTreatment' => $model->tax_treatment->value,
                 'provider' => $provider,
+                // The booking dialog's default received day (#359).
+                'brandToday' => $window->brandToday($model->brand_id),
                 'paidAt' => $model->paid_at?->toIso8601String(),
                 'createdAt' => $model->created_at?->toIso8601String(),
                 // #295: where a sale copied in by hand was really settled,
@@ -428,25 +436,56 @@ class OrderAdminController
     }
 
     /**
-     * Book a manual payment — an organizer marking a bank transfer as
-     * received (SPEC.md "Owns"). Deliberately a separate capability from
-     * order viewing (ADR-0013).
+     * Book a payment — an organizer marking a bank transfer as received, or
+     * money taken at the door (SPEC.md "Owns", #359): method, amount,
+     * received day, reference and note. Deliberately a separate capability
+     * from order viewing (ADR-0013).
      */
-    public function bookPayment(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
-    {
+    public function bookPayment(
+        string $order,
+        BookPaymentData $data,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
+        PaymentWindow $window,
+    ): RedirectResponse {
         /** @var Order $model */
         $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
 
-        // The Action's refusals — not pending, or settled outside this
-        // instance (#295) — become a form error rather than a 500, the
-        // shape `cancelReversed()` uses.
-        try {
-            $dispatcher->dispatch(BookManualPayment::class, $model);
-        } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        $wasCancelled = $model->status === OrderStatus::Cancelled;
+
+        $receivedAt = $window->receivedAtOn($model->brand_id, $data->receivedOn);
+
+        if ($receivedAt === null) {
+            throw ValidationException::withMessages([
+                'receivedOn' => __('Enter a date that is not in the future.'),
+            ]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Payment booked.')]);
+        // The Action's refusals — wrong status, another amount than the
+        // order's, or settled outside this instance (#295) — become a form
+        // error rather than a 500, the shape `cancelReversed()` uses.
+        try {
+            $dispatcher->dispatch(
+                BookPayment::class,
+                $model,
+                $data->method,
+                $data->amount,
+                $receivedAt,
+                $data->reference,
+                $data->note,
+            );
+        } catch (RuntimeException $e) {
+            $field = str_contains($e->getMessage(), 'The amount [') ? 'amount' : 'order';
+
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $wasCancelled
+                ? __('Payment recorded. The order stays cancelled; decide about the money on the order page.')
+                : __('Payment booked.'),
+        ]);
 
         // Back to wherever the booking happened — index dialog or detail page.
         return back();
@@ -459,7 +498,7 @@ class OrderAdminController
      * is immutable (ADR-0031), issues the Rechnung right here rather than
      * waiting for a replay of `OrderPaid` that will never come for an order
      * that has already settled. Gated on `IssueInvoices`, not
-     * `ViewOrders`/`BookManualPayment`: submitting this form is what
+     * `ViewOrders`/`BookPayment`: submitting this form is what
      * actually produces the invoice for an already-paid order, the same
      * capability that names issuance everywhere else in this module.
      *
@@ -561,7 +600,7 @@ class OrderAdminController
      * note cannot be corrected afterwards (ADR-0031), so a document nobody
      * asked for is worse than a refusal.
      *
-     * Its own capability, deliberately not `BookManualPayment`: taking
+     * Its own capability, deliberately not `BookPayment`: taking
      * money in and giving it back are different decisions (ADR-0013,
      * SPEC.md "Capabilities").
      *

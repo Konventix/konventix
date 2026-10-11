@@ -30,7 +30,7 @@ final class RecordPaymentFailure implements AuthorizesRows, AuthorizingAction
 {
     public static function capability(): BackedEnum
     {
-        return Permission::BookManualPayment;
+        return Permission::BookPayment;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool

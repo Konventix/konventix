@@ -36,15 +36,23 @@ export function reversalKindLabel(
  * Whether the console still offers to book a payment by hand — a bank
  * transfer the organizer received, or money taken at the door (ADR-0018).
  *
+ * `cancelled` is offered too (#359, ADR-0057 point 9): a transfer that
+ * arrives after the order was called off is recorded as unapplied payment
+ * and the order stays cancelled.
+ *
  * `payment_reversed` belongs here beside `pending` (ADR-0057 point 3): the
- * sale stands and the amount is owed again, and `BookManualPayment` settles
+ * sale stands and the amount is owed again, and `BookPayment` settles
  * that status exactly as it settles a pending one. Deliberately not a
  * `!paidAt` test — `RecordPaymentReversal` keeps `paid_at` on purpose (the
  * order *was* paid), so that test hid the button for every reversed order
  * and left the manual repayment path unreachable in the console.
  */
 export function canBookPayment(status: string): boolean {
-    return status === 'pending' || status === 'payment_reversed';
+    return (
+        status === 'pending' ||
+        status === 'payment_reversed' ||
+        status === 'cancelled'
+    );
 }
 
 /**

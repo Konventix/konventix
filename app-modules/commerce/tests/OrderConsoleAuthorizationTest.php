@@ -5,12 +5,13 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Event;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
-use Konventix\Commerce\Actions\BookManualPayment;
+use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
@@ -122,11 +123,11 @@ function orderConsoleSeed(Brand $brand): array
     return compact('order', 'line', 'invoice', 'payment', 'reversal', 'note', 'noteLine');
 }
 
-it('refuses BookManualPayment without the capability, audited', function (): void {
+it('refuses BookPayment without the capability, audited', function (): void {
     $this->withBrand();
     $order = Order::factory()->create(['status' => OrderStatus::Pending]);
 
-    commerceAssertDenied(BookManualPayment::class, $order);
+    commerceAssertDenied(BookPayment::class, $order);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
 });
@@ -168,7 +169,7 @@ it('lets a console person book a manual payment inside a resolved scope', functi
 
     Event::fake([OrderPaid::class]);
 
-    app(ActionDispatcher::class)->dispatch(BookManualPayment::class, $order);
+    app(ActionDispatcher::class)->dispatch(BookPayment::class, $order, PaymentMethod::BankTransfer, (string) $order->total_gross, now());
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);
     Event::assertDispatched(OrderPaid::class, fn (OrderPaid $event): bool => $event->orderId === $order->id);
@@ -236,7 +237,7 @@ it('refuses a person who holds the capability when no console scope is resolved'
     $order = Order::factory()->create(['status' => OrderStatus::Pending]);
     orderConsoleSignIn($operator, $admin, resolveScope: false);
 
-    expect(fn () => app(ActionDispatcher::class)->dispatch(BookManualPayment::class, $order))
+    expect(fn () => app(ActionDispatcher::class)->dispatch(BookPayment::class, $order, PaymentMethod::BankTransfer, (string) $order->total_gross, now()))
         ->toThrow(AuthorizationDenied::class);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
@@ -250,7 +251,7 @@ it('answers 404 for an order of a brand outside the resolved scope', function ()
     $order = Order::factory()->create(['status' => OrderStatus::Pending]);
     orderConsoleSignIn($operator, $admin);
 
-    expect(fn () => app(ActionDispatcher::class)->dispatch(BookManualPayment::class, $order))
+    expect(fn () => app(ActionDispatcher::class)->dispatch(BookPayment::class, $order, PaymentMethod::BankTransfer, (string) $order->total_gross, now()))
         ->toThrow(ModelNotFoundException::class);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
@@ -262,14 +263,14 @@ it('lets a system actor through the row rule', function (): void {
 
     Event::fake([OrderPaid::class]);
 
-    app(ActionDispatcher::class)->as(Actor::system('commerce:test'))->dispatch(BookManualPayment::class, $order);
+    app(ActionDispatcher::class)->as(Actor::system('commerce:test'))->dispatch(BookPayment::class, $order, PaymentMethod::BankTransfer, (string) $order->total_gross, now());
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);
 });
 
 it('names on every Query the capability the controller\'s gate named before', function (): void {
     expect(OrdersQuery::capability())->toBe(Permission::ViewOrders)
-        ->and(OrdersToBookQuery::capability())->toBe(Permission::BookManualPayment)
+        ->and(OrdersToBookQuery::capability())->toBe(Permission::BookPayment)
         ->and(OrdersToInvoiceQuery::capability())->toBe(Permission::IssueInvoices)
         ->and(OrdersToRefundQuery::capability())->toBe(Permission::IssueRefunds)
         ->and(OrderInvoicesQuery::capability())->toBe(Permission::ViewOrders)
@@ -369,10 +370,10 @@ it('keeps a brand console user to their own brand when booking a payment (Review
     $dispatcher = app(ActionDispatcher::class);
 
     Event::fake([OrderPaid::class]);
-    $dispatcher->dispatch(BookManualPayment::class, $order);
+    $dispatcher->dispatch(BookPayment::class, $order, PaymentMethod::BankTransfer, (string) $order->total_gross, now());
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
-        ->and(fn () => $dispatcher->dispatch(BookManualPayment::class, $siblingOrder))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $dispatcher->dispatch(BookPayment::class, $siblingOrder, PaymentMethod::BankTransfer, (string) $siblingOrder->total_gross, now()))->toThrow(ModelNotFoundException::class)
         ->and($siblingOrder->refresh()->status)->toBe(OrderStatus::Pending);
 });
 

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
-use Konventix\Commerce\Actions\BookManualPayment;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Events\OrderLineSettled;
@@ -52,7 +51,7 @@ function deferredBookingRegistration(): Registration
 function deferredBookingPost(object $test, mixed $admin, Order $order): void
 {
     $test->actingAs($admin)
-        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment")
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/payment", commerceBookingPayload($order))
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 }
@@ -113,7 +112,7 @@ it('books a bank-transfer direct order and leaves no pending deferred row behind
         && $e->settlementMethod === 'bank_transfer');
 });
 
-it('books an order without a deferred row through the manual adapter, as before', function (): void {
+it('books an order without a deferred row on a new manual row', function (): void {
     [, $admin] = commerceOperator();
     $this->withBrand();
     $order = deferredCartOrder(['registration']);
@@ -179,7 +178,7 @@ it('confirms the registration of a bank-transfer cart order the console books', 
     $account = SettlementAccount::factory()->bankTransfer()->create();
     deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 
     $registration->refresh();
     expect($order->fresh()->status)->toBe(OrderStatus::Paid)
@@ -195,7 +194,7 @@ it('emits one OrderLineSettled per cart line when the console books a bank-trans
     deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, SettlementAccount::factory()->bankTransfer()->create());
     Event::fake([OrderLineSettled::class]);
 
-    app(BookManualPayment::class)->handle($order);
+    commerceBookPayment($order);
 
     Event::assertDispatchedTimes(OrderLineSettled::class, 1);
     Event::assertDispatched(OrderLineSettled::class, fn (OrderLineSettled $event): bool => $event->orderId === $order->id

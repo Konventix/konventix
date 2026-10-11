@@ -11,7 +11,7 @@ use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
  * "Capabilities"). This is the source of truth for what Commerce can grant;
  * role → permission assignment is per-brand data, not code.
  *
- * `BookManualPayment` and `ManageSettlementAccount` are deliberately separate
+ * `BookPayment` and `ManageSettlementAccount` are deliberately separate
  * cases: one is day-to-day treasury work, the other changes where a brand's
  * money goes (SPEC.md "Capabilities").
  *
@@ -30,7 +30,7 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ViewInvoices = 'commerce.view-invoices';
     case IssueInvoices = 'commerce.issue-invoices';
     case CancelInvoices = 'commerce.cancel-invoices';
-    case BookManualPayment = 'commerce.book-manual-payment';
+    case BookPayment = 'commerce.book-manual-payment';
     case IssueRefunds = 'commerce.issue-refunds';
     case IssueCreditNotes = 'commerce.issue-credit-notes';
     case RunDunning = 'commerce.run-dunning';

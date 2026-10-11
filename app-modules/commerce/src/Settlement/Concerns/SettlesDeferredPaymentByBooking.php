@@ -23,7 +23,7 @@ use RuntimeException;
  * check, not an input: a booking that names another amount is refused
  * rather than settled as if it matched. The settlement method is the
  * row's provider, which is this adapter's by construction. The console's booking today is
- * `BookManualPayment`, which hands the row to `RecordPaymentSuccess`
+ * `BookPayment`, which hands the row to `RecordPaymentSuccess`
  * directly (final review C1/M5, #357); #359's `BookPayment` takes over.
  */
 trait SettlesDeferredPaymentByBooking

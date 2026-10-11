@@ -29,10 +29,10 @@ import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import {
     billingAddress,
-    bookPayment,
     cancelReversed,
     cancelUnpaid,
 } from '@/routes/admin/orders';
+import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
 import {
     legacySourceLabel,
@@ -73,6 +73,8 @@ type Props = {
         totalGross: string;
         taxTreatment: string;
         provider: string | null;
+        /** Today in the brand's own calendar — the booking dialog's default day (#359). */
+        brandToday: string;
         paidAt: string | null;
         createdAt: string | null;
         /** #4: §14 Abs. 4 UStG applies above GermanVat's small-amount ceiling. */
@@ -176,9 +178,7 @@ function paymentVariant(
         : 'secondary';
 }
 
-function submitBookPayment(): void {
-    router.post(bookPayment(props.order.id).url, {}, { preserveScroll: true });
-}
+const bookOpen = ref(false);
 
 /**
  * #4: the retrofit for an order the small-amount threshold caught with no
@@ -321,10 +321,14 @@ const refundOpen = ref(false);
             <Button
                 v-if="!order.legacy && canBookPayment(order.status)"
                 variant="outline"
-                @click="submitBookPayment"
+                @click="bookOpen = true"
             >
                 <Landmark class="size-4" />
-                {{ $t('Book bank transfer') }}
+                {{
+                    order.status === 'cancelled'
+                        ? $t('Record received payment')
+                        : $t('Book payment')
+                }}
             </Button>
             <Button
                 v-if="canRefund"
@@ -381,6 +385,12 @@ const refundOpen = ref(false);
              `OrderRefunded`, a cart order's registration lines through
              `OrderLineCancelled`. A partial one releases nothing and leaves
              the order `paid`. -->
+        <BookPaymentDialog
+            v-model:open="bookOpen"
+            :order="order"
+            :label="invoice?.number"
+        />
+
         <OrderRefundDialog
             v-model:open="refundOpen"
             :order="order"
