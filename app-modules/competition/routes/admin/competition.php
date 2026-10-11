@@ -27,6 +27,7 @@ use Konventix\Competition\Http\Controllers\Admin\BoardPauseController;
 use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
+use Konventix\Competition\Http\Controllers\Admin\CompetitionChoicesController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionPrizesController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
 use Konventix\Competition\Http\Controllers\Admin\DeskInboxController;
@@ -56,6 +57,11 @@ Route::post('/competition-stages/{stage}/call-to-play', [BoardCallController::cl
 Route::post('/competition-pauses', [BoardPauseController::class, 'store'])->name('admin.competition-pauses.store');
 Route::put('/competition-pauses/{pause}', [BoardPauseController::class, 'update'])->name('admin.competition-pauses.update');
 Route::delete('/competition-pauses/{pause}', [BoardPauseController::class, 'destroy'])->name('admin.competition-pauses.destroy');
+
+// The "Competition prizes" block editor's competition list (JSON, competition
+// sponsors and prizes design §5): its own capability check — page editors may
+// ask as well as competition viewers.
+Route::get('/competitions/choices', CompetitionChoicesController::class)->name('admin.competitions.choices');
 
 // Competitions (design §9) and their lifecycle (§4).
 Route::get('/competitions', [CompetitionAdminController::class, 'index'])->name('admin.competitions.index');

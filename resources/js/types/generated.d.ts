@@ -1403,6 +1403,12 @@ declare namespace Konventix {
                 readonly winner: boolean;
                 readonly awaiting: boolean;
             };
+            export type CompetitionChoiceData = {
+                readonly id: string;
+                readonly name: string;
+                readonly eventName: string | null;
+                readonly status: string;
+            };
             export type CompetitionData = {
                 readonly eventId: string;
                 readonly disciplineId: string;
@@ -1881,6 +1887,20 @@ declare namespace Konventix {
                 readonly stages: Konventix.Competition.Data.DeskStageData[];
                 readonly serverResults: Konventix.Competition.Data.DeskServerResultData[];
             };
+            namespace Blocks {
+                export type CompetitionPrizesBlockData = {
+                    readonly competitionId: string;
+                    readonly heading: string | null;
+                    readonly showSponsors: boolean;
+                };
+                export type CompetitionPrizesBlockResolvedData = {
+                    readonly heading: string | null;
+                    readonly competitionName: string | null;
+                    readonly competitionUrl: string | null;
+                    readonly prizes: Konventix.Competition.Data.PrizeData[];
+                    readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                };
+            }
         }
         namespace Enums {
             export type BlockStatus =

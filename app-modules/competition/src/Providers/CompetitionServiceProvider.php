@@ -22,6 +22,7 @@ use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Community\Events\RoomActivityPinged;
+use Konventix\Competition\Blocks\CompetitionPrizesBlock;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
@@ -122,6 +123,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -184,6 +186,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 Permission::ManageSchedule,
             ),
         ];
+    }
+
+    /**
+     * The "Competition prizes" page block (competition sponsors and prizes
+     * design §5), contributed to Platform's registry like Sponsoring's
+     * blocks. Platform owns pages, storage and rendering; its gate hides the
+     * block wherever `competition` is off.
+     */
+    protected function registerBlockTypes(): void
+    {
+        $this->app->make(BlockRegistry::class)->register(new CompetitionPrizesBlock);
     }
 
     /**
