@@ -12,6 +12,8 @@ use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\CartCheckedOut;
+use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
 use Konventix\Commerce\Models\CartLine;
@@ -208,6 +210,7 @@ it('ignores removed lines when it decides a cart is shop products only', functio
 });
 
 it('checks a cart out on site: order placed, pending on_site payment, payer sent to the order', function (): void {
+    Event::fake([CartCheckedOut::class, OrderPlaced::class, OrderSettlementDeferred::class]);
     $brand = deferredCheckoutBrand();
     $user = User::factory()->create();
     $account = SettlementAccount::factory()->onSite()->create();
@@ -220,6 +223,15 @@ it('checks a cart out on site: order placed, pending on_site payment, payer sent
     expect($redirect->url)->toBe(route('commerce.mine.show', ['order' => $order->id]))
         ->and($order->pendingDeferredPayment()?->provider)->toBe('on_site')
         ->and($cart->fresh()->status)->toBe(CartStatus::CheckedOut);
+
+    // The cart path says it once each way: checked out, placed, deferred.
+    Event::assertDispatchedTimes(CartCheckedOut::class, 1);
+    Event::assertDispatchedTimes(OrderPlaced::class, 1);
+    Event::assertDispatchedTimes(OrderSettlementDeferred::class, 1);
+    Event::assertDispatched(OrderSettlementDeferred::class, fn (OrderSettlementDeferred $event): bool => $event->orderId === $order->id
+        && $event->provider === SettlementAccount::PROVIDER_ON_SITE
+        && $event->settlesType === 'cart'
+        && $event->settlesId === $cart->id);
 });
 
 it('refuses on_site for a cart of shop products only before any order exists', function (): void {
@@ -229,9 +241,15 @@ it('refuses on_site for a cart of shop products only before any order exists', f
     $cart = app(OpenCart::class)->handle($brand->getKey(), (string) $user->getKey());
     CartLine::factory()->forCart($cart)->create(['kind' => CartLineKind::Product]);
 
+    Event::fake([CartCheckedOut::class, OrderPlaced::class, OrderSettlementDeferred::class]);
+
+    // The refusal says which account and brand were not offered.
     expect(fn () => app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user)))
-        ->toThrow(CartCheckoutRefusedException::class);
+        ->toThrow(CartCheckoutRefusedException::class, "Settlement account [{$account->id}] is not offered for brand [{$brand->getKey()}].");
     expect(Order::query()->where('settles_type', 'cart')->where('settles_id', $cart->id)->exists())->toBeFalse();
+    Event::assertNotDispatched(CartCheckedOut::class);
+    Event::assertNotDispatched(OrderPlaced::class);
+    Event::assertNotDispatched(OrderSettlementDeferred::class);
 });
 
 it('still offers nothing for the manual provider', function (): void {
@@ -332,4 +350,48 @@ it('walks choose, confirm and start with a deferred account on a brand offering 
     expect($order->fresh()->pendingDeferredPayment()?->provider)->toBe('bank_transfer')
         ->and(Payment::query()->where('order_id', $order->id)->count())->toBe(1);
     Event::assertDispatched(OrderSettlementDeferred::class);
+});
+
+/**
+ * #373: a hosted payment running is not a deferred one — both pay pages
+ * hand the Vue notice null props, so it renders nothing and the page keeps
+ * its "waiting for the provider" wording.
+ */
+it('hands both pay pages null deferred props while a hosted payment is running', function (): void {
+    $this->withBrand();
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    SettlementAccount::factory()->bankTransfer()->create();
+    [$payer, $order, $registrationId] = deferredCheckoutRegistrationOrder();
+    Payment::factory()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_MOLLIE,
+        'status' => PaymentStatus::Pending,
+        'external_id' => 'tr_running',
+    ]);
+    $order->forceFill(['settlement_due_on' => '2026-10-05'])->save();
+
+    $this->actingAs($payer)
+        ->get('/pay/registration/'.$registrationId)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Show')
+            ->where('awaitingSettlementVia', null)
+            ->where('settlementDueOn', null));
+
+    $cartOrder = deferredCartOrder(['registration']);
+    $cartOrder->forceFill(['payer_user_id' => $payer->getKey()])->save();
+    Payment::factory()->create([
+        'order_id' => $cartOrder->id,
+        'provider' => SettlementAccount::PROVIDER_MOLLIE,
+        'status' => PaymentStatus::Pending,
+        'external_id' => 'tr_running_cart',
+    ]);
+
+    $this->actingAs($payer)
+        ->get('/pay/order/'.$cartOrder->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('pay/Order')
+            ->where('awaitingSettlementVia', null)
+            ->where('settlementDueOn', null));
 });

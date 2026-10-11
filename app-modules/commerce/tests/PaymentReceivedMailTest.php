@@ -145,6 +145,47 @@ it('sends no payment-received mail for an order that never had an open invoice',
         ->and(receivedMailPushed('commerce.payment-received'))->toBe(0);
 })->with(['stripe', 'on_site']);
 
+it('issues one paid invoice for a transfer booked without an open invoice, with its invoice-paid mail and no payment-received mail', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+    // The pending row without a start: no placement invoice exists, so the
+    // booking itself issues the Rechnung, already paid.
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+
+    app(SettlementAdapterRegistry::class)->forProvider('bank_transfer')
+        ->markOrderPaid($account->id, $order->fresh(), '119.00', 'EUR', 'bank_transfer');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and(Invoice::query()->where('order_id', $order->id)->sole()->isPaid())->toBeTrue()
+        ->and(receivedMailPushed('commerce.invoice-paid'))->toBe(1)
+        ->and(receivedMailPushed('commerce.payment-received'))->toBe(0);
+});
+
+it('tells the payer the entrance payment settled the transfer invoice after a switch, with no invoice-paid mail', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    $door = SettlementAccount::factory()->onSite()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+    deferredStart('bank_transfer', $transfer, $order);
+    deferredStart('on_site', $door, $order->fresh());
+
+    $this->travelTo(Carbon::parse('2026-10-03 16:00:00'));
+    app(SettlementAdapterRegistry::class)->forProvider('on_site')
+        ->markOrderPaid($door->id, $order->fresh(), '119.00', 'EUR', 'on_site');
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+    $payload = receivedMailSole()->message->payload->toArray();
+
+    expect($invoice->isPaid())->toBeTrue()
+        ->and($invoice->paid_provider)->toBe('on_site')
+        ->and($payload['invoiceNumber'])->toBe($invoice->invoice_number)
+        ->and($payload['receivedOn'])->toBe('03.10.2026')
+        ->and(receivedMailPushed('commerce.invoice-paid'))->toBe(0);
+});
+
 it('confirms a repayment by transfer with the order reference and no invoice number', function (): void {
     $brand = paidInvoiceBrand();
     $payer = orderMailsRecipient($brand->id);

@@ -10,6 +10,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Throwable;
@@ -67,6 +68,10 @@ final class PaymentWindow
     public const int MINUTES = Cart::CHECKOUT_GRACE_MINUTES;
 
     private const string SETTLES_REGISTRATION = 'registration';
+
+    private ?Order $pendingFor = null;
+
+    private ?Payment $pending = null;
 
     public function __construct(
         private readonly SettlementAdapterRegistry $registry,
@@ -142,7 +147,23 @@ final class PaymentWindow
      */
     public function awaitsDeferredSettlement(Order $order): bool
     {
-        return $order->pendingDeferredPayment() !== null;
+        return $this->pendingDeferredPayment($order) !== null;
+    }
+
+    /**
+     * `Order::pendingDeferredPayment()` read once per Order instance: a pay
+     * page asks it for the refusal check and again for its props (#373).
+     * Remembers the last instance only (identity, not id), so a fresh
+     * instance — every request, every `fresh()` — always asks the database.
+     */
+    private function pendingDeferredPayment(Order $order): ?Payment
+    {
+        if ($this->pendingFor !== $order) {
+            $this->pending = $order->pendingDeferredPayment();
+            $this->pendingFor = $order;
+        }
+
+        return $this->pending;
     }
 
     /**
@@ -160,7 +181,7 @@ final class PaymentWindow
      */
     public function deferredSettlementProps(Order $order): array
     {
-        $via = $order->pendingDeferredPayment()?->provider;
+        $via = $this->pendingDeferredPayment($order)?->provider;
 
         return [
             'awaitingSettlementVia' => $via,

@@ -4,9 +4,7 @@ import {
     CheckCircle2,
     Clock3,
     CreditCard,
-    Landmark,
     RotateCcw,
-    Store,
     XCircle,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -19,6 +17,7 @@ import { formatMoney } from '@/lib/money';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseAccount } from '@/routes/commerce/pay';
+import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
 
 /**
  * Public checkout for an `instant`-settled registration (ADR-0039). This
@@ -121,14 +120,13 @@ const paid = computed(() => props.order.status === 'paid');
  * and the page must say why it is asking a second time.
  */
 const reversed = computed(() => props.order.status === 'payment_reversed');
-const awaitingVia = computed(() => props.awaitingSettlementVia);
 // A pending transfer or door payment waits for a person, not for a
 // provider's webhook (ADR-0071): the banner below would be false for it.
 const awaitingConfirmation = computed(
     () =>
         !paid.value &&
         props.paymentStatus === 'pending' &&
-        awaitingVia.value === null,
+        props.awaitingSettlementVia === null,
 );
 const lastAttemptFailed = computed(
     () =>
@@ -254,7 +252,11 @@ const lastAttemptFailed = computed(
             </div>
 
             <p
-                v-if="props.payable && holdUntilLabel && awaitingVia === null"
+                v-if="
+                    props.payable &&
+                    holdUntilLabel &&
+                    props.awaitingSettlementVia === null
+                "
                 role="status"
                 class="text-sm text-text-muted"
             >
@@ -272,37 +274,13 @@ const lastAttemptFailed = computed(
                 (ADR-0071 point 7). The full instructions live on the order
                 page.
             -->
-            <div
-                v-if="props.payable && awaitingVia !== null"
-                role="status"
-                class="flex flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-sm text-text-muted"
-            >
-                <span
-                    v-if="awaitingVia === 'bank_transfer'"
-                    class="flex items-center gap-2"
-                >
-                    <Landmark class="size-4" />
-                    <span>
-                        {{ $t('Bank transfer (prepayment)') }}
-                        <template v-if="props.settlementDueOn">
-                            — {{ $t('Pay by') }}
-                            <time :datetime="props.settlementDueOn">{{
-                                formatCalendarDate(props.settlementDueOn)
-                            }}</time>
-                        </template>
-                    </span>
-                </span>
-                <span v-else class="flex items-center gap-2">
-                    <Store class="size-4" />
-                    <span>{{ $t('Pay at the entrance') }}</span>
-                </span>
-                <Link
-                    :href="showMyOrder(props.order.id).url"
-                    class="text-text underline underline-offset-4"
-                >
-                    {{ $t('See how to pay on your order page') }}
-                </Link>
-            </div>
+            <AwaitingSettlementNotice
+                v-if="props.payable"
+                :via="props.awaitingSettlementVia"
+                variant="summary"
+                :due-on="props.settlementDueOn"
+                :order-url="showMyOrder(props.order.id).url"
+            />
 
             <p
                 v-if="!props.payable"

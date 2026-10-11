@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import {
-    CheckCircle2,
-    CreditCard,
-    Landmark,
-    RotateCcw,
-    Store,
-    XCircle,
-} from '@lucide/vue';
+import { CheckCircle2, CreditCard, RotateCcw, XCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -18,6 +11,7 @@ import { formatMoney } from '@/lib/money';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseOrderAccount } from '@/routes/commerce/pay/order';
+import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
 
 /**
  * The way back to an order whose payment failed (GitLab #5) — a cart order
@@ -120,8 +114,6 @@ const lastAttemptFailed = computed(
 );
 
 const reversed = computed(() => props.order.status === 'payment_reversed');
-
-const awaitingVia = computed(() => props.awaitingSettlementVia);
 
 /**
  * A visible, explained time limit rather than a ticking counter
@@ -245,7 +237,7 @@ const holdUntilLabel = computed(() =>
                 props.payable &&
                 holdUntilLabel &&
                 !reversed &&
-                awaitingVia === null
+                props.awaitingSettlementVia === null
             "
             role="status"
             class="text-sm text-text-muted"
@@ -263,37 +255,13 @@ const holdUntilLabel = computed(() =>
             at most, never a release — it stays payable past it (ADR-0071
             point 7). The full instructions live on the order page.
         -->
-        <div
-            v-if="props.payable && awaitingVia !== null"
-            role="status"
-            class="flex flex-col gap-2 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-sm text-text-muted"
-        >
-            <span
-                v-if="awaitingVia === 'bank_transfer'"
-                class="flex items-center gap-2"
-            >
-                <Landmark class="size-4" />
-                <span>
-                    {{ $t('Bank transfer (prepayment)') }}
-                    <template v-if="props.settlementDueOn">
-                        — {{ $t('Pay by') }}
-                        <time :datetime="props.settlementDueOn">{{
-                            formatCalendarDate(props.settlementDueOn)
-                        }}</time>
-                    </template>
-                </span>
-            </span>
-            <span v-else class="flex items-center gap-2">
-                <Store class="size-4" />
-                <span>{{ $t('Pay at the entrance') }}</span>
-            </span>
-            <Link
-                :href="showMyOrder(props.order.id).url"
-                class="text-text underline underline-offset-4"
-            >
-                {{ $t('See how to pay on your order page') }}
-            </Link>
-        </div>
+        <AwaitingSettlementNotice
+            v-if="props.payable"
+            :via="props.awaitingSettlementVia"
+            variant="summary"
+            :due-on="props.settlementDueOn"
+            :order-url="showMyOrder(props.order.id).url"
+        />
 
         <p
             v-if="!props.payable && !paid"
