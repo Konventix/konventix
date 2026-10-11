@@ -311,6 +311,52 @@ it('shows a cart-paid registration as paid, like a direct one', function (): voi
         });
 });
 
+it('shows a cart order that was refunded as refunded, with no pay link', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->create();
+    $registration = Registration::factory()->create(['registrant_user_id' => $user->getKey()]);
+    $order = Order::factory()->forPayer($user->getKey())->paid()->create();
+    $order->forceFill(['status' => OrderStatus::Refunded])->save();
+    checkedOutCartFor($user, $registration, $order);
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page) use ($order): void {
+            $settlement = settlementProps($page);
+
+            expect($settlement['orderId'])->toBe($order->getKey())
+                ->and($settlement['status'])->toBe('refunded')
+                ->and($settlement['payUrl'])->toBeNull()
+                ->and($settlement['orderUrl'])->toBe('/my/orders/'.$order->getKey())
+                ->and(cartSettlementProps($page))->toBeNull();
+        });
+});
+
+it('shows a cart order whose payment was reversed with the order pay link', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->create();
+    $registration = Registration::factory()->create(['registrant_user_id' => $user->getKey()]);
+    $order = Order::factory()->forPayer($user->getKey())->paid()->create();
+    $order->forceFill(['status' => OrderStatus::PaymentReversed])->save();
+    checkedOutCartFor($user, $registration, $order);
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page) use ($order): void {
+            $settlement = settlementProps($page);
+
+            expect($settlement['orderId'])->toBe($order->getKey())
+                ->and($settlement['status'])->toBe('payment_reversed')
+                ->and($settlement['payUrl'])->toBe('/pay/order/'.$order->getKey())
+                ->and($settlement['orderUrl'])->toBe('/my/orders/'.$order->getKey())
+                ->and(cartSettlementProps($page))->toBeNull();
+        });
+});
+
 it('keeps "checkout started" for a cart whose order is still pending', function (): void {
     $this->withBrand();
 
