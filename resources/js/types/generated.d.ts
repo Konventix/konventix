@@ -1458,6 +1458,16 @@ declare namespace Konventix {
                 readonly viewer: Konventix.Competition.Data.CompetitionViewerData;
                 readonly pollSeconds: number | null;
             };
+            export type CompetitionPrizeInput = {
+                readonly placement: string;
+                readonly prize: string;
+                readonly description: string | null;
+                readonly imageMediaId: string | null;
+                readonly sponsorId: string | null;
+            };
+            export type CompetitionPrizesInput = {
+                readonly prizes: Konventix.Competition.Data.CompetitionPrizeInput[];
+            };
             export type CompetitionRowData = {
                 readonly id: string;
                 readonly name: string;

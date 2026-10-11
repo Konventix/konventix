@@ -75,6 +75,7 @@ use Konventix\Competition\Listeners\RebroadcastRoomActivity;
 use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
+use Konventix\Competition\Prizes\PrizeSponsorUsage;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
@@ -128,6 +129,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -326,6 +328,13 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // Scoped, never singleton: under Octane a singleton would carry one
         // request's pending events into the next and skip its pings.
         $this->app->scoped(BoardPingCoalescer::class);
+
+        // A prize that names a sponsor keeps Sponsoring from deleting it
+        // (competition sponsors and prizes design D-CSP-08), counted here and
+        // asked through Platform — the direction of the block-reference
+        // guard. Not gated: a reference is a reference whatever the module
+        // switch says.
+        $this->app->tag([PrizeSponsorUsage::class], SponsorUsage::TAG);
 
         // The room subjects' per-request answers (#116). Scoped for the same
         // reason: a singleton would answer one request's rooms in the next.
