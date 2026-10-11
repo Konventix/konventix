@@ -738,6 +738,13 @@ it('sends a guest to login', function (): void {
     test()->get('/cart')->assertRedirect('/login');
 });
 
+it('shares the hold length so pages can name it before anything is added', function (): void {
+    cartCheckoutBrand();
+
+    test()->get('/')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.holdMinutes', Cart::LIFETIME_MINUTES));
+});
+
 it('shares cart.count for a signed-in payer and zero otherwise', function (): void {
     $brand = cartCheckoutBrand();
     $user = User::factory()->create();

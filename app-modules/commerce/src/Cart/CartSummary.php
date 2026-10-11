@@ -33,6 +33,16 @@ use Konventix\Platform\Brands\BrandContext;
  */
 final class CartSummary
 {
+    /**
+     * How long a cart holds what is in it (ADR-0047), for the hint shown
+     * before something is added (#182). Shared with every page so the
+     * Registration form need not know Commerce (ADR-0004).
+     */
+    public function holdMinutes(): int
+    {
+        return Cart::LIFETIME_MINUTES;
+    }
+
     public function countFor(Request $request): int
     {
         $brand = app(BrandContext::class)->current();

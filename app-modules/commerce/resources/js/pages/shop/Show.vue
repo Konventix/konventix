@@ -182,6 +182,14 @@ function addToCart(): void {
                 />
             </div>
 
+            <p class="text-sm text-text-muted" data-test="hold-hint">
+                {{
+                    $t('Reserved for :minutes minutes once in your cart.', {
+                        minutes: String(page.props.cart.holdMinutes),
+                    })
+                }}
+            </p>
+
             <Button v-if="isGuest" as-child class="w-fit">
                 <Link :href="login()">{{ $t('Sign in to buy') }}</Link>
             </Button>

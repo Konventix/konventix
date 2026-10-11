@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { useCountdown, WARNING_SECONDS } from '@/composables/useCountdown';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { formatMoney } from '@/lib/money';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
@@ -143,15 +144,16 @@ function choose(accountId: string): void {
     );
 }
 
-const expiresInMinutes = computed<number | null>(() => {
-    if (props.cart.expiresAt === null) {
-        return null;
-    }
-
-    const ms = new Date(props.cart.expiresAt).getTime() - Date.now();
-
-    return Math.max(0, Math.ceil(ms / 60_000));
-});
+/**
+ * #182 (WCAG 2.2.1, ADR-0055 point 4): the hold is hard and never extended,
+ * so the limit is visible (the `role="timer"` countdown, no live region per
+ * tick), announced once two minutes before it ends (one `role="status"`
+ * whose text only changes at the threshold), and explained afterwards. The
+ * clock starts on mount, so the server render shows a placeholder and
+ * hydration cannot mismatch.
+ */
+const countdown = useCountdown(() => props.cart.expiresAt);
+const warningMinutes = WARNING_SECONDS / 60;
 </script>
 
 <template>
@@ -167,25 +169,69 @@ const expiresInMinutes = computed<number | null>(() => {
             :lines="cart.removedLines"
         />
 
-        <p v-if="cart.lines.length === 0" class="text-sm text-text-muted">
+        <!--
+            The one announcement region of the page: empty until two minutes
+            before the end, then the expiry text. Always in the DOM so a
+            screen reader registers it before its text appears.
+        -->
+        <div role="status" class="text-sm">
+            <p
+                v-if="countdown.expired.value"
+                class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 text-text shadow-surfaces-flat"
+                data-test="cart-expired"
+            >
+                <span class="font-medium">
+                    {{ $t('Your reservation has expired.') }}
+                </span>
+                <span class="text-text-muted">
+                    {{
+                        $t(
+                            'The items in your cart were released so others can get them. Add them to your cart again to continue; availability may have changed.',
+                        )
+                    }}
+                </span>
+                <Link
+                    :href="shopIndex().url"
+                    class="w-fit underline underline-offset-4"
+                >
+                    {{ $t('Browse the shop') }}
+                </Link>
+            </p>
+            <p
+                v-else-if="countdown.warning.value"
+                class="text-warning"
+                data-test="cart-warning"
+            >
+                {{
+                    $tChoice(
+                        '{1} Your cart expires in :count minute. Finish your purchase to keep your reservation.|[0,*] Your cart expires in :count minutes. Finish your purchase to keep your reservation.',
+                        warningMinutes,
+                    )
+                }}
+            </p>
+        </div>
+
+        <p
+            v-if="cart.lines.length === 0 && !countdown.expired.value"
+            class="text-sm text-text-muted"
+        >
             {{ $t('Your cart is empty.') }}
             <Link :href="shopIndex().url" class="underline underline-offset-4">
                 {{ $t('Browse the shop') }}
             </Link>
         </p>
 
-        <template v-else>
+        <template v-else-if="!countdown.expired.value">
             <p
-                v-if="expiresInMinutes !== null"
-                role="status"
+                v-if="cart.expiresAt !== null"
                 class="text-sm text-text-muted"
+                data-test="cart-countdown"
             >
-                {{
-                    $tChoice(
-                        '{1} Expires in :count minute|[0,*] Expires in :count minutes',
-                        expiresInMinutes,
-                    )
-                }}
+                {{ $t('Reserved for you for') }}
+                <span role="timer" class="font-medium text-text tabular-nums">{{
+                    countdown.display.value
+                }}</span>
+                {{ $t('The reservation cannot be extended.') }}
             </p>
 
             <ul class="flex flex-col gap-3">

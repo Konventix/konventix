@@ -568,7 +568,6 @@
     "{0} Nobody to issue a code to.|{1} Issuing a code to :count person.|[2,*] Issuing codes to :count people.": "{0} Niemand, dem ein Code ausgegeben werden kann.|{1} Ein Code wird an :count Person ausgegeben.|[2,*] Codes werden an :count Personen ausgegeben.",
     "{1} :count person is currently waiting.|[0,*] :count people are currently waiting.": "{1} :count Person wartet gerade.|[0,*] :count Personen warten gerade.",
     "{1} Estimated wait: about :count minute|[2,*] Estimated wait: about :count minutes": "{1} Geschätzte Wartezeit: etwa :count Minute|[2,*] Geschätzte Wartezeit: etwa :count Minuten",
-    "{1} Expires in :count minute|[0,*] Expires in :count minutes": "{1} Läuft in :count Minute ab|[0,*] Läuft in :count Minuten ab",
     "{1} Generated :count code.|[2,*] Generated :count codes.": "{1} :count Code erzeugt.|[2,*] :count Codes erzeugt.",
     "— owed again until :date": "— erneut fällig bis :date",
     "Carts": "Warenkörbe",
@@ -647,5 +646,11 @@
     "Coupon redemptions": "Einlösungen von Rabattcodes",
     "Personal coupon code for the same coupon": "Persönlicher Rabattcode für denselben Rabatt",
     "Personal coupon codes": "Persönliche Rabattcodes",
-    "The surviving account keeps its own code; the closed account's code stays with the closed account.": "Das verbleibende Konto behält seinen eigenen Code; der Code des geschlossenen Kontos bleibt beim geschlossenen Konto."
+    "The surviving account keeps its own code; the closed account's code stays with the closed account.": "Das verbleibende Konto behält seinen eigenen Code; der Code des geschlossenen Kontos bleibt beim geschlossenen Konto.",
+    "Reserved for :minutes minutes once in your cart.": "Reserviert für :minutes Minuten, sobald es in deinem Warenkorb liegt.",
+    "Your reservation has expired.": "Deine Reservierung ist abgelaufen.",
+    "The items in your cart were released so others can get them. Add them to your cart again to continue; availability may have changed.": "Die Artikel in deinem Warenkorb wurden freigegeben, damit andere sie bekommen können. Lege sie erneut in den Warenkorb, um fortzufahren; die Verfügbarkeit kann sich geändert haben.",
+    "{1} Your cart expires in :count minute. Finish your purchase to keep your reservation.|[0,*] Your cart expires in :count minutes. Finish your purchase to keep your reservation.": "{1} Dein Warenkorb läuft in :count Minute ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten.|[0,*] Dein Warenkorb läuft in :count Minuten ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten.",
+    "Reserved for you for": "Für dich reserviert:",
+    "The reservation cannot be extended.": "Die Reservierung lässt sich nicht verlängern."
 }
