@@ -652,5 +652,9 @@
     "The items in your cart were released so others can get them. Add them to your cart again to continue; availability may have changed.": "Die Artikel in deinem Warenkorb wurden freigegeben, damit andere sie bekommen können. Lege sie erneut in den Warenkorb, um fortzufahren; die Verfügbarkeit kann sich geändert haben.",
     "Reserved for you for": "Für dich reserviert:",
     "The reservation cannot be extended.": "Die Reservierung lässt sich nicht verlängern.",
-    "Your cart expires in less than :minutes minutes. Finish your purchase to keep your reservation.": "Dein Warenkorb läuft in weniger als :minutes Minuten ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten."
+    "Your cart expires in less than :minutes minutes. Finish your purchase to keep your reservation.": "Dein Warenkorb läuft in weniger als :minutes Minuten ab. Schließe deinen Kauf ab, um deine Reservierung zu behalten.",
+    "Bank transfer": "Überweisung",
+    "Cash": "Bar",
+    "Card terminal (SumUp)": "Kartenterminal (SumUp)",
+    "Other": "Sonstige"
 }

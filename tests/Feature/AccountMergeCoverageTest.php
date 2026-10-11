@@ -69,6 +69,7 @@ function accountMergeSchemaAllowList(): array
         'interaction_reports.resolved_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'media_items.uploaded_by_user_id' => 'Actor column: ProtectedMedia keys an unattached upload on its uploader (design spec D4); an attached upload stays reachable through its owner row.',
         'messaging_suppressions.recipient_id' => 'Suppressions stay (spec B8): they belong to the address, not the account, and the closed account\'s address stays reserved.',
+        'payments.booked_by_user_id' => 'Actor column: records which desk member booked the payment, stays on the closed account (spec B8 Stay).',
         'policy_bindings.created_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registration_entry_condition_assertions.decided_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registration_quantity_reductions.reduced_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',

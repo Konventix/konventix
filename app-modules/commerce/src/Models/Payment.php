@@ -15,6 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Database\Factories\PaymentFactory;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -36,6 +37,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $external_id
  * @property string|null $provider_transaction_id
  * @property string|null $failure_reason
+ * @property PaymentMethod|null $method
+ * @property string|null $reference
+ * @property string|null $note
+ * @property string|null $booked_by_user_id
  * @property Carbon|null $received_at
  * @property Carbon|null $failed_at
  * @property Carbon|null $created_at
@@ -58,6 +63,10 @@ class Payment extends Model
         'external_id',
         'provider_transaction_id',
         'failure_reason',
+        'method',
+        'reference',
+        'note',
+        'booked_by_user_id',
         'received_at',
         'failed_at',
     ];
@@ -138,6 +147,7 @@ class Payment extends Model
     {
         return [
             'status' => PaymentStatus::class,
+            'method' => PaymentMethod::class,
             'amount' => 'decimal:2',
             'received_at' => 'datetime',
             'failed_at' => 'datetime',

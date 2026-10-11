@@ -75,6 +75,7 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
                 externalReference: $locked->external_id,
                 receivedAt: $locked->received_at->toIso8601String(),
                 settlementAccountId: $locked->settlement_account_id,
+                paymentMethod: $locked->method?->value,
             ));
 
             $this->settleOrder($locked);
