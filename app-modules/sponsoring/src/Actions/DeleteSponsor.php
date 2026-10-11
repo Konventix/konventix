@@ -18,14 +18,18 @@ use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Support\SponsorReferences;
 
 /**
- * D-SPO-05: a sponsor goes only while nothing shows it — no event's
- * selection, no page block. Otherwise the answer is "deactivate it",
+ * D-SPO-05, D-CSP-08: a sponsor goes only while nothing shows it — no
+ * event's or competition's selection, no prize, no page block. Otherwise the answer is "deactivate it",
  * which keeps past events intact (D-SPO-04).
  *
  * The check runs under a lock on the sponsor's row, and `SyncEventSponsors`
  * locks the sponsors it selects: a selection saved at the same moment either
  * lands first and is seen here, or waits and then finds the id gone — it
- * can never be cascaded away unseen by `event_sponsors.sponsor_id`. A page
+ * can never be cascaded away unseen by `event_sponsors.sponsor_id`. A
+ * competition's selection is locked the same way (`SyncCompetitionSponsors`);
+ * a prize saved at the same moment is not — Competition's rows are out of
+ * reach — and may keep a dangling id, which renders as a prize without its
+ * sponsor. A page
  * saved at the same moment is not locked: it may keep a dangling id, which
  * renders nothing and shows as an unknown sponsor in the block editor.
  */
@@ -56,7 +60,7 @@ final class DeleteSponsor implements AuthorizesRows, AuthorizingAction
 
             if ($this->references->isReferenced($sponsor)) {
                 throw ValidationException::withMessages([
-                    'sponsor' => __('This sponsor is still chosen for an event or shown in a page block. Deactivate it instead.'),
+                    'sponsor' => __('This sponsor is still chosen for an event or a competition, named by a prize or shown in a page block. Deactivate it instead.'),
                 ]);
             }
 

@@ -368,6 +368,21 @@ async function destroy(): Promise<void> {
                         <p class="text-sm text-text-muted">
                             {{
                                 transChoice(
+                                    '{1} Chosen for :count competition|[0,*] Chosen for :count competitions',
+                                    props.sponsor.competitionCount,
+                                )
+                            }}
+                        </p>
+                        <p
+                            v-for="usage in props.sponsor.usages"
+                            :key="usage.label"
+                            class="text-sm text-text-muted"
+                        >
+                            {{ transChoice(usage.label, usage.count) }}
+                        </p>
+                        <p class="text-sm text-text-muted">
+                            {{
+                                transChoice(
                                     '{1} Used on :count page|[0,*] Used on :count pages',
                                     props.sponsor.pageCount,
                                 )
@@ -376,7 +391,7 @@ async function destroy(): Promise<void> {
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'A sponsor that an event or a page block still uses cannot be deleted — deactivate it instead.',
+                                    'A sponsor that an event, a competition, a prize or a page block still uses cannot be deleted — deactivate it instead.',
                                 )
                             }}
                         </p>
