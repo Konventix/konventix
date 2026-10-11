@@ -286,3 +286,39 @@ it('lets a brand user open an account tied to the active brand only through a ro
             ->where('memberships', [])
             ->where('roles', fn ($roles): bool => collect($roles)->pluck('brand')->unique()->values()->all() === ['Alpha']));
 });
+
+it('404s an operator user on an account known only to another operator, for every write and for merge', function (): void {
+    $admin = userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $own = Brand::factory()->for($operator)->create(['slug' => 'uo-own']);
+    $foreignBrand = Brand::factory()->for(Operator::factory()->create())->create(['slug' => 'uo-foreign']);
+
+    $foreigner = User::factory()->create(['name' => 'Foreigner']);
+    BrandMembership::factory()->create(['user_id' => $foreigner->getKey(), 'brand_id' => $foreignBrand->getKey()]);
+
+    $ours = User::factory()->create(['name' => 'Ours']);
+    BrandMembership::factory()->create(['user_id' => $ours->getKey(), 'brand_id' => $own->getKey()]);
+
+    $base = 'http://admin.useredit.test/admin/users/';
+    $payload = ['name' => 'Renamed', 'email' => $foreigner->email, 'locale' => 'en', 'timezone' => 'Europe/Berlin'];
+
+    $this->actingAs($admin);
+    $this->get($base.$foreigner->getKey().'/edit')->assertNotFound();
+    $this->put($base.$foreigner->getKey(), $payload)->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/lock', ['reason' => 'nope'])->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/unlock')->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/merge/preview', ['email' => $ours->email])->assertNotFound();
+    $this->post($base.$foreigner->getKey().'/merge', ['email' => $ours->email])->assertNotFound();
+
+    // Naming the foreign account as the one to close answers like an unknown address.
+    $this->post($base.$ours->getKey().'/merge/preview', ['email' => $foreigner->email])->assertSessionHasErrors('email');
+    $this->post($base.$ours->getKey().'/merge', ['email' => $foreigner->email])->assertSessionHasErrors('email');
+
+    expect($foreigner->refresh()->name)->toBe('Foreigner')
+        ->and($foreigner->state)->toBe(AccountState::Active);
+
+    // Own accounts, and a member of both operators, stay reachable.
+    BrandMembership::factory()->create(['user_id' => $foreigner->getKey(), 'brand_id' => $own->getKey()]);
+    $this->post($base.$ours->getKey().'/lock', ['reason' => 'abuse'])->assertRedirect();
+    $this->get($base.$foreigner->getKey().'/edit')->assertOk();
+});

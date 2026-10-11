@@ -96,6 +96,7 @@ class UserAdminController
     public function edit(User $user, ConsoleScope $scope, Request $request): Response
     {
         Gate::authorize(Permission::ViewUsers->value);
+        $this->ensureAccountInScope($user, $scope);
 
         // For a brand user the hatch narrows this to the brand they work in
         // (#163); an operator user sees every membership.
@@ -299,17 +300,34 @@ class UserAdminController
         }
     }
 
+    /**
+     * Whether the account is one this console may touch (#370). A brand user
+     * needs a tie to the brand they work in. An operator user needs a tie to a
+     * brand of their own operator (membership or role, or a role on the
+     * operator itself); an account known only to another operator's brands
+     * does not exist for them. An account with no tie anywhere yet (just
+     * registered, not yet a member of any brand) is nobody's and stays
+     * reachable.
+     */
     private function accountInScope(User $user, ConsoleScope $scope): bool
     {
+        $roles = fn () => DB::table('model_has_roles')
+            ->where('model_id', $user->getKey())
+            ->where('model_type', $user->getMorphClass());
+
         if ($scope->allBrandsAllowed()) {
-            return true;
+            $own = [...$scope->brandIds(), (string) $scope->operatorId()];
+
+            if (BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->whereIn('brand_id', $scope->brandIds())->exists()
+                || $roles()->whereIn('brand_id', $own)->exists()) {
+                return true;
+            }
+
+            return ! BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
+                && ! $roles()->exists();
         }
 
         return BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
-            || DB::table('model_has_roles')
-                ->where('model_id', $user->getKey())
-                ->where('model_type', $user->getMorphClass())
-                ->whereIn('brand_id', $scope->brandIds())
-                ->exists();
+            || $roles()->whereIn('brand_id', $scope->brandIds())->exists();
     }
 }
