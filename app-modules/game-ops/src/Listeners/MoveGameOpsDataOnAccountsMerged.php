@@ -44,6 +44,6 @@ final class MoveGameOpsDataOnAccountsMerged
 
         $report->record(self::MODULE, 'Match rosters', (int) app(ActionDispatcher::class)
             ->as(Actor::system('game-ops:account-merge'))
-            ->dispatch(ReplaceSessionMember::class, $from, $to));
+            ->dispatch(ReplaceSessionMember::class, $from, $to, $report));
     }
 }

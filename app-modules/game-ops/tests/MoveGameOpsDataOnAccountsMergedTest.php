@@ -122,5 +122,6 @@ it('leaves a malformed side of a roster snapshot alone instead of aborting the m
 
     expect($session->refresh()->sides[0]['member_user_ids'])->toBe([$survivor])
         ->and($session->sides[1])->not->toHaveKey('member_user_ids')
-        ->and(collect(identityMergeLines($report, 'game-ops'))->pluck('count', 'what')->all())->toBe(['Match rosters' => 1]);
+        ->and(collect(identityMergeLines($report, 'game-ops'))->pluck('count', 'what')->all())->toBe(['Match rosters' => 1])
+        ->and(collect(identityMergeLines($report, 'game-ops', 'conflicts'))->pluck('what')->all())->toBe(['Match roster with a malformed side']);
 });
