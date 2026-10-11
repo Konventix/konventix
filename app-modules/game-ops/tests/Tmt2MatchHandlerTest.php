@@ -342,6 +342,11 @@ function tmt2ListedMatch(array $overrides = []): array
         'isStopped' => false,
         'createdAt' => 1795283400000,
         'gameServer' => ['ip' => '10.99.142.111', 'port' => 27015, 'rconPassword' => TMT2_RCON],
+        // What `tmt2HandlerArguments()` would create, plus a field of TMT2's own.
+        'mapPool' => ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'],
+        'teamA' => ['name' => 'Alpha', 'passthrough' => '01JENTRANTA000000000000000', 'playerSteamIds64' => ['76561198000000003', '76561198000000001'], 'advantage' => 0],
+        'teamB' => ['name' => 'Bravo', 'passthrough' => '01JENTRANTB000000000000000', 'playerSteamIds64' => ['76561198000000002'], 'advantage' => 0],
+        'electionSteps' => ElectionSteps::for(3, 7),
         ...$overrides,
     ];
 }
@@ -485,4 +490,36 @@ it('keeps only map names TMT2 can read as a map', function (): void {
     expect(Tmt2Text::mapName('de_dust2'))->toBe('de_dust2')
         ->and(Tmt2Text::mapName('workshop/123456/de_cool-map.v2'))->toBe('workshop/123456/de_cool-map.v2')
         ->and(Tmt2Text::mapName("de_x\"; quit\n"))->toBe('de_xquit');
+});
+
+it('reconfigures a reused match whose roster or map pool changed since the first attempt (#424)', function (): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([tmt2ListedMatch([
+            'teamB' => ['name' => 'Bravo', 'passthrough' => '01JENTRANTB000000000000000', 'playerSteamIds64' => ['76561198000000099']],
+            'mapPool' => ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_vertigo'],
+        ])], 200),
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(null, 204),
+    ]);
+
+    app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), ...tmt2HandlerArguments());
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
+        && array_keys($request->data()) === ['mapPool', 'teamB', 'webhookUrl', 'webhookHeaders']
+        && $request->data()['teamB']['playerSteamIds64'] === ['76561198000000002']
+        && $request->data()['mapPool'][6] === 'de_train');
+});
+
+it('sends a reused match every field its listing does not show (#424)', function (): void {
+    $listed = tmt2ListedMatch();
+    unset($listed['teamA'], $listed['electionSteps']);
+
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([$listed], 200),
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(null, 204),
+    ]);
+
+    app(Tmt2MatchHandler::class)->configure(gameOpsTmt2Connection(), ...tmt2HandlerArguments());
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH'
+        && array_keys($request->data()) === ['teamA', 'electionSteps', 'webhookUrl', 'webhookHeaders']);
 });

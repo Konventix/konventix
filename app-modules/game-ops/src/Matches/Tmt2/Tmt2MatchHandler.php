@@ -97,7 +97,13 @@ final class Tmt2MatchHandler implements MatchHandler
 
         // A retry after a lost answer must not create a second match on the
         // same server: TMT2 may have created the first one already.
-        $existing = $this->reuseExistingMatch($connection, $spec, $server, $webhook);
+        $desired = [
+            'mapPool' => $mapPool,
+            'teamA' => $this->team($teamA, 'Team 1'),
+            'teamB' => $this->team($teamB, 'Team 2'),
+            'electionSteps' => $steps,
+        ];
+        $existing = $this->reuseExistingMatch($connection, $spec, $server, $webhook, $desired);
 
         if ($existing !== null) {
             return $existing;
@@ -105,10 +111,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
         $response = $this->send($connection, 'POST', '/api/matches', [
             'passthrough' => $spec->sessionId,
-            'mapPool' => $mapPool,
-            'teamA' => $this->team($teamA, 'Team 1'),
-            'teamB' => $this->team($teamB, 'Team 2'),
-            'electionSteps' => $steps,
+            ...$desired,
             'gameServer' => [
                 'ip' => $server->host,
                 'port' => $server->port,
@@ -137,8 +140,10 @@ final class Tmt2MatchHandler implements MatchHandler
      * headers, because a retry issues a new session token; every other live
      * match of the session (an extra duplicate, or one still on an earlier
      * attempt's server) is stopped. Null when there is nothing to reuse.
+     *
+     * @param  array<string, mixed>  $desired  teams, pool and election steps we would create the match with
      */
-    private function reuseExistingMatch(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, WebhookTarget $webhook): ?string
+    private function reuseExistingMatch(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, WebhookTarget $webhook, array $desired): ?string
     {
         $listed = $this->send($connection, 'GET', '/api/matches', query: ['passthrough' => $spec->sessionId])->json();
 
@@ -157,6 +162,7 @@ final class Tmt2MatchHandler implements MatchHandler
         usort($open, static fn (array $x, array $y): int => ($x['createdAt'] ?? 0) <=> ($y['createdAt'] ?? 0));
 
         $reused = null;
+        $reusedMatch = [];
 
         foreach ($open as $match) {
             $gameServer = is_array($match['gameServer'] ?? null) ? $match['gameServer'] : [];
@@ -164,6 +170,7 @@ final class Tmt2MatchHandler implements MatchHandler
 
             if ($reused === null && $onThisServer) {
                 $reused = (string) $match['id'];
+                $reusedMatch = $match;
 
                 continue;
             }
@@ -172,13 +179,52 @@ final class Tmt2MatchHandler implements MatchHandler
         }
 
         if ($reused !== null) {
+            // The roster or the pool may have changed since the first attempt
+            // (a reschedule, a retry): a field that differs from what TMT2
+            // lists, or that it does not list, is sent again (#424).
+            $changed = array_filter(
+                $desired,
+                static fn (mixed $value, string $field): bool => ! self::sameConfiguration($field, $value, $reusedMatch[$field] ?? null),
+                ARRAY_FILTER_USE_BOTH,
+            );
+
             $this->send($connection, 'PATCH', '/api/matches/'.rawurlencode($reused), [
+                ...$changed,
                 'webhookUrl' => $webhook->url,
                 'webhookHeaders' => $webhook->headers,
             ]);
         }
 
         return $reused;
+    }
+
+    /**
+     * Whether a listed match field says what we would send. A team is
+     * compared on the keys we set (TMT2 adds its own), its Steam ids as a set.
+     */
+    private static function sameConfiguration(string $field, mixed $desired, mixed $listed): bool
+    {
+        if (! is_array($listed)) {
+            return false;
+        }
+
+        if ($field === 'teamA' || $field === 'teamB') {
+            $steamIds = is_array($listed['playerSteamIds64'] ?? null) ? array_map('strval', $listed['playerSteamIds64']) : null;
+            $wanted = array_map('strval', $desired['playerSteamIds64']);
+            sort($wanted);
+
+            if ($steamIds === null) {
+                return false;
+            }
+
+            sort($steamIds);
+
+            return ($listed['name'] ?? null) === $desired['name']
+                && ($listed['passthrough'] ?? null) === $desired['passthrough']
+                && $steamIds === $wanted;
+        }
+
+        return $listed === $desired;
     }
 
     public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState
