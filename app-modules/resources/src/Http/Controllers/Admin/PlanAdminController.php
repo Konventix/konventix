@@ -103,6 +103,7 @@ class PlanAdminController
             ->withQueryString();
 
         $eventNames = ResourceEventWindow::withoutBrandScope()
+            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
             ->whereIn('event_id', $plans->getCollection()->pluck('event_id')->unique()->all())
             ->pluck('name', 'event_id');
 
