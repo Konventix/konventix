@@ -1,0 +1,75 @@
+# Setting up a brand
+
+Brands live under **Platform › Brands** (`/admin/brands`). If the installation
+already created a brand, open it there; otherwise create one with **New
+brand**.
+
+## Details and hosts
+
+The **Details** card holds **Name**, **Slug**, **Currency** and **Language**.
+The language is the one the site speaks to guests, and the one your texts on
+it count as written in. **Operator default** takes the default language from
+the operator settings.
+
+Under **Hosts** add every domain name the brand should answer on (**Add
+host**). The first host is the primary one.
+
+- The host must point at the instance via DNS; only then does the page load.
+- **Remove host** takes effect immediately: the brand is no longer served
+  under that name.
+
+## Appearance and theme
+
+Under **Appearance** upload **Logo (light mode)**, optionally **Logo (dark
+mode)**, and the **Favicon** (a square PNG or SVG), then **Save appearance**.
+
+Colours and fonts are set in the brand's **Theme editor** (linked from the
+brand page, `/admin/brands/<brand>/theme`). Presets and your own font files are
+managed under **Theming › Themes** and **Theming › Fonts**. A theme re-colours
+the whole brand site, in light and dark mode.
+
+## Modules
+
+The **Modules** card lists what the brand offers. Kernel and core modules are
+**Always on**. Every other module starts switched off on a new brand. Switch on
+only what the brand actually uses, then **Save modules**.
+
+| Module | for |
+| --- | --- |
+| Agenda | the published programme of an event |
+| Community | the participant community between events |
+| Competition | tournaments and contests |
+| Game Ops | the machinery behind tournament matches, e.g. game servers |
+| Gallery | photo galleries |
+| Resources | anything limited that people book, e.g. seats |
+| Sponsoring | sponsors and where they are shown |
+| Staffing | helpers and their shifts |
+
+Switching a module off hides it on this brand only; its data stays and is back
+when you switch it on again. Switching one on creates the module's default
+roles on the brand (see [Roles](06-roles-and-users.md)).
+
+**Features** holds switches for features without a module of their own,
+currently the **Waiting room** for sale openings with heavy demand.
+
+## Payment window
+
+**Repayment window (days)** sets how long a payer has to pay back money that
+was reversed (a returned direct debit, a lost chargeback) before the order is
+cancelled. An order whose ticket was already used at admission is never
+cancelled; it becomes an open receivable instead.
+
+## Footer, pages and menu
+
+Under **Content** you build the brand's public site:
+
+- **Pages** — your own content pages, e.g. imprint, directions, FAQ.
+- **Menu** — the brand's main navigation.
+- **Footer** — links at the bottom of every page.
+- **Media** — images and files for pages and posts.
+
+> **Imprint and privacy in mail:** Konventix copies footer links whose label
+> contains "Impressum"/"Imprint" or "Datenschutz"/"Privacy" into the footer of
+> every mail. Add both links to the footer before the first mail goes out.
+
+Next: [Mail](04-mail.md).
