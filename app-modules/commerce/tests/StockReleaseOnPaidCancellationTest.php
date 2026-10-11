@@ -28,7 +28,15 @@ function stockReleaseTestPaidOrder(): array
 {
     test()->withBrand();
 
-    $order = Order::factory()->paid()->create(['settles_type' => 'cart', 'settles_id' => (string) Str::ulid()]);
+    $order = Order::factory()->paid()->create([
+        'settles_type' => 'cart',
+        'settles_id' => (string) Str::ulid(),
+        // Pinned: the factory's random gross (10..500) made two 10.00
+        // partial refunds exceed an invoice below 20.00 — the credit-note
+        // guard (rightly) refused, so the test failed one run in ~20.
+        'total_net' => '84.03',
+        'total_gross' => '100.00',
+    ]);
     $lines = [];
     $variants = [];
 
