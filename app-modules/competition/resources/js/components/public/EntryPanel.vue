@@ -153,6 +153,7 @@ function withdrawInterest(): void {
                         <NativeSelect
                             id="entry-team"
                             v-model="entry.teamId"
+                            class="sm:w-auto sm:max-w-full"
                             :aria-invalid="
                                 entry.errors.teamId ? 'true' : undefined
                             "

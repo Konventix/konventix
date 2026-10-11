@@ -431,7 +431,7 @@ function submitBanner(event: Event): void {
                 />
             </div>
 
-            <div class="grid gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
                 <Label :for="fields.timezone.id">{{ $t('Timezone') }}</Label>
                 <NativeSelect
                     v-bind="fields.timezone.inputAttrs(errors.timezone)"
@@ -459,7 +459,7 @@ function submitBanner(event: Event): void {
                 />
             </div>
 
-            <div class="grid gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
                 <Label :for="fields.locale.id">{{ $t('Language') }}</Label>
                 <NativeSelect
                     v-bind="fields.locale.inputAttrs(errors.locale)"

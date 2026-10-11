@@ -103,7 +103,9 @@ function announce(sentence: string): void {
                     {{ formatDateTime(props.createdAt) }}
                 </time>
             </p>
-            <p class="text-sm whitespace-pre-wrap">{{ props.message }}</p>
+            <p class="text-sm break-words whitespace-pre-wrap">
+                {{ props.message }}
+            </p>
         </article>
 
         <ol v-if="props.messages.length > 0" class="flex flex-col gap-3">
@@ -125,7 +127,9 @@ function announce(sentence: string): void {
                             {{ formatDateTime(entry.createdAt) }}
                         </time>
                     </p>
-                    <p class="text-sm whitespace-pre-wrap">{{ entry.body }}</p>
+                    <p class="text-sm break-words whitespace-pre-wrap">
+                        {{ entry.body }}
+                    </p>
                 </article>
             </li>
         </ol>

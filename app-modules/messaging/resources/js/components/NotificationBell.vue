@@ -171,7 +171,10 @@ function open(notification: { id: string; url: string | null }): void {
                 </span>
             </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-80 p-0">
+        <DropdownMenuContent
+            align="end"
+            class="w-[min(20rem,calc(100vw-1rem))] p-0"
+        >
             <div
                 class="flex items-center justify-between border-b border-border px-3 py-2"
             >

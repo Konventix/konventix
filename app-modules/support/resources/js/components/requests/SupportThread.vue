@@ -67,7 +67,9 @@ function submit(): void {
                         {{ formatDateTime(props.createdAt) }}
                     </time>
                 </p>
-                <p class="text-sm whitespace-pre-wrap">{{ props.message }}</p>
+                <p class="text-sm break-words whitespace-pre-wrap">
+                    {{ props.message }}
+                </p>
             </div>
 
             <div
@@ -102,7 +104,9 @@ function submit(): void {
                         {{ formatDateTime(entry.createdAt) }}
                     </time>
                 </p>
-                <p class="text-sm whitespace-pre-wrap">{{ entry.body }}</p>
+                <p class="text-sm break-words whitespace-pre-wrap">
+                    {{ entry.body }}
+                </p>
             </div>
 
             <form

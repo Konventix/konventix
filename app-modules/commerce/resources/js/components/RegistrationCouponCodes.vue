@@ -121,7 +121,9 @@ async function applyTyped(): Promise<void> {
                 :key="offer.code"
                 class="flex flex-wrap items-baseline gap-2"
             >
-                <span class="font-mono font-medium">{{ offer.code }}</span>
+                <span class="font-mono font-medium break-all">{{
+                    offer.code
+                }}</span>
                 <span class="text-text-muted"
                     >{{ offer.name }} · {{ offer.summary }}</span
                 >

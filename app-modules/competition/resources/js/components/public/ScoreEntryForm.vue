@@ -90,7 +90,7 @@ function submit(): void {
 
             <div
                 v-if="props.competition.heats !== null"
-                class="flex flex-col gap-1"
+                class="flex min-w-0 flex-col gap-1"
             >
                 <Label for="score-heat">{{ $t('Heat') }}</Label>
                 <NativeSelect

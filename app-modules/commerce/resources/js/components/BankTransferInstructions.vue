@@ -47,7 +47,7 @@ async function copy(what: string, value: string): Promise<void> {
         <CardContent class="flex flex-col gap-4 text-sm">
             <div class="flex flex-col gap-6 sm:flex-row sm:items-start">
                 <dl
-                    class="grid flex-1 grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2"
+                    class="grid flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2"
                 >
                     <dt class="text-text-muted">{{ $t('Account holder') }}</dt>
                     <dd class="font-medium">
@@ -56,7 +56,7 @@ async function copy(what: string, value: string): Promise<void> {
 
                     <dt class="text-text-muted">{{ $t('IBAN') }}</dt>
                     <dd class="flex items-center gap-2">
-                        <span class="font-mono">{{
+                        <span class="min-w-0 font-mono break-all">{{
                             props.instructions.ibanGrouped
                         }}</span>
                         <Button
@@ -102,9 +102,10 @@ async function copy(what: string, value: string): Promise<void> {
                         {{ $t('Payment reference') }}
                     </dt>
                     <dd class="flex items-center gap-2">
-                        <span class="font-mono font-semibold">{{
-                            props.instructions.purpose
-                        }}</span>
+                        <span
+                            class="min-w-0 font-mono font-semibold break-all"
+                            >{{ props.instructions.purpose }}</span
+                        >
                         <Button
                             variant="ghost"
                             size="icon"

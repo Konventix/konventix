@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
                 :data-test="`booked-${row.order.id}`"
             >
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="font-medium">{{
+                    <span class="min-w-0 font-medium break-words">{{
                         row.order.buyerName ?? row.order.reference
                     }}</span>
                     <span>{{
@@ -250,7 +250,7 @@ onBeforeUnmount(() => {
                     v-else-if="row.state === 'ready'"
                     class="mt-2 flex flex-wrap items-center gap-3 text-sm"
                 >
-                    <span class="text-success">{{
+                    <span class="min-w-0 break-words text-success">{{
                         $t('Ticket :reference', {
                             reference: row.tickets.join(', '),
                         })
@@ -298,12 +298,14 @@ onBeforeUnmount(() => {
             >
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex min-w-0 flex-col">
-                        <span class="font-medium">{{
+                        <span class="font-medium break-words">{{
                             order.buyerName ?? '—'
                         }}</span>
-                        <span class="text-sm text-text-muted">
+                        <span class="text-sm break-words text-text-muted">
                             <span class="font-mono">{{ order.reference }}</span>
-                            <span v-if="order.email"> · {{ order.email }}</span>
+                            <span v-if="order.email" class="break-all">
+                                · {{ order.email }}</span
+                            >
                             <span v-if="order.reversed" class="text-warning">
                                 · {{ $t('Payment reversed') }}
                             </span>
@@ -370,7 +372,7 @@ onBeforeUnmount(() => {
                     </p>
                     <div
                         v-if="confirmFor.method === 'card_terminal'"
-                        class="flex flex-col gap-1"
+                        class="flex w-full flex-col gap-1 sm:w-auto"
                     >
                         <label
                             :for="`ref-${order.id}`"
