@@ -18,6 +18,7 @@ use Konventix\Commerce\Http\Controllers\Admin\CouponRedemptionAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CreditNoteDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\InvoiceDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\OrderAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\PosController;
 use Konventix\Commerce\Http\Controllers\Admin\ProductAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\SettlementAccountAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\WaitingRoomSettingsAdminController;
@@ -117,3 +118,18 @@ Route::get('/bookkeeping', [BookkeepingExportController::class, 'index'])->name(
 Route::put('/bookkeeping/settings', [BookkeepingExportController::class, 'saveSettings'])->name('admin.bookkeeping.settings');
 Route::get('/bookkeeping/datev', [BookkeepingExportController::class, 'downloadDatev'])->name('admin.bookkeeping.datev');
 Route::get('/bookkeeping/journal', [BookkeepingExportController::class, 'downloadJournal'])->name('admin.bookkeeping.journal');
+
+// The door cash desk "Kasse" (#360, ADR-0018): `commerce.book-manual-payment`,
+// not the check-in capability. All of it spends the `commerce-pos` budget
+// (CommerceServiceProvider::boot()).
+Route::middleware('throttle:commerce-pos')->prefix('/events/{event}/pos')->group(function (): void {
+    Route::get('/', [PosController::class, 'index'])->name('admin.events.pos.index');
+    Route::post('/orders/{order}/book', [PosController::class, 'book'])->name('admin.events.pos.book');
+    Route::get('/uncollected', [PosController::class, 'uncollected'])->name('admin.events.pos.uncollected');
+    Route::post('/cancel-uncollected', [PosController::class, 'cancelUncollected'])->name('admin.events.pos.cancel-uncollected');
+});
+// The post-booking poll (every 2 s for up to 30 s per booked order) has a
+// larger budget of its own, so a busy desk's polling never starves a booking.
+Route::get('/events/{event}/pos/orders/{order}/status', [PosController::class, 'status'])
+    ->middleware('throttle:commerce-pos-poll')
+    ->name('admin.events.pos.status');

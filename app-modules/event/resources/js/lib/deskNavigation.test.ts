@@ -11,6 +11,7 @@ const routes = Object.fromEntries(
         'shoutbox',
         'attendees',
         'entrance',
+        'pos',
     ].map((k) => [k, (id: string) => ({ url: `/${k}/${id}` })]),
 );
 const base = { eventId: 'e1', routes, labels: {}, icons: {} };
@@ -20,7 +21,12 @@ describe('deskLinks', () => {
         const keys = deskLinks({
             ...base,
             modules: {},
-            can: { attendees: false, entrance: false, sponsors: false },
+            can: {
+                attendees: false,
+                entrance: false,
+                pos: false,
+                sponsors: false,
+            },
         }).map((l) => l.key);
 
         expect(keys).toEqual(['edit', 'hub']);
@@ -35,7 +41,12 @@ describe('deskLinks', () => {
                 sponsoring: true,
                 community: false,
             },
-            can: { attendees: true, entrance: true, sponsors: false },
+            can: {
+                attendees: true,
+                entrance: true,
+                pos: false,
+                sponsors: false,
+            },
         }).map((l) => l.key);
 
         expect(keys).toEqual([
@@ -57,7 +68,7 @@ describe('deskLinks', () => {
                 sponsoring: true,
                 community: true,
             },
-            can: { attendees: true, entrance: true, sponsors: true },
+            can: { attendees: true, entrance: true, pos: true, sponsors: true },
         });
 
         expect(links.map((l) => l.key)).toEqual([
@@ -69,6 +80,7 @@ describe('deskLinks', () => {
             'shoutbox',
             'attendees',
             'entrance',
+            'pos',
         ]);
         expect(links[2].href).toBe('/agenda/e1');
     });
@@ -77,9 +89,34 @@ describe('deskLinks', () => {
         const keys = deskLinks({
             ...base,
             modules: { sponsoring: false },
-            can: { attendees: false, entrance: false, sponsors: true },
+            can: {
+                attendees: false,
+                entrance: false,
+                pos: false,
+                sponsors: true,
+            },
         }).map((l) => l.key);
 
         expect(keys).not.toContain('sponsors');
+    });
+
+    it('shows the cash desk only to an account that may book payments', () => {
+        const input = {
+            ...base,
+            modules: {},
+            can: {
+                attendees: true,
+                entrance: true,
+                pos: false,
+                sponsors: false,
+            },
+        };
+
+        expect(deskLinks(input).map((l) => l.key)).not.toContain('pos');
+        expect(
+            deskLinks({ ...input, can: { ...input.can, pos: true } }).map(
+                (l) => l.key,
+            ),
+        ).toContain('pos');
     });
 });

@@ -158,6 +158,9 @@ class EventAdminController
             'can' => [
                 'attendees' => Gate::allows('admission.check-in-attendees'),
                 'entrance' => Gate::any(['admission.manage-checkpoints', 'admission.check-in-attendees', 'admission.view-check-in-log']),
+                // The door cash desk (Kasse, #360, ADR-0018): Commerce's booking
+                // capability, never the check-in one.
+                'pos' => Gate::allows('commerce.book-manual-payment'),
                 // Event › Sponsors (event sponsors design §4).
                 'sponsors' => Gate::allows('sponsoring.select-event-sponsors'),
             ],
