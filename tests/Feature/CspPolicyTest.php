@@ -106,7 +106,27 @@ it('connects to the websocket of the page host and upgrades only secure requests
         ->and($secure)->toHaveKey('upgrade-insecure-requests');
 });
 
+it('sends no strict-style report-only header unless its own flag is on', function (): void {
+    $this->withBrand();
+
+    $this->get('/')->assertOk()->assertHeaderMissing('Content-Security-Policy-Report-Only');
+});
+
+it('samples the strict-style report-only header when its flag is on', function (): void {
+    config(['security.csp.strict_style_report' => true, 'security.csp.strict_style_sample' => 1000000]);
+    $this->withBrand();
+
+    $sent = 0;
+
+    for ($i = 0; $i < 5; $i++) {
+        $sent += $this->get('/')->headers->has('Content-Security-Policy-Report-Only') ? 1 : 0;
+    }
+
+    expect($sent)->toBeLessThan(5);
+});
+
 it('also sends a stricter report-only policy without unsafe-inline styles', function (): void {
+    config(['security.csp.strict_style_report' => true, 'security.csp.strict_style_sample' => 1]);
     $this->withBrand();
 
     $response = $this->get('/')->assertOk();
@@ -326,6 +346,7 @@ it('accepts a legacy csp report without a csrf token and logs the directive only
     ], JSON_THROW_ON_ERROR))->assertNoContent();
 
     Log::shouldHaveReceived('warning')->once()->with('csp.violation', [
+        'disposition' => null,
         'directive' => 'script-src-elem',
         'blocked_uri' => 'https://evil.example/x.js',
         'document_uri' => 'https://shop.example/orders/1',
@@ -338,6 +359,7 @@ it('accepts a Reporting API payload', function (): void {
     $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/reports+json'], json_encode([
         ['type' => 'csp-violation', 'url' => 'https://shop.example/', 'body' => [
             'effectiveDirective' => 'img-src',
+            'disposition' => 'enforce',
             'blockedURL' => 'https://cdn.example/a.png?x=1',
             'documentURL' => 'https://shop.example/',
         ]],
@@ -345,6 +367,7 @@ it('accepts a Reporting API payload', function (): void {
     ], JSON_THROW_ON_ERROR))->assertNoContent();
 
     Log::shouldHaveReceived('warning')->once()->with('csp.violation', [
+        'disposition' => 'enforce',
         'directive' => 'img-src',
         'blocked_uri' => 'https://cdn.example/a.png',
         'document_uri' => 'https://shop.example/',
@@ -368,17 +391,40 @@ it('refuses a report larger than 16 KB', function (): void {
     Log::shouldNotHaveReceived('warning');
 });
 
-it('throttles the report endpoint', function (): void {
-    RateLimiter::clear('csp-report');
+it('throttles the report endpoint, keeping enforced blocks apart from report-only measurements', function (): void {
+    RateLimiter::clear('csp-report:report:127.0.0.1');
+    RateLimiter::clear('csp-report:enforce:127.0.0.1');
+    $post = fn (string $disposition): int => $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode(['csp-report' => ['disposition' => $disposition]], JSON_THROW_ON_ERROR))->getStatusCode();
 
-    $statuses = [];
+    $reports = [];
 
-    for ($i = 0; $i < 61; $i++) {
-        $statuses[] = $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], '{}')->getStatusCode();
+    for ($i = 0; $i < 31; $i++) {
+        $reports[] = $post('report');
     }
 
-    expect(array_slice($statuses, 0, 60))->each->toBe(204)
-        ->and($statuses[60])->toBe(429);
+    // The measurements ran into their own cap ...
+    expect(array_slice($reports, 0, 30))->each->toBe(204)
+        ->and($reports[30])->toBe(429)
+        // ... and the enforced policy's block from the same address still gets through.
+        ->and($post('enforce'))->toBe(204);
+
+    $enforce = [];
+
+    for ($i = 0; $i < 300; $i++) {
+        $enforce[] = $post('enforce');
+    }
+
+    expect($enforce[299])->toBe(429);
+});
+
+it('logs the disposition so an enforced block is not mistaken for a measurement', function (): void {
+    Log::spy();
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode([
+        'csp-report' => ['effective-directive' => 'style-src-elem', 'disposition' => 'report', 'blocked-uri' => 'inline', 'document-uri' => 'https://shop.example/'],
+    ], JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('warning')->once()->with('csp.violation', Mockery::subset(['disposition' => 'report']));
 });
 
 /*
@@ -430,6 +476,7 @@ it('never logs a token carried in a path', function (): void {
     ], JSON_THROW_ON_ERROR))->assertNoContent();
 
     Log::shouldHaveReceived('warning')->once()->with('csp.violation', [
+        'disposition' => null,
         'directive' => 'img-srcFAKE',
         'blocked_uri' => 'https://pay.example/pay/:id/x',
         'document_uri' => 'https://shop.example/privacy/request/:id',

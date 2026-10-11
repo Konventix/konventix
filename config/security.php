@@ -26,6 +26,14 @@ return [
 
         'report_uri' => '/csp-report',
 
+        // The measurement for dropping style-src 'unsafe-inline': a second,
+        // Report-Only header with a nonce-only style-src. Off by default — every
+        // server-rendered style="" attribute violates it, one report each, and
+        // that volume is not worth carrying in production. Switch it on for a
+        // measurement; then only 1 in `strict_style_sample` requests carries it.
+        'strict_style_report' => (bool) env('CSP_STRICT_STYLE_REPORT', false),
+        'strict_style_sample' => max(1, (int) env('CSP_STRICT_STYLE_SAMPLE', 20)),
+
         'extra' => [
             'script' => env('CSP_EXTRA_SCRIPT_SRC', ''),
             'style' => env('CSP_EXTRA_STYLE_SRC', ''),

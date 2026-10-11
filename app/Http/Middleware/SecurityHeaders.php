@@ -93,9 +93,9 @@ final class SecurityHeaders
      * - JSON answers (token API, webhooks, XHR errors): `default-src 'none'`;
      * - everything else: the nonce-based document policy. `CSP_MODE` decides
      *   whether it is enforced, only reported, or replaced by the pre-#399
-     *   base policy; while enforced, a stricter style policy (no
-     *   `'unsafe-inline'`) goes out as Report-Only to measure what the
-     *   follow-up would break;
+     *   base policy; while enforced and `CSP_STRICT_STYLE_REPORT` is on, a
+     *   stricter style policy (no `'unsafe-inline'`) goes out as Report-Only,
+     *   sampled, to measure what the follow-up would break;
      * - a local development app showing Laravel's debug page keeps the base
      *   policy, because that page is made of inline scripts.
      */
@@ -134,7 +134,25 @@ final class SecurityHeaders
         }
 
         $response->headers->set('Content-Security-Policy', $policy->document());
-        $response->headers->set('Content-Security-Policy-Report-Only', $policy->document(strictStyles: true));
+
+        if ($this->sampleStrictStyleReport()) {
+            $response->headers->set('Content-Security-Policy-Report-Only', $policy->document(strictStyles: true));
+        }
+    }
+
+    /**
+     * The nonce-only style policy is measurement, not protection: behind its
+     * own flag (`CSP_STRICT_STYLE_REPORT`, off by default) and, when on, sent
+     * with one request in `CSP_STRICT_STYLE_SAMPLE` so the report volume stays
+     * bounded.
+     */
+    private function sampleStrictStyleReport(): bool
+    {
+        if (! (bool) config('security.csp.strict_style_report', false)) {
+            return false;
+        }
+
+        return random_int(1, max(1, (int) config('security.csp.strict_style_sample', 20))) === 1;
     }
 
     private function policy(Request $request, string $nonce, ?string $vite): ContentSecurityPolicy

@@ -46,6 +46,7 @@ final class CspReportController extends Controller
 
         foreach ($this->reports($decoded) as $report) {
             Log::warning('csp.violation', [
+                'disposition' => $this->disposition($report['disposition'] ?? null),
                 'directive' => $this->text($report['effective-directive'] ?? $report['effectiveDirective'] ?? $report['violated-directive'] ?? null),
                 'blocked_uri' => $this->url($report['blocked-uri'] ?? $report['blockedURL'] ?? null),
                 'document_uri' => $this->url($report['document-uri'] ?? $report['documentURL'] ?? null),
@@ -77,6 +78,29 @@ final class CspReportController extends Controller
         }
 
         return $reports;
+    }
+
+    /**
+     * `enforce` for a block by the enforced policy, `report` for a measurement
+     * by the Report-Only one (both body formats carry it); anything else null.
+     */
+    private function disposition(mixed $value): ?string
+    {
+        return is_string($value) && in_array($value, ['enforce', 'report'], true) ? $value : null;
+    }
+
+    /**
+     * Which throttle bucket a body belongs to, read the same bounded way the
+     * controller reads it: blocks by the enforced policy must not be swallowed
+     * by the volume of Report-Only measurements from the same address (a LAN
+     * event is one NAT IP).
+     */
+    public static function bucket(Request $request): string
+    {
+        $stream = $request->getContent(true);
+        $content = stream_get_contents($stream, self::MAX_BYTES + 1, 0);
+
+        return is_string($content) && preg_match('/"disposition"\s*:\s*"report"/', $content) === 1 ? 'report' : 'enforce';
     }
 
     private function text(mixed $value): ?string

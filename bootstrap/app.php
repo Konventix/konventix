@@ -61,7 +61,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // purpose: a browser posts them without a session or a CSRF
             // token, from any brand or console host.
             Route::post('csp-report', CspReportController::class)
-                ->middleware('throttle:60,1')
+                ->middleware('throttle:csp-report')
                 ->name('csp.report');
         },
     )

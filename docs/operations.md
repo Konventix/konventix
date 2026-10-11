@@ -1080,11 +1080,20 @@ URL from the storage settings, plus the deployment's media disk URL); the
 console adds the origins of the brands the signed-in user may reach. JSON
 answers get `default-src 'none'`. Pulse, Horizon, Telescope and
 `/admin/health` keep only the framing/plugin/base-URI directives (their
-views carry inline scripts). A second `Content-Security-Policy-Report-Only`
-header with a nonce-only `style-src` measures what dropping
-`'unsafe-inline'` would break. Violations are POSTed to `/csp-report` and
-appear in the log as `csp.violation` (directive, blocked-uri, document-uri,
-query strings stripped); the browser console shows them too.
+views carry inline scripts). Violations are POSTed to `/csp-report` and
+appear in the log as `csp.violation` (`disposition` `enforce` = blocked by the
+enforced policy, `report` = only measured; directive, blocked-uri,
+document-uri, query strings stripped); the browser console shows them too.
+The endpoint throttles per IP in two buckets (300/min enforced, 30/min
+Report-Only), so a LAN event behind one NAT address cannot starve the
+enforced reports with measurement noise.
+
+*Strict-style measurement:* `CSP_STRICT_STYLE_REPORT=true` (default off) adds
+a second `Content-Security-Policy-Report-Only` header with a nonce-only
+`style-src`, to measure what dropping `'unsafe-inline'` would break. Every
+server-rendered `style` attribute violates it, so only 1 in
+`CSP_STRICT_STYLE_SAMPLE` requests (default 20) carries it. Filter those
+reports out with `disposition=report` (in `CSP_MODE=report-only` every report has that disposition).
 
 *Rollback without a release:* set `CSP_MODE` in the chart values
 (`env`/ConfigMap of the web pods) and restart them.
