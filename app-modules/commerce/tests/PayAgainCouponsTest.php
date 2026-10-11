@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Actions\ApplyCouponCode;
+use Konventix\Commerce\Actions\CancelUnpaidOrder;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
 use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Enums\CartLineKind;
@@ -117,6 +118,20 @@ it('puts the code back on the cart when Pay now follows an expired checkout', fu
         ->where('cart.coupons.0.code', 'BACK10')
         ->where('cart.availableCoupons', [])
         ->where('cart.droppedCoupons', []));
+});
+
+it('puts the code back when the organiser cancelled the unpaid order', function (): void {
+    $brand = payAgainCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    $typeId = (string) Str::ulid();
+    $code = payAgainCouponsCode('ORGA10', $typeId, owner: (string) $user->getKey());
+    $cancelled = payAgainCouponsExpired($brand, $user, [$code], reason: CancelUnpaidOrder::REASON_CANCELLED_UNPAID);
+
+    payAgainCouponsPlace($brand, $user, $cancelled['registrationId'], $typeId);
+
+    $cart = Cart::withoutBrandScope()->where('payer_user_id', $user->getKey())->sole();
+
+    expect(CartCouponCode::withoutBrandScope()->where('cart_id', $cart->getKey())->count())->toBe(1);
 });
 
 it('leaves the code alone when the order was cancelled for another reason', function (): void {

@@ -356,7 +356,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
                 ->whereIn('order_line_id', $ownLineIds)
                 ->select('coupon_redemption_id')))
             ->where('state', CouponRedemptionState::Released)
-            ->where('released_reason', ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED)
+            ->whereIn('released_reason', [ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, CancelUnpaidOrder::REASON_CANCELLED_UNPAID])
             ->orderBy('created_at')
             ->orderBy('id')
             ->pluck('coupon_code_id');
