@@ -82,6 +82,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $paid_at
  * @property CarbonInterface|null $settlement_due_on
  * @property Carbon|null $settlement_reminded_at
+ * @property Carbon|null $settlement_confirmation_sent_at
  * @property Carbon|null $first_failed_attempt_at
  * @property string|null $stock_note operator hint left by the unpaid-reversal sweep (#190)
  * @property string|null $legacy_source
@@ -259,6 +260,7 @@ class Order extends Model
             'paid_at' => 'datetime',
             'settlement_due_on' => 'date',
             'settlement_reminded_at' => 'datetime',
+            'settlement_confirmation_sent_at' => 'datetime',
             'first_failed_attempt_at' => 'datetime',
         ];
     }

@@ -15,6 +15,8 @@ use Konventix\Commerce\Actions\SendSettlementInstructions;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Events\OrderSettlementDeferred;
+use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDeferred;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -23,6 +25,7 @@ use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\BrandDomain;
 
 /**
@@ -120,6 +123,7 @@ it('sends the transfer confirmation with the PDF once an operator adds the missi
     $account = SettlementAccount::factory()->bankTransfer()->create();
     $order = deferredInvoiceOrder('300.00', $payer);
     deferredStart('bank_transfer', $account, $order);
+    $this->travel(1)->minutes();
 
     app(AddBillingAddressToOrder::class)->handle($order->fresh(), new AddOrderBillingAddressData(
         organizationName: null,
@@ -384,4 +388,76 @@ it('reads the live account while no invoice exists yet (no address on a large gr
             ->where('order.bankTransfer.iban', 'GB82WEST12345698765432')
             ->where('order.bankTransfer.purpose', SettlementInstructions::orderReference($order))
             ->where('order.bankTransfer.purposeIsInvoiceNumber', false));
+});
+
+it('sends no second how-to-pay mail when the queued job is redelivered after the mail went out', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+
+    deferredStart('bank_transfer', $account, $order);
+    expect(deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER))->toHaveCount(1)
+        ->and($order->fresh()->settlement_confirmation_sent_at)->not->toBeNull();
+
+    $event = new OrderSettlementDeferred(
+        orderId: $order->id,
+        brandId: $order->brand_id,
+        settlesType: $order->settles_type,
+        settlesId: $order->settles_id,
+        provider: 'bank_transfer',
+        settlementAccountId: $account->id,
+        dueOn: $order->fresh()->settlement_due_on?->toDateString(),
+    );
+    $this->travel(1)->minutes();
+
+    app(ConfirmDeferredSettlementOnOrderSettlementDeferred::class)->handle($event);
+    app(SendInvoiceMail::class)->handle(Invoice::query()->where('order_id', $order->id)->sole());
+
+    expect(deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER))->toHaveCount(1)
+        ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(0);
+});
+
+it('retries the confirmation job in a queue worker without any brand context', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+    $order = $order->fresh();
+    $event = new OrderSettlementDeferred(
+        orderId: $order->id,
+        brandId: $order->brand_id,
+        settlesType: $order->settles_type,
+        settlesId: $order->settles_id,
+        provider: 'bank_transfer',
+        settlementAccountId: $account->id,
+        dueOn: null,
+    );
+    // The start has committed; the first job run died before issuing.
+    deferredPendingPayment($order, SettlementAccount::PROVIDER_BANK_TRANSFER, $account);
+
+    app(BrandContext::class)->forget();
+    expect(app(BrandContext::class)->hasBrand())->toBeFalse();
+
+    app(ConfirmDeferredSettlementOnOrderSettlementDeferred::class)->handle($event);
+
+    expect(Invoice::query()->withoutGlobalScopes()->where('order_id', $order->id)->count())->toBe(1)
+        ->and(deferredMailsSent(SendSettlementInstructions::TEMPLATE_BANK_TRANSFER))->toHaveCount(1);
+});
+
+it('still mails the invoice for an on-site order whose payer has no account to confirm to', function (): void {
+    $brand = paidInvoiceBrand();
+    $door = SettlementAccount::factory()->onSite()->create();
+    $order = deferredInvoiceOrder(payer: orderMailsRecipient($brand->id));
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+
+    deferredStart('bank_transfer', $transfer, $order);
+    $order->forceFill(['payer_user_id' => null])->save();
+    deferredStart('on_site', $door, $order->fresh());
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+    app(SendInvoiceMail::class)->handle($invoice);
+
+    expect(deferredMailsSent(SendSettlementInstructions::TEMPLATE_ON_SITE))->toHaveCount(0)
+        ->and(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(1);
 });

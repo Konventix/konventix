@@ -104,8 +104,10 @@ final class SendInvoiceMail implements AuthorizesRows, AuthorizingAction
             // The payer switched to pay-at-the-entrance before the PDF was
             // sealed (#373): the open Rechnung is no request to pay now, and
             // the on-site confirmation has already gone out. The invoice
-            // stays on the order page; no bare `invoice-issued` mail.
-            if ($pending?->provider === SettlementAccount::PROVIDER_ON_SITE) {
+            // stays on the order page; no bare `invoice-issued` mail. Where
+            // no confirmation could go out (an order without a payer
+            // account), the Rechnung still reaches the billing email below.
+            if ($pending?->provider === SettlementAccount::PROVIDER_ON_SITE && $order->settlement_confirmation_sent_at !== null) {
                 return;
             }
         }
