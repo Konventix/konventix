@@ -354,6 +354,33 @@ it('names the deployment media disk origin when it is a foreign CDN', function (
     expect($directives['img-src'])->toContain('https://media.deploy.example');
 });
 
+it('derives the bucket origin of a public-direct S3 media disk that has no url', function (): void {
+    config([
+        'filesystems.media_disk' => 'media_s3',
+        'filesystems.disks.media_s3.url' => null,
+        'filesystems.disks.media_s3.public_direct' => true,
+        'filesystems.disks.media_s3.bucket' => 'kx-media',
+        'filesystems.disks.media_s3.endpoint' => 'https://objects.example.org:9000',
+        'filesystems.disks.media_s3.use_path_style_endpoint' => false,
+    ]);
+    $this->withBrand();
+
+    $virtual = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    app()->forgetScopedInstances();
+    config(['filesystems.disks.media_s3.use_path_style_endpoint' => true]);
+    $path = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    app()->forgetScopedInstances();
+    config(['filesystems.disks.media_s3.public_direct' => false]);
+    $private = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    expect($virtual['img-src'])->toContain('https://kx-media.objects.example.org:9000')
+        ->and($virtual['media-src'])->toContain('https://kx-media.objects.example.org:9000')
+        ->and($path['img-src'])->toContain('https://objects.example.org:9000')
+        ->and($private['img-src'])->not->toContain('https://objects.example.org:9000');
+});
+
 it('names the media origins of every brand the console may reach', function (): void {
     $operator = Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.csp-media.test'])->save();

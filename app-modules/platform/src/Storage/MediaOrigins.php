@@ -46,9 +46,12 @@ class MediaOrigins
             return $this->memo;
         }
 
+        $mediaDisk = (string) config('filesystems.media_disk', 'media');
+
         $urls = [
-            config('filesystems.disks.'.config('filesystems.media_disk', 'media').'.url'),
+            config('filesystems.disks.'.$mediaDisk.'.url'),
             config('filesystems.disks.media.url'),
+            $this->bucketUrl($mediaDisk),
         ];
 
         $brandIds = $this->brandIds();
@@ -70,6 +73,48 @@ class MediaOrigins
         }
 
         return $this->memo = array_values($origins);
+    }
+
+    /**
+     * A public-direct S3 disk without a `url` still serves objects from the
+     * bucket's own host, which is where Flysystem builds the links: the
+     * endpoint itself for path-style addressing, `bucket.endpoint` otherwise
+     * (AWS itself when there is no endpoint). Without this the images of a
+     * deployment that forgot the URL would all be blocked.
+     */
+    private function bucketUrl(string $disk): ?string
+    {
+        $config = (array) config('filesystems.disks.'.$disk, []);
+        $url = $config['url'] ?? null;
+
+        if (($config['driver'] ?? null) !== 's3' || ! filter_var($config['public_direct'] ?? false, FILTER_VALIDATE_BOOLEAN)
+            || (is_string($url) && $url !== '')) {
+            return null;
+        }
+
+        $bucket = $config['bucket'] ?? null;
+
+        if (! is_string($bucket) || $bucket === '') {
+            return null;
+        }
+
+        $endpoint = $config['endpoint'] ?? null;
+
+        if (! is_string($endpoint) || $endpoint === '') {
+            $region = is_string($config['region'] ?? null) && $config['region'] !== '' ? $config['region'] : 'us-east-1';
+
+            return 'https://'.$bucket.'.s3.'.$region.'.amazonaws.com';
+        }
+
+        $parts = parse_url($endpoint);
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        $pathStyle = filter_var($config['use_path_style_endpoint'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        return $parts['scheme'].'://'.($pathStyle ? '' : $bucket.'.').$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 
     /** @return list<string> */
