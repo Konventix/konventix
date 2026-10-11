@@ -11,12 +11,18 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Exceptions\SaleWindowClosedException;
+use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CartCouponCode;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\CouponCode;
+use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -108,6 +114,15 @@ use Konventix\Platform\Authorization\Capability;
  * all a priced amendment's delta on a registration whose original line is
  * still in the cart or whose order is still pending — is a charge of its
  * own and always gets its line.
+ *
+ * #441: a "Pay now" line that really is new brings back the codes the expired
+ * checkout released (R9). They go through `ApplyCouponCode` as a system actor
+ * and its normal validation, so a code that has meanwhile expired, run out or
+ * been switched off is not applied. It is not lost silently either: its row is
+ * put on the cart anyway, and the cart's own pricing drops it on the next read
+ * with the reason — the existing "dropped coupons" notice, which also survives
+ * this running in a queue worker with no session. Re-applying never counts
+ * against the buyer's code-entry lockout.
  */
 final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAction
 {
@@ -249,6 +264,10 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
             return $cartLine;
         }
 
+        if ($payAgain) {
+            $this->reapplyReleasedCodes($cart, $registrationId);
+        }
+
         event(new RegistrationLinePlacedInCart(
             cartId: $cart->getKey(),
             brandId: $cart->brand_id,
@@ -281,6 +300,74 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
                 $saleStartsAt?->toIso8601String(),
                 $saleEndsAt?->toIso8601String(),
             );
+        }
+    }
+
+    /**
+     * The codes the registration's latest cancelled order gave back because
+     * its payment window lapsed, in the order they were reserved.
+     */
+    private function reapplyReleasedCodes(Cart $cart, string $registrationId): void
+    {
+        $orderIds = OrderLine::withoutBrandScope()
+            ->where('settles_kind', CartLineKind::Registration->value)
+            ->where('settles_ref', $registrationId)
+            ->pluck('order_id');
+
+        $latest = Order::withoutBrandScope()
+            ->where('brand_id', $cart->brand_id)
+            ->where('status', OrderStatus::Cancelled)
+            ->where(fn ($orders) => $orders
+                ->whereIn('id', $orderIds)
+                ->orWhere(fn ($legacy) => $legacy->where('settles_type', 'registration')->where('settles_id', $registrationId)))
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($latest === null) {
+            return;
+        }
+
+        $codeIds = CouponRedemption::withoutBrandScope()
+            ->where('order_id', $latest->getKey())
+            ->where('state', CouponRedemptionState::Released)
+            ->where('released_reason', ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->pluck('coupon_code_id');
+
+        if ($codeIds->isEmpty()) {
+            return;
+        }
+
+        $dispatcher = app(ActionDispatcher::class)->as(Actor::system('commerce:pay-again'));
+
+        $refused = [];
+
+        foreach ($codeIds as $codeId) {
+            $code = CouponCode::withoutBrandScope()->whereKey($codeId)->first();
+
+            if ($code === null) {
+                continue;
+            }
+
+            if (! $dispatcher->dispatch(ApplyCouponCode::class, $cart, (string) $code->code, true)->isValid()) {
+                $refused[] = $code;
+            }
+        }
+
+        // Refused codes keep a row, written after the loop (each apply
+        // re-prices the cart and would drop an earlier refused row before the
+        // buyer saw why), so that pricing drops it with its reason on the
+        // next read — the cart's dropped-coupons notice.
+        foreach ($refused as $code) {
+            $row = new CartCouponCode([
+                'cart_id' => $cart->getKey(),
+                'coupon_code_id' => $code->getKey(),
+                'position' => (int) CartCouponCode::withoutBrandScope()->where('cart_id', $cart->getKey())->max('position') + 1,
+            ]);
+            $row->brand_id = $cart->brand_id;
+            $row->save();
         }
     }
 }
