@@ -1,30 +1,25 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/composables/useConfirm';
 import { formatTime, toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import { update as shiftsUpdate } from '@/routes/admin/events/staffing/shifts';
-import { dayLabel, formatRange } from '../../lib/roster';
+import { dayLabel, formatRange, shiftBody } from '../../lib/roster';
 import { actingShift } from '../../lib/rosterActions';
 import {
-    clampMove,
-    clampResize,
-    existingMinutes,
     hourBounds,
     layoutDay,
     minutesOnDay,
-    snapMinutes,
     toWallClock,
 } from '../../lib/timeline';
-import type { Block } from '../../lib/timeline';
+import { useTimelineDrag } from '../../lib/useTimelineDrag';
+import type { Drag, DragMode as Mode, Span } from '../../lib/useTimelineDrag';
 import TimelineBlock from './TimelineBlock.vue';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
-type Mode = 'move' | 'start' | 'end';
-type Span = { teamId: string; startMin: number; endMin: number };
 
 /**
  * The roster's timeline view (design §4.1): one programme day at a time,
@@ -44,10 +39,6 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [Shift] }>();
 
 const tz = computed(() => props.roster.event.timezone);
-
-const LONG_PRESS_MS = 300;
-const TOUCH_SLOP_PX = 6;
-const CLICK_SLOP_PX = 4;
 
 /** The days to switch between: the event's calendar, or the shifts' own dates without one. */
 const days = computed(() => {
@@ -172,212 +163,30 @@ function draggable(shift: Shift | undefined): boolean {
     );
 }
 
-type Drag = {
-    pointerId: number;
-    pointerType: string;
-    mode: Mode;
-    origin: { x: number; y: number };
-    /** The shift's unclipped window and team when it was grabbed. */
-    block: Block & { teamId: string };
-    /** Where the block would land; null until the pointer has really moved. */
-    preview: Span | null;
-    /** False while a touch press waits out the long-press gate. */
-    armed: boolean;
-    timer: ReturnType<typeof setTimeout> | null;
-    minutesPerPx: number;
-    /** The window the drag may use: the displayed hours, widened to the shift itself. */
-    lo: number;
-    hi: number;
-};
-
-/** The one drag in progress, as in the seating editor. */
-const drag = ref<Drag | null>(null);
-
-/** A click follows the pointerup that ended a drag; that one does not open the editor. */
-let swallowClickUntil = 0;
-
-const laneTracks = new Map<string, HTMLElement>();
-
-function trackRef(teamId: string) {
-    return (el: unknown) => {
-        if (el instanceof HTMLElement) {
-            laneTracks.set(teamId, el);
-        } else {
-            laneTracks.delete(teamId);
-        }
-    };
-}
-
-function clearTimer(current: Drag | null): void {
-    if (current?.timer) {
-        clearTimeout(current.timer);
-        current.timer = null;
-    }
-}
-
-function endDrag(): void {
-    clearTimer(drag.value);
-    drag.value = null;
-}
-
-function onGrab(
-    event: PointerEvent,
-    mode: Mode,
-    block: Block,
-    teamId: string,
-): void {
-    const shift = shiftById.value.get(block.shiftId);
-
-    if (!draggable(shift) || drag.value !== null) {
-        return;
-    }
-
-    if (event.pointerType === 'mouse' && event.button !== 0) {
-        return;
-    }
-
-    const track = laneTracks.get(teamId);
-    const width = track?.getBoundingClientRect().width ?? 0;
-
-    if (width === 0) {
-        return;
-    }
-
-    const own = trueWindow(shift!);
-    const current: Drag = {
-        pointerId: event.pointerId,
-        pointerType: event.pointerType,
-        mode,
-        origin: { x: event.clientX, y: event.clientY },
-        block: { ...block, ...own, teamId },
-        preview: null,
-        armed: event.pointerType !== 'touch',
-        timer: null,
-        minutesPerPx: (rangeEnd.value - rangeStart.value) / width,
-        lo: Math.min(rangeStart.value, own.startMin),
-        hi: Math.max(rangeEnd.value, own.endMin),
-    };
-
-    if (!current.armed) {
-        current.timer = setTimeout(() => {
-            if (drag.value?.pointerId === current.pointerId) {
-                drag.value.armed = true;
-                drag.value.timer = null;
-            }
-        }, LONG_PRESS_MS);
-    }
-
-    drag.value = current;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-}
-
-/** Once a touch drag is armed, the finger moves the block, not the page. */
-function onTouchMove(event: TouchEvent): void {
-    if (drag.value?.armed && event.cancelable) {
-        event.preventDefault();
-    }
-}
-
-function laneAt(clientY: number): string | null {
-    for (const [teamId, el] of laneTracks) {
-        const rect = el.getBoundingClientRect();
-
-        if (clientY >= rect.top && clientY < rect.bottom) {
-            return teamId;
-        }
-    }
-
-    return null;
-}
-
-function onPointerMove(event: PointerEvent): void {
-    const current = drag.value;
-
-    if (current === null || current.pointerId !== event.pointerId) {
-        return;
-    }
-
-    const dx = event.clientX - current.origin.x;
-    const dy = event.clientY - current.origin.y;
-    const distance = Math.hypot(dx, dy);
-
-    if (!current.armed) {
-        // Still inside the long-press wait: a wander is a scroll, not a drag.
-        if (distance > TOUCH_SLOP_PX) {
-            endDrag();
-        }
-
-        return;
-    }
-
-    if (current.preview === null && distance < CLICK_SLOP_PX) {
-        return;
-    }
-
-    const { block, mode } = current;
-    const raw = dx * current.minutesPerPx;
-    let next: { startMin: number; endMin: number };
-
-    if (mode === 'move') {
-        const delta = snapMinutes(block.startMin + raw) - block.startMin;
-        next = clampMove(block, delta, current.lo, current.hi);
-    } else {
-        const edge = mode === 'start' ? block.startMin : block.endMin;
-        const delta = snapMinutes(edge + raw) - edge;
-        next = clampResize(block, mode, delta, current.lo, current.hi);
-    }
-
-    // A time a DST change skips (02:15 on the spring-forward Sunday) is not
-    // offered: the preview shows the clock that exists, as the server saves it.
-    next = {
-        startMin: existingMinutes(date.value, next.startMin, tz.value),
-        endMin: existingMinutes(date.value, next.endMin, tz.value),
-    };
-
-    if (next.endMin <= next.startMin) {
-        return;
-    }
-
-    current.preview = {
-        teamId:
-            mode === 'move'
-                ? (laneAt(event.clientY) ??
-                  current.preview?.teamId ??
-                  block.teamId)
-                : block.teamId,
-        ...next,
-    };
-}
-
-function onPointerUp(event: PointerEvent): void {
-    const current = drag.value;
-
-    if (current === null || current.pointerId !== event.pointerId) {
-        return;
-    }
-
-    endDrag();
-
-    if (current.preview === null) {
-        // No movement: the click that follows opens the editor.
-        return;
-    }
-
-    // A touch drag fires no click at all, so the flag must not outlive this one.
-    swallowClickUntil = performance.now() + 250;
-    drop(current.block, current.preview);
-}
-
-function onPointerCancel(event: PointerEvent): void {
-    if (drag.value?.pointerId === event.pointerId) {
-        endDrag();
-    }
-}
+const {
+    drag,
+    trackRef,
+    onGrab,
+    onTouchMove,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+    swallowClick,
+} = useTimelineDrag({
+    date,
+    tz,
+    rangeStart,
+    rangeEnd,
+    // A reload that lands mid-drag replaces the grid under the finger.
+    reset: () => props.roster,
+    shiftById,
+    draggable,
+    trueWindow,
+    onDrop: (block, span) => drop(block, span),
+});
 
 function onOpen(shiftId: string): void {
-    if (performance.now() < swallowClickUntil) {
-        swallowClickUntil = 0;
-
+    if (swallowClick()) {
         return;
     }
 
@@ -387,21 +196,6 @@ function onOpen(shiftId: string): void {
         emit('edit', shift);
     }
 }
-
-/**
- * A reload that lands mid-drag (a push, a poll, a conflict refresh) replaces
- * the grid under the finger: `lostpointercapture` then never reaches it, so
- * the drag would stick. The fresh roster ends it.
- */
-watch(
-    () => props.roster,
-    () => endDrag(),
-);
-
-onBeforeUnmount(() => {
-    endDrag();
-    laneTracks.clear();
-});
 
 const ask = useConfirm();
 
@@ -473,19 +267,14 @@ function send(shift: Shift, span: Span): void {
 
     router.put(
         shiftsUpdate({ event: props.roster.event.id, shift: shift.id }).url,
-        {
+        shiftBody({
             teamId: span.teamId,
             title: shift.title,
             startsAt: toWallClock(date.value, span.startMin),
             endsAt: toWallClock(date.value, span.endMin),
-            roles: shift.roles.map((role) => ({
-                id: role.id,
-                name: role.name,
-                admissionRole: role.admissionRole,
-                requiredHeadcount: role.requiredHeadcount,
-            })),
+            roles: shift.roles,
             version: shift.version,
-        },
+        }),
         {
             preserveScroll: true,
             only: ['roster'],

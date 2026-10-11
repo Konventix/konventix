@@ -295,7 +295,8 @@ describe('form errors reach the field (#180)', () => {
  */
 const STAFFING_FILES: Record<string, number> = {
     '/app-modules/staffing/resources/js/components/roster/AssignDialog.vue': 1,
-    '/app-modules/staffing/resources/js/components/roster/ShiftEditorDialog.vue': 9,
+    '/app-modules/staffing/resources/js/components/roster/RoleFieldset.vue': 4,
+    '/app-modules/staffing/resources/js/components/roster/ShiftEditorDialog.vue': 5,
     '/app-modules/staffing/resources/js/components/roster/ShiftPanel.vue': 1,
     '/app-modules/staffing/resources/js/components/teams/TeamEditorDialog.vue': 3,
     '/app-modules/staffing/resources/js/pages/admin/staffing/Teams.vue': 1,

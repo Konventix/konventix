@@ -4,6 +4,8 @@ import {
     coverageTone,
     formatRange,
     groupByDay,
+    newRole,
+    shiftBody,
     wallClockTime,
 } from './roster';
 
@@ -145,5 +147,59 @@ describe('wallClockTime', () => {
         expect(
             wallClockTime('2026-11-20T17:00:00+00:00', 'Europe/Berlin'),
         ).toBe('18:00');
+    });
+});
+
+describe('shiftBody', () => {
+    it('sends the fields ShiftInput reads and drops client-only keys', () => {
+        const role = newRole({ id: 'r1', name: 'Scanner' });
+
+        expect(
+            shiftBody({
+                teamId: 't1',
+                title: 'Door',
+                startsAt: '2026-11-20T18:00:00',
+                endsAt: '2026-11-20T22:00:00',
+                roles: [role],
+                version: 3,
+            }),
+        ).toEqual({
+            teamId: 't1',
+            title: 'Door',
+            startsAt: '2026-11-20T18:00:00',
+            endsAt: '2026-11-20T22:00:00',
+            roles: [
+                {
+                    id: 'r1',
+                    name: 'Scanner',
+                    admissionRole: 'crew',
+                    requiredHeadcount: 1,
+                },
+            ],
+            version: 3,
+        });
+    });
+
+    it('leaves the version out for a new shift', () => {
+        expect(
+            shiftBody({
+                teamId: 't',
+                title: 'x',
+                startsAt: 'a',
+                endsAt: 'b',
+                roles: [],
+            }),
+        ).not.toHaveProperty('version');
+    });
+});
+
+describe('newRole', () => {
+    it('gives every row its own key, so removing one keeps the others', () => {
+        const keys = [newRole(), newRole(), newRole({ name: 'Bar' })].map(
+            (role) => role.key,
+        );
+
+        expect(new Set(keys).size).toBe(3);
+        expect(newRole().id).toBeNull();
     });
 });

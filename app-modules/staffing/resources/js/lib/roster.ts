@@ -198,3 +198,67 @@ export function composeWindow(
         ),
     };
 }
+
+/** One role as `ShiftInput` reads it. */
+export type RoleBody = {
+    id: string | null;
+    name: string;
+    admissionRole: string;
+    requiredHeadcount: number;
+};
+
+/**
+ * The body of a shift write, shared by the editor and the timeline drop so
+ * the two cannot drift: the fields `ShiftInput` reads and nothing else (a
+ * role row may carry client-only keys). `version` is sent for an edit only.
+ */
+export function shiftBody(input: {
+    teamId: string;
+    title: string;
+    startsAt: string;
+    endsAt: string;
+    roles: readonly RoleBody[];
+    version?: number;
+}): {
+    teamId: string;
+    title: string;
+    startsAt: string;
+    endsAt: string;
+    roles: RoleBody[];
+    version?: number;
+} {
+    return {
+        teamId: input.teamId,
+        title: input.title,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        roles: input.roles.map((role) => ({
+            id: role.id,
+            name: role.name,
+            admissionRole: role.admissionRole,
+            requiredHeadcount: role.requiredHeadcount,
+        })),
+        ...(input.version === undefined ? {} : { version: input.version }),
+    };
+}
+
+/** A role row in the editor: the body plus a client-only key, so a row keeps its identity while others come and go. */
+export type EditableRole = RoleBody & { key: string };
+
+let roleKeys = 0;
+
+/** A fresh, unsaved role row. */
+export function newRole(
+    over: Partial<Omit<EditableRole, 'key'>> = {},
+): EditableRole {
+    roleKeys += 1;
+
+    return {
+        id: null,
+        name: '',
+        admissionRole: 'crew',
+        requiredHeadcount: 1,
+        ...over,
+        key: `role-${roleKeys}`,
+    };
+}
