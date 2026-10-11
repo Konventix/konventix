@@ -21,6 +21,9 @@ const pushPromptBanner = resolveRegisteredComponent(
     'messaging/PushPromptBanner',
 );
 
+// Compliance's post-login "a required text changed" notice (#380).
+const consentNotice = resolveRegisteredComponent('compliance/ConsentNotice');
+
 /**
  * The brand-facing shell: one topbar for visitors and members alike, the
  * page, then the operator's footer. There is no brand sidebar — a brand host
@@ -39,6 +42,7 @@ const pushPromptBanner = resolveRegisteredComponent(
         <SkipToContent />
         <EnvironmentRibbon />
         <EmailVerificationBanner />
+        <component :is="consentNotice" v-if="consentNotice" />
         <component :is="pushPromptBanner" v-if="pushPromptBanner" />
         <AppTopbar />
         <!--

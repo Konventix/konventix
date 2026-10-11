@@ -56,6 +56,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/policies-required', [PolicyController::class, 'required'])->name('policies.required');
 
     Route::post('/consents', [ConsentController::class, 'store'])->name('consents.store');
+    Route::post('/consents/notice/dismiss', [ConsentController::class, 'dismissNotice'])->name('consents.notice.dismiss');
     Route::delete('/consents/{consent}', [ConsentController::class, 'destroy'])->name('consents.destroy');
 
     // Lives with the account's other settings pages; the rows are this

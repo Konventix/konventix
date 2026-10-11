@@ -242,6 +242,7 @@ it('carries the alias on every contract-creating route and on none of the escape
         'policies.required',
         'consents.store',
         'consents.destroy',
+        'consents.notice.dismiss',
         'login',
         'login.store',
         'logout',

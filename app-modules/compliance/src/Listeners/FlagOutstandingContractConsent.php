@@ -6,6 +6,7 @@ namespace Konventix\Compliance\Listeners;
 
 use Illuminate\Auth\Events\Login;
 use Illuminate\Http\Request;
+use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Support\OutstandingConsents;
 
 /**
@@ -30,13 +31,23 @@ use Konventix\Compliance\Support\OutstandingConsents;
  * — or a `Login` fired by a remembered-cookie re-authentication — leaves no
  * stale redirect behind for the next response to follow.
  *
- * Only `LawfulBasis::Contract` raises it. A consent-based required text is
+ * Only `LawfulBasis::Contract` raises the redirect. A consent-based required text is
  * what the `require-consent` route alias is for, and standing between
  * someone and their own account over one would make every new photo-consent
  * version a lockout.
  */
 final class FlagOutstandingContractConsent
 {
+    /**
+     * The non-blocking half (GitLab #380, operator decision of 11.10.2026):
+     * outstanding *consent-based* texts leave a notice behind instead of a
+     * redirect — `{titles: list<string>, url: string}`, read by name in
+     * `HandleInertiaRequests::share()` (an app-level class, so no import) and
+     * cleared by the dismiss route and by agreeing. Computed once here, so
+     * no request afterwards asks the database.
+     */
+    public const string NOTICE_SESSION_KEY = 'compliance.consent_notice';
+
     /**
      * The one scalar that crosses the Compliance ↔ Identity boundary.
      * Identity spells it out by hand rather than importing this constant —
@@ -56,7 +67,9 @@ final class FlagOutstandingContractConsent
             return;
         }
 
-        $request->session()->forget(self::SESSION_KEY);
+        $request->session()->forget([self::SESSION_KEY, self::NOTICE_SESSION_KEY]);
+
+        $this->flagConsentNotice($request, (string) $event->user->getAuthIdentifier());
 
         if (! app(OutstandingConsents::class)->subjectHasOutstandingContract((string) $event->user->getAuthIdentifier())) {
             return;
@@ -66,5 +79,24 @@ final class FlagOutstandingContractConsent
         // a redirect bound to whichever host served the login would move the
         // person off the one they signed in on.
         $request->session()->put(self::SESSION_KEY, route('policies.required', absolute: false));
+    }
+
+    private function flagConsentNotice(Request $request, string $subjectId): void
+    {
+        $titles = app(OutstandingConsents::class)->forSubject($subjectId)
+            ->filter(fn ($version): bool => $version->lawful_basis !== LawfulBasis::Contract)
+            ->map(fn ($version): string => (string) $version->policy->name)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($titles === []) {
+            return;
+        }
+
+        $request->session()->put(self::NOTICE_SESSION_KEY, [
+            'titles' => $titles,
+            'url' => route('policies.required', absolute: false),
+        ]);
     }
 }

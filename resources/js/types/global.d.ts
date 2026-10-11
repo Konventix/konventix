@@ -56,6 +56,11 @@ declare module '@inertiajs/core' {
              */
             emailVerified: boolean | null;
             /**
+             * Outstanding consent-based required texts, set at login and
+             * cleared by dismissing or agreeing (#380); `null` otherwise.
+             */
+            consentNotice: { titles: string[]; url: string } | null;
+            /**
              * The deployment's VAPID public key (#433); `null` where push is
              * not set up, which hides every push UI.
              */
