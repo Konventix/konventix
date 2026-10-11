@@ -416,3 +416,32 @@ it('has no inline script without a nonce in any view', function (): void {
 
     expect($offenders)->toBe([]);
 });
+
+it('never logs a token carried in a path', function (): void {
+    Log::spy();
+    $token = 'AbCdEf0123456789AbCdEf0123456789AbCdEf01';
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode([
+        'csp-report' => [
+            'effective-directive' => "img-src\nFAKE",
+            'blocked-uri' => "https://user:pw@pay.example/pay/{$token}/x?s=1",
+            'document-uri' => "https://shop.example/privacy/request/{$token}",
+        ],
+    ], JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('warning')->once()->with('csp.violation', [
+        'directive' => 'img-srcFAKE',
+        'blocked_uri' => 'https://pay.example/pay/:id/x',
+        'document_uri' => 'https://shop.example/privacy/request/:id',
+    ]);
+});
+
+it('processes at most five reports per body', function (): void {
+    Log::spy();
+    $entry = ['type' => 'csp-violation', 'body' => ['effectiveDirective' => 'img-src']];
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/reports+json'], json_encode(array_fill(0, 9, $entry), JSON_THROW_ON_ERROR))
+        ->assertNoContent();
+
+    Log::shouldHaveReceived('warning')->times(5);
+});

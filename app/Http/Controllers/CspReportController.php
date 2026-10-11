@@ -24,6 +24,8 @@ final class CspReportController extends Controller
 {
     public const int MAX_BYTES = 16 * 1024;
 
+    public const int MAX_REPORTS = 5;
+
     public function __invoke(Request $request): Response
     {
         $length = (int) $request->headers->get('Content-Length', '0');
@@ -32,9 +34,11 @@ final class CspReportController extends Controller
             return response('', 413);
         }
 
-        $content = $request->getContent();
+        // Read at most MAX_BYTES + 1: chunked bodies carry no Content-Length.
+        $stream = $request->getContent(true);
+        $content = stream_get_contents($stream, self::MAX_BYTES + 1, 0);
 
-        if (strlen($content) > self::MAX_BYTES) {
+        if ($content === false || strlen($content) > self::MAX_BYTES) {
             return response('', 413);
         }
 
@@ -66,7 +70,7 @@ final class CspReportController extends Controller
 
         $reports = [];
 
-        foreach (array_slice($decoded, 0, 20) as $entry) {
+        foreach (array_slice($decoded, 0, self::MAX_REPORTS) as $entry) {
             if (is_array($entry) && ($entry['type'] ?? null) === 'csp-violation' && is_array($entry['body'] ?? null)) {
                 $reports[] = $entry['body'];
             }
@@ -77,17 +81,43 @@ final class CspReportController extends Controller
 
     private function text(mixed $value): ?string
     {
-        return is_string($value) ? mb_substr(preg_replace('/[^\x20-\x7E]/', '', $value) ?? '', 0, 64) : null;
+        return is_string($value) ? mb_substr($this->printable($value), 0, 64) : null;
     }
 
+    /**
+     * Scheme + host + a sanitised path: the first segment stays, every further
+     * long segment (tokens, ULIDs, signatures) becomes `:id`. Never userinfo,
+     * query or fragment.
+     */
     private function url(mixed $value): ?string
     {
         if (! is_string($value)) {
             return null;
         }
 
-        $clean = preg_replace('/[?#].*$/s', '', $value) ?? '';
+        $clean = $this->printable($value);
+        $parts = parse_url($clean);
 
-        return mb_substr(preg_replace('/[^\x20-\x7E]/', '', $clean) ?? '', 0, 200);
+        if ($parts === false || ! isset($parts['scheme'])) {
+            return mb_substr(preg_replace('/[?#\/].*$/s', '', $clean) ?? '', 0, 64);
+        }
+
+        if (! isset($parts['host'])) {
+            return mb_substr($parts['scheme'], 0, 16);
+        }
+
+        $out = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+        $segments = array_values(array_filter(explode('/', $parts['path'] ?? ''), static fn (string $s): bool => $s !== ''));
+
+        foreach ($segments as $i => $segment) {
+            $out .= '/'.($i > 0 && strlen($segment) > 16 ? ':id' : $segment);
+        }
+
+        return mb_substr($segments === [] && isset($parts['path']) ? $out.'/' : $out, 0, 200);
+    }
+
+    private function printable(string $value): string
+    {
+        return preg_replace('/[^\x20-\x7E]/', '', $value) ?? '';
     }
 }
