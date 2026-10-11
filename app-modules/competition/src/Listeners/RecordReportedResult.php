@@ -190,7 +190,7 @@ final class RecordReportedResult
         // disputed or rejected). That one is not filed again, but it is not
         // silent either: a note on the timeline, once (final review I1) —
         // the score line and the winner's entrant id, no personal data.
-        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm || $tiedWithWinner) !== null) {
+        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode === GameServerResultMode::DeskConfirm || ($mode === GameServerResultMode::Automatic && $tiedWithWinner)) !== null) {
             return true;
         }
 
