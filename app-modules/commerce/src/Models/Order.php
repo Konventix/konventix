@@ -68,6 +68,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $brand_id
  * @property string $settles_type
  * @property string $settles_id
+ * @property string|null $event_id
  * @property string $request_key
  * @property string|null $payer_user_id
  * @property BillingPartyData|null $billing_party
@@ -96,6 +97,7 @@ class Order extends Model
     protected $fillable = [
         'settles_type',
         'settles_id',
+        'event_id',
         'request_key',
         'payer_user_id',
         'billing_party',

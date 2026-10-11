@@ -99,7 +99,10 @@ class OrderAdminController
 
         // The console's pick is this list's default, cleared per list with
         // `brand=all` (ADR-0029). No event filter: an order settles a
-        // registration, and the list carries no event column to filter on.
+        // registration, and Commerce holds no registration data. `orders.event_id`
+        // (#359, R3) now links an order to its event where Commerce knows
+        // one; the payload carries it, the list has no event filter or
+        // column yet.
         $brand = $this->resolveBrandFilter($request);
 
         // ADR-0057 point 8's "open reversals" list, and with it point 9's
@@ -172,6 +175,7 @@ class OrderAdminController
                     'id' => $order->getKey(),
                     'settlesType' => $order->settles_type,
                     'settlesId' => $order->settles_id,
+                    'eventId' => $order->event_id,
                     'status' => $order->status->value,
                     'currency' => $order->currency,
                     'totalNet' => $order->total_net,
