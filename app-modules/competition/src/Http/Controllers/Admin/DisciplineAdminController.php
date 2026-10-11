@@ -62,10 +62,11 @@ class DisciplineAdminController
             'kind' => $this->resolveFilters($request, ['kind' => array_column(DisciplineKind::cases(), 'value')])['kind'],
         ];
 
-        $brandNames = array_intersect_key(app(ConsoleScope::class)->brandNames(), array_flip($this->operatorBrandIds()));
+        $brandIds = $this->operatorBrandIds();
+        $brandNames = array_intersect_key(app(ConsoleScope::class)->brandNames(), array_flip($brandIds));
 
         $disciplines = Discipline::withoutBrandScope()
-            ->whereIn('brand_id', $this->operatorBrandIds())
+            ->whereIn('brand_id', $brandIds)
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
@@ -97,7 +98,7 @@ class DisciplineAdminController
                 gameId: $discipline->game_id,
                 competitions: (int) ($competitionCounts[$discipline->getKey()] ?? 0),
             ))->toArray()),
-            'brands' => $this->operatorBrandOptions(),
+            'brands' => $this->operatorBrandOptions($brandIds),
             'options' => $this->kindOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
         ]);

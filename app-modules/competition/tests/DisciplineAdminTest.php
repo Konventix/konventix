@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Models\Competition;
@@ -234,4 +235,24 @@ it('refuses a brand user creating disciplines or competitions under a sibling br
             ->post("http://admin.tournaments.test/admin/{$path}", ['brand_id' => $b->getKey(), 'name' => 'Leak'])
             ->assertSessionHasErrors('brand_id');
     }
+});
+
+it('sweeps the module gate once in the discipline controller per index request', function (): void {
+    $this->withBrand();
+    [, $admin] = competitionOperator();
+
+    $gateReads = 0;
+    DB::listen(function ($query) use (&$gateReads): void {
+        if (str_contains($query->sql, 'from "brands" where "brands"."id" = ')) {
+            $gateReads++;
+        }
+    });
+
+    $this->actingAs($admin)
+        ->get('http://admin.tournaments.test/admin/disciplines')
+        ->assertOk();
+
+    // One brand in scope. The controller used to sweep three times (4 reads
+    // with the request's own); once now, so at most the 2 reads remain.
+    expect($gateReads)->toBeLessThanOrEqual(2);
 });
