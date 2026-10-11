@@ -214,7 +214,7 @@ class PolicyAdminController
         // which is where writing for the whole operator belongs.
         $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', new VisibleBrand]])['brand_id'] ?? null;
         // A brand user may not write the operator's copy (#163).
-        abort_unless($brandId !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
+        abort_unless(app(ConsoleScope::class)->allowsRow($brandId), 403);
         $policy = $dispatcher->dispatch(CreatePolicy::class, $brandId, PolicyData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Policy created.')]);

@@ -112,7 +112,7 @@ class RetentionRuleController
         // The rule being rewritten must be one this console user may see
         // (#163): a held brand's, or the operator-wide one for an operator user.
         $scope = app(ConsoleScope::class);
-        abort_unless($model->brand_id === null ? $scope->allBrandsAllowed() : $scope->allows($model->brand_id), 404);
+        abort_unless($scope->allowsRow($model->brand_id), 404);
 
         $model->forceFill($this->validated($request))->save();
 
@@ -139,7 +139,7 @@ class RetentionRuleController
         ]);
 
         // No brand is the operator-wide rule: a brand user may not write it (#163).
-        abort_unless(($validated['brand_id'] ?? null) !== null || app(ConsoleScope::class)->allBrandsAllowed(), 403);
+        abort_unless(app(ConsoleScope::class)->allowsRow($validated['brand_id'] ?? null), 403);
 
         return $validated;
     }

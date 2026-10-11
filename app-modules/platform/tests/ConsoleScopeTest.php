@@ -201,3 +201,18 @@ it('treats a user with an operator-scope role and a brand role as an operator us
         ->and($scope->brandIds())->toContain($a->getKey(), $b->getKey())
         ->and($scope->allows($b->getKey()))->toBeTrue();
 });
+
+it('allows an operator-wide row (no brand) only for an operator user', function (): void {
+    [, $admin, $a, $b] = scopeBrands();
+
+    $this->actingAs($admin)->get('http://admin.op.test/admin')->assertOk();
+    $scope = app(ConsoleScope::class);
+    expect($scope->allowsRow(null))->toBeTrue()
+        ->and($scope->allowsRow($b->getKey()))->toBeTrue();
+
+    $this->actingAs(brandConsoleUser($a))->get('http://admin.op.test/admin')->assertOk();
+    $scope = app(ConsoleScope::class);
+    expect($scope->allowsRow(null))->toBeFalse()
+        ->and($scope->allowsRow($a->getKey()))->toBeTrue()
+        ->and($scope->allowsRow($b->getKey()))->toBeFalse();
+});

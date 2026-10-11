@@ -243,6 +243,16 @@ final class ConsoleScope
     }
 
     /**
+     * Whether a row owned by `$brandId` is in reach: a brand's own row if the
+     * brand is in scope, an operator-wide row (brand_id null) only for an
+     * operator user (#370).
+     */
+    public function allowsRow(?string $brandId): bool
+    {
+        return $brandId === null ? $this->allBrandsAllowed() : $this->allows($brandId);
+    }
+
+    /**
      * @return Collection<int, Brand>
      */
     public function brands(): Collection
