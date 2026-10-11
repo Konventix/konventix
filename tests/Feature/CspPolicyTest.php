@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Http\Security\ContentSecurityPolicy;
 use Illuminate\Foundation\Vite;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
@@ -228,6 +230,27 @@ it('allows images from any https host and nothing else beyond the named origins'
     expect($directives['img-src'])->toContain('https:', "'self'", 'data:', 'blob:')
         ->and($directives['media-src'])->not->toContain('https:')
         ->and($directives['script-src'])->not->toContain('https:');
+});
+
+it('gives non-HTML responses the minimal policy without looking up media origins', function (): void {
+    $this->withBrand();
+    Route::get('/csp-test-binary', fn () => response('png-bytes', 200, ['Content-Type' => 'image/png']));
+    Route::get('/csp-test-stream', fn () => response()->streamDownload(static function (): void {
+        echo 'pdf';
+    }, 'a.pdf', ['Content-Type' => 'application/pdf']));
+
+    $queries = [];
+    DB::listen(static function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $this->get('/csp-test-binary')->assertHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    $this->get('/csp-test-stream')->assertHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+
+    expect(collect($queries)->filter(fn (string $sql): bool => str_contains($sql, 'brand_storage_settings')))->toBeEmpty();
+
+    // An HTML page still gets the document policy.
+    expect((string) $this->get('/')->headers->get('Content-Security-Policy'))->toContain("script-src 'self'");
 });
 
 it('keeps the vendor dashboards on the carve-out policy', function (): void {

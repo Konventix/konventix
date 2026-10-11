@@ -201,9 +201,11 @@ final class SecurityHeaders
     }
 
     /**
-     * A JSON body is not a document. An Inertia visit answers JSON too, but
-     * a browser can show it as a page (history restore), so it keeps the
-     * document policy.
+     * Only an HTML page is a document. A JSON body, an image, a PDF, a font or
+     * a stylesheet loads nothing, so it gets the minimal policy without the
+     * per-brand media-origin lookup (a query for every media request). An
+     * Inertia visit answers JSON too, but a browser can show it as a page
+     * (history restore), so it keeps the document policy.
      */
     private function isData(Request $request, Response $response): bool
     {
@@ -211,7 +213,13 @@ final class SecurityHeaders
             return false;
         }
 
-        return $response instanceof JsonResponse || $request->is('v1', 'v1/*');
+        if ($response instanceof JsonResponse || $request->is('v1', 'v1/*')) {
+            return true;
+        }
+
+        $type = strtolower((string) $response->headers->get('Content-Type', ''));
+
+        return $type !== '' && ! str_contains($type, 'html');
     }
 
     private function viteDevOrigin(): ?string
