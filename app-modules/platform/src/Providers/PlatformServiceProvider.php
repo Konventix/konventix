@@ -99,6 +99,7 @@ use Konventix\Platform\Sponsors\NoSponsorDisplay;
 use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Platform\Storage\DiskResolver;
+use Konventix\Platform\Storage\MediaOrigins;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -410,6 +411,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // including a brand's own bucket (ADR-0043 point 6) — and those must
         // not survive into the next request an Octane worker serves.
         $this->app->scoped(DiskResolver::class);
+
+        // Scoped: the CSP media origins depend on the request's brand(s) (#399).
+        $this->app->scoped(MediaOrigins::class);
 
         // Scoped for the same reason: it memoizes resolved media URLs, which
         // depend on the brand's storage settings and must not outlive the
