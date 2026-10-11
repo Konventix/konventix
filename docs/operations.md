@@ -294,6 +294,19 @@ ingress log filter for `/api/entrance/search` plus a Sentry `before_send`
 scrub of `q`; (c) switch the endpoint to POST (a spec change). The record of
 processing activities must reflect whichever option is chosen.
 
+### Linking existing orders to their event — the post-deploy step for 0.23.3
+
+The 0.23.3 migration adds `orders.event_id` and its index only; it moves no
+data, so the deploy stays short on a large `orders` table. Run
+`vendor/bin/sail artisan commerce:backfill-order-events` once after the deploy
+(`--chunk=500` sets the batch size). It reads only Commerce's own registration
+order lines (`binding_context.event_id`) and writes in id-ordered chunks, one
+update per event, so no statement locks more than a chunk. It is safe to
+re-run: it only fills orders whose `event_id` is still empty. Orders whose
+lines predate the binding context, product-only orders and multi-event orders
+stay without an event, by design (#359). Until it has run, the event
+dashboard's open-payment links list nothing for old orders.
+
 ### Backfilling the ticket's read models
 
 Two commands, safe to re-run, neither one specific to a single event:

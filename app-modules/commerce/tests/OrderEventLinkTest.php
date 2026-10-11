@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
@@ -152,13 +151,7 @@ it('backfills existing orders from their registration lines and leaves the rest 
 
     DB::table('orders')->update(['event_id' => null]);
 
-    $migration = require base_path('app-modules/commerce/database/migrations/2026_10_11_200000_add_event_id_to_orders_table.php');
-    $migration->chunk = 2;
-    Schema::table('orders', function ($table): void {
-        $table->dropIndex(['brand_id', 'event_id']);
-        $table->dropColumn('event_id');
-    });
-    $migration->up();
+    $this->artisan('commerce:backfill-order-events', ['--chunk' => 2])->assertSuccessful();
 
     $event = fn (Order $order) => DB::table('orders')->where('id', $order->id)->value('event_id');
 
@@ -167,4 +160,14 @@ it('backfills existing orders from their registration lines and leaves the rest 
         ->and($event($multi))->toBeNull()
         ->and($event($old))->toBeNull()
         ->and($event($productOnly))->toBeNull();
+
+    // Idempotent: a re-run changes nothing, and never overwrites a set value.
+    $other = (string) Str::ulid();
+    DB::table('orders')->where('id', $single->id)->update(['event_id' => $other]);
+
+    $this->artisan('commerce:backfill-order-events', ['--chunk' => 2])->assertSuccessful();
+
+    expect($event($single))->toBe($other)
+        ->and($event($mixed))->toBe($eventId)
+        ->and($event($multi))->toBeNull();
 });
