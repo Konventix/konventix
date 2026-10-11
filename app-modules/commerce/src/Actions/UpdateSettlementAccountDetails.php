@@ -57,12 +57,18 @@ final class UpdateSettlementAccountDetails implements AuthorizesRows, Authorizin
         $account->forceFill(['details' => $new])->save();
 
         // Where payers send money changed: leave a trail (#372). Only when
-        // the IBAN or the holder moved — a window or note edit is not it.
+        // the IBAN, holder, BIC or bank name moved — a window or note edit is not it.
         $holderChanged = ($old['account_holder'] ?? null) !== ($new['account_holder'] ?? null);
         $oldIban = SettlementAccountDetailsChanged::maskIban($old['iban'] ?? null);
         $newIban = SettlementAccountDetailsChanged::maskIban($new['iban'] ?? null);
 
-        if ($oldIban !== $newIban || $holderChanged || ($old['iban'] ?? null) !== ($new['iban'] ?? null)) {
+        $oldBic = is_string($old['bic'] ?? null) ? $old['bic'] : null;
+        $newBic = is_string($new['bic'] ?? null) ? $new['bic'] : null;
+        $oldBank = is_string($old['bank_name'] ?? null) ? $old['bank_name'] : null;
+        $newBank = is_string($new['bank_name'] ?? null) ? $new['bank_name'] : null;
+
+        if ($oldIban !== $newIban || $holderChanged || ($old['iban'] ?? null) !== ($new['iban'] ?? null)
+            || $oldBic !== $newBic || $oldBank !== $newBank) {
             event(new SettlementAccountDetailsChanged(
                 settlementAccountId: $account->id,
                 brandId: $account->brand_id,
@@ -70,6 +76,10 @@ final class UpdateSettlementAccountDetails implements AuthorizesRows, Authorizin
                 oldIbanMasked: $oldIban,
                 newIbanMasked: $newIban,
                 holderChanged: $holderChanged,
+                oldBic: $oldBic,
+                newBic: $newBic,
+                oldBankName: $oldBank,
+                newBankName: $newBank,
             ));
         }
 

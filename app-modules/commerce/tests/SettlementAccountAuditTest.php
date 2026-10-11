@@ -114,3 +114,23 @@ it('audits connecting a bank transfer account with the IBAN masked', function ()
         ->and($entry->actor_user_id)->toBe($admin->getKey())
         ->and($entry->context)->toMatchArray(['provider' => 'bank_transfer', 'iban' => '**** 3000']);
 });
+
+it('audits a BIC or bank name change unmasked, while the IBAN stays masked', function (): void {
+    [$admin] = settlementAuditOperator();
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $before = $account->details;
+
+    settlementAuditPut($this, $admin, $account, ['bic' => 'GENODEF1S04', 'bankName' => 'Volksbank Beispiel']);
+
+    $entry = AuditLogEntry::query()->where('action', 'commerce.settlement-account.details-changed')->sole();
+
+    expect($entry->context)->toMatchArray([
+        'old_bic' => $before['bic'] ?? null,
+        'new_bic' => 'GENODEF1S04',
+        'old_bank_name' => $before['bank_name'] ?? null,
+        'new_bank_name' => 'Volksbank Beispiel',
+        'holder_changed' => false,
+    ])
+        ->and($entry->context['old_iban'])->toBe($entry->context['new_iban'])
+        ->and(json_encode($entry->context))->not->toContain('DE89');
+});

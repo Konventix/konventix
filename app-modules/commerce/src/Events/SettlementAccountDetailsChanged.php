@@ -13,7 +13,8 @@ use Konventix\Compliance\Audit\AuditEntry;
  * is worth a trail: who, when, which account — and the IBAN before and
  * after, masked to its last four characters (the audit log is not a second
  * copy of the account number). The holder's name is recorded only as a
- * changed/unchanged flag.
+ * changed/unchanged flag; BIC and bank name, which name a bank and no
+ * person, are recorded before and after as they are.
  *
  * Scalars only (ADR-0004). The actor is the dispatcher's ambient one.
  */
@@ -26,6 +27,10 @@ final readonly class SettlementAccountDetailsChanged implements AuditableEvent
         public ?string $oldIbanMasked,
         public ?string $newIbanMasked,
         public bool $holderChanged,
+        public ?string $oldBic = null,
+        public ?string $newBic = null,
+        public ?string $oldBankName = null,
+        public ?string $newBankName = null,
     ) {}
 
     /**
@@ -51,6 +56,11 @@ final readonly class SettlementAccountDetailsChanged implements AuditableEvent
                 'old_iban' => $this->oldIbanMasked,
                 'new_iban' => $this->newIbanMasked,
                 'holder_changed' => $this->holderChanged,
+                // Bank identifiers are not account numbers: recorded as is.
+                'old_bic' => $this->oldBic,
+                'new_bic' => $this->newBic,
+                'old_bank_name' => $this->oldBankName,
+                'new_bank_name' => $this->newBankName,
             ],
         );
     }
