@@ -14,7 +14,7 @@ const props = defineProps<{
     assignment: Konventix.Staffing.Data.RosterAssignmentData | null;
     /** The viewer may give back their own chip. */
     canGiveBack: boolean;
-    /** The viewer may confirm, decline and release other people's chips. */
+    /** The viewer may confirm, decline and release chips, their own included. */
     canManage: boolean;
     /** Show "Take this" / "Request" on this empty slot. */
     canTake: boolean;
@@ -86,7 +86,7 @@ const offered = computed(() => props.assignment?.state === 'offered');
                     {{ $t('Give back') }}
                 </Button>
             </template>
-            <template v-else-if="!assignment.mine && canManage">
+            <template v-else-if="canManage">
                 <template v-if="offered">
                     <Button
                         type="button"
