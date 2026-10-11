@@ -473,3 +473,32 @@ it('opens the operator-scope role on the edit screen for an operator user, with 
             ->where('role.brandId', $operator->getKey())
             ->where('catalog', fn ($groups): bool => collect($groups)->flatMap(fn ($g) => $g['permissions'])->contains('platform.manage-operator')));
 });
+
+it('shows an untouched default role through the catalog and a customised one as stored', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $admin->forceFill(['locale' => 'de'])->save();
+
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    $untouched = brandRole($brand->id, 'Entrance Desk');
+    $untouched->forceFill(['default_key' => 'admission.entrance'])->save();
+    $custom = brandRole($brand->id, 'Entrance Desk Nord');
+    $custom->forceFill(['default_key' => 'admission.entrance-nord', 'customized_at' => now()])->save();
+    $renamed = brandRole($brand->id, 'Entrance Desk Sued');
+    $renamed->forceFill(['default_key' => null])->save();
+
+    $this->actingAs($admin)
+        ->get("http://admin.roles.test/admin/roles?brand={$brand->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('roles', fn ($roles) => collect($roles)->pluck('displayName', 'name')->all() === [
+                'Entrance Desk' => 'Einlass',
+                'Entrance Desk Nord' => 'Entrance Desk Nord',
+                'Entrance Desk Sued' => 'Entrance Desk Sued',
+            ]));
+
+    app()->setLocale('en');
+    expect($untouched->displayName())->toBe('Entrance Desk');
+    app()->setLocale('de');
+    expect($untouched->displayName())->toBe('Einlass')
+        ->and($custom->displayName())->toBe('Entrance Desk Nord');
+});

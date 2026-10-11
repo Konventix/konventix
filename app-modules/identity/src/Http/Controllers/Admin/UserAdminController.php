@@ -22,6 +22,7 @@ use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -115,7 +116,7 @@ class UserAdminController
             ->where('model_has_roles.model_id', $user->getKey())
             ->where('model_has_roles.model_type', $user->getMorphClass())
             ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn('model_has_roles.brand_id', $scope->brandIds()))
-            ->get(['roles.name', 'roles.brand_id']);
+            ->get(['roles.name', 'roles.brand_id', 'roles.default_key', 'roles.customized_at']);
 
         // An account with no tie to the brand a brand user works in does
         // not exist for them (404, not 403).
@@ -171,7 +172,7 @@ class UserAdminController
                 ->all(),
             'roles' => $roles
                 ->map(fn (object $role): array => [
-                    'name' => $role->name,
+                    'name' => Role::displayNameOf($role->name, $role->default_key, $role->customized_at),
                     'brand' => $brandNames[$role->brand_id] ?? $role->brand_id,
                 ])
                 ->values()

@@ -86,6 +86,7 @@ class RoleAssignmentController
                 return [
                     'id' => $role->getKey(),
                     'name' => $role->name,
+                    'displayName' => $role->displayName(),
                     'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
                     'members' => $members->all(),
                     'defaultKey' => $role->default_key,
@@ -178,6 +179,7 @@ class RoleAssignmentController
             'role' => [
                 'id' => $role->getKey(),
                 'name' => $role->name,
+                'displayName' => $role->displayName(),
                 'brandId' => $brandId,
                 'brandName' => $operatorScope ? __('Operator') : ($scope->brandNames()[$brandId] ?? $brandId),
                 'defaultKey' => $role->default_key,

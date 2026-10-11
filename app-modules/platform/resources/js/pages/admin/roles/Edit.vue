@@ -20,6 +20,7 @@ type Props = {
     role: {
         id: string;
         name: string;
+        displayName: string;
         brandId: string;
         brandName: string;
         defaultKey: string | null;
@@ -70,11 +71,11 @@ function submit(): void {
 </script>
 
 <template>
-    <Head :title="`${role.name} — ${role.brandName}`" />
+    <Head :title="`${role.displayName} — ${role.brandName}`" />
 
     <div class="flex flex-col gap-6">
         <AdminPageHeader
-            :title="role.name"
+            :title="role.displayName"
             :description="
                 $tChoice(
                     '{1} Role of :brand — :count capability granted|[0,*] Role of :brand — :count capabilities granted',
