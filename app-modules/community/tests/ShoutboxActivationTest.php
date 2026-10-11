@@ -7,6 +7,7 @@ use Illuminate\Contracts\Broadcasting\Broadcaster;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Community\Actions\PostMessage;
@@ -131,20 +132,27 @@ it('registers the hub card at boot and shows it only once the brand activates th
     expect($registry->visibleCards($user)->contains(fn (HubCard $card): bool => $card->key === 'community.shoutbox'))->toBeTrue();
 });
 
-it('lets no listener act for a brand with community off: no badge, no closed room, no error', function (): void {
+it('lets no listener act for a brand with community off, except that its room still closes at event end: no badge, no error', function (): void {
     $brand = $this->withBrand();
 
     $eventId = (string) Str::ulid();
 
-    // A room left from when the module was on: the listener must not touch
-    // it either, which is the gate and not merely the absence of a row.
+    // A room left from when the module was on. It closes at event end even
+    // with Community off (T15 ruling: closing is ungated); presence stays
+    // gated, which is the gate and not merely the absence of a row.
     $room = Room::factory()->create(['subject_id' => $eventId]);
+
+    Notification::fake();
 
     shoutboxActivationAdmitted($brand->getKey(), $eventId);
     event(new EventConcluded(eventId: $eventId, brandId: $brand->getKey(), concludedAt: '2026-10-18T20:00:00+00:00'));
 
+    // No push, and no shoutbox broadcast counted, for the off brand.
+    Notification::assertNothingSent();
+    expect(shoutboxActivationMetricsRendered())->not->toContain('konventix_community_shoutbox_broadcasts_total{brand="'.BrandSlugs::of($brand->getKey()).'"');
+
     expect(EventPresence::withoutBrandScope()->count())->toBe(0)
-        ->and($room->refresh()->closed_at)->toBeNull();
+        ->and($room->refresh()->closed_at?->toIso8601String())->toBe('2026-10-18T20:00:00+00:00');
 
     // The same two events once the brand turns the module on — proof the
     // off case was the gate, not a listener that never ran.
