@@ -266,6 +266,17 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     {
         $slots = $this->app->make(SlotRegistry::class);
 
+        // The Event dashboard's seating card (#92): fetches its own numbers
+        // from `PlanStatsController` and renders nothing without
+        // `ViewResources` or without a published plan.
+        $slots->add(
+            slot: 'event.admin.dashboard',
+            module: 'resources',
+            component: 'resources/EventSeatsCard',
+            props: [],
+            order: 40,
+        );
+
         $slots->add(
             slot: 'registration.type-editor.seating-fields',
             module: 'resources',

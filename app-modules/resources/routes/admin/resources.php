@@ -18,6 +18,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\Admin\PlanAdminController;
+use Konventix\Resources\Http\Controllers\Admin\PlanStatsController;
 use Konventix\Resources\Http\Controllers\Admin\ResourceTypeAdminController;
 
 // Categories (= ResourceType, design §8.1).
@@ -25,6 +26,10 @@ Route::get('/resource-types', [ResourceTypeAdminController::class, 'index'])->na
 Route::post('/resource-types', [ResourceTypeAdminController::class, 'store'])->name('admin.resource-types.store');
 Route::get('/resource-types/{resourceType}/edit', [ResourceTypeAdminController::class, 'edit'])->name('admin.resource-types.edit');
 Route::put('/resource-types/{resourceType}', [ResourceTypeAdminController::class, 'update'])->name('admin.resource-types.update');
+
+// The Event dashboard's seating card (#92): seat counts of the event's
+// published plans, `resources.view-resources`, read through a Query.
+Route::get('/events/{event}/seat-stats', PlanStatsController::class)->name('admin.events.seat-stats');
 
 // Plans (design §8.2).
 Route::get('/plans', [PlanAdminController::class, 'index'])->name('admin.plans.index');

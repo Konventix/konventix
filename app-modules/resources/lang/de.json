@@ -303,5 +303,10 @@
     "Venue": "Ort",
     "No venue": "Kein Ort",
     "This venue is not assigned to the event.": "Dieser Ort ist der Veranstaltung nicht zugewiesen.",
-    "Plan venue changed.": "Ort des Sitzplans geändert."
+    "Plan venue changed.": "Ort des Sitzplans geändert.",
+    "Booked": "Belegt",
+    "Held": "Zurückgehalten",
+    ":count seats blocked": ":count Plätze gesperrt",
+    "Total: :booked of :places seats booked, :free free": "Gesamt: :booked von :places Plätzen belegt, :free frei",
+    "Could not load seat stats.": "Die Platzzahlen konnten nicht geladen werden."
 }

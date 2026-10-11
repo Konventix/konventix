@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -120,4 +121,46 @@ it('404s an event Admission holds no summary of', function (): void {
     $this->actingAs($admin)
         ->get("http://admin.admstats.test/admin/events/{$eventId}/admission-stats")
         ->assertNotFound();
+});
+
+it('counts checked-in against issued guest tickets, leaving out crew, revoked and rejected scans', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId);
+    [, $admin] = admissionStatsOperator(operator: Operator::query()->findOrFail($brand->operator_id));
+
+    $inTwice = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned]);
+    $inAndOut = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned]);
+    Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
+    Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
+    $rejected = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
+    // Not guests' tickets: a crew admission (assignment_id), a revoked one.
+    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'assignment_id' => (string) Str::ulid()]);
+    $revoked = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Revoked]);
+    $other = Admission::factory()->create(['event_id' => (string) Str::ulid(), 'state' => AdmissionState::Assigned]);
+
+    CheckIn::factory()->count(2)->create(['admission_id' => $inTwice->id]);
+    CheckIn::factory()->create(['admission_id' => $inAndOut->id]);
+    CheckIn::factory()->create(['admission_id' => $inAndOut->id, 'direction' => 'out']);
+    CheckIn::factory()->rejected('already_in')->create(['admission_id' => $rejected->id]);
+    CheckIn::factory()->create(['admission_id' => $crew->id]);
+    CheckIn::factory()->create(['admission_id' => $revoked->id]);
+    CheckIn::factory()->create(['admission_id' => $other->id]);
+
+    $this->actingAs($admin)
+        ->get("http://admin.admstats.test/admin/events/{$eventId}/admission-stats")
+        ->assertOk()
+        ->assertJson(['checkedIn' => 2, 'issuedGuests' => 5]);
+});
+
+it('reads zero checked in before anyone arrived', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId);
+    [, $admin] = admissionStatsOperator(operator: Operator::query()->findOrFail($brand->operator_id));
+
+    $this->actingAs($admin)
+        ->get("http://admin.admstats.test/admin/events/{$eventId}/admission-stats")
+        ->assertOk()
+        ->assertJson(['checkedIn' => 0, 'issuedGuests' => 0]);
 });
