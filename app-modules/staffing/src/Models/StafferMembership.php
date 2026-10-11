@@ -6,8 +6,10 @@ namespace Konventix\Staffing\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
+use Konventix\Staffing\Database\Factories\StafferMembershipFactory;
 
 /**
  * An account's membership of one brand, with its per-brand avatar (design
@@ -25,7 +27,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 class StafferMembership extends Model
 {
     use BelongsToBrand;
-    use HasUlids;
+
+    /** @use HasFactory<StafferMembershipFactory> */
+    use HasFactory, HasUlids;
 
     protected $table = 'staffer_memberships';
 
@@ -37,5 +41,10 @@ class StafferMembership extends Model
     protected function casts(): array
     {
         return ['first_seen_at' => 'datetime'];
+    }
+
+    protected static function newFactory(): StafferMembershipFactory
+    {
+        return StafferMembershipFactory::new();
     }
 }

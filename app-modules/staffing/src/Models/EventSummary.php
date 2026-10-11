@@ -6,8 +6,10 @@ namespace Konventix\Staffing\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
+use Konventix\Staffing\Database\Factories\EventSummaryFactory;
 
 /**
  * Staffing's copy of what it needs from an event (design §3.1): name and
@@ -30,7 +32,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 class EventSummary extends Model
 {
     use BelongsToBrand;
-    use HasUlids;
+
+    /** @use HasFactory<EventSummaryFactory> */
+    use HasFactory, HasUlids;
 
     protected $table = 'staffing_event_summaries';
 
@@ -86,5 +90,10 @@ class EventSummary extends Model
     protected function casts(): array
     {
         return ['days' => 'array', 'starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime'];
+    }
+
+    protected static function newFactory(): EventSummaryFactory
+    {
+        return EventSummaryFactory::new();
     }
 }

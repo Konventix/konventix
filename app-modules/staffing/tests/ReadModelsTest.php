@@ -110,3 +110,16 @@ it('exports the profile and the assignments the subject made, and blanks the ema
     expect(StafferProfile::query()->findOrFail($subjectId)->email)->toBe('')
         ->and(Assignment::withoutBrandScope()->whereKey([$held->id, $given->id])->count())->toBe(2);
 });
+
+it('builds the read models from their factories', function (): void {
+    $brand = $this->withBrand();
+    $userId = (string) Str::ulid();
+
+    $membership = StafferMembership::factory()->forUser($userId)->create();
+    $summary = EventSummary::factory()->create();
+
+    expect($membership->brand_id)->toBe($brand->getKey())
+        ->and($membership->user_id)->toBe($userId)
+        ->and($summary->brand_id)->toBe($brand->getKey())
+        ->and($summary->programmeDays())->toHaveCount(2);
+});
