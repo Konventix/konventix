@@ -61,6 +61,9 @@ function rowName(index: number): string {
 }
 
 function move(index: number, delta: -1 | 1): void {
+    // Errors are keyed by row index (`prizes.1.prize`); once rows move they
+    // would sit under the wrong row.
+    form.clearErrors();
     form.prizes = moveRow(form.prizes, index, delta);
 }
 
@@ -69,6 +72,7 @@ function add(): void {
 }
 
 function remove(index: number): void {
+    form.clearErrors();
     form.prizes = form.prizes.filter((_, position) => position !== index);
 }
 
