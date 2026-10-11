@@ -28,6 +28,8 @@ export type OrderRow = {
     pendingProviderLabel: string | null;
     /** Calendar date (Y-m-d) the transfer or door payment is due. */
     settlementDueOn: string | null;
+    /** When the payer was last reminded (ISO instant), or null. */
+    remindedAt: string | null;
     /** Whole days past the due day in the brand's calendar; 0 when not overdue. */
     daysOverdue: number;
     settlesType: string;

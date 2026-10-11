@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\Carbon;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Konventix\Commerce\Actions\CancelOverdueBankTransferOrders;
+use Konventix\Commerce\Actions\CancelUncollectedOnSiteOrders;
+use Konventix\Commerce\Actions\SendSettlementInstructions;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Messaging\Actions\UpdateBrandMailSettings;
+use Konventix\Messaging\Data\MailSettingsData;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
+
+/**
+ * #359 (T5): the operator's follow-up on orders that wait for a transfer or a
+ * door payment — one reminder per calendar day, a later due day, and the bulk
+ * cancels. Helpers prefixed `followUp*` (Pest helpers are process-global).
+ */
+function followUpUrl(Order $order, string $path): string
+{
+    return "http://admin.commerce.test/admin/orders/{$order->id}/{$path}";
+}
+
+/** A pending order with a pending payment on `$provider` and a payer who can be mailed. */
+function followUpOrder(Brand $brand, string $provider = SettlementAccount::PROVIDER_BANK_TRANSFER, ?string $dueOn = '2026-10-20', array $attributes = []): Order
+{
+    $order = deferredInvoiceOrder(payer: orderMailsRecipient($brand->id));
+    $order->forceFill(['settlement_due_on' => $dueOn, ...$attributes])->save();
+    $account = $provider === SettlementAccount::PROVIDER_BANK_TRANSFER
+        ? (SettlementAccount::withoutBrandScope()->where('brand_id', $brand->id)->where('provider', $provider)->first()
+            ?? SettlementAccount::factory()->bankTransfer()->create(['brand_id' => $brand->id]))
+        : null;
+    deferredPendingPayment($order, $provider, $account);
+
+    return $order->refresh();
+}
+
+function followUpReminders(): int
+{
+    return Queue::pushed(SendQueuedMessage::class)
+        ->filter(fn (SendQueuedMessage $job): bool => $job->message->templateKey === SendSettlementInstructions::TEMPLATE_REMINDER)
+        ->count();
+}
+
+beforeEach(function (): void {
+    Carbon::setTestNow('2026-10-11 10:00:00');
+    Storage::fake('invoices');
+    Queue::fake([SendQueuedMessage::class]);
+});
+
+it('sends one reminder per calendar day and audits it', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand);
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(followUpReminders())->toBe(1)
+        ->and($order->refresh()->settlement_reminded_at?->toIso8601String())->toBe(now()->toIso8601String());
+
+    $audit = AuditLogEntry::query()->where('action', 'commerce.order.payment-reminded')->sole();
+    expect($audit->subject_id)->toBe($order->id)
+        ->and($audit->actor_user_id)->toBe($admin->id);
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertSessionHasErrors('order');
+    expect(followUpReminders())->toBe(1);
+
+    Carbon::setTestNow('2026-10-12 10:00:00');
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertSessionHasNoErrors();
+    expect(followUpReminders())->toBe(2);
+});
+
+it('counts the reminder day in the brand timezone', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    app(UpdateBrandMailSettings::class)->handle($brand->id, new MailSettingsData(
+        fromName: 'Test Brand',
+        fromAddress: 'no-reply@example.test',
+        replyTo: null,
+        timezone: 'Pacific/Auckland',
+    ));
+    $order = followUpOrder($brand);
+
+    // 23:00 UTC on the 10th is noon on the 11th in Auckland; 02:00 UTC on the
+    // 11th is the afternoon of the same Auckland day, though not the same UTC day.
+    Carbon::setTestNow('2026-10-10 23:00:00');
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertSessionHasNoErrors();
+
+    Carbon::setTestNow('2026-10-11 02:00:00');
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertSessionHasErrors('order');
+
+    expect(followUpReminders())->toBe(1);
+});
+
+it('reminds only an order that waits for a bank transfer', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $door = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null);
+    $paid = followUpOrder($brand);
+    $paid->forceFill(['status' => OrderStatus::Paid])->save();
+    Payment::withoutBrandScope()->where('order_id', $paid->id)->update(['status' => PaymentStatus::Succeeded->value]);
+
+    $this->actingAs($admin)->post(followUpUrl($door, 'remind'))->assertSessionHasErrors('order');
+    $this->actingAs($admin)->post(followUpUrl($paid, 'remind'))->assertSessionHasErrors('order');
+
+    expect(followUpReminders())->toBe(0)
+        ->and($door->refresh()->settlement_reminded_at)->toBeNull()
+        ->and(AuditLogEntry::query()->where('action', 'commerce.order.payment-reminded')->count())->toBe(0);
+});
+
+it('gives the day back when the payer cannot be mailed', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand);
+    $order->forceFill(['payer_user_id' => null])->save();
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertSessionHasErrors('order');
+
+    expect($order->refresh()->settlement_reminded_at)->toBeNull();
+});
+
+it('extends the deadline to today or later, audits it and sends no mail', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand, dueOn: '2026-10-05');
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'extend-deadline'), ['dueOn' => '2026-10-10'])
+        ->assertSessionHasErrors('dueOn');
+    expect($order->refresh()->settlement_due_on?->toDateString())->toBe('2026-10-05');
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'extend-deadline'), ['dueOn' => 'next week'])
+        ->assertSessionHasErrors('dueOn');
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'extend-deadline'), ['dueOn' => '2026-10-11'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    $audit = AuditLogEntry::query()->where('action', 'commerce.order.settlement-deadline-extended')->sole();
+    expect($order->refresh()->settlement_due_on?->toDateString())->toBe('2026-10-11')
+        ->and($audit->context)->toBe(['from' => '2026-10-05', 'to' => '2026-10-11'])
+        ->and(Queue::pushed(SendQueuedMessage::class))->toHaveCount(0);
+});
+
+it('extends only a bank-transfer order', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $door = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null);
+
+    $this->actingAs($admin)->post(followUpUrl($door, 'extend-deadline'), ['dueOn' => '2026-10-30'])
+        ->assertSessionHasErrors('order');
+
+    expect($door->refresh()->settlement_due_on)->toBeNull();
+});
+
+it('lists the overdue bank-transfer orders of the brand before cancelling them', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $overdue = followUpOrder($brand, dueOn: '2026-10-08');
+    followUpOrder($brand, dueOn: '2026-10-11');
+    followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, '2026-10-01');
+
+    $rows = $this->actingAs($admin)->getJson('http://admin.commerce.test/admin/orders/overdue-bank-transfers')
+        ->assertOk()
+        ->json('orders');
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['id'])->toBe($overdue->id)
+        ->and($rows[0]['daysOverdue'])->toBe(3)
+        ->and($rows[0]['totalGross'])->toBe('119.00');
+});
+
+it('cancels every overdue bank-transfer order of the brand and reports what it skipped', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $overdue = followUpOrder($brand, dueOn: '2026-10-08');
+    $alsoOverdue = followUpOrder($brand, dueOn: '2026-10-01');
+    $dueToday = followUpOrder($brand, dueOn: '2026-10-11');
+    $door = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, '2026-10-01');
+    $foreign = Brand::factory()->for(Operator::factory()->create())->create();
+    $strangers = followUpOrder($foreign, dueOn: '2026-10-01');
+    $strangers->forceFill(['brand_id' => $foreign->id])->save();
+
+    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue')
+        ->assertRedirect()
+        ->assertSessionHas('inertia.flash_data.bulkCancel.cancelled', 2)
+        ->assertSessionHas('inertia.flash_data.bulkCancel.skipped', 0);
+
+    expect($overdue->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($alsoOverdue->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($dueToday->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and($door->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and($strangers->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('does not stop the bulk cancel when one order cannot be cancelled', function (): void {
+    commerceOperator();
+    $brand = $this->withBrand();
+    $first = followUpOrder($brand, dueOn: '2026-10-01');
+    $second = followUpOrder($brand, dueOn: '2026-10-02');
+
+    // The first order is one the Action refuses (settled outside this
+    // instance): the batch reports it and carries on with the second.
+    $first->forceFill(['legacy_source' => 'eventula'])->save();
+
+    $outcome = app(ActionDispatcher::class)->as(Actor::system('commerce:test'))
+        ->dispatch(CancelOverdueBankTransferOrders::class, [$brand->id]);
+
+    $byId = collect($outcome->items)->keyBy('orderId');
+
+    expect($outcome->cancelledCount())->toBe(1)
+        ->and($outcome->skippedCount())->toBe(1)
+        ->and($byId[$first->id]['cancelled'])->toBeFalse()
+        ->and($byId[$first->id]['reason'])->not->toBeNull()
+        ->and($byId[$second->id]['cancelled'])->toBeTrue()
+        ->and($second->refresh()->status)->toBe(OrderStatus::Cancelled);
+});
+
+it('cancels the uncollected on-site orders of one event only', function (): void {
+    commerceOperator();
+    $brand = $this->withBrand();
+    $event = '01J00000000000000000000001';
+    $otherEvent = '01J00000000000000000000002';
+    $uncollected = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null, ['event_id' => $event]);
+    $elsewhere = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null, ['event_id' => $otherEvent]);
+    $transfer = followUpOrder($brand, SettlementAccount::PROVIDER_BANK_TRANSFER, '2026-10-01', ['event_id' => $event]);
+    $paid = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null, ['event_id' => $event]);
+    $paid->forceFill(['status' => OrderStatus::Paid])->save();
+
+    $outcome = app(ActionDispatcher::class)->as(Actor::system('commerce:test'))->dispatch(CancelUncollectedOnSiteOrders::class, $event, [$brand->id]);
+
+    expect($outcome->cancelledCount())->toBe(1)
+        ->and($outcome->items[0]['orderId'])->toBe($uncollected->id)
+        ->and($uncollected->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($elsewhere->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and($transfer->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and($paid->refresh()->status)->toBe(OrderStatus::Paid);
+});
+
+it('403s the follow-up actions without the book-manual-payment capability', function (): void {
+    [, $admin] = commerceOperator(['platform.access-admin', 'commerce.view-orders']);
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand, dueOn: '2026-10-01');
+
+    $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertForbidden();
+    $this->actingAs($admin)->post(followUpUrl($order, 'extend-deadline'), ['dueOn' => '2026-10-30'])->assertForbidden();
+    $this->actingAs($admin)->getJson('http://admin.commerce.test/admin/orders/overdue-bank-transfers')->assertForbidden();
+    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue')->assertForbidden();
+
+    commerceAssertDenied(CancelUncollectedOnSiteOrders::class, '01J00000000000000000000001', [$brand->id]);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and(followUpReminders())->toBe(0);
+});
+
+it('schedules no reminder and no cancellation of unpaid orders', function (): void {
+    $commands = collect(app(Schedule::class)->events())
+        ->map(fn (ScheduledEvent $event): string => (string) $event->command)
+        ->all();
+
+    expect($commands)->not->toBeEmpty();
+
+    foreach ($commands as $command) {
+        expect($command)->not->toMatch('/remind|cancel-overdue|cancel-uncollected|cancel-unpaid(?!-reversals)/');
+    }
+});

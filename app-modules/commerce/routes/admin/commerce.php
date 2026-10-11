@@ -50,6 +50,10 @@ Route::get('/coupons/{coupon}/redemptions', [CouponRedemptionAdminController::cl
 Route::post('/coupons/{coupon}/redemptions/{redemption}/give-back', [CouponRedemptionAdminController::class, 'giveBack'])->name('admin.coupons.redemptions.give-back');
 
 Route::get('/orders', [OrderAdminController::class, 'index'])->name('admin.orders.index');
+// #359: the bulk cancel of overdue bank transfers — its preview list and the
+// run. Declared before `/orders/{order}` so the literal path wins.
+Route::get('/orders/overdue-bank-transfers', [OrderAdminController::class, 'overdueBankTransfers'])->name('admin.orders.overdue-bank-transfers');
+Route::post('/orders/cancel-overdue', [OrderAdminController::class, 'cancelOverdue'])->name('admin.orders.cancel-overdue');
 Route::get('/orders/{order}', [OrderAdminController::class, 'show'])->name('admin.orders.show');
 Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPayment'])->name('admin.orders.book-payment');
 // The operator's manual "cancel now" for a reversed order whose payment
@@ -57,6 +61,9 @@ Route::post('/orders/{order}/payment', [OrderAdminController::class, 'bookPaymen
 // thing automatically, this lets the operator do it earlier.
 Route::post('/orders/{order}/cancel-reversed', [OrderAdminController::class, 'cancelReversed'])->name('admin.orders.cancel-reversed');
 // #442: the operator gives up an unpaid transfer or door-payment order.
+// #359: the operator's reminder (once per day) and a later transfer due day.
+Route::post('/orders/{order}/remind', [OrderAdminController::class, 'remindPayment'])->name('admin.orders.remind');
+Route::post('/orders/{order}/extend-deadline', [OrderAdminController::class, 'extendDeadline'])->name('admin.orders.extend-deadline');
 Route::post('/orders/{order}/cancel-unpaid', [OrderAdminController::class, 'cancelUnpaid'])->name('admin.orders.cancel-unpaid');
 // #73: the operator's refund, the first console surface `RefundOrder` has
 // ever had (ADR-0037). Whole by default; a partial one names invoice lines

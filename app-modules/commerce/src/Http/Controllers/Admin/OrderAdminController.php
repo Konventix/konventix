@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Http\Controllers\Admin;
 
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -15,8 +16,11 @@ use Inertia\Response;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
 use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
+use Konventix\Commerce\Actions\CancelOverdueBankTransferOrders;
 use Konventix\Commerce\Actions\CancelUnpaidOrder;
+use Konventix\Commerce\Actions\ExtendSettlementDeadline;
 use Konventix\Commerce\Actions\RefundOrder;
+use Konventix\Commerce\Actions\RemindDeferredPayment;
 use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\BookPaymentData;
@@ -37,7 +41,6 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
-use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Orders\OrderConsoleFigures;
 use Konventix\Commerce\Queries\OrderCreditedLinesQuery;
 use Konventix\Commerce\Queries\OrderCreditNotesQuery;
@@ -51,6 +54,7 @@ use Konventix\Commerce\Queries\OrdersQuery;
 use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
+use Konventix\Commerce\Queries\OverdueBankTransferOrdersQuery;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Settlement\SettlementInstructions;
@@ -126,7 +130,7 @@ class OrderAdminController
         // on-site orders, overdue first, narrowed by `provider`.
         ['view' => $view, 'provider' => $provider] = $this->resolveFilters($request, [
             'view' => ['reversals', self::VIEW_AWAITING_SETTLEMENT],
-            'provider' => SettlementAccount::DEFERRED_PROVIDERS,
+            'provider' => ProviderLabels::deferredProviders(),
         ]);
 
         if ($view === self::VIEW_AWAITING_SETTLEMENT) {
@@ -201,7 +205,7 @@ class OrderAdminController
             $pendingProviderByOrder = $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
                 ->whereIn('order_id', $orderIds)
                 ->where('status', PaymentStatus::Pending->value)
-                ->whereIn('provider', SettlementAccount::DEFERRED_PROVIDERS)
+                ->whereIn('provider', ProviderLabels::deferredProviders())
                 ->orderBy('created_at')
                 ->pluck('provider', 'order_id')
                 ->all();
@@ -237,6 +241,8 @@ class OrderAdminController
                     'pendingProvider' => $pendingProvider,
                     'pendingProviderLabel' => $pendingProvider === null ? null : ProviderLabels::labelFor($pendingProvider),
                     'settlementDueOn' => $dueOn,
+                    // #359: when the payer was last reminded (ISO instant).
+                    'remindedAt' => $order->settlement_reminded_at?->toIso8601String(),
                     'daysOverdue' => $pendingProvider === null || $dueOn === null || $dueOn >= $today
                         ? 0
                         : (int) Carbon::parse($dueOn)->diffInDays(Carbon::parse($today)),
@@ -279,6 +285,8 @@ class OrderAdminController
                 ];
             }),
             'canDownloadDocuments' => $this->canDownloadDocuments($request),
+            // #359: the row actions and the bulk button of the awaiting view.
+            'canManageUnpaid' => $dispatcher->can(CancelOverdueBankTransferOrders::class, $brandIds),
             'brands' => $this->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view, 'provider' => $provider]),
         ]);
@@ -347,6 +355,14 @@ class OrderAdminController
             // #442: the button follows the Action's own answer for this row.
             'canCancelUnpaid' => CancelUnpaidOrder::isCancellable($model)
                 && $dispatcher->can(CancelUnpaidOrder::class, $model),
+            // #359: the reminder button follows the Action's own answer; a
+            // reminder already sent today is shown as such, not offered.
+            'canRemind' => RemindDeferredPayment::isRemindable($model)
+                && $dispatcher->can(RemindDeferredPayment::class, $model),
+            'canExtendDeadline' => $model->status === OrderStatus::Pending
+                && ! $model->isLegacy()
+                && $model->awaitsBankTransfer()
+                && $dispatcher->can(ExtendSettlementDeadline::class, $model),
             'order' => [
                 'id' => $model->getKey(),
                 'brand' => $scope->brandNames()[$model->brand_id] ?? $model->brand_id,
@@ -364,6 +380,8 @@ class OrderAdminController
                 'methodLabel' => $method?->label(),
                 // The booking dialog's default received day (#359).
                 'brandToday' => $window->brandToday($model->brand_id),
+                'settlementDueOn' => $model->settlement_due_on?->toDateString(),
+                'remindedAt' => $model->settlement_reminded_at?->toIso8601String(),
                 'paidAt' => $model->paid_at?->toIso8601String(),
                 'createdAt' => $model->created_at?->toIso8601String(),
                 // #295: where a sale copied in by hand was really settled,
@@ -661,6 +679,101 @@ class OrderAdminController
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Order cancelled.')]);
+
+        return back();
+    }
+
+    /**
+     * "Send reminder" (#359): the payment-reminder mail for a bank-transfer
+     * order, at most once per calendar day in the brand's timezone. The
+     * Action's refusals (already reminded today, not a pending transfer, no
+     * address to write to) become a form error on `order`.
+     */
+    public function remindPayment(string $order, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        /** @var Order $model */
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
+
+        try {
+            $dispatcher->dispatch(RemindDeferredPayment::class, $model);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['order' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Reminder sent.')]);
+
+        return back();
+    }
+
+    /**
+     * "Extend deadline" (#359): a new transfer due day, today or later in the
+     * brand's calendar. No mail; refusals become form errors.
+     */
+    public function extendDeadline(string $order, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        $validated = $request->validate(['dueOn' => ['required', 'string', 'date_format:Y-m-d']]);
+
+        /** @var Order $model */
+        $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
+
+        try {
+            $dispatcher->dispatch(ExtendSettlementDeadline::class, $model, $validated['dueOn']);
+        } catch (RuntimeException $e) {
+            $field = str_contains($e->getMessage(), 'date') ? 'dueOn' : 'order';
+
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Deadline extended.')]);
+
+        return back();
+    }
+
+    /**
+     * The orders "Cancel all overdue bank transfers" would cancel, listed
+     * before the operator confirms (#359). JSON for the dialog.
+     */
+    public function overdueBankTransfers(ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $users, PaymentWindow $window): JsonResponse
+    {
+        $brandIds = $scope->brandIds();
+        $orders = $dispatcher->query(OverdueBankTransferOrdersQuery::class, $brandIds)
+            ->orderBy('settlement_due_on')
+            ->orderBy('id')
+            ->get();
+
+        $names = $users->namesFor(
+            array_values(array_unique(array_filter($orders->map(fn (Order $order): ?string => $order->payer_user_id)->all()))),
+            $brandIds,
+        );
+
+        return response()->json([
+            'orders' => $orders->map(fn (Order $order): array => [
+                'id' => $order->getKey(),
+                'reference' => SettlementInstructions::orderReference($order),
+                'payerName' => $names[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+                'currency' => $order->currency,
+                'totalGross' => $order->total_gross,
+                'settlementDueOn' => $order->settlement_due_on?->toDateString(),
+                'daysOverdue' => $order->settlement_due_on === null
+                    ? 0
+                    : (int) $order->settlement_due_on->copy()->startOfDay()->diffInDays(Carbon::parse($window->brandToday($order->brand_id))),
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * "Cancel all overdue bank transfers" (#359): one `CancelUnpaidOrder` per
+     * order, each in its own transaction. The per-order result summary is
+     * flashed for the dialog to show; the batch never stops at one failure.
+     */
+    public function cancelOverdue(ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        // The Query first: the 403 comes before anything is written.
+        $dispatcher->query(OverdueBankTransferOrdersQuery::class, $scope->brandIds());
+
+        $outcome = $dispatcher->dispatch(CancelOverdueBankTransferOrders::class, $scope->brandIds());
+
+        Inertia::flash('bulkCancel', $outcome->toArray());
 
         return back();
     }

@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { AlertCircle, FileText, Landmark, Undo2, XCircle } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
+import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -31,8 +32,10 @@ import {
     billingAddress,
     cancelReversed,
     cancelUnpaid,
+    remind,
 } from '@/routes/admin/orders';
 import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
+import ExtendDeadlineDialog from '../../../components/admin/ExtendDeadlineDialog.vue';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
 import {
     legacySourceLabel,
@@ -61,6 +64,9 @@ type Props = {
     canDownloadDocuments: boolean;
     /** #442: a pending transfer/door order the user may give up. */
     canCancelUnpaid: boolean;
+    /** #359: a reminder could go out now (bank transfer, none sent today). */
+    canRemind: boolean;
+    canExtendDeadline: boolean;
     order: {
         id: string;
         brand: string;
@@ -77,6 +83,9 @@ type Props = {
         methodLabel: string | null;
         /** Today in the brand's own calendar — the booking dialog's default day (#359). */
         brandToday: string;
+        /** The transfer's due day (Y-m-d), and when the payer was last reminded. */
+        settlementDueOn: string | null;
+        remindedAt: string | null;
         paidAt: string | null;
         createdAt: string | null;
         /** #4: §14 Abs. 4 UStG applies above GermanVat's small-amount ceiling. */
@@ -225,6 +234,22 @@ function submitBillingAddress(): void {
 
 const ask = useConfirm();
 
+const extendOpen = ref(false);
+
+/** #359: a refusal (already reminded today, no address) arrives as a form error. */
+function sendReminder(): void {
+    router.post(
+        remind(props.order.id).url,
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => {
+                toast.error(Object.values(errors)[0] ?? '');
+            },
+        },
+    );
+}
+
 /**
  * ADR-0057 point 4: the operator's manual "cancel now" for a reversed order
  * whose payment never came back — the deadline sweep does the same thing
@@ -347,6 +372,16 @@ const refundOpen = ref(false);
                         : $t('Refund order')
                 }}
             </Button>
+            <Button v-if="canRemind" variant="outline" @click="sendReminder">
+                {{ $t('Send reminder') }}
+            </Button>
+            <Button
+                v-if="canExtendDeadline"
+                variant="outline"
+                @click="extendOpen = true"
+            >
+                {{ $t('Extend deadline') }}
+            </Button>
             <Button
                 v-if="canCancelUnpaid"
                 variant="ghost"
@@ -364,6 +399,14 @@ const refundOpen = ref(false);
                 {{ $t('Cancel order') }}
             </Button>
         </AdminPageHeader>
+
+        <p v-if="order.remindedAt" class="text-sm text-text-muted">
+            {{
+                $t('Last reminder sent: :date', {
+                    date: formatDateTime(order.remindedAt),
+                })
+            }}
+        </p>
 
         <!-- #295: the three actions above are withheld, and the actions
              refuse on the server too; this says why. -->
@@ -392,6 +435,12 @@ const refundOpen = ref(false);
              the order `paid`. -->
         <BookPaymentDialog
             v-model:open="bookOpen"
+            :order="order"
+            :label="invoice?.number"
+        />
+
+        <ExtendDeadlineDialog
+            v-model:open="extendOpen"
             :order="order"
             :label="invoice?.number"
         />

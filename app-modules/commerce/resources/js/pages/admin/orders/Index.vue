@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { Download } from '@lucide/vue';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
+import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
@@ -18,14 +19,22 @@ import {
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
-import { index as ordersIndex } from '@/routes/admin/orders';
+import { Button } from '@/components/ui/button';
+import {
+    cancelUnpaid,
+    index as ordersIndex,
+    remind,
+} from '@/routes/admin/orders';
 import BookPaymentDialog from '../../components/admin/BookPaymentDialog.vue';
+import CancelOverdueDialog from '../../components/admin/CancelOverdueDialog.vue';
+import ExtendDeadlineDialog from '../../components/admin/ExtendDeadlineDialog.vue';
 import {
     awaitingSettlementColumns,
     orderColumns,
     reversalColumn,
 } from './columns';
 import type { OrderListRow, OrderRow } from './columns';
+import type { RowAction } from '@/lib/rowActions';
 import { canBookPayment } from './reversals';
 
 interface PaginatedOrders {
@@ -41,6 +50,8 @@ interface PaginatedOrders {
 const props = defineProps<{
     orders: PaginatedOrders;
     canDownloadDocuments: boolean;
+    /** #359: reminder, extension and cancellation of unpaid orders. */
+    canManageUnpaid: boolean;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & {
         brand: string | null;
@@ -180,6 +191,75 @@ function openBooking(row: OrderListRow): void {
     bookingOpen.value = true;
 }
 
+/** The order the deadline dialog is open for (#359). */
+const extendingOrder = ref<OrderListRow | null>(null);
+const extendOpen = ref(false);
+const bulkCancelOpen = ref(false);
+
+function openExtend(row: OrderListRow): void {
+    extendingOrder.value = row;
+    extendOpen.value = true;
+}
+
+/** A refusal (already reminded today, no address) arrives as a form error. */
+function postRowAction(url: string): void {
+    router.post(
+        url,
+        {},
+        {
+            preserveScroll: true,
+            onError: (errors) => {
+                toast.error(Object.values(errors)[0] ?? '');
+            },
+        },
+    );
+}
+
+/**
+ * The follow-up on an order that waits for a payment (#359). A door payment
+ * has no payer to write to and no due day, so only a transfer is reminded or
+ * extended; both kinds can be given up.
+ */
+function followUpActions(row: OrderListRow): RowAction[] {
+    if (
+        !awaitingSettlement.value ||
+        !props.canManageUnpaid ||
+        row.legacySource !== null ||
+        row.status !== 'pending'
+    ) {
+        return [];
+    }
+
+    const transfer = row.pendingProvider === 'bank_transfer';
+
+    return [
+        ...(transfer
+            ? [
+                  {
+                      label: trans('Send reminder'),
+                      onSelect: () => postRowAction(remind(row.id).url),
+                  },
+                  {
+                      label: trans('Extend deadline'),
+                      onSelect: () => openExtend(row),
+                  },
+              ]
+            : []),
+        {
+            label: trans('Cancel unpaid order'),
+            destructive: true as const,
+            onSelect: () => postRowAction(cancelUnpaid(row.id).url),
+            confirm: {
+                title: trans('Cancel this unpaid order?'),
+                body: trans(
+                    'Reserved coupon uses are given back, and where an invoice exists it will be credited. A confirmed registration stays and can be paid again with Pay now; one that is not yet confirmed is cancelled.',
+                ),
+                confirmLabel: trans('Cancel unpaid order'),
+            },
+        },
+    ];
+}
+
 /**
  * Actions live here rather than in columns.ts because they need the page's
  * dialog state and route helpers.
@@ -218,6 +298,7 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
                       },
                   ]
                 : []),
+            ...followUpActions(row),
         ],
         {
             label: (row) =>
@@ -234,7 +315,16 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
         <AdminPageHeader
             :title="$t('Orders')"
             :description="$t('Money owed and settled across registrations')"
-        />
+        >
+            <Button
+                v-if="awaitingSettlement && canManageUnpaid"
+                variant="outline"
+                data-test="cancel-overdue"
+                @click="bulkCancelOpen = true"
+            >
+                {{ $t('Cancel all overdue bank transfers') }}
+            </Button>
+        </AdminPageHeader>
 
         <DataTableToolbar
             :search="filters.search ?? ''"
@@ -268,5 +358,13 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
             :order="bookingOrder"
             :label="bookingOrder?.invoice?.number ?? bookingOrder?.id"
         />
+
+        <ExtendDeadlineDialog
+            v-model:open="extendOpen"
+            :order="extendingOrder"
+            :label="extendingOrder?.reference"
+        />
+
+        <CancelOverdueDialog v-model:open="bulkCancelOpen" />
     </div>
 </template>
