@@ -75,6 +75,7 @@ use Konventix\Platform\Locales\VariantAwareLoader;
 use Konventix\Platform\Metrics\PlatformMetrics;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Modules\RequestBrandLookup;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -327,6 +328,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
+        $this->app->scoped(RequestBrandLookup::class);
         $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);

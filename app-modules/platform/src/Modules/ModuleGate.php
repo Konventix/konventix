@@ -7,7 +7,6 @@ namespace Konventix\Platform\Modules;
 use Illuminate\Support\Collection;
 use InterNACHI\Modular\Support\ModuleRegistry;
 use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
 
 /**
@@ -65,7 +64,8 @@ class ModuleGate
      *
      * `Brand` itself carries no global scope — it is the scoping level, not a
      * scoped model — so the lookup needs no escape hatch. What matters is
-     * that the ambient context is never touched.
+     * that the ambient context is never touched. The lookup is memoised per
+     * request (`RequestBrandLookup`), because a console page asks it per row.
      */
     public function isActiveForBrand(string $module, string $brandId): bool
     {
@@ -73,7 +73,7 @@ class ModuleGate
             return true;
         }
 
-        $brand = Brand::query()->find($brandId);
+        $brand = app(RequestBrandLookup::class)->find($brandId);
 
         if ($brand === null) {
             return false;
