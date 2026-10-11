@@ -101,7 +101,46 @@ async function parseJson(response: Response): Promise<unknown> {
     return response.json();
 }
 
+/**
+ * Tab-to-tab sync where there is no socket (the operator console host has no
+ * Reverb key, #431): a tab that changed the inbox says so on a
+ * `BroadcastChannel` and every other tab of the same account refetches. With
+ * Reverb the server's `inbox.changed` push does this job.
+ */
+let tabChannel: BroadcastChannel | null = null;
+
+function closeTabChannel(): void {
+    tabChannel?.close();
+    tabChannel = null;
+}
+
+function openTabChannel(userId: string): void {
+    if (typeof BroadcastChannel === 'undefined') {
+        return;
+    }
+
+    try {
+        tabChannel = new BroadcastChannel(`konventix-inbox-${userId}`);
+        tabChannel.onmessage = () => {
+            bumpRevision(state);
+            void loadFeed(userId);
+        };
+    } catch {
+        tabChannel = null;
+    }
+}
+
+function notifyOtherTabs(): void {
+    try {
+        tabChannel?.postMessage('changed');
+    } catch {
+        // A closed channel: the other tabs catch up on their next load.
+    }
+}
+
 function unsubscribe(): void {
+    closeTabChannel();
+
     if (subscribedTo === null) {
         return;
     }
@@ -199,6 +238,10 @@ function follow(userId: string | null, reverbKey: string | null): void {
 
     void loadFeed(userId);
     subscribe(userId, reverbKey);
+
+    if (subscribedTo === null) {
+        openTabChannel(userId);
+    }
 }
 
 /** The "Retry" on the error line: the same fetch again, for the same account. */
@@ -221,6 +264,7 @@ async function markRead(id: string): Promise<void> {
         await fetch(endpointsOrThrow().read(id), requestInit('post')).then(
             parseJson,
         );
+        notifyOtherTabs();
     } catch {
         // Optimistically marked; the server state catches up on next load.
     }
@@ -235,6 +279,7 @@ async function markAllRead(): Promise<void> {
         await fetch(endpointsOrThrow().readAll, requestInit('post')).then(
             parseJson,
         );
+        notifyOtherTabs();
     } catch {
         // See markRead.
     }
@@ -259,6 +304,8 @@ async function archive(id: string): Promise<void> {
         return;
     }
 
+    notifyOtherTabs();
+
     // Without a socket nothing tells this tab the short list has a free slot
     // now (an older entry slides in); with one, the server's push does.
     if (subscribedTo === null) {
@@ -279,6 +326,7 @@ async function archiveRead(): Promise<void> {
         await fetch(endpointsOrThrow().archiveRead, requestInit('post')).then(
             parseJson,
         );
+        notifyOtherTabs();
     } catch {
         // See archive.
     }
