@@ -44,6 +44,17 @@ it('automatic: records the result directly, once (0.20.0 behaviour)', function (
     Event::assertDispatchedTimes(MatchFinished::class, 1);
 });
 
+it('automatic: a tied score with a named winner waits for the desk instead of settling silently (#429)', function (): void {
+    ['match' => $match, 'sides' => $sides] = serverResultMatch($this->brand);
+    [$a, $b] = array_values($sides);
+
+    event(serverResultReported($match, [$a => 1, $b => 1], $b));
+
+    expect($match->refresh()->state)->not->toBe(MatchState::Finished)
+        ->and(serverResultPending($match)?->winner_entrant_id)->toBe($b)
+        ->and(serverResultPending($match)?->escalated_at)->not->toBeNull();
+});
+
 it('sides_confirm: files a game-server report both sides see, records nothing', function (): void {
     ['match' => $match, 'sides' => $sides] = serverResultMatch($this->brand, disciplineMode: 'sides_confirm');
     [$a, $b] = array_values($sides);
