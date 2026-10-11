@@ -1108,7 +1108,7 @@ A brand's sponsors and each event's pick of them (`app-modules/sponsoring`,
 design `docs/superpowers/specs/2026-09-30-event-sponsors-design.md`). The
 module is gateable: a brand with `sponsoring` off has no Sponsors list, no
 Sponsors button on the event dashboard, no hub card, no section on the event
-page and no sponsor blocks.
+page and no sponsor blocks. Competitions (0.23.4) work the same way: Competition › Sponsors (`admin/competitions/{competition}/sponsors`, the **Sponsors** button in the competition editor) picks and orders a competition's sponsors; the competition editor's **Prizes** section keeps its prizes, which Competition owns and shows even with Sponsoring off (then without sponsors).
 
 **Where things are.** The console's **Sponsors** entry keeps the brand's
 sponsors (name, website, a landscape logo and an optional dark one from the
@@ -1121,7 +1121,7 @@ editors find the "Sponsors" and "Sponsor Hero" blocks in the page composer.
 **Page section.** The event page shows the Sponsors section after the event's
 Days and Venues.
 
-**Who sees what.** A sponsor is shown for an event while it is active, or
+**Who sees what.** A competition's sponsors and a prize's sponsor follow the same rule for the competition's event. A sponsor a competition has chosen or a prize names cannot be deleted either. A sponsor is shown for an event while it is active, or
 once the event's scheduled end has passed — so deactivating a sponsor takes
 it off running and future events and leaves past ones as they were. Blocks
 have no event and show active sponsors only. A sponsor an event or a page
@@ -1149,6 +1149,16 @@ hidden) even when it has ended. The run is idempotent and also refreshes the
 other modules' event summaries, so do not run it during an event's doors
 (see the caution under *Backfilling the ticket's read models*). Switching the module on
 later needs no second run: the projection is not gated.
+
+**After the 0.23.4 rollout, once:**
+
+```
+vendor/bin/sail artisan competition:announce-competitions
+```
+
+In the cluster: `kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-competitions`.
+
+Sponsoring keeps its own copy of every competition (`sponsoring_competition_summaries`, ADR-0004), filled from Competition's events; competitions created before the deploy emitted none, so until this has run their **Sponsors** button is missing and Competition › Sponsors answers 404. The run is idempotent and also refreshes Agenda's programme read model (it is the same backfill as in *Tournaments in the programme*).
 
 ## News and announcements
 

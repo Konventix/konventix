@@ -22,7 +22,11 @@ visibility rule. Tiers, weights and placement rules are later work (#46).
   end of every event of the brand, projected from Event's contract events.
 - **The visibility rule** — a sponsor is shown for an event while it is
   active or once that event has ended; a page block has no event and shows
-  active sponsors only (`Queries\VisibleSponsors`, D-SPO-04).
+  active sponsors only (`Queries\VisibleSponsors`, D-SPO-04). A competition's sponsors and a prize's sponsor follow the same rule for the competition's event (`forCompetitions()`, `amongForEvent()`).
+- **The delete guard** — a sponsor cannot be deleted while it is in use: no event's or competition's selection, no prize (via Platform's `SponsorUsage`), no page block.
+- **Competition selection** (`competition_sponsors`, 0.23.4) — a competition's ordered pick of its brand's sponsors, `SyncCompetitionSponsors`, Competition › Sponsors (`/admin/competitions/{competition}/sponsors`, `sponsoring.select-event-sponsors`).
+- **Competition read model** (`sponsoring_competition_summaries`) — brand, event, name and status of every competition, drafts included, projected from Competition's contract events.
+- **Platform's `SponsorDisplay`** — `Support\SponsoringSponsorDisplay`, bound over Platform's `NoSponsorDisplay`: choices for a prize form and display data for other modules, nothing where the module is off for the brand.
 - **Two block types** registered with Platform's block registry: `sponsors`
   (a picked, ordered list; heading; small or large logos) and `sponsor-hero`
   (one sponsor; optional headline and text, falling back to its name and
@@ -44,6 +48,7 @@ visibility rule. Tiers, weights and placement rules are later work (#46).
   Commerce's (ADR-0006).
 - **Booth and exhibition space** — Resources. **Exhibitor registrations,
   crew badges, voucher admissions** — Registration and Admission.
+- **Prizes** — Competition's (`competition_prizes`); a prize naming a sponsor is counted through Platform's `SponsorUsage` and blocks deletion (D-CSP-08).
 - **Articles about a sponsor** — Content. **Sponsor mentions in mailings** —
   Newsletter and Messaging.
 
@@ -60,6 +65,7 @@ No other module has a reason to react to a sponsor yet.
 | Event | Owning module | Why |
 |---|---|---|
 | `EventCreated`, `EventDetailsUpdated`, `EventRescheduled` | Event | `sponsoring_event_summaries`: the console page's header, the brand an event's selection must stay in, and the end D-SPO-04 decides on. Not gated; backfilled by `event:replay-details`. |
+| `CompetitionCreated`, `CompetitionAnnounced`, `CompetitionDetailsChanged`, `CompetitionPublished`, `CompetitionUnpublished`, `CompetitionStarted`, `CompetitionFinished`, `CompetitionCancelled` | Competition | `sponsoring_competition_summaries`: the console page's header, the brand a selection must stay in, and the event whose end D-SPO-04 decides on. Not gated; backfilled by `competition:announce-competitions`. |
 
 ## Capabilities
 
@@ -89,6 +95,8 @@ both blocks do not render (existing slot, hub and block gates), and the
 editor does not offer the blocks. Stored sponsors, selections and block
 payloads stay; the event read model keeps projecting, so switching the
 module on later needs no backfill.
+
+With the module off: Competition › Sponsors answers 404, the competition editor shows no Sponsors link, competition pages, the overview, the hub card and the block show no sponsor, and the prize form offers none.
 
 ## Open questions
 

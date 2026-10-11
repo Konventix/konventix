@@ -209,6 +209,7 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   (`NoCouponQuote` by default; Commerce binds `CommerceCouponQuote`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
   (Identity implements it).
+- **The sponsor contracts** (0.23.4, competition sponsors and prizes design D-CSP-04, D-CSP-08) — `Sponsors\SponsorDisplay` (Sponsoring binds it; `NoSponsorDisplay` is the default: nothing to show) and `Sponsors\SponsorUsage`, which adds up the `SponsorUsageCounter`s modules tag with `SponsorUsage::TAG` (Competition's prizes), so Sponsoring's delete guard never reads another module's table.
 
 ## Does not own
 

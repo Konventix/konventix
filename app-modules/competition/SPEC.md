@@ -91,6 +91,7 @@ the flows.
   builds one stage per competition today; the model is ready for more
   (D-CMP-16). The constructions and their guarantees are documented under
   "Bracket mathematics" below.
+- **Prizes** (`competition_prizes`, 0.23.4) — a competition's display-only prizes in the organizer's order: placement label (≤ 60), prize text (≤ 160), optional description (≤ 500), optional picture (media-library ULID, usage `competition-prizes`), optional sponsor (Sponsoring's ULID, no FK). Saved as one list by `SaveCompetitionPrizes` (`competition.manage-competitions`), at most 30, editable in every state. Nothing reads them to decide anything (competition sponsors and prizes design D-CSP-03).
 
 ## Does not own
 
@@ -365,10 +366,11 @@ design's §12 and why.
 | `MatchHistoryRecorded` (0.21.0, #116) | A match-history row was written (every kind) — after commit | `match_id`, `competition_id`, `brand_id`, `entry_id`, `kind`, `params` (`side`, `winnerSide`, `previousWinnerSide` as slot positions, `scores` by position, `scheduledAt`, `previousScheduledAt`; never ids, names, notes or proofs), `recorded_at` |
 | `MatchResultCorrected` (D-CMP-12) | The desk corrects a recorded result | `match_id`, `competition_id`, `brand_id`, `previous_winner_entrant_id`, `winner_entrant_id`, `scores`, `corrected_by_user_id`, `corrected_at` |
 | `CompetitionPublished` (D-CMP-15) | A competition becomes publicly visible | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `name`, `slug` (0.9.1, #331), `status`, `starts_at`, `at` |
+| `CompetitionCreated` (0.23.4) | `CreateCompetition` committed a new competition — always a draft. For read models that need every competition from its first moment (Sponsoring's); not a public announcement | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `name`, `slug`, `status`, `at` |
 | `CompetitionUnpublished` (0.9.1, #331; design §14) | An announced competition goes back to `Draft`. Only on a successful transition; a refused unpublish sends nothing | `competition_id`, `event_id`, `brand_id`, `unpublished_at` |
 | `CompetitionAnnounced` (0.9.1, #331) — **projection-only, backfill** | `competition:announce-competitions`, once per competition of every brand and every status, on demand. Not a lifecycle event and not auditable; only a read model may listen, and a replay changes nothing once every row is projected. Never a replay of `CompetitionPublished` | `competition_id`, `event_id`, `brand_id`, `name`, `slug`, `status`, `starts_at`, `announced` (`status` is not `draft` and `published_at` is set; `false` tells a consumer to forget the competition) |
 | `CompetitionRescheduled` | An announced competition's `starts_at` moves | `competition_id`, `event_id`, `brand_id`, `previous_starts_at`, `starts_at`, `at` |
-| `CompetitionDetailsChanged` (0.21.0, #332) | A **non-draft** competition is saved by `UpdateCompetition` with a different `name`, `slug` or `event_id`, after commit, once per save. Nothing for a draft, an unchanged save or a start move (`CompetitionRescheduled` stays the start's event) | `competition_id`, `brand_id`, `event_id`, `previous_event_id` (set only when the event changed), `name`, `slug`, `status`, `starts_at`, `at` |
+| `CompetitionDetailsChanged` (0.21.0, #332) | A competition is saved by `UpdateCompetition` with a different `name`, `slug` or `event_id`, after commit, once per save — **drafts included since 0.23.4** (R1 of the competition sponsors and prizes design; Agenda ignores ids it has no row for). Nothing for an unchanged save or a start move (`CompetitionRescheduled` stays the start's event). A draft's change no longer refreshes the Competition Board (F12) | `competition_id`, `brand_id`, `event_id`, `previous_event_id` (set only when the event changed), `name`, `slug`, `status`, `starts_at`, `at` |
 | `CompetitionEndProjected` (board design §8.3, #362) | A plan or pause write changes a published competition's projected end, and by `competition:board-tick` when reconciliation has moved it by more than 15 minutes since the last emission (`competitions.projected_ends_at_announced`). Not for drafts, finished or cancelled competitions | `competition_id`, `event_id`, `brand_id`, `planned_ends_at` (nullable), `projected_ends_at`, `at` |
 | `CompetitionStarted` / `CompetitionFinished` / `CompetitionCancelled` (D-CMP-15) | The lifecycle moves | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `status`, `at` |
 | `SignupOpened` / `SignupClosed` (D-CMP-15) | Publish into an open window, reopen, or the window opening (`competition:signup-tick`, once per window); the organizer closes, or the tick once `signup_closes_at` passes | `competition_id`, `event_id`, `brand_id`, `entrant_count`, `at` |
@@ -586,6 +588,8 @@ that brand as a consequence — every trigger it reacts to originates here — s
 enabling `game-ops` without `competition` gives a brand nothing.
 `CompetitionActivationTest` proves both hosts go quiet.
 
+With `competition` off the hub card and the block do not render (registry gates); stored prizes stay.
+
 ## Surfaces
 
 **The desk's chat inbox** (0.21.0, #116, spec A7.2, D-CHT-11) is
@@ -644,6 +648,8 @@ exist.
 competition's event; the `can*()` answers read with `withoutBrandScope()` and
 the subject's own brand, reachable through the resolved brand or, on the
 admin host, the `ConsoleScope`.
+
+**Prizes and sponsors** (0.23.4, `docs/superpowers/specs/2026-10-11-competition-sponsors-and-prizes-design.md`): the editor's Prizes section; on the competition page a Prizes section and a "Sponsored by" row; on the tournament overview at most three "Presented by" logos, "+N" and a "Prizes to win" hint; the live hub card `competition.prizes` (order 42; the event's published, not cancelled competitions with prizes; withdrawn when none); the page block `competition-prizes` (one competition, optional heading, sponsors switch; nothing for a draft). All read `Prizes\PrizeShowcase`. Sponsors and a prize's sponsor come from Platform's `Sponsors\SponsorDisplay` — Competition never reads Sponsoring; where Sponsoring is off, prizes show without sponsors. Prize pictures are resolved by `Prizes\PrizePictures` only (library access; the architecture test's one doorway). Sponsoring links Competition › Sponsors into the editor through the UI slot `competition.admin.edit` (context `competitionId`, `brandId`), which the editor resolves with the competition's brand set.
 
 ## Observability
 
