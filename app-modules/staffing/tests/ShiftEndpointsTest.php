@@ -256,3 +256,20 @@ it('answers a stale version before the missing manage-shift-roles capability', f
     $this->actingAs($planner)->put($url, $body)->assertSessionHasErrors('version');
     $this->actingAs($planner)->put($url, [...$body, 'version' => $shift->version])->assertForbidden();
 });
+
+it('refuses a role id the shift does not hold instead of re-creating it', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $body = [...staffingInput($team->id, roles: [
+        ['id' => (string) Str::ulid(), 'name' => 'Ghost', 'admissionRole' => 'crew', 'requiredHeadcount' => 1],
+    ])->toArray(), 'version' => $shift->version];
+
+    $this->actingAs($admin)->put("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/shifts/{$shift->id}", $body)
+        ->assertSessionHasErrors('version');
+    expect($shift->shiftRoles()->withoutGlobalScopes()->pluck('name')->all())->toBe(['Scanner'])
+        ->and($shift->refresh()->version)->toBe(1);
+});

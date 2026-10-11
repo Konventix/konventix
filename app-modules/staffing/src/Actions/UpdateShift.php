@@ -12,6 +12,7 @@ use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\RoleNameTaken;
+use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\EventSummary;
@@ -25,6 +26,9 @@ use Konventix\Staffing\Models\Team;
  *
  * Roles are synced to the submission, but never under the people on them: a
  * role cannot shrink below its filled headcount or disappear while held.
+ *
+ * A role id that is not a role of the shift is refused (`ShiftRoleGone`), not
+ * re-created as a new role.
  *
  * A cancelled shift is refused outright: no version bump, no role changes.
  *
@@ -120,9 +124,15 @@ final class UpdateShift
 
         $submittedIds = [];
         foreach ($input->roles as $role) {
-            if ($role->id !== null) {
-                $submittedIds[] = $role->id;
+            if ($role->id === null) {
+                continue;
             }
+
+            if (! $existing->has($role->id)) {
+                throw ShiftRoleGone::for($role->id);
+            }
+
+            $submittedIds[] = $role->id;
         }
 
         foreach ($existing as $row) {

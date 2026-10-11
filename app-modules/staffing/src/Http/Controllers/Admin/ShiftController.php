@@ -19,6 +19,7 @@ use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\RoleNameTaken;
 use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
+use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
@@ -102,6 +103,8 @@ final class ShiftController
             throw ValidationException::withMessages(['roles' => __('A role still has people on it.')]);
         } catch (ShiftOutsideEventSpan) {
             throw ValidationException::withMessages(['startsAt' => __('The shift lies outside the event.')]);
+        } catch (ShiftRoleGone) {
+            throw ValidationException::withMessages(['version' => __('Changed by someone else, reloaded.')]);
         } catch (RoleNameTaken) {
             // Names swapped between two roles pass `distinct` but collide
             // row by row as the Action renames them in turn.
