@@ -2,21 +2,29 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Commerce\Actions\ApplyCouponCode;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
 use Konventix\Commerce\Coupons\CartPricing;
+use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Enums\CouponTargetKind;
+use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartCouponCode;
+use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\CouponTarget;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\OrderLineDiscount;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -45,7 +53,7 @@ function payAgainCouponsBrand(Brand $brand): Brand
 function payAgainCouponsExpired(Brand $brand, User $user, array $codes, string $reason = 'payment_window_expired'): array
 {
     $registrationId = (string) Str::ulid();
-    $order = Order::factory()->forPayer((string) $user->getKey())->settles('registration', $registrationId)->cancelled()->create();
+    $order = Order::factory()->forPayer((string) $user->getKey())->settles('registration', $registrationId)->forRequest((string) Str::ulid())->cancelled()->create();
 
     foreach ($codes as $code) {
         CouponRedemption::factory()->forCode($code)->forPayer((string) $user->getKey())->create([
@@ -151,4 +159,96 @@ it('shows an expired and a used-up code as dropped with their reasons', function
     $this->actingAs($user)->get('/cart')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('cart.droppedCoupons', [])
         ->has('cart.coupons', 1));
+});
+
+it('still places the line and announces it when putting a code back fails', function (): void {
+    Event::fake([RegistrationLinePlacedInCart::class]);
+    Exceptions::fake();
+
+    $brand = payAgainCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    $typeId = (string) Str::ulid();
+    $code = payAgainCouponsCode('BOOM', $typeId);
+    $expired = payAgainCouponsExpired($brand, $user, [$code]);
+
+    // The cart ran out between the placement and the re-application, say.
+    app()->bind(ApplyCouponCode::class, fn () => new class
+    {
+        public function authorize(): bool
+        {
+            return true;
+        }
+
+        public function handle(): never
+        {
+            throw new LogicException('Codes are applied to an open cart only.');
+        }
+    });
+
+    payAgainCouponsPlace($brand, $user, $expired['registrationId'], $typeId);
+
+    expect(CartLine::withoutBrandScope()->where('ref_id', $expired['registrationId'])->count())->toBe(1);
+    Exceptions::assertReported(LogicException::class);
+    Event::assertDispatched(RegistrationLinePlacedInCart::class, fn ($event) => $event->registrationId === $expired['registrationId']);
+});
+
+it('only brings back the codes that discounted this registration when the lapsed order settled several', function (): void {
+    $brand = payAgainCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    $typeId = (string) Str::ulid();
+    $mine = payAgainCouponsCode('MINE', $typeId);
+    $theirs = payAgainCouponsCode('THEIRS', $typeId);
+    $registrationId = (string) Str::ulid();
+    $otherRegistrationId = (string) Str::ulid();
+
+    $order = Order::factory()->forPayer((string) $user->getKey())->settles('cart', (string) Str::ulid())->cancelled()->create();
+
+    foreach ([[$registrationId, $mine], [$otherRegistrationId, $theirs]] as $position => [$settledId, $code]) {
+        $line = OrderLine::factory()->forOrder($order)->create([
+            'position' => $position + 1,
+            'settles_kind' => CartLineKind::Registration->value,
+            'settles_ref' => $settledId,
+        ]);
+        $redemption = CouponRedemption::factory()->forCode($code)->forPayer((string) $user->getKey())->create([
+            'state' => CouponRedemptionState::Released,
+            'order_id' => $order->getKey(),
+            'released_reason' => 'payment_window_expired',
+            'released_at' => now(),
+        ]);
+        OrderLineDiscount::factory()->create(['order_line_id' => $line->getKey(), 'coupon_redemption_id' => $redemption->getKey()]);
+    }
+
+    payAgainCouponsPlace($brand, $user, $registrationId, $typeId);
+
+    $cart = Cart::withoutBrandScope()->where('payer_user_id', $user->getKey())->sole();
+    $onCart = CartCouponCode::withoutBrandScope()->where('cart_id', $cart->getKey())->pluck('coupon_code_id')->all();
+
+    expect($onCart)->toBe([$mine->getKey()]);
+});
+
+it('uses the codes of the latest expired order when the registration expired twice', function (): void {
+    $brand = payAgainCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    $typeId = (string) Str::ulid();
+    $old = payAgainCouponsCode('FIRST', $typeId);
+    $new = payAgainCouponsCode('SECOND', $typeId);
+    $registrationId = (string) Str::ulid();
+
+    foreach ([[$old, now()->subDay()], [$new, now()]] as [$code, $at]) {
+        $order = Order::factory()->forPayer((string) $user->getKey())->settles('registration', $registrationId)->forRequest((string) Str::ulid())->cancelled()->create();
+        $order->forceFill(['updated_at' => $at])->saveQuietly();
+        CouponRedemption::factory()->forCode($code)->forPayer((string) $user->getKey())->create([
+            'state' => CouponRedemptionState::Released,
+            'order_id' => $order->getKey(),
+            'released_reason' => 'payment_window_expired',
+            'released_at' => $at,
+        ]);
+    }
+
+    payAgainCouponsPlace($brand, $user, $registrationId, $typeId);
+
+    $cart = Cart::withoutBrandScope()->where('payer_user_id', $user->getKey())->sole();
+
+    expect(CartCouponCode::withoutBrandScope()->where('cart_id', $cart->getKey())->pluck('coupon_code_id')->all())
+        ->toBe([$new->getKey()]);
 });

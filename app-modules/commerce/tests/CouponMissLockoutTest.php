@@ -236,3 +236,20 @@ it('locks on a cache store that hands numbers back as strings, like phpredis', f
 
     expect($limiter->lockedForSeconds('user-1'))->toBeGreaterThan(0)->toBeLessThanOrEqual(900);
 });
+
+it('locks a buyer out through the cart route whatever the request body claims', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->create();
+    missLockoutCart($brand, $user);
+    missLockoutCode('GOOD');
+
+    foreach (range(1, 5) as $i) {
+        missLockoutMiss($this, $user, 'NOPE'.$i);
+    }
+
+    // The re-application flag is a system caller's argument: no request
+    // field reaches it (#441).
+    $this->actingAs($user)->post('/cart/coupons', ['code' => 'GOOD', 'reapplication' => true, 'reapply' => 1])
+        ->assertSessionHasErrors(['code' => 'Too many invalid codes. Please try again in 15 minutes.']);
+    expect(CartCouponCode::query()->count())->toBe(0);
+});

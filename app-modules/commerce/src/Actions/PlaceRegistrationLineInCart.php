@@ -22,12 +22,14 @@ use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\OrderLineDiscount;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
+use Throwable;
 
 /**
  * A registration joins the cart by submitting first (ADR-0047 point 3): an
@@ -265,7 +267,16 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
         }
 
         if ($payAgain) {
-            $this->reapplyReleasedCodes($cart, $registrationId);
+            // Restoring the buyer's codes is best effort: the line is
+            // committed, so a failure here (the cart expired meanwhile, a
+            // guard error in a worker) must not keep the event from firing
+            // — a retry would find the line by its request key and never
+            // fire it.
+            try {
+                $this->reapplyReleasedCodes($cart, $registrationId);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
         event(new RegistrationLinePlacedInCart(
@@ -328,8 +339,22 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
             return;
         }
 
+        // A cart-checkout order can settle several registrations, and a
+        // redemption is per code per order: only the ones discounting THIS
+        // registration's order line come back. A legacy direct order has no
+        // order lines and settles exactly this registration.
+        $ownLineIds = OrderLine::withoutBrandScope()
+            ->where('order_id', $latest->getKey())
+            ->where('settles_kind', CartLineKind::Registration->value)
+            ->where('settles_ref', $registrationId)
+            ->pluck('id');
+        $hasLines = OrderLine::withoutBrandScope()->where('order_id', $latest->getKey())->exists();
+
         $codeIds = CouponRedemption::withoutBrandScope()
             ->where('order_id', $latest->getKey())
+            ->when($hasLines, fn ($redemptions) => $redemptions->whereIn('id', OrderLineDiscount::withoutBrandScope()
+                ->whereIn('order_line_id', $ownLineIds)
+                ->select('coupon_redemption_id')))
             ->where('state', CouponRedemptionState::Released)
             ->where('released_reason', ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED)
             ->orderBy('created_at')
@@ -351,8 +376,13 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
                 continue;
             }
 
-            if (! $dispatcher->dispatch(ApplyCouponCode::class, $cart, (string) $code->code, true)->isValid()) {
-                $refused[] = $code;
+            try {
+                if (! $dispatcher->dispatch(ApplyCouponCode::class, $cart, (string) $code->code, true)->isValid()) {
+                    $refused[] = $code;
+                }
+            } catch (Throwable $e) {
+                // One code failing must not stop the others coming back.
+                report($e);
             }
         }
 
