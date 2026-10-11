@@ -244,3 +244,24 @@ it('404s a brand user writing to an account with no tie to the active brand', fu
     $this->post($base.$member->getKey().'/lock', ['reason' => 'abuse'])->assertRedirect();
     expect($member->refresh()->state)->toBe(AccountState::Locked);
 });
+
+it('lets a brand user open an account tied to the active brand only through a role, and shows just that role', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'ur-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'ur-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users']);
+
+    // No membership anywhere: the only tie is a role on Alpha (and one on Beta).
+    $roleHolder = User::factory()->create();
+    brandConsoleUser($a, ['platform.access-admin'], $roleHolder);
+    brandConsoleUser($b, ['platform.access-admin'], $roleHolder);
+    expect(BrandMembership::withoutBrandScope()->where('user_id', $roleHolder->getKey())->exists())->toBeFalse();
+
+    $this->actingAs($console)
+        ->get("http://admin.useredit.test/admin/users/{$roleHolder->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('memberships', [])
+            ->where('roles', fn ($roles): bool => collect($roles)->pluck('brand')->unique()->values()->all() === ['Alpha']));
+});
