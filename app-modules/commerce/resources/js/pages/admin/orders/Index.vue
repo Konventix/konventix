@@ -8,6 +8,7 @@ import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
+import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
@@ -18,23 +19,22 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
+import type { RowAction } from '@/lib/rowActions';
 import { document as invoiceDocument } from '@/routes/admin/invoices';
-import { Button } from '@/components/ui/button';
 import {
     cancelUnpaid,
     index as ordersIndex,
     remind,
 } from '@/routes/admin/orders';
-import BookPaymentDialog from '../../components/admin/BookPaymentDialog.vue';
-import CancelOverdueDialog from '../../components/admin/CancelOverdueDialog.vue';
-import ExtendDeadlineDialog from '../../components/admin/ExtendDeadlineDialog.vue';
+import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
+import CancelOverdueDialog from '../../../components/admin/CancelOverdueDialog.vue';
+import ExtendDeadlineDialog from '../../../components/admin/ExtendDeadlineDialog.vue';
 import {
     awaitingSettlementColumns,
     orderColumns,
     reversalColumn,
 } from './columns';
 import type { OrderListRow, OrderRow } from './columns';
-import type { RowAction } from '@/lib/rowActions';
 import { canBookPayment } from './reversals';
 
 interface PaginatedOrders {
