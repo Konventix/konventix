@@ -40,6 +40,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $paid_at
  * @property string|null $paid_via
  * @property string|null $paid_provider
+ * @property string|null $paid_method
  * @property string|null $payment_reference
  * @property Carbon|null $overdue_at
  * @property int $dunning_level
@@ -76,6 +77,7 @@ class Invoice extends Model
         'paid_at',
         'paid_via',
         'paid_provider',
+        'paid_method',
         'payment_reference',
         'currency',
         'total_net',

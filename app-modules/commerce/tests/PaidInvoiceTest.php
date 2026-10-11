@@ -12,6 +12,7 @@ use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\PaymentSnapshotData;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Jobs\GenerateInvoiceDocument;
 use Konventix\Commerce\Listeners\IssueInvoiceOnOrderPaid;
@@ -390,4 +391,39 @@ it('shows invoicePaid true on /my/orders once the invoice carries a payment snap
             ->component('commerce/my/Index')
             ->where('orders.0.invoicePaid', true)
             ->where('orders.0.status', 'paid'));
+});
+
+it('lets a booked payment method win over the provider for the payment-means code (#359)', function (): void {
+    $renderer = app(InvoiceDocumentRenderer::class);
+
+    expect($renderer->paymentMeansTypecodeFor('on_site', PaymentMethod::BankTransfer->value))->toBe('58')
+        ->and($renderer->paymentMeansTypecodeFor('on_site', PaymentMethod::Cash->value))->toBe('10')
+        ->and($renderer->paymentMeansTypecodeFor('manual', PaymentMethod::CardTerminal->value))->toBe('48')
+        ->and($renderer->paymentMeansTypecodeFor('on_site', PaymentMethod::Other->value))->toBe('ZZZ')
+        ->and($renderer->paymentMeansTypecodeFor('stripe', null))->toBe('48')
+        ->and($renderer->paymentMeansTypecodeFor('manual', null))->toBe('58');
+});
+
+it('snapshots the booked method and reference onto the paid invoice (#359)', function (): void {
+    paidInvoiceBrand();
+    Storage::fake('invoices');
+    Mail::fake();
+
+    $order = paidInvoiceOrder();
+    $payment = Payment::factory()->create([
+        'order_id' => $order->id,
+        'provider' => 'on_site',
+        'method' => PaymentMethod::Cash,
+        'reference' => 'Quittung 7',
+        'amount' => $order->total_gross,
+        'currency' => $order->currency,
+    ]);
+
+    app(RecordPaymentSuccess::class)->handle($payment);
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+
+    expect($invoice->paid_method)->toBe('cash')
+        ->and($invoice->payment_reference)->toBe('Quittung 7')
+        ->and($invoice->paid_via)->toBe(ProviderLabels::labelFor('on_site').' – '.PaymentMethod::Cash->label());
 });

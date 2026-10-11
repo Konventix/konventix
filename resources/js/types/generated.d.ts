@@ -671,6 +671,9 @@ declare namespace Konventix {
                     code: string;
                     discountGross: string;
                 }[];
+                readonly paymentProviderLabel: string | null;
+                readonly paymentMethodLabel: string | null;
+                readonly paymentReference: string | null;
             };
             export type MyOrderLineData = {
                 readonly label: string;
@@ -999,6 +1002,8 @@ declare namespace Konventix {
                 | 'cancelled'
                 | 'refunded'
                 | 'payment_reversed';
+            export type PaymentMethod =
+                'bank_transfer' | 'cash' | 'card_terminal' | 'other';
             export type PaymentStatus =
                 'pending' | 'succeeded' | 'failed' | 'expired' | 'reversed';
             export type Permission =

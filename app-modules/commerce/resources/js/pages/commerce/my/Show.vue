@@ -140,6 +140,19 @@ const billingLines = computed(() => {
                 }}
             </span>
             <span v-else>{{ $t('Payment received — you are all set.') }}</span>
+            <span v-if="props.order.paymentProviderLabel" class="text-sm">
+                {{
+                    $t('Paid via :via', {
+                        via: [
+                            props.order.paymentProviderLabel,
+                            props.order.paymentMethodLabel,
+                            props.order.paymentReference,
+                        ]
+                            .filter((part) => part)
+                            .join(' · '),
+                    })
+                }}
+            </span>
         </div>
 
         <div

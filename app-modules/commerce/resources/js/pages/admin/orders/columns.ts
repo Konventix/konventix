@@ -27,6 +27,10 @@ export type OrderRow = {
     totalGross: string;
     taxTreatment: string;
     provider: string | null;
+    /** The provider's label and the booked method, if any (#359). */
+    providerLabel: string | null;
+    method: string | null;
+    methodLabel: string | null;
     /** #295: the predecessor system a hand-copied order was paid in. */
     legacySource: string | null;
     /** Today in the brand's own calendar — the booking dialog's default day (#359). */
@@ -132,9 +136,16 @@ export function orderColumns(): ColumnDef<OrderListRow>[] {
                 );
             },
         }),
-        col.text<OrderListRow>('provider', {
+        col.custom<OrderListRow>('provider', {
             label: trans('Provider'),
-            muted: true,
+            cell: (row) =>
+                h(
+                    'span',
+                    { class: 'text-text-muted' },
+                    [row.providerLabel, row.methodLabel]
+                        .filter((part) => part !== null)
+                        .join(' · '),
+                ),
         }),
         col.custom<OrderListRow>('totalGross', {
             label: trans('Total'),

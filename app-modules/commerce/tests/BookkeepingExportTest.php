@@ -7,6 +7,8 @@ use Konventix\Commerce\Bookkeeping\CollectDocumentJournal;
 use Konventix\Commerce\Bookkeeping\DatevBuchungsstapelWriter;
 use Konventix\Commerce\Bookkeeping\JournalCsvWriter;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\BookkeepingSettings;
@@ -355,9 +357,9 @@ it('names the settlement provider on the readable journal (ADR-0046)', function 
     $paidRow = collect($lines)->first(fn (string $line): bool => str_contains($line, 'SXL-2026-00001'));
     $unpaidRow = collect($lines)->first(fn (string $line): bool => str_contains($line, 'SXL-2026-00002'));
 
-    expect($lines[0])->toEndWith(';Zahlungsanbieter')
-        ->and($paidRow)->toEndWith(';stripe')
-        ->and($unpaidRow)->toEndWith(';');
+    expect($lines[0])->toEndWith(';Zahlungsanbieter;Zahlungsart')
+        ->and($paidRow)->toEndWith(';stripe;')
+        ->and($unpaidRow)->toEndWith(';;');
 });
 
 it('carries the settlement provider on the Beleginfo row (ADR-0046)', function (): void {
@@ -441,4 +443,46 @@ it('is operator-wide: the console selection does not apply (#379)', function ():
         ->get('http://admin.bookkeeping.test/admin/bookkeeping')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('admin.selection.applies', false));
+});
+
+it('names the booked payment method next to the provider, blank when none was booked (#359)', function (): void {
+    [$operator] = bookkeepingOperator();
+    $brand = bookkeepingBrand($operator, 'SXLan');
+
+    $cash = bookkeepingInvoice($brand, 'SXL-2026-00011', '2026-07-10', [['class' => TaxClass::Standard, 'gross' => '119.00']]);
+    Payment::factory()->succeeded()->create([
+        'brand_id' => $brand->id, 'order_id' => $cash->order_id, 'provider' => 'on_site', 'method' => PaymentMethod::Cash,
+    ]);
+    $psp = bookkeepingInvoice($brand, 'SXL-2026-00012', '2026-07-11', [['class' => TaxClass::Standard, 'gross' => '50.00']]);
+    Payment::factory()->succeeded()->create(['brand_id' => $brand->id, 'order_id' => $psp->order_id, 'provider' => 'stripe']);
+
+    [$from, $to] = bookkeepingPeriod();
+    $entries = app(CollectDocumentJournal::class)->collect(
+        $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
+    );
+    $lines = explode("\r\n", (new JournalCsvWriter)->build($entries));
+
+    $cashRow = collect($lines)->first(fn (string $line): bool => str_contains($line, 'SXL-2026-00011'));
+    $pspRow = collect($lines)->first(fn (string $line): bool => str_contains($line, 'SXL-2026-00012'));
+
+    expect($cashRow)->toEndWith(';on_site;'.PaymentMethod::Cash->label())
+        ->and($pspRow)->toEndWith(';stripe;');
+});
+
+it('does not export an unapplied payment on a cancelled order as its method (#359)', function (): void {
+    [$operator] = bookkeepingOperator();
+    $brand = bookkeepingBrand($operator, 'SXLan');
+
+    $invoice = bookkeepingInvoice($brand, 'SXL-2026-00013', '2026-07-10', [['class' => TaxClass::Standard, 'gross' => '119.00']]);
+    $invoice->order->forceFill(['status' => OrderStatus::Cancelled])->save();
+    Payment::factory()->succeeded()->create([
+        'brand_id' => $brand->id, 'order_id' => $invoice->order_id, 'provider' => 'manual', 'method' => PaymentMethod::BankTransfer,
+    ]);
+
+    [$from, $to] = bookkeepingPeriod();
+    $entries = app(CollectDocumentJournal::class)->collect(
+        $operator->getKey(), $from, $to, BookkeepingSettings::forOperator($operator->getKey()),
+    );
+
+    expect($entries[0]->method)->toBeNull();
 });

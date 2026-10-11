@@ -68,6 +68,10 @@ final class CollectDocumentJournal
             $invoices->pluck('order_id')->merge($creditNotes->pluck('order_id'))->unique(),
         );
 
+        $methodByOrder = Payment::latestMethodByOrder(
+            $invoices->pluck('order_id')->merge($creditNotes->pluck('order_id'))->unique(),
+        );
+
         foreach ($invoices as $invoice) {
             $entries[] = new JournalEntry(
                 kind: JournalEntry::KIND_INVOICE,
@@ -84,6 +88,7 @@ final class CollectDocumentJournal
                 totalGross: $invoice->total_gross,
                 buckets: $this->invoiceBuckets($invoice, $settings),
                 provider: $providerByOrder->get($invoice->order_id),
+                method: $methodByOrder->get($invoice->order_id)?->value,
             );
         }
 
@@ -103,6 +108,7 @@ final class CollectDocumentJournal
                 totalGross: $creditNote->total_gross,
                 buckets: $this->creditNoteBuckets($creditNote, $settings),
                 provider: $providerByOrder->get($creditNote->order_id),
+                method: $methodByOrder->get($creditNote->order_id)?->value,
             );
         }
 

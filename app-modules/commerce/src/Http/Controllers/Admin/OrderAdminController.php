@@ -48,6 +48,7 @@ use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
 use Konventix\Commerce\Settlement\PaymentWindow;
+use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -136,6 +137,7 @@ class OrderAdminController
             ->keyBy('order_id');
 
         $providerByOrder = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), $orderIds);
+        $methodByOrder = OrderConsoleFigures::methodByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), $orderIds);
 
         // Read for every view, not only the reversals one: a reversed order
         // has to name its deadline wherever it is listed (ADR-0057 point 3).
@@ -159,7 +161,7 @@ class OrderAdminController
         $todayByBrand = [];
 
         return Inertia::render('admin/orders/Index', [
-            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand): array {
+            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $methodByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand): array {
                 /** @var Invoice|null $invoice */
                 $invoice = $invoices->get($order->id);
 
@@ -176,6 +178,11 @@ class OrderAdminController
                     'totalGross' => $order->total_gross,
                     'taxTreatment' => $order->tax_treatment->value,
                     'provider' => $providerByOrder[$order->id] ?? null,
+                    'providerLabel' => isset($providerByOrder[$order->id]) ? ProviderLabels::labelFor($providerByOrder[$order->id]) : null,
+                    // #359: the booked method (cash, card terminal, ...); never
+                    // taken from an unapplied row on a cancelled order.
+                    'method' => ($methodByOrder[$order->id] ?? null)?->value,
+                    'methodLabel' => ($methodByOrder[$order->id] ?? null)?->label(),
                     'reversals' => $reversalsByOrder->get($order->id, collect())
                         ->map(fn (PaymentReversal $reversal): array => OrderReversalData::ofReversal($reversal)->toArray())
                         ->values()
@@ -235,6 +242,7 @@ class OrderAdminController
         $invoice = $dispatcher->query(OrderInvoicesQuery::class, $brandIds)->where('order_id', $model->getKey())->first();
 
         $provider = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
+        $method = OrderConsoleFigures::methodByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
 
         // ADR-0057 point 9 / #6: a succeeded payment on an order that is not
         // paid. What to do about it is the operator's decision, so the page
@@ -280,6 +288,9 @@ class OrderAdminController
                 'totalGross' => $model->total_gross,
                 'taxTreatment' => $model->tax_treatment->value,
                 'provider' => $provider,
+                'providerLabel' => $provider === null ? null : ProviderLabels::labelFor($provider),
+                'method' => $method?->value,
+                'methodLabel' => $method?->label(),
                 // The booking dialog's default received day (#359).
                 'brandToday' => $window->brandToday($model->brand_id),
                 'paidAt' => $model->paid_at?->toIso8601String(),
@@ -344,6 +355,9 @@ class OrderAdminController
                 ->map(fn (Payment $payment): array => [
                     'id' => $payment->getKey(),
                     'provider' => $payment->provider,
+                    'providerLabel' => ProviderLabels::labelFor($payment->provider),
+                    'methodLabel' => $payment->method?->label(),
+                    'reference' => $payment->reference,
                     'status' => $payment->status->value,
                     'amount' => $payment->amount,
                     'currency' => $payment->currency,

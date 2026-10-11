@@ -141,6 +141,34 @@ class Payment extends Model
     }
 
     /**
+     * The booked method of each of these orders' settling payment, keyed by
+     * order id (#359): the latest succeeded payment that carries a method.
+     * A succeeded row on a cancelled order is unapplied money
+     * (`scopeUnapplied`), not a settlement, so it never names the order's
+     * method. Orders with no method booked are absent from the result.
+     *
+     * @param  iterable<string>  $orderIds
+     * @param  Builder<self>|null  $base  an already-scoped builder, as for `latestProviderByOrder`
+     * @return Collection<string, PaymentMethod>
+     */
+    public static function latestMethodByOrder(iterable $orderIds, ?Builder $base = null): Collection
+    {
+        return ($base ?? self::withoutBrandScope())
+            ->whereIn('order_id', $orderIds)
+            ->where('status', PaymentStatus::Succeeded)
+            ->whereNotNull('method')
+            ->whereNotExists(fn (QueryBuilder $orders): QueryBuilder => $orders
+                ->select(DB::raw('1'))
+                ->from('orders')
+                ->whereColumn('orders.id', 'payments.order_id')
+                ->where('orders.status', OrderStatus::Cancelled->value))
+            ->orderByDesc('received_at')
+            ->get()
+            ->unique('order_id')
+            ->mapWithKeys(fn (self $payment): array => [$payment->order_id => $payment->method]);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

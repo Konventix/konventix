@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Orders;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Models\CreditNoteLine;
 use Konventix\Commerce\Models\Payment;
 
@@ -28,6 +29,19 @@ final class OrderConsoleFigures
     public static function providerByOrder(Builder $payments, iterable $orderIds): Collection
     {
         return Payment::latestProviderByOrder($orderIds, $payments);
+    }
+
+    /**
+     * The booked method of each order's settling payment (#359), keyed by
+     * order id; orders without one are absent.
+     *
+     * @param  Builder<Payment>  $payments  `OrderPaymentsQuery`'s builder
+     * @param  iterable<string>  $orderIds
+     * @return Collection<string, PaymentMethod>
+     */
+    public static function methodByOrder(Builder $payments, iterable $orderIds): Collection
+    {
+        return Payment::latestMethodByOrder($orderIds, $payments);
     }
 
     /**

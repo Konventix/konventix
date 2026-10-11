@@ -73,6 +73,8 @@ type Props = {
         totalGross: string;
         taxTreatment: string;
         provider: string | null;
+        providerLabel: string | null;
+        methodLabel: string | null;
         /** Today in the brand's own calendar — the booking dialog's default day (#359). */
         brandToday: string;
         paidAt: string | null;
@@ -120,6 +122,9 @@ type Props = {
     payments: {
         id: string;
         provider: string;
+        providerLabel: string;
+        methodLabel: string | null;
+        reference: string | null;
         status: string;
         amount: string;
         currency: string;
@@ -571,9 +576,13 @@ const refundOpen = ref(false);
                             ·
                             {{
                                 $t('via :provider', {
-                                    provider: order.provider,
+                                    provider:
+                                        order.providerLabel ?? order.provider,
                                 })
                             }}
+                            <template v-if="order.methodLabel">
+                                · {{ order.methodLabel }}
+                            </template>
                         </template>
                     </p>
                 </CardContent>
@@ -965,7 +974,18 @@ const refundOpen = ref(false);
                     </TableHeader>
                     <TableBody>
                         <TableRow v-for="payment in payments" :key="payment.id">
-                            <TableCell>{{ payment.provider }}</TableCell>
+                            <TableCell>
+                                {{ payment.providerLabel }}
+                                <p
+                                    v-if="payment.methodLabel"
+                                    class="text-xs text-text-muted"
+                                >
+                                    {{ payment.methodLabel }}
+                                    <template v-if="payment.reference">
+                                        · {{ payment.reference }}
+                                    </template>
+                                </p>
+                            </TableCell>
                             <TableCell>
                                 <Badge
                                     :variant="paymentVariant(payment.status)"

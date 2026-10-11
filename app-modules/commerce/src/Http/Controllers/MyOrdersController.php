@@ -9,6 +9,8 @@ use Inertia\Response;
 use Konventix\Commerce\Data\MyOrderData;
 use Konventix\Commerce\Data\MyOrderDetailData;
 use Konventix\Commerce\Documents\GiroCodeImage;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Queries\MyCreditNotesQuery;
@@ -111,6 +113,15 @@ final class MyOrdersController
             ->latest('created_at')
             ->first();
 
+        // #359: what settled a paid order, named for the buyer. A succeeded
+        // row on a cancelled order is unapplied money, not a settlement.
+        $settledPayment = $model->status === OrderStatus::Cancelled
+            ? null
+            : $dispatcher->query(MyOrderPaymentsQuery::class, $model)
+                ->where('status', PaymentStatus::Succeeded)
+                ->latest('received_at')
+                ->first();
+
         // ADR-0071 / spec §5: an order waiting for a transfer or a door
         // payment says how to pay it — the page every deferred `start`
         // lands on. Only the two instruction Data objects reach the page,
@@ -131,6 +142,7 @@ final class MyOrdersController
                 giroCodeSvg: $giroCode === null ? null : $this->giroCodes->svg($giroCode),
                 onSite: $deferred === null ? null : $this->instructions->onSiteFor($model),
                 settlementOverdue: $deferred !== null && $this->paymentWindow->dueDayHasPassed($model),
+                settledPayment: $settledPayment,
             )->toArray(),
         ]);
     }
