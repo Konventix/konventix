@@ -365,8 +365,13 @@ function submit(): void {
                             v-for="role in form.roles"
                             :key="role.id ?? role.name"
                         >
-                            {{ role.name }} · {{ role.admissionRole }} ·
-                            {{ role.requiredHeadcount }}
+                            {{ role.name }} ·
+                            {{
+                                $t('badge role :role', {
+                                    role: role.admissionRole,
+                                })
+                            }}
+                            · ×{{ role.requiredHeadcount }}
                         </li>
                     </ul>
                     <p v-else class="text-sm text-text-muted">
