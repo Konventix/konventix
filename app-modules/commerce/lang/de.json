@@ -678,6 +678,7 @@
     ":cancelled orders cancelled, :skipped skipped.": ":cancelled Bestellungen storniert, :skipped übersprungen.",
     "The orders could not be loaded.": "Die Bestellungen konnten nicht geladen werden.",
     "No bank transfer is overdue.": "Keine Überweisung ist überfällig.",
+    "The order is no longer overdue or no longer waiting for payment.": "Die Bestellung ist nicht mehr überfällig oder wartet nicht mehr auf eine Zahlung.",
     "skipped": "übersprungen",
     "Cancel :count orders": ":count Bestellungen stornieren",
     "Last reminder sent: :date": "Letzte Erinnerung gesendet: :date",

@@ -23,7 +23,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * on the list `OverdueBankTransferOrdersQuery` showed them.
  *
  * Argument `[0]` is the list of brand ULIDs (`ConsoleScope::brandIds()`);
- * every one must be inside the person's console scope.
+ * every one must be inside the person's console scope. Argument `[1]` is the
+ * list of order ids the operator confirmed on the preview: only those are
+ * cancelled, and only while they are still overdue.
  */
 final class CancelOverdueBankTransferOrders implements AuthorizingAction
 {
@@ -47,12 +49,22 @@ final class CancelOverdueBankTransferOrders implements AuthorizingAction
 
     /**
      * @param  list<string>  $brandIds
+     * @param  list<string>|null  $orderIds  the orders the operator confirmed on the preview
      */
-    public function handle(array $brandIds): BulkCancelOutcome
+    public function handle(array $brandIds, ?array $orderIds = null): BulkCancelOutcome
     {
-        return $this->cancelEach($this->selection->overdueBankTransfer(
-            Order::withoutBrandScope()->whereIn('brand_id', $brandIds),
-            $brandIds,
-        ), $this->cancelUnpaidOrder);
+        $scope = fn () => Order::withoutBrandScope()->whereIn('brand_id', $brandIds);
+
+        return $this->cancelEach(
+            $this->selection->overdueBankTransfer($scope(), $brandIds),
+            $scope(),
+            $this->cancelUnpaidOrder,
+            $orderIds,
+            // Under the order lock: an extend or a payment since the selection
+            // took the order out of the overdue set.
+            fn (Order $locked): bool => $this->selection
+                ->overdueBankTransfer($scope()->whereKey($locked->getKey()), $brandIds)
+                ->exists(),
+        );
     }
 }

@@ -111,7 +111,7 @@ function confirm(): void {
 
     router.post(
         cancelOverdue().url,
-        {},
+        { orderIds: orders.value.map((order) => order.id) },
         {
             preserveScroll: true,
             onFinish: () => {

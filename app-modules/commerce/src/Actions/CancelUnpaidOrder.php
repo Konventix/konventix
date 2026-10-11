@@ -83,12 +83,16 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
             && $order->pendingPersonSettledPayment() !== null;
     }
 
-    public function handle(Order $order, ?string $cancelledByUserId = null): Order
+    /**
+     * @param  (\Closure(Order): bool)|null  $stillEligible  a bulk run's re-check on the locked row: false when
+     *                                                       the order no longer belongs to the run
+     */
+    public function handle(Order $order, ?string $cancelledByUserId = null, ?\Closure $stillEligible = null): Order
     {
         /** @var list<object> $events */
         $events = [];
 
-        $result = DB::transaction(function () use ($order, $cancelledByUserId, &$events): Order {
+        $result = DB::transaction(function () use ($order, $cancelledByUserId, $stillEligible, &$events): Order {
             if ($order->settles_type === 'cart') {
                 Cart::withoutBrandScope()->whereKey($order->settles_id)->lockForUpdate()->first();
             }
@@ -96,6 +100,10 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
             $locked = Order::withoutBrandScope()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
             $this->guard($locked);
+
+            if ($stillEligible !== null && ! $stillEligible($locked)) {
+                throw new RuntimeException(__('The order is no longer overdue or no longer waiting for payment.'));
+            }
 
             $creditNote = $this->creditNoteForCancelled($locked, $this->issueCreditNote);
 

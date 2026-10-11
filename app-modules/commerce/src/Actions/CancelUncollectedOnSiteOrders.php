@@ -22,7 +22,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * runs this on a schedule.
  *
  * Argument `[0]` is the event ULID, `[1]` the list of brand ULIDs the run may
- * touch (`ConsoleScope::brandIds()`), each inside the person's console scope.
+ * touch (`ConsoleScope::brandIds()`), each inside the person's console scope, and the optional `[2]` is the list
+ * of order ids the operator confirmed on the preview (see
+ * `CancelOverdueBankTransferOrders`).
  */
 final class CancelUncollectedOnSiteOrders implements AuthorizingAction
 {
@@ -46,12 +48,20 @@ final class CancelUncollectedOnSiteOrders implements AuthorizingAction
 
     /**
      * @param  list<string>  $brandIds
+     * @param  list<string>|null  $orderIds  the orders the operator confirmed on the preview
      */
-    public function handle(string $eventId, array $brandIds): BulkCancelOutcome
+    public function handle(string $eventId, array $brandIds, ?array $orderIds = null): BulkCancelOutcome
     {
-        return $this->cancelEach($this->selection->uncollectedOnSite(
-            Order::withoutBrandScope()->whereIn('brand_id', $brandIds),
-            $eventId,
-        ), $this->cancelUnpaidOrder);
+        $scope = fn () => Order::withoutBrandScope()->whereIn('brand_id', $brandIds);
+
+        return $this->cancelEach(
+            $this->selection->uncollectedOnSite($scope(), $eventId),
+            $scope(),
+            $this->cancelUnpaidOrder,
+            $orderIds,
+            fn (Order $locked): bool => $this->selection
+                ->uncollectedOnSite($scope()->whereKey($locked->getKey()), $eventId)
+                ->exists(),
+        );
     }
 }

@@ -24,9 +24,22 @@ use Throwable;
 trait CancelsUnpaidOrdersInBulk
 {
     /**
-     * @param  Builder<Order>  $orders
+     * `$previewedIds` is what the operator confirmed on the list: the run is
+     * the intersection of that list with the live selection, so an order that
+     * became eligible after the preview is never cancelled, and one that
+     * stopped being eligible is reported as skipped. `null` means no preview
+     * (a caller with no confirmation step): the whole live selection.
+     *
+     * `$stillEligible` is asked per order on the locked row inside
+     * `CancelUnpaidOrder`'s transaction (an extend or a payment between
+     * selection and cancel).
+     *
+     * @param  Builder<Order>  $orders  the live selection
+     * @param  Builder<Order>  $scope  every order the run may touch, eligible or not
+     * @param  list<string>|null  $previewedIds
+     * @param  \Closure(Order): bool  $stillEligible
      */
-    private function cancelEach(Builder $orders, CancelUnpaidOrder $cancelUnpaidOrder): BulkCancelOutcome
+    private function cancelEach(Builder $orders, Builder $scope, CancelUnpaidOrder $cancelUnpaidOrder, ?array $previewedIds, \Closure $stillEligible): BulkCancelOutcome
     {
         $actor = app(ActorContext::class)->current();
         $userId = match (true) {
@@ -37,7 +50,27 @@ trait CancelsUnpaidOrdersInBulk
 
         $items = [];
 
-        foreach ($orders->orderBy('id')->get() as $order) {
+        $live = $orders->orderBy('id')->get()->keyBy(fn (Order $order): string => (string) $order->getKey());
+
+        if ($previewedIds !== null) {
+            $previewedIds = array_values(array_unique($previewedIds));
+            sort($previewedIds);
+
+            // Previewed but no longer eligible: reported, never cancelled.
+            // Ids outside the person's scope are not reported at all.
+            foreach ($scope->whereIn('id', array_values(array_diff($previewedIds, $live->keys()->all())))->orderBy('id')->get() as $gone) {
+                $items[] = [
+                    'orderId' => (string) $gone->getKey(),
+                    'reference' => SettlementInstructions::orderReference($gone),
+                    'cancelled' => false,
+                    'reason' => __('The order is no longer overdue or no longer waiting for payment.'),
+                ];
+            }
+
+            $live = $live->only($previewedIds);
+        }
+
+        foreach ($live as $order) {
             $item = [
                 'orderId' => (string) $order->getKey(),
                 'reference' => SettlementInstructions::orderReference($order),
@@ -46,7 +79,7 @@ trait CancelsUnpaidOrdersInBulk
             ];
 
             try {
-                $cancelUnpaidOrder->handle($order, $userId);
+                $cancelUnpaidOrder->handle($order, $userId, $stillEligible);
                 $item['cancelled'] = true;
             } catch (Throwable $exception) {
                 if (! $exception instanceof \RuntimeException) {

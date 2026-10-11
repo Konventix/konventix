@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Commerce\Actions\CancelOverdueBankTransferOrders;
 use Konventix\Commerce\Actions\CancelUncollectedOnSiteOrders;
+use Konventix\Commerce\Actions\CancelUnpaidOrder;
 use Konventix\Commerce\Actions\SendSettlementInstructions;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
@@ -192,7 +193,9 @@ it('cancels every overdue bank-transfer order of the brand and reports what it s
     $strangers = followUpOrder($foreign, dueOn: '2026-10-01');
     $strangers->forceFill(['brand_id' => $foreign->id])->save();
 
-    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue')
+    $previewed = collect($this->actingAs($admin)->getJson('http://admin.commerce.test/admin/orders/overdue-bank-transfers')->json('orders'))->pluck('id')->all();
+
+    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue', ['orderIds' => $previewed])
         ->assertRedirect()
         ->assertSessionHas('inertia.flash_data.bulkCancel.cancelled', 2)
         ->assertSessionHas('inertia.flash_data.bulkCancel.skipped', 0);
@@ -202,6 +205,77 @@ it('cancels every overdue bank-transfer order of the brand and reports what it s
         ->and($dueToday->refresh()->status)->toBe(OrderStatus::Pending)
         ->and($door->refresh()->status)->toBe(OrderStatus::Pending)
         ->and($strangers->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('cancels only the previewed orders, and reports one that stopped being overdue as skipped (#359)', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $previewed = followUpOrder($brand, dueOn: '2026-10-08');
+    $extended = followUpOrder($brand, dueOn: '2026-10-07');
+    $paid = followUpOrder($brand, dueOn: '2026-10-06');
+    // Became overdue after the operator opened the dialog: not on the list.
+    $newcomer = followUpOrder($brand, dueOn: '2026-10-09');
+
+    $ids = [$previewed->id, $extended->id, $paid->id];
+
+    $extended->forceFill(['settlement_due_on' => '2026-10-30'])->save();
+    $paid->forceFill(['status' => OrderStatus::Paid])->save();
+
+    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue', ['orderIds' => [...$ids, '01J0000000000000000000FFFF']])
+        ->assertRedirect()
+        ->assertSessionHas('inertia.flash_data.bulkCancel.cancelled', 1)
+        ->assertSessionHas('inertia.flash_data.bulkCancel.skipped', 2);
+
+    expect($previewed->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($extended->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and($paid->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($newcomer->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('requires the previewed order ids to cancel overdue orders (#359)', function (): void {
+    [, $admin] = commerceOperator();
+    $brand = $this->withBrand();
+    $overdue = followUpOrder($brand, dueOn: '2026-10-01');
+
+    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue')
+        ->assertSessionHasErrors('orderIds');
+
+    expect($overdue->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('re-checks the overdue day on the locked row, so an extend after selection saves the order (#359)', function (): void {
+    commerceOperator();
+    $brand = $this->withBrand();
+    $order = followUpOrder($brand, dueOn: '2026-10-01');
+
+    $action = app(CancelUnpaidOrder::class);
+    $outcome = app(ActionDispatcher::class)->as(Actor::system('commerce:test'))
+        ->dispatch(CancelOverdueBankTransferOrders::class, [$brand->id], [$order->id]);
+    expect($outcome->cancelledCount())->toBe(1);
+
+    $late = followUpOrder($brand, dueOn: '2026-10-01');
+    $stale = Order::withoutBrandScope()->find($late->id);
+    $late->forceFill(['settlement_due_on' => '2026-10-30'])->save();
+
+    // The closure is what the bulk loop hands CancelUnpaidOrder: it refuses on the fresh row.
+    expect(fn () => $action->handle($stale, null, fn (Order $locked): bool => $locked->settlement_due_on?->toDateString() < '2026-10-11'))
+        ->toThrow(RuntimeException::class)
+        ->and($late->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('cancels only the previewed uncollected on-site orders (#359)', function (): void {
+    commerceOperator();
+    $brand = $this->withBrand();
+    $event = '01J00000000000000000000001';
+    $listed = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null, ['event_id' => $event]);
+    $unlisted = followUpOrder($brand, SettlementAccount::PROVIDER_ON_SITE, null, ['event_id' => $event]);
+
+    $outcome = app(ActionDispatcher::class)->as(Actor::system('commerce:test'))
+        ->dispatch(CancelUncollectedOnSiteOrders::class, $event, [$brand->id], [$listed->id]);
+
+    expect($outcome->cancelledCount())->toBe(1)
+        ->and($listed->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($unlisted->refresh()->status)->toBe(OrderStatus::Pending);
 });
 
 it('does not stop the bulk cancel when one order cannot be cancelled', function (): void {
@@ -256,7 +330,7 @@ it('403s the follow-up actions without the book-manual-payment capability', func
     $this->actingAs($admin)->post(followUpUrl($order, 'remind'))->assertForbidden();
     $this->actingAs($admin)->post(followUpUrl($order, 'extend-deadline'), ['dueOn' => '2026-10-30'])->assertForbidden();
     $this->actingAs($admin)->getJson('http://admin.commerce.test/admin/orders/overdue-bank-transfers')->assertForbidden();
-    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue')->assertForbidden();
+    $this->actingAs($admin)->post('http://admin.commerce.test/admin/orders/cancel-overdue', ['orderIds' => [$order->id]])->assertForbidden();
 
     commerceAssertDenied(CancelUncollectedOnSiteOrders::class, '01J00000000000000000000001', [$brand->id]);
 

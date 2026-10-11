@@ -763,15 +763,21 @@ class OrderAdminController
 
     /**
      * "Cancel all overdue bank transfers" (#359): one `CancelUnpaidOrder` per
-     * order, each in its own transaction. The per-order result summary is
+     * previewed order, each in its own transaction. The per-order result summary is
      * flashed for the dialog to show; the batch never stops at one failure.
      */
-    public function cancelOverdue(ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    public function cancelOverdue(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
+        // The orders the operator saw on the preview: nothing else is cancelled.
+        $validated = $request->validate([
+            'orderIds' => ['required', 'array'],
+            'orderIds.*' => ['string'],
+        ]);
+
         // The Query first: the 403 comes before anything is written.
         $dispatcher->query(OverdueBankTransferOrdersQuery::class, $scope->brandIds());
 
-        $outcome = $dispatcher->dispatch(CancelOverdueBankTransferOrders::class, $scope->brandIds());
+        $outcome = $dispatcher->dispatch(CancelOverdueBankTransferOrders::class, $scope->brandIds(), array_values($validated['orderIds']));
 
         Inertia::flash('bulkCancel', $outcome->toArray());
 
