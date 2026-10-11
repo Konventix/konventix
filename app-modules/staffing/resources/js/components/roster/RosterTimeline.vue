@@ -388,6 +388,16 @@ function onOpen(shiftId: string): void {
     }
 }
 
+/**
+ * A reload that lands mid-drag (a push, a poll, a conflict refresh) replaces
+ * the grid under the finger: `lostpointercapture` then never reaches it, so
+ * the drag would stick. The fresh roster ends it.
+ */
+watch(
+    () => props.roster,
+    () => endDrag(),
+);
+
 onBeforeUnmount(() => {
     endDrag();
     laneTracks.clear();
@@ -639,6 +649,7 @@ const trackStyle = computed(() => ({
                                 v-for="block in row.blocks"
                                 :key="block.shiftId"
                                 :block="block"
+                                :team-name="lane.teamName"
                                 :left="
                                     percent(
                                         Math.max(block.startMin, rangeStart),
@@ -678,7 +689,7 @@ const trackStyle = computed(() => ({
                                 top: '0.25rem',
                                 height: 'calc(var(--timeline-row) - 0.5rem)',
                             }"
-                            role="status"
+                            aria-hidden="true"
                             data-test="timeline-ghost"
                         >
                             {{ ghost.label }}

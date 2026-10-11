@@ -54,7 +54,7 @@ const headingId = useId();
                                 <AvatarImage
                                     v-if="member.avatarUrl"
                                     :src="member.avatarUrl"
-                                    :alt="member.handle"
+                                    alt=""
                                 />
                                 <AvatarFallback class="text-xs text-text">
                                     {{ getInitials(member.displayName) }}
