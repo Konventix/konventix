@@ -44,7 +44,7 @@ class AdminDashboardController
             // user's dashboard is the slots alone (#163).
             'counts' => $scope->isOperatorUser() ? [
                 'brands' => count($scope->brandIds()),
-                'pages' => StaticPage::withoutBrandScope()->count(),
+                'pages' => StaticPage::withoutBrandScope()->whereIn('brand_id', $scope->brandIds())->count(),
             ] : null,
             'slots' => $this->slots->for('admin.dashboard', ['user' => $request->user()])
                 ->map(fn (array $entry): array => [
