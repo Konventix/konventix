@@ -535,7 +535,7 @@ it('keeps the gallery module to Platform and other modules\' events', function (
 it('never builds a library media URL in Competition, so a proof can only be reached through its own routes', function (): void {
     // Only code is judged: comments may name the route. Token-based, so a
     // `//` inside a string (a URL) neither hides code nor counts as a comment.
-    $libraryUrlIn = static function (string $source): bool {
+    $codeOf = static function (string $source): string {
         $code = '';
 
         foreach (token_get_all($source) as $token) {
@@ -545,6 +545,12 @@ it('never builds a library media URL in Competition, so a proof can only be reac
 
             $code .= is_array($token) ? $token[1] : $token;
         }
+
+        return $code;
+    };
+
+    $libraryUrlIn = static function (string $source) use ($codeOf): bool {
+        $code = $codeOf($source);
 
         return preg_match('/platform\.media\.show|(?:->|\?->|::)\s*(?:urlFor|urlsFor|publicUrl|publicUrls|referenceFor|dataUriFor|dataUriForPreferring)\s*\(/', $code) === 1;
     };
@@ -560,9 +566,23 @@ it('never builds a library media URL in Competition, so a proof can only be reac
 
     $violations = [];
 
+    // One sanctioned doorway (competition sponsors and prizes design §5,
+    // ruling R5): prize pictures are library images, and `PrizePictures`
+    // asks for library-access URLs only. It must keep saying so — in code,
+    // not in a comment.
+    $doorways = ['app-modules/competition/src/Prizes/PrizePictures.php'];
+
     foreach (Finder::create()->files()->in(projectPath('app-modules/competition/src'))->name('*.php') as $file) {
+        $relative = str_replace(projectPath().'/', '', $file->getRealPath());
+
+        if (in_array($relative, $doorways, true)) {
+            expect($codeOf($file->getContents()))->toContain('MediaAccess::Library');
+
+            continue;
+        }
+
         if ($libraryUrlIn($file->getContents())) {
-            $violations[] = str_replace(projectPath().'/', '', $file->getRealPath());
+            $violations[] = $relative;
         }
     }
 

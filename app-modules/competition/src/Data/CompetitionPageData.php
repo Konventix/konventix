@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Data;
 
+use Konventix\Platform\Data\SponsorDisplayData;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -25,6 +26,8 @@ final class CompetitionPageData extends Data
      * @param  array<int, EnteredTeamData>  $teams
      * @param  array<int, InterestedPersonData>  $interested
      * @param  array<int, DeskStandingData>  $standings
+     * @param  array<int, PrizeData>  $prizes
+     * @param  array<int, SponsorDisplayData>  $sponsors
      */
     public function __construct(
         public readonly EventRefData $event,
@@ -44,5 +47,13 @@ final class CompetitionPageData extends Data
         public readonly array $standings,
         public readonly CompetitionViewerData $viewer,
         public readonly ?int $pollSeconds,
+
+        /** @var array<int, PrizeData> */
+        #[DataCollectionOf(PrizeData::class)]
+        public readonly array $prizes = [],
+
+        /** @var array<int, SponsorDisplayData> */
+        #[DataCollectionOf(SponsorDisplayData::class)]
+        public readonly array $sponsors = [],
     ) {}
 }

@@ -1457,6 +1457,8 @@ declare namespace Konventix {
                 readonly standings: Konventix.Competition.Data.DeskStandingData[];
                 readonly viewer: Konventix.Competition.Data.CompetitionViewerData;
                 readonly pollSeconds: number | null;
+                readonly prizes: Konventix.Competition.Data.PrizeData[];
+                readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
             };
             export type CompetitionPrizeInput = {
                 readonly placement: string;
@@ -1773,6 +1775,14 @@ declare namespace Konventix {
                 readonly displayName: string;
                 readonly username: string;
             };
+            export type PrizeData = {
+                readonly id: string;
+                readonly placement: string;
+                readonly prize: string;
+                readonly description: string | null;
+                readonly imageUrl: string | null;
+                readonly sponsor: Konventix.Platform.Data.SponsorDisplayData | null;
+            };
             export type PrizeRowData = {
                 readonly id: string;
                 readonly placement: string;
@@ -1841,6 +1851,9 @@ declare namespace Konventix {
                 readonly entrants: number;
                 readonly maxEntrants: number | null;
                 readonly startsAt: string | null;
+                readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                readonly moreSponsors: number;
+                readonly hasPrizes: boolean;
             };
             export type TournamentDeskData = {
                 readonly competitionId: string;

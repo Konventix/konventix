@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
+import SponsorLogo from '@/components/SponsorLogo.vue';
 import { page as competitionPage } from '@/routes/competition';
 import { formatEventDateTime } from '../../components/public/eventTime';
 import {
@@ -116,6 +117,39 @@ function href(slug: string): string {
                         </dd>
                     </div>
                 </dl>
+                <div
+                    v-if="
+                        competition.sponsors.length > 0 || competition.hasPrizes
+                    "
+                    class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-text-muted"
+                >
+                    <template v-if="competition.sponsors.length > 0">
+                        <span>{{ $t('Presented by') }}</span>
+                        <ul class="flex flex-wrap items-center gap-3">
+                            <li
+                                v-for="sponsor in competition.sponsors"
+                                :key="sponsor.id"
+                            >
+                                <SponsorLogo
+                                    :sponsor="sponsor"
+                                    size-class="h-6 max-w-24"
+                                />
+                            </li>
+                        </ul>
+                        <span v-if="competition.moreSponsors > 0">{{
+                            $t('+:count more', {
+                                count: String(competition.moreSponsors),
+                            })
+                        }}</span>
+                    </template>
+                    <Link
+                        v-if="competition.hasPrizes"
+                        :href="href(competition.slug)"
+                        class="rounded-controls-pill bg-subtle px-2 py-0.5 text-xs font-medium text-text underline-offset-4 hover:underline"
+                    >
+                        {{ $t('Prizes to win') }}
+                    </Link>
+                </div>
             </li>
         </ul>
     </div>

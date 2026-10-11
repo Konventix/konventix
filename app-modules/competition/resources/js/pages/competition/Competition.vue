@@ -13,6 +13,7 @@ import {
     statusLabel,
     teamSizeLabel,
 } from '../../components/public/labels';
+import PrizeShowcase from '../../components/public/PrizeShowcase.vue';
 import ScheduleList from '../../components/public/ScheduleList.vue';
 import ScoreEntryForm from '../../components/public/ScoreEntryForm.vue';
 import Standings from '../../components/public/Standings.vue';
@@ -209,6 +210,11 @@ async function select(tab: Tab, focus = false): Promise<void> {
                     v-html="props.page.competition.rulesHtml"
                 />
             </details>
+
+            <PrizeShowcase
+                :prizes="props.page.prizes"
+                :sponsors="props.page.sponsors"
+            />
 
             <EntryPanel
                 v-if="
