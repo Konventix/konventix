@@ -1773,6 +1773,20 @@ declare namespace Konventix {
                 readonly displayName: string;
                 readonly username: string;
             };
+            export type PrizeRowData = {
+                readonly id: string;
+                readonly placement: string;
+                readonly prize: string;
+                readonly description: string | null;
+                readonly imageMediaId: string | null;
+                readonly sponsorId: string | null;
+            };
+            export type PrizesPanelData = {
+                readonly brandId: string;
+                readonly prizes: Konventix.Competition.Data.PrizeRowData[];
+                readonly sponsors: Konventix.Platform.Data.SponsorChoiceData[];
+                readonly media: Konventix.Platform.Data.MediaItemData[];
+            };
             export type StageData = {
                 readonly name: string;
                 readonly format: string;

@@ -25,6 +25,7 @@ import {
     update as updateCompetition,
 } from '@/routes/admin/competitions';
 import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
+import PrizesPanel from '../../../components/admin/PrizesPanel.vue';
 import StagesPanel from '../../../components/admin/StagesPanel.vue';
 import {
     checkInModeLabel,
@@ -49,6 +50,7 @@ import {
  * shape, and a redraw is a deliberate act of its own.
  */
 type Props = {
+    prizes: Konventix.Competition.Data.PrizesPanelData;
     competition: Konventix.Competition.Data.CompetitionData & {
         id: string;
         brandName: string;
@@ -726,6 +728,14 @@ function move(status: string): void {
             :competition-id="props.competition.id"
             :stages="props.stages"
             :formats="props.stageOptions.format"
+            :can-manage="props.canManage"
+        />
+
+        <!-- Its own form and its own save (competition sponsors and prizes
+             design §4), outside `submit`'s form like StagesPanel. -->
+        <PrizesPanel
+            :competition-id="props.competition.id"
+            :panel="props.prizes"
             :can-manage="props.canManage"
         />
     </div>

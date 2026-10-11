@@ -21,6 +21,8 @@ use Konventix\Competition\Actions\UnpublishCompetition;
 use Konventix\Competition\Actions\UpdateCompetition;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Data\CompetitionRowData;
+use Konventix\Competition\Data\PrizeRowData;
+use Konventix\Competition\Data\PrizesPanelData;
 use Konventix\Competition\Data\StageRowData;
 use Konventix\Competition\Enums\CheckInMode;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -33,11 +35,15 @@ use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionPrize;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Queries\CompetitionPrizesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -45,6 +51,7 @@ use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Sponsors\SponsorDisplay;
 
 /**
  * Operator console: competitions (design §9) and the lifecycle an organizer
@@ -189,7 +196,7 @@ class CompetitionAdminController
         return to_route('admin.competitions.edit', $competition->getKey());
     }
 
-    public function edit(string $competition, ConsoleEventSources $sources, SlotRegistry $slots): Response
+    public function edit(string $competition, ConsoleEventSources $sources, SlotRegistry $slots, ActionDispatcher $dispatcher, SponsorDisplay $sponsors, MediaLibrary $library): Response
     {
         Gate::authorize(Permission::ViewCompetitions->value);
 
@@ -227,6 +234,19 @@ class CompetitionAdminController
             // capability; the panel's own writable UI follows this rather
             // than assuming it (Http\Controllers\Admin\CompetitionStageController).
             'canManage' => Gate::allows(Permission::ManageCompetitions->value),
+            // The Prizes section (competition sponsors and prizes design §4):
+            // its rows through a Query, the sponsor select from Platform's
+            // `SponsorDisplay` for this brand (empty where Sponsoring is off),
+            // the picker's candidates from the media library's doorway.
+            'prizes' => (new PrizesPanelData(
+                brandId: $model->brand_id,
+                prizes: array_values($dispatcher->query(CompetitionPrizesQuery::class, $model)
+                    ->get()
+                    ->map(fn (CompetitionPrize $prize): PrizeRowData => PrizeRowData::ofPrize($prize))
+                    ->all()),
+                sponsors: $sponsors->choices($model->brand_id),
+                media: $library->pickableImages($model->brand_id),
+            ))->toArray(),
             // Other modules' contributions to the editor's header (competition
             // sponsors and prizes design §4): Sponsoring's link to
             // Competition › Sponsors. Resolved with the competition's brand
