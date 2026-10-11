@@ -162,6 +162,7 @@ event class lands.
 | `TwoFactorDisabled` | 2FA is switched off or reset | `user_id`, `disabled_at` | proposed |
 | `UserAnonymized` | Identity's own records for a subject are scrubbed | `user_id`, `anonymized_at` | shipped |
 | `AccountsMerged` | An operator merges two accounts belonging to the same person (#81); dispatched inside the merge transaction, auditable (`identity.accounts.merged`) | `surviving_user_id`, `merged_user_id`, `performed_by_user_id`, `merged_at` | shipped |
+| `AccountMergeAborted` | A merge rolled back because a concurrent write hit a unique index again on the one retry (#432); dispatched after the rollback, auditable (`identity.accounts.merge-aborted`) | `surviving_user_id`, `merged_user_id`, `performed_by_user_id`, `reason` | shipped |
 
 `UserAnonymized` reports completion of Identity's part of a deletion. It is not
 a signal for other modules to delete their data — that fan-out is Compliance's
