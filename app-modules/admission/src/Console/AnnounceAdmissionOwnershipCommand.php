@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\TicketReference;
 
 /**
  * Re-emits `AdmissionOwnershipAnnounced` for every admission, so Resources
@@ -40,6 +41,8 @@ final class AnnounceAdmissionOwnershipCommand extends Command
                         holderUserId: $admission->holder_user_id,
                         buyerUserId: $admission->buyer_user_id,
                         state: $admission->state->value,
+                        ticketReference: TicketReference::of($admission->id),
+                        issuedAt: $admission->created_at->toIso8601String(),
                     ));
                     $announced++;
                 }

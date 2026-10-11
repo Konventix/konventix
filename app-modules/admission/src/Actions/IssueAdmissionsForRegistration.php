@@ -10,6 +10,7 @@ use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Support\OwedDoorChecks;
+use Konventix\Admission\Support\TicketReference;
 
 /**
  * Issues one `Admission` per granted admission entry on a confirmed
@@ -142,6 +143,7 @@ final class IssueAdmissionsForRegistration
             holderUserId: null,
             issuedAt: $admission->created_at->toIso8601String(),
             buyerUserId: $admission->buyer_user_id,
+            ticketReference: TicketReference::of($admission->id),
         ));
 
         return $admission;
