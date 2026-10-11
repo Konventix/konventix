@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Proofs\ProofReaders;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\ProtectedMedia;
 use Throwable;
 
@@ -33,7 +34,9 @@ use Throwable;
  * Two kinds of referenced item are not moved. One that another module has
  * claimed (a `MediaUsage` row of a module other than competition: a gallery
  * image somebody attached as a proof by id) is not this command's to
- * restrict: skipped, reported, logged. One whose stored type is not an image
+ * restrict: skipped, reported, logged; so is an item with public access,
+ * a public gallery's image, which a pre-0.21.0 proof (library media) never
+ * is. One whose stored type is not an image
  * is restricted (`/media/{id}` answers 404) but not re-keyed, reported and
  * logged; the proof routes answer 404 for it as well (`ProofReaders`), so
  * nothing but an image is ever served inline. Someone looks at it by hand.
@@ -62,6 +65,7 @@ final class ProtectProofsCommand extends Command
 
             $types = $media->mimeTypesOf(array_values($ids->map(static fn (mixed $id): string => (string) $id)->all()));
             $claimed = array_flip($media->claimedByOtherThan(array_keys($types), 'competition'));
+            $accesses = $media->accessesOf(array_keys($types));
         } catch (Throwable $exception) {
             Log::warning('The competition proofs to protect could not be read.', ['reason' => $exception::class]);
 
@@ -88,6 +92,16 @@ final class ProtectProofsCommand extends Command
                 $claimedElsewhere++;
 
                 Log::warning('A competition proof is claimed by another module and was not protected.', ['media_id' => $mediaId]);
+
+                continue;
+            }
+
+            // A public gallery image is never a pre-0.21.0 proof (those are
+            // library media): restricting it would break the gallery (#430).
+            if (($accesses[$mediaId] ?? null) === MediaAccess::Public) {
+                $claimedElsewhere++;
+
+                Log::warning('A competition proof is a public gallery image and was not protected.', ['media_id' => $mediaId]);
 
                 continue;
             }

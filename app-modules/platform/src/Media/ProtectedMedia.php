@@ -150,7 +150,8 @@ final class ProtectedMedia
      * move, and a crash in between leaves it restricted at keys that still
      * resolve, never public at keys that do not.
      *
-     * Idempotent: an item that is already protected and keyed keeps its keys.
+     * Idempotent: an item that is already protected and keyed keeps its keys,
+     * and one whose old keys were checked clean is not looked at again.
      * It is still checked for a stale public copy at the old library keys —
      * `rekey()` deletes them last, so a delete that failed or a crash after
      * the row moved leaves one, and nothing else would ever look for it
@@ -169,7 +170,15 @@ final class ProtectedMedia
         $keyed = self::segmentOf($item->path) !== null;
 
         if ($item->access === MediaAccess::Protected && $keyed) {
-            return $this->deleteStaleLegacyKeys($item);
+            // Checked clean before: no storage call again (#430).
+            if ($item->legacy_keys_checked_at !== null) {
+                return false;
+            }
+
+            $removed = $this->deleteStaleLegacyKeys($item);
+            $this->markLegacyKeysChecked($mediaId);
+
+            return $removed;
         }
 
         $this->restrict([$mediaId]);
@@ -178,7 +187,30 @@ final class ProtectedMedia
             $this->rekey($mediaId);
         }
 
+        // A throwing `rekey()` never gets here, so a failed delete of the old
+        // keys is looked at again by the next run.
+        $this->markLegacyKeysChecked($mediaId);
+
         return true;
+    }
+
+    private function markLegacyKeysChecked(string $mediaId): void
+    {
+        MediaItem::withoutBrandScope()->whereKey($mediaId)->update(['legacy_keys_checked_at' => now()]);
+    }
+
+    /**
+     * The access level of each of these items, keyed by id; an unknown id is
+     * absent.
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, MediaAccess>
+     */
+    public function accessesOf(array $mediaIds): array
+    {
+        return MediaItem::withoutBrandScope()->whereKey($mediaIds)->get(['id', 'access'])
+            ->mapWithKeys(static fn (MediaItem $item): array => [$item->id => $item->access])
+            ->all();
     }
 
     /**
