@@ -19,6 +19,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Operators\ConsoleSelection;
 
 /**
  * The competition console (design §9) and the lifecycle endpoint behind its
@@ -83,6 +84,46 @@ it('lists competitions with status, the field against the limit, and the next mo
             ->where('competitions.data.0.maxEntrants', 16)
             ->where('competitions.data.0.nextStatus', 'signup_closed')
             ->where('competitions.data.0.nextLabel', 'Close signup'));
+});
+
+it('lets a brand user pick another event of their brand or clear the event filter', function (): void {
+    // #163/#370: the brand lock for a brand user covers the brand filter only;
+    // the event filter stays theirs to change inside the active brand.
+    $brand = $this->withBrand();
+    $selected = competitionConsoleEvent($brand, 'SXLan 2027');
+    $other = competitionConsoleEvent($brand, 'SXLan 2028');
+    competitionOperator();
+
+    Competition::factory()->forEvent($selected)->create(['name' => 'Cup 2027', 'slug' => 'cup-2027']);
+    Competition::factory()->forEvent($other)->create(['name' => 'Cup 2028', 'slug' => 'cup-2028']);
+
+    $user = brandConsoleUser($brand, ['platform.access-admin', 'competition.view-competitions']);
+
+    $this->actingAs($user)->withSession([
+        ConsoleSelection::SESSION_BRAND => $brand->getKey(),
+        ConsoleSelection::SESSION_EVENT => $selected,
+    ]);
+
+    $this->get('http://admin.tournaments.test/admin/competitions')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $selected)
+            ->count('competitions.data', 1)
+            ->where('competitions.data.0.name', 'Cup 2027'));
+
+    $this->get("http://admin.tournaments.test/admin/competitions?event={$other}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.event', $other)
+            ->count('competitions.data', 1)
+            ->where('competitions.data.0.name', 'Cup 2028'));
+
+    $this->get('http://admin.tournaments.test/admin/competitions?event=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.brand', $brand->getKey())
+            ->where('filters.event', null)
+            ->count('competitions.data', 2));
 });
 
 it('creates a competition as a draft together with its first stage', function (): void {
