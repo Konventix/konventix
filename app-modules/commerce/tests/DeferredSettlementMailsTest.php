@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
+use Konventix\Commerce\Actions\SendInvoiceMail;
 use Konventix\Commerce\Actions\SendSettlementInstructions;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -201,6 +202,26 @@ it('switches back and forth: one mail per start, and the later transfer mail car
         ->and($transferMails->last()->message->payload->toArray()['invoiceNumber'])->toBe($invoice->invoice_number)
         ->and(deferredMailsAttachmentNames($transferMails->last()))
         ->toBe([$invoice->invoice_number.'.pdf', SendSettlementInstructions::GIROCODE_ATTACHMENT]);
+});
+
+it('sends no bare invoice mail for an open invoice once the payer has switched to the entrance', function (): void {
+    $brand = paidInvoiceBrand();
+    $payer = orderMailsRecipient($brand->id);
+    $transfer = SettlementAccount::factory()->bankTransfer()->create();
+    $door = SettlementAccount::factory()->onSite()->create();
+    $order = deferredInvoiceOrder(payer: $payer);
+
+    deferredStart('bank_transfer', $transfer, $order);
+    deferredStart('on_site', $door, $order->fresh());
+
+    $invoice = Invoice::query()->where('order_id', $order->id)->sole();
+    expect($invoice->isPaid())->toBeFalse()->and($invoice->document_path)->not->toBeNull();
+
+    // The PDF is sealed only now, after the switch (the queue was behind).
+    app(SendInvoiceMail::class)->handle($invoice);
+
+    expect(deferredMailsSent('commerce.invoice-issued'))->toHaveCount(0)
+        ->and(deferredMailsSent(SendSettlementInstructions::TEMPLATE_ON_SITE))->toHaveCount(1);
 });
 
 it('links the order pages on the brand\'s own host, not the application host', function (): void {

@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Illuminate\Contracts\Queue\Job as QueueJob;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Konventix\Commerce\Actions\AddBillingAddressToOrder;
@@ -16,6 +19,7 @@ use Konventix\Commerce\Data\PaymentSnapshotData;
 use Konventix\Commerce\Documents\InvoiceDocumentRenderer;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\InvoiceIssued;
+use Konventix\Commerce\Listeners\ConfirmDeferredSettlementOnOrderSettlementDeferred;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\SettlementAccount;
 
@@ -181,4 +185,39 @@ it('issues nothing for an order that no longer awaits payment, whatever a stale 
 
     expect(app(IssueInvoiceAtPlacement::class)->handle($order->fresh()))->toBeNull()
         ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse();
+});
+
+it('retries the placement invoice from the queue: a failed first run issues nothing, the next run exactly one, a repeat none more', function (): void {
+    paidInvoiceBrand();
+    Queue::fake([CallQueuedListener::class]);
+    $account = SettlementAccount::factory()->bankTransfer()->create();
+    $order = deferredInvoiceOrder();
+
+    deferredStart('bank_transfer', $account, $order);
+
+    $queued = Queue::pushed(CallQueuedListener::class)
+        ->filter(fn (CallQueuedListener $job): bool => $job->class === ConfirmDeferredSettlementOnOrderSettlementDeferred::class);
+
+    expect($queued)->toHaveCount(1)
+        ->and($queued->first()->tries)->toBe(5)
+        ->and($queued->first()->afterCommit)->toBeTrue()
+        ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse();
+
+    $job = $queued->first()->setJob(Mockery::mock(QueueJob::class));
+    $fail = true;
+    Event::listen(InvoiceIssued::class, function () use (&$fail): void {
+        if ($fail) {
+            throw new RuntimeException('numbering hiccup');
+        }
+    });
+
+    expect(fn () => $job->handle(app()))->toThrow(RuntimeException::class)
+        ->and(Invoice::query()->where('order_id', $order->id)->exists())->toBeFalse();
+
+    $fail = false;
+    $job->handle(app());
+    expect(Invoice::query()->where('order_id', $order->id)->count())->toBe(1);
+
+    $job->handle(app());
+    expect(Invoice::query()->where('order_id', $order->id)->count())->toBe(1);
 });
