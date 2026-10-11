@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Staffing\Actions\AssignShiftRole;
+use Konventix\Staffing\Actions\CancelShift;
 use Konventix\Staffing\Actions\ClaimShiftRole;
 use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
@@ -98,4 +101,56 @@ it('counts a published shift without roles as a gap, never as full', function ()
     expect(RosterShiftData::coverageOf('published', []))->toBe('gap')
         ->and(RosterShiftData::coverageOf('draft', []))->toBe('draft')
         ->and(RosterShiftData::coverageOf('cancelled', []))->toBe('cancelled');
+});
+
+it('derives coverage full, pending, gap, draft and cancelled and sums the summary over live shifts only', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $open = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $gated = app(CreateTeam::class)->handle($summary, 'Bar', null, true);
+    $one = [['name' => 'Lead', 'admissionRole' => 'crew', 'requiredHeadcount' => 1]];
+    $publish = fn ($team, string $start, string $end) => app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id, $start, $end, $one)));
+
+    $full = $publish($open, '2026-11-20T16:00:00', '2026-11-20T17:00:00');
+    $pending = $publish($gated, '2026-11-20T17:00:00', '2026-11-20T18:00:00');
+    $gap = $publish($open, '2026-11-20T18:00:00', '2026-11-20T19:00:00');
+    $cancelled = $publish($open, '2026-11-20T19:00:00', '2026-11-20T20:00:00');
+    $draft = app(CreateShift::class)->handle($summary, $open, staffingInput($open->id, '2026-11-20T20:00:00', '2026-11-20T21:00:00', $one));
+    app(ClaimShiftRole::class)->handle($full->shiftRoles()->firstOrFail(), $admin->getKey());
+    app(ClaimShiftRole::class)->handle($pending->shiftRoles()->firstOrFail(), (string) Str::ulid());
+    app(ClaimShiftRole::class)->handle($cancelled->shiftRoles()->firstOrFail(), (string) Str::ulid());
+    app(CancelShift::class)->handle($cancelled->refresh(), actorUserId: null);
+
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing")
+        ->assertInertia(fn ($page) => $page
+            ->where('roster.shifts', fn ($shifts): bool => collect($shifts)->pluck('coverage', 'id')->all() === [
+                $full->id => 'full', $pending->id => 'pending', $gap->id => 'gap', $cancelled->id => 'cancelled', $draft->id => 'draft',
+            ])
+            ->where('roster.summary.publishedShifts', 3)
+            ->where('roster.summary.filled', 1)
+            ->where('roster.summary.required', 3)
+            ->where('roster.summary.openOffers', 1)
+            ->where('roster.summary.nextShift.title', 'Evening door'));
+});
+
+it('names who placed an assignment and puts a 00:30 shift on the day it starts in the event clock', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    // 00:30 Berlin on the 21st is still the 20th in UTC: the day follows the event clock.
+    $night = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id, '2026-11-21T00:30:00', '2026-11-21T02:00:00')));
+    $person = (string) Str::ulid();
+    StafferProfile::query()->create(['id' => $admin->getKey(), 'display_name' => 'Lead Ada', 'username' => 'lead', 'email' => 'lead@example.test']);
+    StafferProfile::query()->create(['id' => $person, 'display_name' => 'Grace', 'username' => 'grace', 'email' => 'grace@example.test']);
+    app(AssignShiftRole::class)->handle($night->shiftRoles()->firstOrFail(), $person, $admin->getKey());
+
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing")
+        ->assertInertia(fn ($page) => $page
+            ->where('roster.shifts.0.dayId', 'd2')
+            ->where('roster.shifts.0.roles.0.assignments.0.assignedByName', 'Lead Ada')
+            ->where('roster.shifts.0.roles.0.assignments.0.mine', false));
 });

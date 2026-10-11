@@ -240,3 +240,39 @@ it('words a double placement as being about the other person, and a second relea
     expect($released)->toContain('Released.')
         ->and(json_encode($second->getSession()->get('inertia.flash_data')))->toContain('already released');
 });
+
+it('treats % and _ in the member search as literal characters', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $lead] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $plain = StafferProfile::query()->create(['id' => (string) Str::ulid(), 'display_name' => 'Ada', 'username' => 'ada', 'email' => 'ada@example.test']);
+    $odd = StafferProfile::query()->create(['id' => (string) Str::ulid(), 'display_name' => '100% Crew', 'username' => 'a_b', 'email' => 'odd@example.test']);
+    foreach ([$plain, $odd] as $profile) {
+        (new StafferMembership(['user_id' => $profile->id]))->forceFill(['brand_id' => $brand->getKey()])->save();
+    }
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/members";
+
+    $ids = fn (string $term): array => collect($this->actingAs($lead)->getJson($url.'?search='.urlencode($term))->assertOk()->json())->pluck('userId')->all();
+
+    expect($ids('%'))->toBe([$odd->id])
+        ->and($ids('_'))->toBe([$odd->id])
+        ->and($ids('a_b'))->toBe([$odd->id])
+        ->and($ids('\\'))->toBe([]);
+});
+
+it('lets a holder give a shift back only while they hold the claim capability', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator] = staffingConsoleOperator($brand);
+    $viewerOnly = brandConsoleUser($brand, ['platform.access-admin', 'staffing.view-roster']);
+    $summary = staffingSummary();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id)));
+    $assignment = app(ClaimShiftRole::class)->handle($shift->shiftRoles()->firstOrFail(), $viewerOnly->getKey());
+    $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/assignments/{$assignment->id}/give-back";
+
+    $this->actingAs($viewerOnly)->post($url)->assertForbidden();
+
+    expect($assignment->refresh()->state)->toBe(AssignmentState::Accepted);
+});
