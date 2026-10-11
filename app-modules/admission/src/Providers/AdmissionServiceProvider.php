@@ -243,7 +243,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             ),
             DefaultRole::of(
                 'admission.entrance-desk',
-                'Einlass',
+                'Entrance Desk',
                 Permission::CheckInAttendees,
                 Permission::ManageCheckpoints,
                 Permission::ViewCheckInLog,

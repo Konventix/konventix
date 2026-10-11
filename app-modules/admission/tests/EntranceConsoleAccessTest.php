@@ -59,3 +59,27 @@ it('gives the Einlass default role the checkpoint and log capabilities and keeps
         ->and($staff->hasPermissionTo('admission.view-check-in-log'))->toBeTrue()
         ->and($staff->hasPermissionTo('admission.manage-checkpoints'))->toBeFalse();
 });
+
+it('renames an untouched Einlass role to Entrance Desk in place and leaves a customized one alone (#370)', function (): void {
+    $brand = $this->withBrand(ticketOperatorBrand());
+    app(MaterializeDefaultRoles::class)->handle($brand, 'admission');
+
+    $desk = Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'admission.entrance-desk')->firstOrFail();
+    $permissions = $desk->permissions()->pluck('name')->sort()->values()->all();
+    expect($desk->name)->toBe('Entrance Desk');
+
+    // A brand materialised before the rename still holds the German name.
+    $desk->forceFill(['name' => 'Einlass'])->save();
+    app(MaterializeDefaultRoles::class)->handle($brand, 'admission');
+
+    $renamed = $desk->fresh();
+    expect($renamed->name)->toBe('Entrance Desk')
+        ->and($renamed->getKey())->toBe($desk->getKey())
+        ->and($renamed->permissions()->pluck('name')->sort()->values()->all())->toBe($permissions);
+
+    // An operator's edit wins over the default.
+    $renamed->forceFill(['name' => 'Einlass', 'customized_at' => now()])->save();
+    app(MaterializeDefaultRoles::class)->handle($brand, 'admission');
+
+    expect($desk->fresh()->name)->toBe('Einlass');
+});
