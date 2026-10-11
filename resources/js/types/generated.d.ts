@@ -1590,6 +1590,10 @@ declare namespace Konventix {
                 readonly scores: (number | null)[];
                 readonly reportedAt: string;
                 readonly escalatedAt: string;
+                readonly stageName: string | null;
+                readonly sides: string[];
+                readonly disputed: boolean;
+                readonly winnerName: string | null;
             };
             export type DeskSideData = {
                 readonly position: number;

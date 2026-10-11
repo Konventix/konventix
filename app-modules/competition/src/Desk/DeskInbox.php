@@ -115,6 +115,9 @@ final class DeskInbox
                     scores: $report->normalisedScores(),
                     reportedAt: $report->created_at?->toIso8601String() ?? '',
                     escalatedAt: $report->escalated_at?->toIso8601String() ?? '',
+                    sides: $names,
+                    disputed: $match->isDisputed(),
+                    winnerName: $report->winner_entrant_id === null ? null : (string) ($teamNames[$teamOf[$report->winner_entrant_id] ?? ''] ?? '—'),
                 ),
             );
         }

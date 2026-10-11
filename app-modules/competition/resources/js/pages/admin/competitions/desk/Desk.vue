@@ -179,9 +179,7 @@ const stage = computed(() => props.desk.stage);
             />
 
             <ServerResultQueue
-                v-if="
-                    !stage.isLeaderboard && props.desk.serverResults.length > 0
-                "
+                v-if="props.desk.serverResults.length > 0"
                 :results="props.desk.serverResults"
                 :matches="props.desk.matches"
                 :can-record="props.desk.powers.recordResults"

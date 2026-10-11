@@ -9,6 +9,7 @@ use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\Stage;
 
 /**
  * Spec A8, the desk's side: `desk_confirm` files a game-server result
@@ -42,6 +43,23 @@ it('lists the server result in the desk\'s queue', function (): void {
             ->where('desk.serverResults.0.reportId', serverResultReportId($this->match))
             ->where('desk.serverResults.0.scores.1', 2)
             ->where('desk.serverResults.0.scores.2', 1));
+});
+
+it('lists the server result with its stage, sides and named winner while another stage is on screen (#429)', function (): void {
+    $other = Stage::factory()->format('single_elimination')->create(['competition_id' => $this->competition->getKey(), 'sequence' => 2, 'name' => 'Finals']);
+    $firstStageId = $this->match->stage_id;
+
+    $this->actingAs($this->desk)
+        ->get("http://admin.tournaments.test/admin/competitions/{$this->competition->id}/desk?stage={$other->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('desk.stage.id', $other->id)
+            ->has('desk.serverResults', 1)
+            ->where('desk.serverResults.0.matchId', $this->match->id)
+            ->where('desk.serverResults.0.stageName', Stage::withoutBrandScope()->findOrFail($firstStageId)->name)
+            ->has('desk.serverResults.0.sides', 2)
+            ->where('desk.serverResults.0.disputed', false)
+            ->where('desk.serverResults.0.winnerName', fn (string $name): bool => $name !== ''));
 });
 
 it('keeps a result out of the queue once its match is cancelled, though it was filed already escalated', function (): void {

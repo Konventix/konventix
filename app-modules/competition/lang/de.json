@@ -713,6 +713,7 @@
     "Ø match minutes": "Ø Spielminuten",
     "— every roster member must have been scanned at the event door.": "— alle im Team müssen am Einlass der Veranstaltung gescannt worden sein.",
     "The game server reported a draw, which this stage cannot have. It was not recorded.": "Der Gameserver hat ein Unentschieden gemeldet, das es in dieser Phase nicht geben kann. Es wurde nicht übernommen.",
+    "Winner named by the server: :name": "Vom Server genannter Sieger: :name",
     "The match was rescheduled. The game server result that was waiting was dropped.": "Das Match wurde verschoben. Das wartende Ergebnis des Gameservers wurde verworfen.",
     "The game server reported this result again. It was already dealt with and was not filed a second time.": "Der Gameserver hat dieses Ergebnis erneut gemeldet. Es war bereits bearbeitet und wurde nicht noch einmal eingereicht.",
     "The game server reported a result for a match that was not running. It was not recorded.": "Der Gameserver hat ein Ergebnis für ein Match gemeldet, das nicht lief. Es wurde nicht übernommen.",

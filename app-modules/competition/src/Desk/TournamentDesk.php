@@ -198,7 +198,7 @@ final class TournamentDesk
                 ->get()
                 ->map(fn (Stage $each): DeskStageData => $this->stageData($each))
                 ->all(),
-            serverResults: $this->serverResults($competition, $matches),
+            serverResults: $this->serverResults($competition, $nameOf),
         );
     }
 
@@ -357,36 +357,64 @@ final class TournamentDesk
     /**
      * Game-server results the desk has to decide (spec A8): escalated ones
      * (`desk_confirm` at once, `sides_confirm` after the window), oldest
-     * first, for the stage on screen. Only those of a match still open
-     * (scheduled or live): a `desk_confirm` report is filed escalated, so the
-     * tick never drops it when its match is cancelled, and a dead match has
-     * nothing left to confirm.
+     * first, across every stage of the competition — not only the one on
+     * screen (#429). Only those of a match still open (scheduled or live): a
+     * `desk_confirm` report is filed escalated, so the tick never drops it
+     * when its match is cancelled, and a dead match has nothing left to
+     * confirm. Each row carries its stage, its sides' names and the winner
+     * the server named, so the queue reads without the on-screen stage's
+     * matches.
      *
-     * @param  Collection<int, CompetitionMatch>  $matches
+     * @param  callable(?string): string  $nameOf
      * @return list<DeskServerResultData>
      */
-    private function serverResults(Competition $competition, Collection $matches): array
+    private function serverResults(Competition $competition, callable $nameOf): array
     {
-        $open = $matches
-            ->filter(static fn (CompetitionMatch $match): bool => in_array($match->state, [MatchState::Scheduled, MatchState::Live], true))
-            ->keyBy('id');
-
-        if ($open->isEmpty()) {
-            return [];
-        }
-
-        return array_values(MatchResultReport::withoutBrandScope()
+        $reports = MatchResultReport::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
-            ->whereIn('competition_match_id', $open->keys())
+            ->whereIn('competition_match_id', CompetitionMatch::withoutBrandScope()
+                ->where('brand_id', $competition->brand_id)
+                ->where('competition_id', $competition->getKey())
+                ->whereIn('state', [MatchState::Scheduled->value, MatchState::Live->value])
+                ->select('id'))
             ->where('source', ReportSource::GameServer->value)
             ->whereNull('superseded_at')
             ->whereNotNull('escalated_at')
             ->orderBy('escalated_at')
             ->orderBy('id')
+            ->get();
+
+        if ($reports->isEmpty()) {
+            return [];
+        }
+
+        $matches = CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('id', $reports->pluck('competition_match_id'))
             ->get()
-            ->map(function (MatchResultReport $report) use ($open): DeskServerResultData {
+            ->keyBy('id');
+
+        $slots = MatchSlot::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('competition_match_id', $matches->keys())
+            ->orderBy('position')
+            ->get()
+            ->groupBy('competition_match_id');
+
+        $stageNames = Stage::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereIn('id', $matches->pluck('stage_id')->filter()->unique())
+            ->pluck('name', 'id');
+
+        return array_values($reports
+            ->map(function (MatchResultReport $report) use ($matches, $slots, $stageNames, $nameOf): DeskServerResultData {
                 /** @var CompetitionMatch $match */
-                $match = $open->get($report->competition_match_id);
+                $match = $matches->get($report->competition_match_id);
+                $sides = [];
+
+                foreach ($slots->get($match->id) ?? new Collection as $slot) {
+                    $sides[] = $slot->entrant_id === null ? '—' : $nameOf($slot->entrant_id);
+                }
 
                 return new DeskServerResultData(
                     matchId: $match->id,
@@ -397,6 +425,10 @@ final class TournamentDesk
                     scores: $report->normalisedScores(),
                     reportedAt: $report->created_at?->toIso8601String() ?? '',
                     escalatedAt: $report->escalated_at?->toIso8601String() ?? '',
+                    stageName: $match->stage_id === null ? null : ($stageNames[$match->stage_id] ?? null),
+                    sides: $sides,
+                    disputed: $match->isDisputed(),
+                    winnerName: $report->winner_entrant_id === null ? null : $nameOf($report->winner_entrant_id),
                 );
             })
             ->all());

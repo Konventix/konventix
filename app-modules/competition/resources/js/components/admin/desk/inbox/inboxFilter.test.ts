@@ -57,6 +57,10 @@ describe('desk inbox filters (spec A7.2)', () => {
                 scores: [2, 1],
                 reportedAt: '2026-11-21T19:00:00+00:00',
                 escalatedAt: '2026-11-21T19:10:00+00:00',
+                stageName: null,
+                sides: [],
+                disputed: false,
+                winnerName: null,
             },
         }),
     ];
