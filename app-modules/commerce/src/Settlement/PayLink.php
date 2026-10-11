@@ -99,7 +99,11 @@ final class PayLink
             return null;
         }
 
-        return PaymentReversal::query()
+        // Pinned to the order's own brand (ADR-0010): a mail listener or a
+        // sweep runs with no brand context, where the ambient scope would
+        // silently answer null.
+        return PaymentReversal::withoutBrandScope()
+            ->where('brand_id', $order->brand_id)
             ->where('order_id', $order->getKey())
             ->where('status', ReversalStatus::Final)
             ->whereIn('kind', [ReversalKind::Return->value, ReversalKind::Dispute->value])

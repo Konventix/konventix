@@ -12,6 +12,7 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Operations\AdminUrl;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Permissions\PermissionHolders;
@@ -190,7 +191,7 @@ trait AsksThePspBeforeCancelling
 
         $this->notifyOperators(
             $order,
-            sprintf('Bestellung %s ohne Antwort des Anbieters storniert', strtoupper(substr($order->id, -8))),
+            sprintf('Bestellung %s ohne Antwort des Anbieters storniert', SettlementInstructions::orderReference($order)),
             $detail,
         );
     }

@@ -120,11 +120,12 @@ final class IssueInvoiceAtPlacement implements AuthorizesRows, AuthorizingAction
         }
 
         $account = $this->instructions->accountOf($payment);
-        $details = $account === null ? null : BankTransferDetailsData::ofDetails($account->details ?? []);
 
-        // The same test `SettlementInstructions` applies before it shows a
-        // payee: a row naming no holder or IBAN is no account to pay to.
-        if ($details === null || trim($details->iban) === '' || trim($details->accountHolder) === '') {
+        // The test `SettlementInstructions` applies before it shows a payee:
+        // a row naming no holder or IBAN is no account to pay to.
+        $payee = $account === null ? null : $this->instructions->payeeOf($account);
+
+        if ($account === null || $payee === null) {
             Log::warning('Bank transfer payment names no payable account; no placement invoice.', [
                 'order_id' => $order->getKey(),
                 'payment_id' => $payment->getKey(),
@@ -132,6 +133,8 @@ final class IssueInvoiceAtPlacement implements AuthorizesRows, AuthorizingAction
 
             return null;
         }
+
+        $details = BankTransferDetailsData::ofDetails($account->details ?? []);
 
         /** @var BillingPartyData $party InvoiceWithholding found no NO_BILLING_PARTY, so it is set. */
         $party = $order->billing_party;
@@ -141,7 +144,7 @@ final class IssueInvoiceAtPlacement implements AuthorizesRows, AuthorizingAction
             $party,
             $this->operatorSettings->sellerForBrand($order->brand_id),
             termsDays: $details->paymentWindowDays,
-            payeeAccount: PayeeAccountData::ofBankTransferDetails($details),
+            payeeAccount: $payee,
             dueOn: $order->settlement_due_on?->toDateString(),
         );
     }

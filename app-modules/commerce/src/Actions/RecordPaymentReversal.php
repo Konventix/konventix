@@ -26,6 +26,7 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\RepaymentWindow;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Authorization\Actor;
@@ -228,7 +229,7 @@ final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
             'amount' => $amount,
         ]);
 
-        $orderNumberShort = strtoupper(substr($order->id, -8));
+        $orderNumberShort = SettlementInstructions::orderReference($order);
         $title = "Rückbuchung zu einem Altverkauf: Bestellung {$orderNumberShort}";
         $detail = sprintf(
             '%s. %s meldet %s über %s %s (Referenz %s) zu einem Verkauf, der außerhalb dieser Instanz abgerechnet wurde (%s). Konventix hat nichts gebucht und die Bestellung nicht verändert; die Klärung erfolgt im Dashboard des Anbieters.',

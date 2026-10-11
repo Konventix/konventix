@@ -26,6 +26,7 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
@@ -951,7 +952,7 @@ final class ReconcilePayments extends Command
 
     private function orderNumberShort(Payment $payment): string
     {
-        return strtoupper(substr($payment->order_id, -8));
+        return SettlementInstructions::referenceOf($payment->order_id);
     }
 
     private function accountFor(Payment $payment): ?SettlementAccount

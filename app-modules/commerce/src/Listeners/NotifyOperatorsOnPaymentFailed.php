@@ -11,6 +11,7 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Operations\AdminUrl;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Permissions\PermissionHolders;
@@ -44,7 +45,7 @@ final class NotifyOperatorsOnPaymentFailed
             return;
         }
 
-        $orderNumberShort = strtoupper(substr($order->id, -8));
+        $orderNumberShort = SettlementInstructions::orderReference($order);
         $title = "Zahlung fehlgeschlagen: Bestellung {$orderNumberShort}";
         $detail = $title.'. '.$this->reasonSentence($event->reasonCode);
         $url = $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]);
