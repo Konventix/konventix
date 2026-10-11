@@ -17,6 +17,7 @@ use Konventix\Community\Profiles\ModerationReach;
 use Konventix\Community\Profiles\ProfileAccess;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Platform\Actions\Interactions\Report;
@@ -28,6 +29,7 @@ use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * #110 block: a moderator hides a reported profile through the console's
@@ -36,6 +38,16 @@ use Konventix\Platform\Models\Operator;
  * told in-app, the audit trail records who and when, a projection replay
  * never unhides, and the console can unblock.
  */
+/** The Identity-side membership a moderator's operator reads to know the person (#431). */
+function profileModerationKnown(User $user, string $brandId): void
+{
+    BrandMembership::withoutEvents(static fn () => BrandMembership::query()->forceCreate([
+        'user_id' => $user->getKey(),
+        'brand_id' => $brandId,
+        'first_seen_at' => now(),
+    ]));
+}
+
 function profileModerationMember(User $owner, string $brandId): CommunityMember
 {
     return CommunityMember::withoutBrandScope()
@@ -261,6 +273,7 @@ it('resets the chosen profile fields through Identity and keeps the rest', funct
     $this->activateModule('community', $brand);
     $brandId = (string) $brand->getKey();
     [$owner] = profileModerationReported($this, $brandId);
+    profileModerationKnown($owner, $brandId);
     [$operator, $admin] = interactionsConsole($brand);
 
     $this->actingAs($admin)
@@ -424,6 +437,7 @@ it('clears an account-wide field on every brand but only tells about what was re
     $idB = (string) $brandB->getKey();
     $owner = communityModeratedAccount($idA, 'wallowner');
     event(communityWallMembershipFor((string) $owner->getKey(), $idB));
+    profileModerationKnown($owner, $idA);
     $moderator = (string) User::factory()->create()->getKey();
 
     app(ActionDispatcher::class)->as(Actor::system('test'))
@@ -480,4 +494,43 @@ it('tells the owner even when Identity\'s listener throws', function (): void {
     }
 
     expect(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(1);
+});
+
+it('refuses a console moderator a block or a field reset on a brand outside their reach', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    $brandB = Brand::factory()->for(Operator::factory()->create())->create();
+    $this->activateModule('community', $brandB);
+    $idB = (string) $brandB->getKey();
+    $ownerB = communityWallMakeAccount($idB, 'ownerb');
+    [$operator, $admin] = interactionsConsole($brandA);
+
+    // The row rule alone, with the moderator's console scope resolved on operator A.
+    app(ConsoleScope::class)->resolve($operator, $admin);
+    $actor = Actor::fromPrincipal($admin);
+
+    expect((new HideProfile)->authorize($actor, (string) $ownerB->getKey(), $idB, 'Reason', (string) $admin->getKey()))->toBeFalse()
+        ->and((new RequestProfileFieldsReset)->authorize($actor, (string) $ownerB->getKey(), $idB, ['tagline'], 'Reason', (string) $admin->getKey()))->toBeFalse()
+        ->and((new HideProfile)->authorize($actor, (string) $ownerB->getKey(), (string) $brandA->getKey(), 'Reason', (string) $admin->getKey()))->toBeTrue()
+        ->and((new HideProfile)->authorize(Actor::system('test'), (string) $ownerB->getKey(), $idB, 'Reason', (string) $admin->getKey()))->toBeTrue();
+});
+
+it('does not clear the account columns of a person the moderator\'s operator does not know', function (): void {
+    $brandA = $this->withBrand();
+    $this->activateModule('community', $brandA);
+    $brandB = Brand::factory()->for(Operator::factory()->create())->create();
+    $this->activateModule('community', $brandB);
+    $idA = (string) $brandA->getKey();
+    $idB = (string) $brandB->getKey();
+    // Known to operator B only.
+    $owner = communityWallMakeAccount($idB, 'outsider');
+    $owner->forceFill(['tagline' => 'Keep me'])->save();
+    profileModerationKnown($owner, $idB);
+    $moderator = (string) User::factory()->create()->getKey();
+
+    app(ActionDispatcher::class)->as(Actor::system('test'))
+        ->dispatch(RequestProfileFieldsReset::class, (string) $owner->getKey(), $idA, ['tagline'], 'Reason', $moderator);
+
+    expect(User::query()->findOrFail($owner->getKey())->tagline)->toBe('Keep me')
+        ->and(InboxNotification::withoutBrandScope()->where('recipient_id', (string) $owner->getKey())->count())->toBe(0);
 });
