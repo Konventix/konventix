@@ -13,7 +13,9 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Data\SponsorChoiceData;
 use Konventix\Platform\Data\SponsorUsageLineData;
+use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Sponsors\SponsorUsage;
 
@@ -168,4 +170,35 @@ it('refuses a person without manage-competitions and audits it, and lets a named
         ->dispatch(SaveCompetitionPrizes::class, $competition, competitionPrizes(['placement' => 'Sieger']));
 
     expect(competitionPrizeRowsOf($competition))->toBe([['Sieger', '50 € Gutschein', null]]);
+});
+
+it('refuses a protected or gallery picture of the brand, but keeps one a prize already wears', function (): void {
+    $brand = $this->withBrand();
+    $competition = Competition::factory()->create();
+    $proof = competitionPrizePicture($brand);
+    $save = app(SaveCompetitionPrizes::class);
+
+    MediaItem::withoutBrandScope()->whereKey($proof)->update(['access' => MediaAccess::Protected->value]);
+
+    expect(fn () => $save->handle($competition, competitionPrizes(['imageMediaId' => $proof])))
+        ->toThrow(fn (ValidationException $e) => expect($e->errors()['prizes.0.imageMediaId'][0])->toBe('A prize picture must be an image from the media library.'));
+
+    MediaItem::withoutBrandScope()->whereKey($proof)->update(['access' => MediaAccess::Library->value]);
+    $save->handle($competition, competitionPrizes(['imageMediaId' => $proof]));
+    MediaItem::withoutBrandScope()->whereKey($proof)->update(['access' => MediaAccess::Protected->value]);
+
+    // Already worn: a later save of the same list still passes.
+    $save->handle($competition, competitionPrizes(['imageMediaId' => $proof, 'prize' => 'Edited']));
+    expect(CompetitionPrize::withoutBrandScope()->where('competition_id', $competition->id)->value('prize'))->toBe('Edited');
+});
+
+it('refuses a prize list that is not a list', function (): void {
+    $this->withBrand();
+    $competition = Competition::factory()->create();
+    $input = competitionPrizes(['placement' => '1. Platz']);
+    $broken = new CompetitionPrizesInput(prizes: [3 => $input->prizes[0]]);
+
+    expect(fn () => app(SaveCompetitionPrizes::class)->handle($competition, $broken))
+        ->toThrow(InvalidArgumentException::class, 'The prizes must be a list in display order.');
+    expect(CompetitionPrize::withoutBrandScope()->where('competition_id', $competition->id)->count())->toBe(0);
 });

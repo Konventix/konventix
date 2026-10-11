@@ -83,6 +83,18 @@ it('renders nothing for an unpublished, unknown or odd competition', function ()
         ->and($block->resolve([]))->toBe($empty);
 });
 
+it('renders the empty shape for a competition of another brand', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [$competition] = competitionPrizesBlockFixture($brand);
+    $other = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'cmp-block-resolve-other']);
+    $this->withBrand($other);
+    $this->activateModule('competition', $other);
+
+    expect((new CompetitionPrizesBlock)->resolve(['competitionId' => $competition->id, 'heading' => 'X', 'showSponsors' => true]))
+        ->toBe(['heading' => null, 'competitionName' => null, 'competitionUrl' => null, 'prizes' => [], 'sponsors' => []]);
+});
+
 it('saves a block naming a competition of the page\'s brand and refuses another brand\'s', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);

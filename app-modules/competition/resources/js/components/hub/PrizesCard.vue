@@ -38,7 +38,7 @@ const props = defineProps<{
                     class="flex flex-wrap items-center gap-2"
                 >
                     <span
-                        class="rounded-controls-pill bg-subtle px-2 py-0.5 text-xs font-medium text-text"
+                        class="max-w-full min-w-0 rounded-controls-pill bg-subtle px-2 py-0.5 text-xs font-medium break-words text-text"
                     >
                         {{ prize.placement }}
                     </span>

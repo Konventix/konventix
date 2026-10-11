@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Data\CompetitionPrizeInput;
 use Konventix\Competition\Data\CompetitionPrizesInput;
@@ -26,7 +27,7 @@ use Konventix\Platform\Sponsors\SponsorDisplay;
  * sponsor selections. Allowed in every state, finished and cancelled
  * included: nothing depends on a prize (D-CSP-03, D-CSP-07).
  *
- * A picture must be a media item of the competition's brand, or one a prize
+ * A picture must be a library image of the competition's brand, or one a prize
  * of this competition already wears; a sponsor must be one the brand offers
  * through Platform's `SponsorDisplay`, or one a prize of this competition
  * already names (ruling R7) — so a list stays editable after Sponsoring is
@@ -63,6 +64,14 @@ final class SaveCompetitionPrizes implements AuthorizesRows, AuthorizingAction
 
     public function handle(Competition $competition, CompetitionPrizesInput $input): void
     {
+        $position = 0;
+
+        foreach (array_keys($input->prizes) as $key) {
+            if ($key !== $position++) {
+                throw new InvalidArgumentException('The prizes must be a list in display order.');
+            }
+        }
+
         DB::transaction(function () use ($competition, $input): void {
             Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->first();
 
@@ -128,6 +137,12 @@ final class SaveCompetitionPrizes implements AuthorizesRows, AuthorizingAction
             if (! $this->media->belongsToBrand($row->imageMediaId, $brandId)) {
                 throw ValidationException::withMessages([
                     "prizes.{$index}.imageMediaId" => __('This file belongs to a different brand.'),
+                ]);
+            }
+
+            if (! $this->media->isLibraryImageOf($row->imageMediaId, $brandId)) {
+                throw ValidationException::withMessages([
+                    "prizes.{$index}.imageMediaId" => __('A prize picture must be an image from the media library.'),
                 ]);
             }
         }
