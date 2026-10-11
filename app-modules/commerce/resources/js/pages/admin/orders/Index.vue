@@ -20,7 +20,11 @@ import {
 import { document as invoiceDocument } from '@/routes/admin/invoices';
 import { index as ordersIndex } from '@/routes/admin/orders';
 import BookPaymentDialog from '../../components/admin/BookPaymentDialog.vue';
-import { orderColumns, reversalColumn } from './columns';
+import {
+    awaitingSettlementColumns,
+    orderColumns,
+    reversalColumn,
+} from './columns';
 import type { OrderListRow, OrderRow } from './columns';
 import { canBookPayment } from './reversals';
 
@@ -38,7 +42,11 @@ const props = defineProps<{
     orders: PaginatedOrders;
     canDownloadDocuments: boolean;
     brands: { id: string; name: string }[];
-    filters: DataTableFilters & { brand: string | null; view: string | null };
+    filters: DataTableFilters & {
+        brand: string | null;
+        view: string | null;
+        provider: string | null;
+    };
 }>();
 
 const selection = useConsoleSelection();
@@ -75,6 +83,10 @@ const { selectionDefs, chips, onFilterChange, onReset } =
         },
     });
 
+const awaitingSettlement = computed(
+    () => props.filters.view === 'awaiting-settlement',
+);
+
 const filterDefs = computed<DataTableFilterDef[]>(() => [
     ...selectionDefs.value,
     // ADR-0057 point 8: one view over the orders whose money is in
@@ -87,19 +99,51 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
         value: props.filters.view,
         options: [
             { value: 'reversals', label: trans('Reversals & unapplied money') },
+            // #359: pending transfers and door payments, overdue first.
+            {
+                value: 'awaiting-settlement',
+                label: trans('Awaiting settlement'),
+            },
         ],
     },
+    ...(awaitingSettlement.value
+        ? [
+              {
+                  name: 'provider',
+                  label: trans('Providers'),
+                  value: props.filters.provider,
+                  options: [
+                      {
+                          value: 'bank_transfer',
+                          label: trans('Bank transfer (prepayment)'),
+                      },
+                      { value: 'on_site', label: trans('On site') },
+                  ],
+              },
+          ]
+        : []),
 ]);
+
+/** Leaving the awaiting view drops its provider filter with it. */
+function onListFilterChange(name: string, value: string | null): void {
+    if (name === 'view' && value !== 'awaiting-settlement') {
+        filters.provider = undefined;
+    }
+
+    onFilterChange(name, value);
+}
 
 /** The reversals view is a filter, so its empty state is its own sentence. */
 const emptyMessage = computed(() =>
-    props.filters.view === 'reversals'
-        ? trans(
-              'No reversals and no unapplied money — every payment sits where it belongs.',
-          )
-        : trans(
-              'No orders yet — Commerce wakes up with the first paid registration.',
-          ),
+    awaitingSettlement.value
+        ? trans('No order is waiting for a payment.')
+        : props.filters.view === 'reversals'
+          ? trans(
+                'No reversals and no unapplied money — every payment sits where it belongs.',
+            )
+          : trans(
+                'No orders yet — Commerce wakes up with the first paid registration.',
+            ),
 );
 
 const sorting = computed<SortingState>(() =>
@@ -141,7 +185,9 @@ function openBooking(row: OrderListRow): void {
  * dialog state and route helpers.
  */
 const columns = computed<ColumnDef<OrderListRow>[]>(() => [
-    ...orderColumns(),
+    ...(awaitingSettlement.value
+        ? awaitingSettlementColumns()
+        : orderColumns()),
     // Only the reversals view renders it: on the ordinary list every cell
     // would be empty, and the status column already names a reversed order.
     ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
@@ -200,7 +246,7 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
             "
             @update:search="setSearch"
             @update:per-page="setPerPage"
-            @update:filter="onFilterChange"
+            @update:filter="onListFilterChange"
             @reset="onReset"
         />
 

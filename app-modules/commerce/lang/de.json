@@ -662,5 +662,11 @@
     "Payment recorded. The order stays cancelled; decide about the money on the order page.": "Zahlung erfasst. Die Bestellung bleibt storniert; über das Geld entscheidest du auf der Bestellseite.",
     "This order was cancelled. The money is recorded as unapplied payment and the order stays cancelled; you decide about it afterwards.": "Diese Bestellung wurde storniert. Das Geld wird als nicht zugeordnete Zahlung erfasst, die Bestellung bleibt storniert; du entscheidest danach darüber.",
     "Record the money you received. The order is marked as paid and its registrations are confirmed.": "Erfasse das Geld, das du erhalten hast. Die Bestellung gilt danach als bezahlt und ihre Anmeldungen werden bestätigt.",
-    "Paid via :via": "Bezahlt über :via"
+    "Paid via :via": "Bezahlt über :via",
+    "Order reference": "Bestellreferenz",
+    "Buyer": "Käufer:in",
+    "Days overdue": "Tage überfällig",
+    "Awaiting settlement": "Wartet auf Zahlung",
+    "Providers": "Anbieter",
+    "No order is waiting for a payment.": "Keine Bestellung wartet auf eine Zahlung."
 }

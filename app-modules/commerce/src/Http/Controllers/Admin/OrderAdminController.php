@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers\Admin;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
@@ -35,6 +37,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Orders\OrderConsoleFigures;
 use Konventix\Commerce\Queries\OrderCreditedLinesQuery;
 use Konventix\Commerce\Queries\OrderCreditNotesQuery;
@@ -43,12 +46,14 @@ use Konventix\Commerce\Queries\OrderLineDiscountsQuery;
 use Konventix\Commerce\Queries\OrderLinesQuery;
 use Konventix\Commerce\Queries\OrderPaymentsQuery;
 use Konventix\Commerce\Queries\OrderReversalsQuery;
+use Konventix\Commerce\Queries\OrdersAwaitingSettlementQuery;
 use Konventix\Commerce\Queries\OrdersQuery;
 use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\ProviderLabels;
+use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -56,6 +61,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 use RuntimeException;
 
 /**
@@ -79,22 +85,29 @@ class OrderAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window): Response
+    private const string VIEW_AWAITING_SETTLEMENT = 'awaiting-settlement';
+
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window, UserDirectory $users): Response
     {
         $brandIds = $scope->brandIds();
         // The Query first: it is the capability check, so a person without
         // `ViewOrders` is told 403 before anything is read.
         $rows = $dispatcher->query(OrdersQuery::class, $brandIds);
 
+        // #359: the awaiting-settlement view is a second view of the same
+        // list (see below); its sort and provider filter are resolved first.
+        $awaiting = $request->string('view')->toString() === self::VIEW_AWAITING_SETTLEMENT;
+
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
-            allowedSorts: ['created_at', 'status', 'total_gross'],
-            default: 'created_at',
+            allowedSorts: ['created_at', 'status', 'total_gross', 'settlement_due_on'],
+            default: $awaiting ? 'settlement_due_on' : 'created_at',
         );
 
         if (! $request->filled('sort')) {
-            $sort['direction'] = 'desc';
+            // Awaiting settlement reads oldest due day first: overdue on top.
+            $sort['direction'] = $awaiting ? 'asc' : 'desc';
         }
 
         // The console's pick is this list's default, cleared per list with
@@ -109,7 +122,18 @@ class OrderAdminController
         // unapplied money: one view rather than two, because both are the
         // same operator task — money the order and the bank disagree about.
         // A filter, not a tab: this list already speaks in toolbar selects.
-        $view = $this->resolveFilters($request, ['view' => ['reversals']])['view'];
+        // #359 adds the awaiting-settlement view: pending bank-transfer and
+        // on-site orders, overdue first, narrowed by `provider`.
+        ['view' => $view, 'provider' => $provider] = $this->resolveFilters($request, [
+            'view' => ['reversals', self::VIEW_AWAITING_SETTLEMENT],
+            'provider' => SettlementAccount::DEFERRED_PROVIDERS,
+        ]);
+
+        if ($view === self::VIEW_AWAITING_SETTLEMENT) {
+            $rows = $dispatcher->query(OrdersAwaitingSettlementQuery::class, $brandIds, $provider);
+        } else {
+            $provider = null;
+        }
 
         $orders = $rows
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
@@ -128,7 +152,12 @@ class OrderAdminController
                             ->select('order_id'));
                 });
             })
-            ->orderBy($sort['column'], $sort['direction'])
+            ->when(
+                $sort['column'] === 'settlement_due_on',
+                // Orders without a due day sink to the end either way.
+                fn ($query) => $query->orderByRaw('settlement_due_on '.($sort['direction'] === 'desc' ? 'desc' : 'asc').' nulls last')->orderBy('created_at'),
+                fn ($query) => $query->orderBy($sort['column'], $sort['direction']),
+            )
             ->paginate($perPage)
             ->withQueryString();
 
@@ -163,16 +192,54 @@ class OrderAdminController
         // The booking dialog's default received day, per brand (#359).
         $todayByBrand = [];
 
+        // The awaiting-settlement view's extra figures: the pending deferred
+        // row's provider, and who owes the order (#359).
+        $pendingProviderByOrder = [];
+        $payerNames = [];
+
+        if ($view === self::VIEW_AWAITING_SETTLEMENT) {
+            $pendingProviderByOrder = $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
+                ->whereIn('order_id', $orderIds)
+                ->where('status', PaymentStatus::Pending->value)
+                ->whereIn('provider', SettlementAccount::DEFERRED_PROVIDERS)
+                ->orderBy('created_at')
+                ->pluck('provider', 'order_id')
+                ->all();
+
+            $payerNames = $users->namesFor(
+                array_values(array_unique(array_filter(array_map(
+                    fn (Order $order): ?string => $order->payer_user_id,
+                    $orders->items(),
+                )))),
+                $brandIds,
+            );
+        }
+
         return Inertia::render('admin/orders/Index', [
-            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $methodByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand): array {
+            'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $methodByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand, $pendingProviderByOrder, $payerNames): array {
                 /** @var Invoice|null $invoice */
                 $invoice = $invoices->get($order->id);
 
                 /** @var Payment|null $unapplied */
                 $unapplied = $unappliedByOrder->get($order->id);
 
+                $today = $todayByBrand[$order->brand_id] ??= $window->brandToday($order->brand_id);
+                $pendingProvider = $pendingProviderByOrder[$order->id] ?? null;
+                $dueOn = $order->settlement_due_on?->toDateString();
+
                 return [
                     'id' => $order->getKey(),
+                    'reference' => SettlementInstructions::orderReference($order),
+                    'payerName' => $payerNames[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+                    // The awaiting-settlement view (#359): the due day as a
+                    // calendar date and whole days past it in the brand's own
+                    // calendar (0 when not overdue); empty elsewhere.
+                    'pendingProvider' => $pendingProvider,
+                    'pendingProviderLabel' => $pendingProvider === null ? null : ProviderLabels::labelFor($pendingProvider),
+                    'settlementDueOn' => $dueOn,
+                    'daysOverdue' => $pendingProvider === null || $dueOn === null || $dueOn >= $today
+                        ? 0
+                        : (int) Carbon::parse($dueOn)->diffInDays(Carbon::parse($today)),
                     'settlesType' => $order->settles_type,
                     'settlesId' => $order->settles_id,
                     'eventId' => $order->event_id,
@@ -202,7 +269,7 @@ class OrderAdminController
                     // #295: a sale copied in from Eventula, so the list can
                     // badge it; null for every order this instance sold.
                     'legacySource' => $order->legacy_source,
-                    'brandToday' => $todayByBrand[$order->brand_id] ??= $window->brandToday($order->brand_id),
+                    'brandToday' => $today,
                     'invoice' => $invoice === null ? null : [
                         'id' => $invoice->getKey(),
                         'number' => $invoice->invoice_number,
@@ -213,7 +280,7 @@ class OrderAdminController
             }),
             'canDownloadDocuments' => $this->canDownloadDocuments($request),
             'brands' => $this->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view]),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'view' => $view, 'provider' => $provider]),
         ]);
     }
 
