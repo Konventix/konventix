@@ -304,3 +304,23 @@ it('previews a merge without moving a row or deleting the profile', function ():
         ->and(CommunityMember::withoutBrandScope()->where('user_id', $survivor->getKey())->value('hidden_at'))->toBeNull()
         ->and(CommunityProfile::query()->whereKey($closed->getKey())->exists())->toBeTrue();
 });
+
+it('reports an event both accounts took part in, keeps both participations and stays quiet on a replay (#432)', function (): void {
+    $brand = $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $shared = (string) Str::ulid();
+    communityMergeParticipation($brand->getKey(), $survivor, $shared);
+    communityMergeParticipation($brand->getKey(), $closed, $shared);
+    communityMergeParticipation($brand->getKey(), $closed, (string) Str::ulid());
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect(CommunityEventParticipation::withoutBrandScope()->where('user_id', $survivor)->count())->toBe(3)
+        ->and(identityMergeLines($report, 'community', 'conflicts'))->toBe([[
+            'module' => 'community',
+            'what' => 'Participation in the same event',
+            'resolution' => 'Both participations were kept; the person now has two for this event.',
+        ]])
+        ->and(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
+});

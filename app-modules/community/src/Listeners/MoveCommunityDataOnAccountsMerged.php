@@ -67,7 +67,7 @@ final class MoveCommunityDataOnAccountsMerged
         $this->moveMembers($from, $to, $report);
         $this->moveReadMarkers($from, $to, $report);
 
-        $report->record(self::MODULE, 'Event participations', CommunityEventParticipation::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
+        $this->moveParticipations($from, $to, $report);
         $this->moveMutes($from, $to, $report);
         $report->record(self::MODULE, 'Chat lines', Message::withoutBrandScope()->where('author_user_id', $from)->update(['author_user_id' => $to]));
 
@@ -76,6 +76,33 @@ final class MoveCommunityDataOnAccountsMerged
             CommunityProfile::query()->whereKey($from)->delete();
 
             $report->conflict(self::MODULE, 'Profile page of the closed account', 'Removed together with its wall; the person keeps their profile on this account.');
+        }
+    }
+
+    /**
+     * Participations have no unique key (a person can take part more than
+     * once), so every row moves; an event both accounts took part in is
+     * reported afterwards as a double participation (#432).
+     */
+    private function moveParticipations(string $from, string $to, AccountMergeReport $report): void
+    {
+        $eventIds = CommunityEventParticipation::withoutBrandScope()->where('user_id', $from)->distinct()->pluck('event_id')->all();
+
+        $report->record(self::MODULE, 'Event participations', CommunityEventParticipation::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
+
+        if ($eventIds === []) {
+            return;
+        }
+
+        $doubled = CommunityEventParticipation::withoutBrandScope()
+            ->where('user_id', $to)
+            ->whereIn('event_id', $eventIds)
+            ->groupBy('event_id')
+            ->havingRaw('count(*) > 1')
+            ->pluck('event_id');
+
+        foreach ($doubled as $unused) {
+            $report->conflict(self::MODULE, 'Participation in the same event', 'Both participations were kept; the person now has two for this event.');
         }
     }
 
