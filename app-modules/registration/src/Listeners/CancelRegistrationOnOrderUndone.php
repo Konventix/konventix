@@ -127,6 +127,16 @@ final class CancelRegistrationOnOrderUndone
 
                 return;
             }
+
+            // An organiser giving up an unpaid order never voids a confirmed
+            // registration that is already paid (e.g. an unpaid amendment
+            // order on a paid registration): only a not-yet-confirmed one is
+            // cancelled below.
+            if ($event->reasonCode === self::REASON_CANCELLED_UNPAID
+                && $registration !== null
+                && $registration->status === RegistrationStatus::Confirmed) {
+                return;
+            }
         }
 
         $this->action->handle(

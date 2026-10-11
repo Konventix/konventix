@@ -41,11 +41,12 @@ use RuntimeException;
  * checked-out cart's product lines give their stock back (nothing was
  * shipped) and the cart is marked `Expired`. `OrderCancelled` and, for a cart
  * order, one `OrderLineCancelled` per registration line follow once the
- * transaction has committed, reason `cancelled_unpaid`. Registration maps
- * only `reversal_unpaid`, `payment_window_expired` and `order_refunded`, so
- * the registrations stay — they simply have no order any more and can be paid
- * again. `ReleaseCouponRedemptionsOnOrderCancelled` releases the reserved
- * uses.
+ * transaction has committed, reason `cancelled_unpaid`. Registration treats
+ * that reason like a lapsed payment window: a confirmed registration with a
+ * pending payment stays and lapses its payable (it can be paid again via
+ * "Pay now"), a not-yet-confirmed one is cancelled, and a confirmed paid one
+ * is left alone. `ReleaseCouponRedemptionsOnOrderCancelled` releases the
+ * reserved uses.
  *
  * The cart is locked before the order, as checkout takes them (#233).
  */
@@ -54,7 +55,7 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
     use CancelsAnUnpaidOrder;
     use ChecksConsoleBrand;
 
-    /** Registration ignores this reason; Coupons release on it. */
+    /** Registration lapses or cancels on this reason; Coupons release on it. */
     public const string REASON_CANCELLED_UNPAID = 'cancelled_unpaid';
 
     public function __construct(

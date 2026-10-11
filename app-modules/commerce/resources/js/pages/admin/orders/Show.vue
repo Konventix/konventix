@@ -253,7 +253,7 @@ async function submitCancelUnpaid(): Promise<void> {
         !(await ask({
             title: trans('Cancel this unpaid order?'),
             body: trans(
-                'Reserved coupon uses are given back, and where an invoice exists it will be credited. The registration stays and can be paid again.',
+                'Reserved coupon uses are given back, and where an invoice exists it will be credited. A confirmed registration stays and can be paid again with Pay now; one that is not yet confirmed is cancelled.',
             ),
             confirmLabel: trans('Cancel unpaid order'),
             destructive: true,

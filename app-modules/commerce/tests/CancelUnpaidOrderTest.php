@@ -268,3 +268,25 @@ it('cancels a provisional registration whose unpaid order is cancelled', functio
 
     expect($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled);
 })->with(['direct', 'cart']);
+
+it('leaves a confirmed paid registration untouched when an unpaid order that settles it is cancelled', function (string $shape): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $registration = Registration::factory()->confirmed()->create(['payment_status' => RegistrationPaymentStatus::Paid]);
+
+    if ($shape === 'direct') {
+        $order = Order::factory()->settles('registration', $registration->id)->create(['status' => OrderStatus::Pending]);
+    } else {
+        $order = Order::factory()->settles('cart', (string) Str::ulid())->create(['status' => OrderStatus::Pending]);
+        OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'registration', 'settles_ref' => $registration->id]);
+    }
+
+    deferredPendingPayment($order);
+
+    $this->actingAs($admin)->post(cancelUnpaidUrl($order))->assertRedirect();
+
+    $fresh = $registration->fresh();
+    expect($fresh->status)->toBe(RegistrationStatus::Confirmed)
+        ->and($fresh->payment_status)->toBe(RegistrationPaymentStatus::Paid)
+        ->and($fresh->payable_lapsed_at)->toBeNull();
+})->with(['direct', 'cart']);

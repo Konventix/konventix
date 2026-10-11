@@ -105,6 +105,13 @@ final class CancelRegistrationOnOrderLineCancelled
 
                 return;
             }
+
+            // Never void a confirmed registration that is already paid (e.g.
+            // an unpaid amendment order on a paid registration): only a
+            // not-yet-confirmed one is cancelled below.
+            if ($registration !== null && $registration->status === RegistrationStatus::Confirmed) {
+                return;
+            }
         }
 
         $this->action->handle(

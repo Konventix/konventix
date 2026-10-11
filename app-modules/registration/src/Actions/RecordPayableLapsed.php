@@ -17,8 +17,8 @@ use Konventix\Registration\Models\Registration;
  * A new cart line for the registration clears the column again
  * (`RecordCartHoldOnLinePlaced`).
  *
- * `$trigger` is a closed set: a `CartHoldEnded` value or
- * `payment_window_expired`.
+ * `$trigger` is a closed set: a `CartHoldEnded` value,
+ * `payment_window_expired` or `cancelled_unpaid`.
  */
 final class RecordPayableLapsed
 {
