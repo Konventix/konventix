@@ -3921,6 +3921,16 @@ declare namespace Konventix {
     }
     namespace Sponsoring {
         namespace Data {
+            export type CompetitionSponsorsPageData = {
+                readonly competitionId: string;
+                readonly competitionName: string;
+                readonly eventName: string | null;
+                readonly brandName: string;
+                readonly hasEnded: boolean;
+                readonly cancelled: boolean;
+                readonly selected: Konventix.Sponsoring.Data.SponsorOptionData[];
+                readonly available: Konventix.Sponsoring.Data.SponsorOptionData[];
+            };
             export type EventSponsorSelectionInput = {
                 readonly sponsorIds: string[];
             };

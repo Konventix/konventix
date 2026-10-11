@@ -36,6 +36,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -43,6 +44,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
+use Konventix\Platform\Slots\SlotRegistry;
 
 /**
  * Operator console: competitions (design §9) and the lifecycle an organizer
@@ -187,7 +189,7 @@ class CompetitionAdminController
         return to_route('admin.competitions.edit', $competition->getKey());
     }
 
-    public function edit(string $competition, ConsoleEventSources $sources): Response
+    public function edit(string $competition, ConsoleEventSources $sources, SlotRegistry $slots): Response
     {
         Gate::authorize(Permission::ViewCompetitions->value);
 
@@ -225,6 +227,23 @@ class CompetitionAdminController
             // capability; the panel's own writable UI follows this rather
             // than assuming it (Http\Controllers\Admin\CompetitionStageController).
             'canManage' => Gate::allows(Permission::ManageCompetitions->value),
+            // Other modules' contributions to the editor's header (competition
+            // sponsors and prizes design §4): Sponsoring's link to
+            // Competition › Sponsors. Resolved with the competition's brand
+            // set, because the slot registry gates on the ambient brand and
+            // the admin host resolves none (`RegistrationTypeAdminController`'s
+            // seating-fields slot).
+            'slots' => $brand === null ? [] : app(BrandContext::class)->withBrand(
+                $brand,
+                fn (): array => $slots->for('competition.admin.edit', [
+                    'competitionId' => (string) $model->getKey(),
+                    'brandId' => $model->brand_id,
+                ])->map(fn (array $entry): array => [
+                    'module' => $entry['module'],
+                    'component' => $entry['component'],
+                    'props' => $entry['props'],
+                ])->all(),
+            ),
         ]);
     }
 

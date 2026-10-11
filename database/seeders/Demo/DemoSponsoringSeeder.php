@@ -10,8 +10,11 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Sponsoring\Actions\CreateSponsor;
+use Konventix\Sponsoring\Actions\SyncCompetitionSponsors;
 use Konventix\Sponsoring\Actions\SyncEventSponsors;
 use Konventix\Sponsoring\Data\SponsorInput;
+use Konventix\Sponsoring\Models\CompetitionSponsor;
+use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
@@ -80,5 +83,35 @@ final class DemoSponsoringSeeder
         }
 
         $this->system()->dispatch(SyncEventSponsors::class, $summary, array_values(Sponsor::query()->orderBy('name')->pluck('id')->map(strval(...))->all()));
+    }
+
+    /**
+     * The brand's sponsors chosen for every competition of its first event
+     * (competition sponsors and prizes design §4), so Competition › Sponsors,
+     * the competition page and the tournament overview have something to
+     * show. Needs Sponsoring's competition summaries, which the caller fills
+     * with `competition:announce-competitions` first. Idempotent: a
+     * competition that already has a selection keeps it.
+     */
+    public function selectForCompetitions(?Event $event): void
+    {
+        if ($event === null) {
+            return;
+        }
+
+        /** @var list<string> $sponsorIds */
+        $sponsorIds = array_values(Sponsor::query()->orderBy('name')->pluck('id')->map(strval(...))->all());
+
+        if ($sponsorIds === []) {
+            return;
+        }
+
+        foreach (CompetitionSummary::query()->where('event_id', $event->getKey())->orderBy('name')->get() as $summary) {
+            if (CompetitionSponsor::query()->where('competition_id', $summary->competition_id)->exists()) {
+                continue;
+            }
+
+            $this->system()->dispatch(SyncCompetitionSponsors::class, $summary, $sponsorIds);
+        }
     }
 }

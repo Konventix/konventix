@@ -17,6 +17,7 @@ import {
     toInstant,
     toLocalDateTimeInput,
 } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import {
     desk as competitionDesk,
     index as competitionsIndex,
@@ -76,6 +77,11 @@ type Props = {
     stages: Konventix.Competition.Data.StageRowData[];
     stageOptions: { format: string[]; entrySource: string[] };
     canManage: boolean;
+    slots: {
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }[];
 };
 
 const props = defineProps<Props>();
@@ -225,6 +231,18 @@ function move(status: string): void {
             >
                 {{ consoleStatusLabel(props.competition.status) }}
             </span>
+            <!-- Other modules' links out of this page (competition sponsors
+                 and prizes design §4): Sponsoring's Competition › Sponsors. -->
+            <template
+                v-for="slot in props.slots"
+                :key="`${slot.module}-${slot.component}`"
+            >
+                <component
+                    :is="resolveRegisteredComponent(slot.component)"
+                    v-if="resolveRegisteredComponent(slot.component)"
+                    v-bind="slot.props"
+                />
+            </template>
             <Button variant="outline" as-child>
                 <Link :href="competitionsIndex().url">
                     <ArrowLeft class="size-4" />
