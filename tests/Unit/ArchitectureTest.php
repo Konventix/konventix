@@ -576,7 +576,18 @@ it('never builds a library media URL in Competition, so a proof can only be reac
         $relative = str_replace(projectPath().'/', '', $file->getRealPath());
 
         if (in_array($relative, $doorways, true)) {
-            expect($codeOf($file->getContents()))->toContain('MediaAccess::Library');
+            $code = $codeOf($file->getContents());
+
+            expect($code)->toContain('MediaAccess::Library');
+
+            // Every library-URL call in the doorway names Library: a second
+            // call with Public (or none) would hand out an unprotected URL.
+            preg_match_all('/->(?:urlFor|urlsFor)\(([^;]*)\)\s*;/s', $code, $calls);
+            expect($calls[1])->not->toBeEmpty();
+
+            foreach ($calls[1] as $arguments) {
+                expect($arguments)->toContain('MediaAccess::Library');
+            }
 
             continue;
         }

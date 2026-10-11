@@ -85,4 +85,36 @@ describe('PrizeShowcase', () => {
         expect(wrapper.text()).not.toContain('Prizes');
         expect(wrapper.find('.logo').text()).toBe('Hexatech');
     });
+
+    it('keeps one long unbroken string inside its card and labels the picture', () => {
+        const wrapper = mount(PrizeShowcase, {
+            props: {
+                prizes: [
+                    prize({
+                        placement: 'x'.repeat(80),
+                        prize: 'Gutschein-'.repeat(20),
+                        description: 'y'.repeat(120),
+                        imageUrl: 'https://cdn.test/p.png',
+                    }),
+                ],
+                sponsors: [],
+            },
+            global,
+        });
+
+        const card = wrapper.find('li');
+
+        expect(card.classes()).toEqual(
+            expect.arrayContaining(['min-w-0', 'break-words']),
+        );
+        expect(wrapper.find('ol').classes()).toContain(
+            'grid-cols-[minmax(0,1fr)]',
+        );
+        expect(wrapper.find('span').classes()).toEqual(
+            expect.arrayContaining(['max-w-full', 'break-words']),
+        );
+        expect(wrapper.find('img').attributes('alt')).toBe(
+            'Gutschein-'.repeat(20),
+        );
+    });
 });

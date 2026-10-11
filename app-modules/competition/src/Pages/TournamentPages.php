@@ -190,6 +190,7 @@ final class TournamentPages
 
     public function competitionPage(EventSummary $event, Competition $competition, ?string $userId): CompetitionPageData
     {
+        $now = now();
         $stage = $this->stageOf($competition);
 
         /** @var Collection<int, Entrant> $entrants */
@@ -231,8 +232,8 @@ final class TournamentPages
             standings: $stage === null ? [] : $this->standings($stage, $entrants, $teams),
             viewer: $this->competitionViewer($competition, $stage, $entrants, $userId),
             pollSeconds: $this->pollFor($competition),
-            prizes: $this->showcase->prizesFor([$competition], now())[$competition->id] ?? [],
-            sponsors: $this->showcase->sponsorsFor([$competition], now())[$competition->id] ?? [],
+            prizes: $this->showcase->prizesFor([$competition], $now)[$competition->id] ?? [],
+            sponsors: $this->showcase->sponsorsFor([$competition], $now)[$competition->id] ?? [],
         );
     }
 

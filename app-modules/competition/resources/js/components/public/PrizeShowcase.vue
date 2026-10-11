@@ -33,30 +33,30 @@ const sponsorsHeadingId = useId();
             <h2 :id="prizesHeadingId" class="text-lg font-medium text-text">
                 {{ $t('Prizes') }}
             </h2>
-            <ol class="grid gap-3 sm:grid-cols-2">
+            <ol class="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
                 <li
                     v-for="prize in props.prizes"
                     :key="prize.id"
-                    class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
+                    class="flex min-w-0 flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 break-words shadow-surfaces-flat"
                 >
                     <img
                         v-if="prize.imageUrl"
                         :src="prize.imageUrl"
-                        alt=""
+                        :alt="prize.prize"
                         loading="lazy"
                         class="h-32 w-full rounded-controls-sm object-cover"
                     />
                     <span
-                        class="self-start rounded-controls-pill bg-subtle px-2 py-0.5 text-xs font-medium text-text"
+                        class="max-w-full self-start rounded-controls-pill bg-subtle px-2 py-0.5 text-xs font-medium break-words text-text"
                     >
                         {{ prize.placement }}
                     </span>
-                    <p class="text-base font-medium text-text">
+                    <p class="text-base font-medium break-words text-text">
                         {{ prize.prize }}
                     </p>
                     <p
                         v-if="prize.description"
-                        class="text-sm whitespace-pre-line text-text-muted"
+                        class="text-sm break-words whitespace-pre-line text-text-muted"
                     >
                         {{ prize.description }}
                     </p>
