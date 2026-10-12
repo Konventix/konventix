@@ -26,7 +26,7 @@ export default dashboard({
             stat('Programme items published', [prom(`sum(increase(konventix_agenda_items_published_total{${J}}[$__range]))`)], { description: 'Agenda items that became publicly visible (D-AGD-08). No alert: an empty programme is a planning state, not an incident.' }),
         ]),
         row('HTTP', [
-            timeseries('Requests per second by status class', [prom(`sum by (class) (label_replace(rate(konventix_http_requests_total{${J}}[5m]), "class", "$1xx", "status", "(.).."))`, '{{class}}')], { stack: true }),
+            timeseries('Requests per second by status class', [prom(`sum by (class) (label_replace(rate(konventix_http_requests_total{${J}}[5m]), "class", "\${1}xx", "status", "(.).."))`, '{{class}}')], { stack: true }),
             timeseries('Latency percentiles by route', [
                 prom(`histogram_quantile(0.5, sum by (le, route) (rate(konventix_http_request_duration_seconds_bucket{${J}}[5m])))`, 'p50 {{route}}'),
                 prom(`histogram_quantile(0.95, sum by (le, route) (rate(konventix_http_request_duration_seconds_bucket{${J}}[5m])))`, 'p95 {{route}}'),
