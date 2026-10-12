@@ -29,12 +29,24 @@
       console command (a seeder, `themes:backfill`) sees its own bumps but
       not another process's until it ends. Harmless for today's commands,
       which read nothing they did not write.
-- [ ] Follow-up to the above: the 4 left are the brand by id, its operator
-      (`$brand->operator` from the locale and date-format readers), the
-      shop entry's "any published product?" check (Commerce, ADR-0080) and
-      the home page the controller reads. The spec's target is 2 before
-      the controller; the operator read and the product check are what
-      stand between.
+- [x] Follow-up to the above (Task 6): a warm guest `/` runs 2 queries,
+      the brand by id before the controller (spec §4a's target) and the
+      home page. The operator's locale and date/time formats come from
+      `Operators\BrandOperatorPreferences` (per brand in `BrandCache`, bumped
+      for every brand of an operator that changes them); the shop entry's
+      "any published product?" answer is cached by Commerce's
+      `BrandShopCatalogue`, bumped by its `InvalidateShopVisibility` on a
+      publish-state change through `InvalidateBrandCache::brandChanged()`.
+- [x] Query budgets (0.24.0 §7, Task 6): guest home, event landing, news
+      show, shop index, cart, waiting-room pass-through and the hub each
+      pin their measured count; `queryBudgetQueries()` in `tests/Helpers.php`
+      measures one request as a fresh worker serves it.
+- [ ] What the budgets showed and Task 6 left alone: the cart page reads
+      `policies` twice, its own lines twice and the variants/products twice
+      (24 queries); the event landing reads Pennant's `features` table three
+      times and the hub five times per request (module gates on slots and
+      cards are not cached per brand the way the nav flags are); a news
+      entry is read three times by the interactions subject check.
 - [ ] `ProtectedMedia` flips `media_items.access` with a query-builder
       update, which `InvalidateBrandCache` does not see. Harmless today
       (proofs are never a brand's logo); bump the wearing brands there if

@@ -273,7 +273,8 @@ Found on the way and not built. Each one is still true as of #302.
       event's wall clock so far (§10a, ADR-0027).
 - [ ] Deferred review minors, each small: the invite-code retry loop cannot
       retry under Postgres (a unique violation aborts the transaction) though
-      its docblock says it does; `ExpressInterest::enteredTeamOf()` is N+1;
+      its docblock says it does; ~~`ExpressInterest::enteredTeamOf()` is N+1~~
+      (one query since 0.24.0 Task 6, `ExpressInterestQueryTest`);
       `my/Tournaments.vue` declares a `brandId` prop it never uses; decline
       is possible before signup closes; `ScheduleRound` silently does nothing
       for a round with no open match; the default time on the desk's round
