@@ -241,7 +241,7 @@ const lapsed = computed(
                 <li
                     v-for="line in cart.lines"
                     :key="line.id"
-                    class="flex items-center justify-between gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
+                    class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat sm:flex-row sm:items-center sm:justify-between"
                 >
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <Link
@@ -267,14 +267,16 @@ const lapsed = computed(
                         </span>
                     </div>
 
-                    <div class="flex items-center gap-3">
+                    <div
+                        class="flex items-center justify-between gap-3 sm:justify-end"
+                    >
                         <div
                             v-if="line.canChangeQuantity"
                             class="flex items-center gap-1"
                         >
                             <button
                                 type="button"
-                                class="inline-flex size-7 items-center justify-center rounded-controls edge-controls border-border text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50"
+                                class="inline-flex size-9 items-center justify-center rounded-controls edge-controls border-border text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50 sm:size-7"
                                 :disabled="
                                     busyLineId === line.id || line.quantity <= 1
                                 "
@@ -302,7 +304,7 @@ const lapsed = computed(
                             </span>
                             <button
                                 type="button"
-                                class="inline-flex size-7 items-center justify-center rounded-controls edge-controls border-border text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50"
+                                class="inline-flex size-9 items-center justify-center rounded-controls edge-controls border-border text-text-muted shadow-controls-flat transition hover:bg-surface-muted hover:text-text disabled:pointer-events-none disabled:opacity-50 sm:size-7"
                                 :disabled="
                                     busyLineId === line.id ||
                                     (line.maxQuantity !== null &&
@@ -334,14 +336,14 @@ const lapsed = computed(
                         </span>
 
                         <span
-                            class="w-20 text-right text-sm font-medium text-text"
+                            class="ml-auto shrink-0 text-right text-sm font-medium text-text tabular-nums sm:ml-0 sm:w-20"
                         >
                             {{ formatMoney(line.lineGross, cart.currency) }}
                         </span>
 
                         <button
                             type="button"
-                            class="inline-flex size-8 items-center justify-center rounded-controls text-text-muted transition hover:bg-danger/10 hover:text-danger disabled:pointer-events-none disabled:opacity-50"
+                            class="inline-flex size-9 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-danger/10 hover:text-danger disabled:pointer-events-none disabled:opacity-50 sm:size-8"
                             :disabled="busyLineId === line.id"
                             :aria-label="
                                 $t('Remove :item from your cart', {

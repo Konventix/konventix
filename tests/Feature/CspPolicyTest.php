@@ -354,6 +354,16 @@ it('names the deployment media disk origin when it is a foreign CDN', function (
     expect($directives['img-src'])->toContain('https://media.deploy.example');
 });
 
+it('never names a loopback media origin outside local development', function (): void {
+    config(['filesystems.disks.media.url' => 'http://localhost/storage/media']);
+    $this->withBrand();
+
+    $directives = cspDirectives((string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy'));
+
+    expect($directives['img-src'])->not->toContain('http://localhost')
+        ->and($directives['media-src'])->not->toContain('http://localhost');
+});
+
 it('derives the bucket origin of a public-direct S3 media disk that has no url', function (): void {
     config([
         'filesystems.media_disk' => 'media_s3',
