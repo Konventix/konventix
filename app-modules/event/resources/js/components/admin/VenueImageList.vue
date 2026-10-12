@@ -56,7 +56,7 @@ function labelFor(mediaId: string | null): string {
             :key="mediaId ?? 'empty-slot'"
             class="flex flex-wrap items-end gap-4 rounded-md border border-border p-3"
         >
-            <div class="min-w-64 flex-1">
+            <div class="min-w-0 grow basis-64">
                 <MediaPicker
                     :model-value="mediaId"
                     :label="
