@@ -57,6 +57,7 @@ final class SummariseMailWave
             held: $held,
             failed: $count(MessageStatus::Failed),
             suppressed: $count(MessageStatus::Suppressed),
+            withheld: $count(MessageStatus::Withheld),
             skipped: $count(MessageStatus::Skipped),
             total: $counts->sum(),
             expectedDoneAt: $this->expectedDoneAt($brandId, $correlationKey, $held + $queued, $now)?->toIso8601String(),

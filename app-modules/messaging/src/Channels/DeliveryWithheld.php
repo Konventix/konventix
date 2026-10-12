@@ -13,6 +13,11 @@ use RuntimeException;
  * mailer then answers with no sent message. Not a failure — `SendQueuedMessage`
  * catches it, records the log row as `withheld` and does not retry — so the
  * delivery log never claims a delivery that did not happen (#226).
+ *
+ * `MailChannel` raises it whenever the real Mailer answers null, meaning a
+ * `MessageSending` listener returned false. Today only
+ * `GuardNonProductionMail` does (ADR-0053); a future halting listener must
+ * revisit this mapping.
  */
 final class DeliveryWithheld extends RuntimeException
 {

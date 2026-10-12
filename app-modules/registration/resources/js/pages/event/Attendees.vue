@@ -97,7 +97,7 @@ const props = defineProps<{
             <Link
                 v-if="props.attendees.prev_page_url"
                 :href="props.attendees.prev_page_url"
-                class="inline-flex min-h-9 items-center px-2 text-accent underline-offset-4 hover:underline"
+                class="-mx-2 inline-flex min-h-9 items-center px-2 text-accent underline-offset-4 hover:underline"
             >
                 {{ $t('Previous') }}
             </Link>
@@ -113,7 +113,7 @@ const props = defineProps<{
             <Link
                 v-if="props.attendees.next_page_url"
                 :href="props.attendees.next_page_url"
-                class="inline-flex min-h-9 items-center px-2 text-accent underline-offset-4 hover:underline"
+                class="-mx-2 inline-flex min-h-9 items-center px-2 text-accent underline-offset-4 hover:underline"
             >
                 {{ $t('Next') }}
             </Link>

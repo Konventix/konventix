@@ -87,7 +87,9 @@ final class MailChannel implements MessageChannel
 
         // The real mailer answers null only when a `MessageSending` listener
         // halted the send — off production, the allowlist guard dropping the
-        // one recipient (ADR-0053). A faked mailer always answers null, so it
+        // one recipient (ADR-0053). Today that listener, GuardNonProductionMail,
+        // is the only one that returns false; a future halting listener must
+        // revisit this mapping to withheld. A faked mailer always answers null, so it
         // is left out of the check.
         if ($sent === null && $mailer instanceof Mailer) {
             throw new DeliveryWithheld('The mail guard withheld the message.');

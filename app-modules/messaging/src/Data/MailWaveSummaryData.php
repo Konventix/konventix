@@ -24,6 +24,7 @@ final class MailWaveSummaryData extends Data
         public readonly int $failed,
         public readonly int $suppressed,
         public readonly int $skipped,
+        public readonly int $withheld,
         public readonly int $total,
         public readonly ?string $expectedDoneAt,
     ) {}
