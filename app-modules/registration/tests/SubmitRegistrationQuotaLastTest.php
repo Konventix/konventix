@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Events\QuotaExhausted;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Exceptions\QuotaExhaustedException;
@@ -31,7 +32,7 @@ it('writes the quota only after the registration is inserted', function (): void
         $statements[] = strtolower($query->sql);
     });
 
-    submitRegistrationAction()->handle($type, (string) Str::ulid(), emptySubmission());
+    app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), emptySubmission());
 
     $insert = array_key_first(array_filter($statements, fn (string $sql): bool => str_starts_with($sql, 'insert into "registrations"')));
     $update = array_key_first(array_filter($statements, fn (string $sql): bool => str_starts_with($sql, 'update "quotas"')));
@@ -56,7 +57,7 @@ it('rolls everything back when the quota runs out between the read and the updat
         Quota::withoutBrandScope()->whereKey($quota->id)->update(['consumed' => 3]);
     });
 
-    expect(fn () => submitRegistrationAction()->handle($type, (string) Str::ulid(), emptySubmission()))
+    expect(fn () => app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), emptySubmission()))
         ->toThrow(QuotaExhaustedException::class);
 
     // The simulated rival's bump lived inside the rolled-back transaction
@@ -92,7 +93,7 @@ it('leaves the first quota untouched when the second one refuses', function (): 
         }
     });
 
-    expect(fn () => submitRegistrationAction()->handle($type, (string) Str::ulid(), emptySubmission()))
+    expect(fn () => app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), emptySubmission()))
         ->toThrow(QuotaExhaustedException::class);
 
     expect(Registration::count())->toBe(0)
@@ -114,7 +115,7 @@ it('reports "Only N left" when the update is refused but some units remain', fun
         Quota::withoutBrandScope()->whereKey($quota->id)->update(['consumed' => 9]);
     });
 
-    expect(fn () => submitRegistrationAction()->handle($type, (string) Str::ulid(), quantitySubmission(2)))
+    expect(fn () => app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), quantitySubmission(2)))
         ->toThrow(ValidationException::class, 'Only 1 left');
 
     expect(Registration::count())->toBe(0)
@@ -135,7 +136,7 @@ it('refuses a single unit on a sold-out quota before doing any write', function 
         }
     });
 
-    expect(fn () => submitRegistrationAction()->handle($type, (string) Str::ulid(), emptySubmission()))
+    expect(fn () => app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), emptySubmission()))
         ->toThrow(QuotaExhaustedException::class);
 
     expect($writes)->toBeEmpty();
