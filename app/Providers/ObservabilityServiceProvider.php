@@ -154,10 +154,46 @@ class ObservabilityServiceProvider extends ServiceProvider
 
         RedisNg::setPrefix((string) config('prometheus.redis_prefix', 'konventix:metrics:'));
 
-        /** @var \Redis $client */
-        $client = Redis::connection((string) config('prometheus.redis_connection', 'default'))->client();
+        return RedisNg::fromExistingConnection($this->connectedMetricsClient());
+    }
 
-        return RedisNg::fromExistingConnection($client);
+    /**
+     * The `metrics` connection's phpredis client, rebuilt when it is dead.
+     *
+     * The adapter takes the raw client, so it never passes through
+     * `PhpRedisConnection::command()`, the one place Laravel swaps in a new
+     * client after "went away". phpredis itself reconnects a client only
+     * within its retry budget (`max_retries`, config/database.php): a Valkey
+     * restart that outlasts it leaves the client closed for good, and since
+     * `RedisManager` keeps the connection for the life of an Octane worker,
+     * every later request handed `RedisNg` the same dead client and every
+     * scrape failed with "Connection to Redis server not established" until
+     * the pod restarted (dev, 0.24.0). So a closed client is purged and the
+     * connection opened anew; the registry is scoped, so the next request
+     * after an outage gets here again and recovers on its own.
+     */
+    private function connectedMetricsClient(): \Redis
+    {
+        $name = (string) config('prometheus.redis_connection', 'default');
+
+        /** @var \Redis $client */
+        $client = Redis::connection($name)->client();
+
+        if ($client->isConnected()) {
+            return $client;
+        }
+
+        try {
+            Redis::purge($name);
+        } catch (Throwable) {
+            // Closing a client that is already gone may complain; the
+            // connection is forgotten either way.
+        }
+
+        /** @var \Redis $client */
+        $client = Redis::connection($name)->client();
+
+        return $client;
     }
 
     /** The Telescope filter `scrubTelescopeEntries()` registers, once per process. */

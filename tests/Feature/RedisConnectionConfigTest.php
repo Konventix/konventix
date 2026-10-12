@@ -153,6 +153,20 @@ it('names the persistent store in config for every module to read', function ():
     }
 });
 
+it('lets every redis connection retry with backoff before it gives up', function (): void {
+    // phpredis reconnects within this budget by itself (a Valkey restart
+    // shorter than it goes unnoticed); past it, Laravel's PhpRedisConnection
+    // swaps in a fresh client after the first "went away".
+    foreach (['default', 'persistent', 'cache', 'waiting-room', 'metrics'] as $name) {
+        $connection = config("database.redis.{$name}");
+
+        expect((int) $connection['max_retries'])->toBeGreaterThan(0)
+            ->and($connection['backoff_algorithm'])->toBe('decorrelated_jitter')
+            ->and((int) $connection['backoff_base'])->toBeGreaterThan(0)
+            ->and((int) $connection['backoff_cap'])->toBeGreaterThanOrEqual((int) $connection['backoff_base']);
+    }
+});
+
 it('points the rate limiter at the cache store unless told otherwise', function (): void {
     $previous = getenv('CACHE_STORE');
     putenv('CACHE_STORE=redis');

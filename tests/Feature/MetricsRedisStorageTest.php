@@ -75,3 +75,48 @@ it('renders through the redis-backed registry on a connection carrying no key pr
         ->assertOk()
         ->assertSee('konventix_redis_storage_probe_total 1', escape: false);
 });
+
+it('opens the metrics connection anew when its client died in an outage', function (): void {
+    config([
+        'prometheus.storage' => 'redis',
+        'prometheus.redis_prefix' => 'konventix:metrics-test:',
+    ]);
+    app()->forgetInstance(CollectorRegistry::class);
+    app()->forgetScopedInstances();
+
+    // What a Valkey restart longer than phpredis's retry budget leaves behind
+    // in an Octane worker: the connection RedisManager keeps, holding a client
+    // that no longer counts itself connected. Before the fix RedisNg refused
+    // it on every later request ("Connection to Redis server not established").
+    $dead = Redis::connection('metrics')->client();
+    $dead->close();
+    expect($dead->isConnected())->toBeFalse();
+
+    app(MetricCatalog::class)->register(
+        new MetricDefinition('redis_reconnect_probe_total', MetricKind::Counter, 'Proves the metrics registry survives a dead client.'),
+    );
+
+    // The next request: Octane has forgotten the scoped registry.
+    app()->forgetScopedInstances();
+    app(CollectorRegistry::class)
+        ->getOrRegisterCounter('konventix', 'redis_reconnect_probe_total', 'Proves the metrics registry survives a dead client.')
+        ->inc();
+
+    $fresh = Redis::connection('metrics')->client();
+
+    expect($fresh)->not->toBe($dead)
+        ->and($fresh->isConnected())->toBeTrue()
+        ->and($fresh->keys('konventix:metrics-test:*'))->not->toBeEmpty();
+});
+
+it('keeps a live metrics client rather than reconnecting on every request', function (): void {
+    config(['prometheus.storage' => 'redis', 'prometheus.redis_prefix' => 'konventix:metrics-test:']);
+    app()->forgetScopedInstances();
+
+    $client = Redis::connection('metrics')->client();
+    app(CollectorRegistry::class);
+    app()->forgetScopedInstances();
+    app(CollectorRegistry::class);
+
+    expect(Redis::connection('metrics')->client())->toBe($client);
+});
