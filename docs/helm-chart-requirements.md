@@ -58,6 +58,13 @@ The image must:
   SIGTERM. `bootstrap/cache` therefore has to be writable at runtime (writable
   layer, or an emptyDir the entrypoint seeds with the build-time
   `packages.php`/`services.php`).
+  *Since 0.24.0 (ADR-0049 §2 amendment of 2026-10-12):* the entrypoint runs
+  `config:cache` and `route:cache` only; the event map and a compiled-view seed
+  are built at image build under `/opt/konventix-cache`, and the seed is copied
+  into `storage/framework/views` at start. `KONVENTIX_RUNTIME_CACHES=true`
+  restores all four at start for one release. **The chart must pass each PHP
+  role as `args:`, never `command:`** — `command:` replaces the ENTRYPOINT, and
+  until chart 0.24.0 that is how every pod ran: with no cache at all.
 - Point `XDG_CONFIG_HOME` / `XDG_DATA_HOME` at a writable tmp path (the chart
   mounts an emptyDir). compose.yaml points them at `config/` and `data/` in the
   repo, which is why `config/caddy` and `data/caddy` litter exists — in a

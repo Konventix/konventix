@@ -29,6 +29,18 @@ it('pins the node image by digest', function (): void {
 });
 
 /**
+ * 0.24.0 spec §7: `1-php8.5-bookworm` moved under every build, and the
+ * toolchain stage — the CI image — moved with it. An exact release and its
+ * digest, the same convention as NODE_IMAGE, on the same Debian release.
+ */
+it('pins the frankenphp base image to an exact release and digest', function (): void {
+    $dockerfile = (string) file_get_contents(base_path('Dockerfile'));
+
+    expect($dockerfile)->toMatch('/^ARG PHP_IMAGE=dunglas\/frankenphp:\d+\.\d+\.\d+-php\d+\.\d+\.\d+-bookworm@sha256:[0-9a-f]{64}$/m')
+        ->and($dockerfile)->toMatch('/^ARG NODE_IMAGE=node:[^\s]*-bookworm-slim@/m');
+});
+
+/**
  * The chart pulls `registry.example.org/konventix/konventix`; nothing consumes the
  * GHCR copy. A second publishing path that no consumer needs is a second
  * publishing path that only an attacker needs.

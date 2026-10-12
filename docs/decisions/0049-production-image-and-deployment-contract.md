@@ -73,6 +73,56 @@ configuration.
    `bootstrap/cache` is therefore a writable mount (emptyDir in the
    chart), not image state.
 
+   *Amended 2026-10-12 (0.24.0 performance release, spec §4c/§6): first, a
+   finding — this decision had never been in force in the cluster. The
+   chart set `command:` on every role and on both hook Jobs, and a
+   Kubernetes `command:` replaces the image ENTRYPOINT, so
+   `docker/entrypoint.sh` never ran there: dev pods reported every cache
+   "NOT CACHED" and each `php artisan` boot took 1.2–1.9 s, a cost the
+   scheduler paid per spawned command. Compose and the CI smoke step
+   override only CMD, so they did run it and hid the gap. Chart 0.24.0
+   passes the role as `args:`; the migrate Job, which must export the
+   direct database host before `config:cache` freezes it, calls the
+   entrypoint explicitly after the export.*
+
+   *Second, what moved to image build. `event:cache` (the listener map is
+   code: module discovery is off and there is no `app/Listeners`) is built
+   into `/opt/konventix-cache/events.php`, root-owned, read through
+   `APP_EVENTS_CACHE`. `view:cache` is built into
+   `/opt/konventix-cache/views` as a **seed**, not as the compiled path:
+   `view.compiled` must stay writable, because `Blade::render()` (messaging
+   templates) and Livewire compile into it at runtime, so the entrypoint
+   copies the seed into the empty compiled path with its timestamps
+   (`cp -p`) and Blade takes the copies as fresh — they are keyed by the
+   source's absolute path, the same in the build and the pod.*
+
+   *Third, what stays at start, and why: `config:cache`, as decided above,
+   and `route:cache`, which looked environment-independent and is not.
+   Livewire v4 (pulled in by Pulse) registers its update route as
+   `livewire-<sha256 of APP_KEY>` and chooses `livewire.js` or
+   `livewire.min.js` by `APP_DEBUG`, and the Horizon and Pulse paths come
+   from the deployment (`HORIZON_PATH`/`PULSE_PATH`); a route cache built
+   against the build's throwaway key would break Pulse. Since nothing
+   built the caches in the cluster before, `config:cache` now runs there
+   for the first time: anything that reads `env()` outside `config/` would
+   read null (checked 2026-10-12: nothing in `app/`, `app-modules/`,
+   `routes/` or `bootstrap/` does; `konventix:install` reads its password
+   with `getenv()` by design).*
+
+   *Rollback for one release: `KONVENTIX_RUNTIME_CACHES=true` makes the
+   entrypoint unset `APP_EVENTS_CACHE` (in the shell that then `exec`s the
+   role, so the role inherits that), skip the seed and run all four
+   commands into the writable paths — the pre-0.24.0 behaviour. The same
+   release pins `dunglas/frankenphp` to an exact tag and digest, and gives
+   Caddy two directives without a Caddyfile of our own:
+   `config/octane.php` `caddy.env.CADDY_SERVER_EXTRA_DIRECTIVES`, which
+   Octane spreads last over its stub's environment and the stub
+   interpolates inside its `route` block before `php_server`. They answer
+   404 to any `.php` under `/storage/` (#257) and send
+   `Cache-Control: public, max-age=31536000, immutable` for existing files
+   under `/build/assets/` — the hashed Vite output, not the unhashed
+   `/build/manifest.json`.*
+
 3. **`konventix:migrate` also syncs permissions.** Platform's TODO says
    `permissions:sync` must run on every deploy and nothing automates it;
    folding it into the migrate command — after the migration step, behind
