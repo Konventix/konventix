@@ -626,7 +626,7 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (class) (label_replace(rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\"}[5m]), \"class\", \"$1xx\", \"status\", \"(.)..\"))",
+          "expr": "sum by (class) (label_replace(rate(konventix_http_requests_total{job=\"$release\", namespace=\"$namespace\"}[5m]), \"class\", \"${1}xx\", \"status\", \"(.)..\"))",
           "legendFormat": "{{class}}",
           "range": true
         }

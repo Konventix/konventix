@@ -147,4 +147,14 @@ interface WaitingRoomStore
      * has (or the record has since expired/been forgotten).
      */
     public function lastAdmissionAt(string $brandId): ?CarbonImmutable;
+
+    /**
+     * Forgets everything the store holds for one brand — the queue, every
+     * ticket, the user mappings, both cap counters and the last admission
+     * stamp — and returns how many entries went. Other brands are left
+     * alone. Only the load test's reset between tiers calls this
+     * (`konventix:load-test reset`, 0.24.0 Task 13): a live brand's
+     * queue is never thrown away.
+     */
+    public function forgetBrand(string $brandId): int;
 }

@@ -1,0 +1,24 @@
+{
+    "quota": {
+        "capacity": 2000,
+        "consumed": 969,
+        "held": 969,
+        "waitlisted": 0,
+        "oversold": false,
+        "drift": false
+    },
+    "stock": {
+        "capacity": 2000,
+        "consumed": 969,
+        "held": 969,
+        "oversold": false,
+        "drift": false
+    },
+    "orders": {
+        "pending": 957
+    },
+    "payments": {
+        "bank_transfer": 957
+    },
+    "oversold": false
+}

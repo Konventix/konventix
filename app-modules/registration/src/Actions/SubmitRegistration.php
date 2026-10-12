@@ -24,6 +24,7 @@ use Konventix\Registration\Events\RegistrationConsentGiven;
 use Konventix\Registration\Events\RegistrationEntryConditionAsserted;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Events\WaitlistEntryConverted;
+use Konventix\Registration\Exceptions\QuotaExhaustedException;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EntryConditionAssertion;
 use Konventix\Registration\Models\InvitationToken;
@@ -112,7 +113,6 @@ final class SubmitRegistration
             // (the hold — D-REG-12); consuming again would double-book.
             if ($fromWaitlist === null) {
                 $this->guardQuantity($registrationType, $quantity);
-                $this->consumeQuotas($registrationType, $quantity);
             }
 
             $registration = Registration::create([
@@ -233,6 +233,16 @@ final class SubmitRegistration
                 $registration = $this->confirmRegistration->handle($registration);
             }
 
+            // Last on purpose (#454): the conditional UPDATE takes the
+            // quota row lock, and it is held until the commit just below —
+            // so it must not cover the order, listeners and confirmation
+            // above. A refusal throws out of the closure (nothing here
+            // catches it) and rolls the whole submission back. A waitlist
+            // conversion consumed at offer time and skips this.
+            if ($fromWaitlist === null) {
+                $this->consumeQuotasAtomically($registrationType, $quantity);
+            }
+
             return $registration;
         });
     }
@@ -342,14 +352,15 @@ final class SubmitRegistration
      * `guardBillingParty()` uses — the number input is right there and the
      * buyer can act on either message.
      *
-     * The capacity check deliberately does **not** cover the sold-out case.
-     * A quota with nothing left falls through to `consumeQuotas()`, whose
-     * `QuotaExhaustedException` the controller turns into a waitlist entry
-     * (D-REG-12) — telling someone "only 0 left" instead of queueing them
-     * would drop the one thing the module offers a sold-out sale. The
-     * quotas are read under the same lock `consumeQuotas()` takes a moment
-     * later, inside the caller's transaction, so the number named here is
-     * the number that is then consumed against.
+     * A quota with nothing left is thrown as `QuotaExhaustedException` right
+     * here — the cheap early exit the controller turns into a waitlist entry
+     * (D-REG-12), so a sold-out rush does not run the whole tail only to roll
+     * back. It is not a form error: "only 0 left" would drop the one thing the
+     * module offers a sold-out sale.
+     *
+     * This is a plain read, no lock (#454): the number is best-effort. The
+     * conditional UPDATE in `consumeQuotasAtomically()`, run last, is the
+     * arbiter and refuses what a concurrent buyer took in the meantime.
      */
     private function guardQuantity(RegistrationType $registrationType, int $quantity): void
     {
@@ -361,21 +372,15 @@ final class SubmitRegistration
             ]);
         }
 
-        if ($quantity === 1) {
-            return;
+        $quotas = $registrationType->quotas()->get();
+
+        $exhausted = $quotas->first(fn (Quota $quota): bool => $quota->remaining() === 0);
+
+        if ($exhausted !== null) {
+            throw QuotaExhaustedException::forQuota($exhausted);
         }
 
-        $remaining = $registrationType->quotas()
-            ->lockForUpdate()
-            ->get()
-            ->map(fn (Quota $quota): int => $quota->remaining())
-            ->min();
-
-        if ($remaining !== null && $remaining > 0 && $remaining < $quantity) {
-            throw ValidationException::withMessages([
-                'quantity' => __('Only :remaining left.', ['remaining' => $remaining]),
-            ]);
-        }
+        $this->guardRemainingFor($quotas, $quantity);
     }
 
     /**

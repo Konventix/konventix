@@ -45,17 +45,27 @@ use Konventix\Registration\Models\WaitlistEntry;
 /**
  * Every statement one closure executed, in order.
  *
+ * @param  list<array{sql: string, bindings: list<mixed>}>|null  $entries  filled with the statements and their bindings
  * @return list<string>
  */
-function quotaLockQueryLog(Closure $work): array
+function quotaLockQueryLog(Closure $work, ?array &$entries = null): array
 {
     $statements = [];
+    $entries = [];
 
-    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+    $recording = true;
+
+    DB::listen(function (QueryExecuted $query) use (&$statements, &$entries, &$recording): void {
+        if (! $recording) {
+            return;
+        }
+
         $statements[] = strtolower($query->sql);
+        $entries[] = ['sql' => strtolower($query->sql), 'bindings' => $query->bindings];
     });
 
     $work();
+    $recording = false;
 
     return $statements;
 }
@@ -75,6 +85,35 @@ function quotaLockStatements(array $statements): array
         static fn (string $sql): bool => str_starts_with($sql, 'select "quotas"')
             && str_contains($sql, 'for update'),
     ));
+}
+
+/**
+ * The quota ids the quota UPDATEs of a log touched, in execution order. The
+ * id is the first binding after `updated_at` (`consumed` is a raw
+ * expression), so it is the one ULID-shaped binding of the statement.
+ *
+ * @param  list<array{sql: string, bindings: list<mixed>}>  $entries
+ * @return list<string>
+ */
+function quotaUpdateIds(array $entries): array
+{
+    $ids = [];
+
+    foreach ($entries as $entry) {
+        if (! str_starts_with($entry['sql'], 'update "quotas"')) {
+            continue;
+        }
+
+        foreach ($entry['bindings'] as $binding) {
+            if (is_string($binding) && preg_match('/^[0-9a-z]{26}$/i', $binding) === 1 && ! str_contains($binding, '-')) {
+                $ids[] = $binding;
+
+                break;
+            }
+        }
+    }
+
+    return $ids;
 }
 
 function quotaLockSubmission(): SubmitRegistrationData
@@ -120,16 +159,21 @@ it('locks the quotas in key order when a registration is submitted and again whe
 
     $submitted = quotaLockQueryLog(function () use ($type, &$registration): void {
         $registration = app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), quotaLockSubmission());
-    });
+    }, $submittedEntries);
 
     $cancelled = quotaLockQueryLog(function () use (&$registration): void {
         app(CancelRegistration::class)->handle($registration, (string) Str::ulid(), 'registrant-withdrew');
     });
 
-    expect(quotaLockStatements($submitted))->not->toBeEmpty()
-        ->and(quotaLockStatements($cancelled))->not->toBeEmpty();
+    // Submit (#454): no locking read of the quotas at all; the conditional
+    // UPDATEs run in `quotas.id` order. Cancel still locks, in key order.
+    expect(quotaLockStatements($submitted))->toBeEmpty()
+        ->and(quotaLockStatements($cancelled))->not->toBeEmpty()
+        ->and(quotaUpdateIds($submittedEntries))->toBe(
+            collect([$first->id, $second->id])->sort()->values()->all(),
+        );
 
-    foreach ([...quotaLockStatements($submitted), ...quotaLockStatements($cancelled)] as $sql) {
+    foreach (quotaLockStatements($cancelled) as $sql) {
         expect($sql)->toContain('order by "quotas"."id"');
     }
 
