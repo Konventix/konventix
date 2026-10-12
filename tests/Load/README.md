@@ -121,6 +121,9 @@ $K exec deploy/konventix-web -- php artisan konventix:load-test reset --brand=lo
 $K exec deploy/konventix-web -- php artisan konventix:load-test report --brand=loadtest   # all zero
 
 # 2. Render (prints YAML, applies nothing; shards start START_DELAY=120 s after rendering).
+#    The public address does not hairpin from inside the cluster: pin the host
+#    to the public ingress controller's ClusterIP (same ingress, same TLS).
+export INGRESS_IP=$(kubectl --context local -n ingress-public get svc ingress-nginx-public-controller -o jsonpath='{.spec.clusterIP}')
 tests/Load/k8s/render.sh "$TIER" > /tmp/loadtest-$TIER.yaml
 
 # 3. GO (operator only): apply and watch.

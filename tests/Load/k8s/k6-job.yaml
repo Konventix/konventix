@@ -39,6 +39,11 @@ spec:
       labels: *labels
     spec:
       restartPolicy: Never
+      # The public host's LoadBalancer address does not hairpin from inside
+      # the cluster (dial timeout, 2026-10-12); INGRESS_IP pins the host to
+      # ingress-nginx-public's ClusterIP, so requests still pass the same
+      # ingress, TLS certificate and Host routing.
+      hostAliases: __HOST_ALIASES__
       securityContext:
         runAsNonRoot: true
         runAsUser: 12345 # the image's own k6 user

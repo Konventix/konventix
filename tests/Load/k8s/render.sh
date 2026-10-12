@@ -9,6 +9,9 @@
 #   BASE_URL EVENT_SLUG EVENT_ID TYPE_ID PRODUCT_SLUG USER_COUNT
 # Optional:
 #   RAMP_UP (1m)  HOLD (20m)  START_DELAY seconds from render to start (120)
+#   INGRESS_IP  pin BASE_URL's host to this address in the shards (on dev:
+#               kubectl -n ingress-public get svc ingress-nginx-public-controller
+#               -o jsonpath='{.spec.clusterIP}')
 set -eu
 
 usage() {
@@ -55,7 +58,16 @@ seconds() {
 # summary, plus ten minutes of slack.
 DEADLINE=$(( START_DELAY + $(seconds "$RAMP_UP") + $(seconds "$HOLD") + 30 + 60 + 600 ))
 
-if [ "$(( SHARDS * ((TARGET_VUS + SHARDS - 1) / SHARDS) ))" -gt "$USER_COUNT" ]; then
+# INGRESS_IP (optional): the address BASE_URL's host resolves to inside the
+# shards, e.g. ingress-nginx-public's ClusterIP. Empty keeps cluster DNS.
+HOST=$(echo "$BASE_URL" | sed -e 's|^[a-z]*://||' -e 's|[:/].*$||')
+if [ -n "${INGRESS_IP:-}" ]; then
+    HOST_ALIASES="[{ip: \"$INGRESS_IP\", hostnames: [\"$HOST\"]}]"
+else
+    HOST_ALIASES="[]"
+fi
+
+if [ "$(( SHARDS *((TARGET_VUS + SHARDS - 1) / SHARDS) ))" -gt "$USER_COUNT" ]; then
     echo "USER_COUNT $USER_COUNT is too small for $TARGET_VUS VUs over $SHARDS shard(s)" >&2
     exit 64
 fi
@@ -89,4 +101,5 @@ sed \
     -e "s|__USER_COUNT__|$USER_COUNT|g" \
     -e "s|__RAMP_UP__|$RAMP_UP|g" \
     -e "s|__HOLD__|$HOLD|g" \
+    -e "s|__HOST_ALIASES__|$HOST_ALIASES|g" \
     "$here/k6-job.yaml"
