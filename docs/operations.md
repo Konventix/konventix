@@ -22,6 +22,25 @@ the `http.request` record with route, status and duration, every record
 the request wrote, and the `queue.job` records of the jobs it dispatched,
 in time order.
 
+## Retrying a Stripe refund
+
+A Stripe refund carries an idempotency key derived from its parameters
+(0.24.0, `SdkStripeApi::refundIdempotencyKey()`): the payment, the amount and
+the refund's sequence number, which is the count of reversals already
+recorded against the payment. The key is therefore the same for every retry
+of one refund until a reversal is recorded. That is the point: pressing
+refund again after a timeout that recorded nothing gets Stripe's first refund
+back instead of sending the money twice.
+
+Stripe keeps a key's result for 24 hours and replays it, errors included.
+After a definitive refusal (Stripe declined the refund, rather than the
+request never arriving), pressing refund again with the same amount returns
+the same error without asking Stripe afresh, even once the cause is fixed.
+Either wait 24 hours, or refund a different amount (for instance in two
+parts), which makes a new key. A timeout or a network failure is not
+replayed this way: Stripe stores no result for a request it never finished,
+so the retry is a real one.
+
 ## Slow queries
 
 Three log records, all off by default and switched on per deployment

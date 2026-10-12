@@ -100,6 +100,12 @@
       bypasses (`input()` would read the page from it), a refill that
       answers 5xx keeps the stale entry and serves it (`X-Page-Cache:
       stale`), and `fillLock()` goes through `CacheOutage`.
+- [ ] Throttled routes still answer 500 while the cache instance is down:
+      `cache.limiter` sits on the evictable instance, and `RateLimiter`
+      does not go through `CacheOutage`, so every `throttle:` route (login
+      included) fails during an outage while brand pages fail open. Either
+      a fail-open limiter (count nothing while the breaker is open) or the
+      limiter on the persistent instance; decide before the next load test.
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.
