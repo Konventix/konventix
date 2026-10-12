@@ -34,6 +34,9 @@ it('serves a news entry with comments within its query budget', function (): voi
     $manyQueries = queryBudgetQueries(fn () => $this->get($many)->assertOk());
 
     // measured 2026-10-12; lower is fine, higher fails (14 before Task 6).
-    expect(count($manyQueries))->toBeLessThanOrEqual(12)
+    // +1 over the local count: the parallel CI suite counts one query more on
+    // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
+    // a failure lists the queries.
+    expect(count($manyQueries))->toBeLessThanOrEqual(13, implode("\n", $manyQueries))
         ->and(count($manyQueries))->toBe(count($fewQueries));
 });
