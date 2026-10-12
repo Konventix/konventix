@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Platform\Caching;
 
 use Closure;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -25,9 +27,12 @@ use Illuminate\Support\Facades\Cache;
  * of `null` is never stored (`remember()` treats it as a miss), so a reader
  * whose answer may be "nothing" wraps it.
  *
- * Bound scoped and stateless: no in-process memo outlives the request on an
- * Octane worker, and none lives inside it either — a bump from another
- * process is seen by the very next read.
+ * Bound scoped (PlatformServiceProvider), so the one piece of state it keeps
+ * — each brand's version, memoised for the rest of the request — never
+ * outlives the request on an Octane worker. A warm request reads each
+ * version key once instead of once per cached reader; a bump from another
+ * process is seen by the next request, and a bump in this one updates the
+ * memo, so the request that wrote sees its own write.
  */
 final class BrandCache
 {
@@ -39,14 +44,47 @@ final class BrandCache
     private const int VERSION_TTL_SECONDS = 31_536_000;
 
     /**
+     * "Start the generation if the key is gone, then increment", as one
+     * step: between a separate read and INCR an LRU pass could drop the key,
+     * and INCR would restart it at 1 — a number an earlier generation may
+     * have used, whose entries may still be cached.
+     */
+    private const string BUMP_SCRIPT = <<<'LUA'
+        if redis.call('exists', KEYS[1]) == 0 then
+            redis.call('set', KEYS[1], ARGV[1], 'EX', ARGV[2])
+        end
+        return redis.call('incr', KEYS[1])
+        LUA;
+
+    /** @var array<string, int> this request's versions, by brand id */
+    private array $versions = [];
+
+    /**
      * @template TValue
      *
      * @param  Closure(): TValue  $callback
+     * @param  int|Closure(TValue): int  $ttlSeconds  a closure picks the TTL from the computed value
      * @return TValue
      */
-    public function remember(int|string $brandId, string $key, Closure $callback, int $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
+    public function remember(int|string $brandId, string $key, Closure $callback, int|Closure $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
     {
-        return $this->store()->remember($this->key((string) $brandId, $key), $ttlSeconds, $callback);
+        $store = $this->store();
+        $cacheKey = $this->key((string) $brandId, $key);
+
+        if ($ttlSeconds instanceof Closure) {
+            $value = $store->get($cacheKey);
+
+            if ($value !== null) {
+                return $value;
+            }
+
+            $value = $callback();
+            $store->put($cacheKey, $value, $ttlSeconds($value));
+
+            return $value;
+        }
+
+        return $store->remember($cacheKey, $ttlSeconds, $callback);
     }
 
     /**
@@ -56,20 +94,44 @@ final class BrandCache
      * @template TValue
      *
      * @param  Closure(): TValue  $callback
+     * @param  int|Closure(TValue): int  $ttlSeconds  a closure picks the TTL from the computed value
      * @return TValue
      */
-    public function rememberGlobal(string $key, Closure $callback, int $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
+    public function rememberGlobal(string $key, Closure $callback, int|Closure $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
     {
         return $this->remember(self::GLOBAL, $key, $callback, $ttlSeconds);
     }
 
     public function bump(int|string $brandId): void
     {
-        // Ensure the key exists first: incrementing a missing key starts it
-        // at 1, a number a previous generation may already have used.
-        $this->version($brandId);
+        $brandId = (string) $brandId;
+        $store = $this->store();
+        $versionKey = $this->versionKey($brandId);
+        $backend = $store->getStore();
 
-        $this->store()->increment($this->versionKey((string) $brandId));
+        if ($backend instanceof RedisStore) {
+            $connection = $backend->connection();
+            $arguments = [$backend->getPrefix().$versionKey, $this->freshGeneration(), self::VERSION_TTL_SECONDS];
+
+            // phpredis takes `eval(script, args, numKeys)`; Laravel's
+            // connection wraps it in the Predis order, as `RedisStore::add()`
+            // relies on.
+            $version = $connection instanceof PhpRedisConnection
+                ? $connection->eval(self::BUMP_SCRIPT, 1, ...$arguments)
+                : $connection->command('eval', [self::BUMP_SCRIPT, 1, ...$arguments]);
+        } else {
+            // Stores without scripting (the suite's array store) cannot lose
+            // a key to eviction between the two calls.
+            unset($this->versions[$brandId]);
+            $this->version($brandId);
+            $version = $store->increment($versionKey);
+        }
+
+        if (is_numeric($version)) {
+            $this->versions[$brandId] = (int) $version;
+        } else {
+            unset($this->versions[$brandId]);
+        }
     }
 
     public function bumpGlobal(): void
@@ -82,21 +144,34 @@ final class BrandCache
      * by the instance's LRU eviction — starts a fresh generation from the
      * clock in microseconds rather than from 0: an evicted version must never
      * fall back to a number whose entries may still be cached. `add` keeps
-     * two racing requests on one value; the re-read takes the winner's.
+     * two racing requests on one value; the re-read takes the winner's, and
+     * if the key is gone again by then this request keeps its own candidate —
+     * never 0.
      */
     public function version(int|string $brandId): int
     {
-        $store = $this->store();
-        $versionKey = $this->versionKey((string) $brandId);
-        $version = $store->get($versionKey);
+        $brandId = (string) $brandId;
 
-        if ($version !== null) {
-            return (int) $version;
+        if (isset($this->versions[$brandId])) {
+            return $this->versions[$brandId];
         }
 
-        $store->add($versionKey, (int) floor(microtime(true) * 1_000_000), self::VERSION_TTL_SECONDS);
+        $store = $this->store();
+        $versionKey = $this->versionKey($brandId);
+        $version = $store->get($versionKey);
 
-        return (int) $store->get($versionKey, 0);
+        if ($version === null) {
+            $candidate = $this->freshGeneration();
+            $store->add($versionKey, $candidate, self::VERSION_TTL_SECONDS);
+            $version = $store->get($versionKey) ?? $candidate;
+        }
+
+        return $this->versions[$brandId] = (int) $version;
+    }
+
+    private function freshGeneration(): int
+    {
+        return (int) floor(microtime(true) * 1_000_000);
     }
 
     /**
@@ -105,7 +180,7 @@ final class BrandCache
      */
     private function key(string $brandId, string $key): string
     {
-        $release = (string) config('app.version', 'dev');
+        $release = (string) (config('app.version') ?: 'dev');
 
         return "brand-cache:{$brandId}:v{$this->version($brandId)}:{$release}:{$key}";
     }

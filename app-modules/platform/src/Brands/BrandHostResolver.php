@@ -21,9 +21,19 @@ use Konventix\Platform\Models\Operator;
  * operator `admin_host` write bumps that version (`InvalidateBrandCache`).
  * The cached value is `['id' => ?string]` — never the model, and never a
  * bare `null`, which the cache would not keep.
+ *
+ * A miss is cached too, but only for `MISS_TTL_SECONDS`: the Host header is
+ * the client's to choose and nothing in the application bounds it (no
+ * `TrustHosts` — every brand domain is a valid host, ADR-0001), so a scan
+ * of made-up hosts would otherwise fill the evictable instance with ten-
+ * minute entries and push out the ones every real request needs.
  */
 final class BrandHostResolver
 {
+    private const int MISS_TTL_SECONDS = 30;
+
+    private const int HIT_TTL_SECONDS = 600;
+
     public function __construct(private readonly BrandCache $cache) {}
 
     public function operatorForHost(string $host): ?Operator
@@ -53,7 +63,11 @@ final class BrandHostResolver
     private function idFor(string $key, Closure $lookup): ?string
     {
         /** @var array{id: string|null} $cached */
-        $cached = $this->cache->rememberGlobal($key, fn (): array => ['id' => $lookup()]);
+        $cached = $this->cache->rememberGlobal(
+            $key,
+            fn (): array => ['id' => $lookup()],
+            static fn (array $value): int => $value['id'] === null ? self::MISS_TTL_SECONDS : self::HIT_TTL_SECONDS,
+        );
 
         return $cached['id'];
     }

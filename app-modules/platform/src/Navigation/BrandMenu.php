@@ -11,6 +11,7 @@ use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Enums\PageVisibility;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
+use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Pages\PageAccess;
 
 /**
@@ -44,14 +45,14 @@ final class BrandMenu
      */
     public function forViewer(Brand $brand, ?string $viewerId): array
     {
+        $brandId = (string) $brand->getKey();
+
         /** @var array<int, CachedEntry> $entries */
         $entries = $this->cache->remember(
-            $brand->getKey(),
+            $brandId,
             'menu:'.app()->getLocale(),
-            fn (): array => $this->entries(),
+            fn (): array => $this->entries($brandId),
         );
-
-        $brandId = (string) $brand->getKey();
 
         return array_values(array_filter(array_map(
             fn (array $entry): ?BrandMenuEntryData => $this->entry($entry, $brandId, $viewerId),
@@ -62,14 +63,17 @@ final class BrandMenu
     /**
      * Every row of the brand's menu as plain arrays, roots in display order
      * with their children under them — one eager query for the rows and
-     * their pages.
+     * their pages. Read for the brand the cache key names, not the ambient
+     * `BrandContext`: the two agree on a brand request, but a caller asking
+     * for another brand must not cache the current one's menu under it.
      *
      * @return array<int, CachedEntry>
      */
-    private function entries(): array
+    private function entries(string $brandId): array
     {
-        $items = BrandMenuItem::query()
-            ->with('page')
+        $items = BrandMenuItem::withoutBrandScope()
+            ->forBrand($brandId)
+            ->with(['page' => static fn ($query) => $query->withoutGlobalScope(BrandScope::class)->forBrand($brandId)])
             ->inDisplayOrder()
             ->get();
 

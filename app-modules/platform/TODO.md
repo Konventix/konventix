@@ -17,6 +17,18 @@
       Pennant's events and bumps after commit; the three wholesale-replace
       Actions bump explicitly. A warm guest `/` went from 12 queries to 4
       (`GuestRequestQueryBudgetTest`).
+- [x] Review fixes on the above: a deleted logo bumps the brands that wore
+      it (wearers captured while `deleting`, the FKs null on delete);
+      `UpdateBrand` bumps the host map for its query-builder domain delete;
+      `bump()` is one Lua step on Redis so an eviction between read and
+      INCR cannot restart the version at 1; host misses live 30 s, not
+      10 min; the menu is read for the brand the key names; and each
+      version is memoised per request (warm guest `/`: 18 brand-store
+      reads to 11, version keys 9 to 2).
+- [ ] The version memo lives as long as the scoped instance: a long-running
+      console command (a seeder, `themes:backfill`) sees its own bumps but
+      not another process's until it ends. Harmless for today's commands,
+      which read nothing they did not write.
 - [ ] Follow-up to the above: the 4 left are the brand by id, its operator
       (`$brand->operator` from the locale and date-format readers), the
       shop entry's "any published product?" check (Commerce, ADR-0080) and

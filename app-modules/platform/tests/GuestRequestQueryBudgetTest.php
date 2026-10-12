@@ -2,24 +2,31 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\Events\CacheHit;
+use Illuminate\Cache\Events\CacheMissed;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\StaticPage;
 use Laravel\Pennant\Feature;
 
 /**
  * What a guest GET `/` costs once the per-brand data cache is warm (0.24.0,
- * spec §4a/§7): a brand with a menu, a footer link, a footer column and a
- * theme, so every cached reader has something to read.
+ * spec §4a/§7): a brand with a logo, a menu, a footer link, a footer column
+ * and a theme, so every cached reader has something to read.
  */
 function guestBudgetBrand(Brand $brand): void
 {
     Storage::fake('media');
     themeBrandOffering($brand, 'Budget catalogue');
+
+    $logo = MediaItem::factory()->create(['brand_id' => $brand->getKey(), 'alt_text' => 'Budget mark']);
+    $brand->forceFill(['logo_media_id' => $logo->getKey()])->save();
 
     $page = StaticPage::factory()->published()->make(['slug' => 'about', 'title' => 'About']);
     $page->brand_id = $brand->getKey();
@@ -83,7 +90,39 @@ it('serves a warm guest home within its query budget', function (): void {
         ->not->toContain('footer_columns')
         ->not->toContain('"themes"')
         ->not->toContain('brand_domains')
-        ->not->toContain('"features"');
+        ->not->toContain('"features"')
+        ->not->toContain('media_items')
+        ->not->toContain('theme_fonts')
+        ->not->toContain('brand_storage_settings')
+        ->not->toContain('admin_host');
+});
+
+it('reads each brand-cache version key once per warm request', function (): void {
+    $brand = $this->withBrand();
+    guestBudgetBrand($brand);
+    guestBudgetRequest($this);
+
+    $versionReads = 0;
+    $cacheReads = 0;
+    Event::listen([CacheHit::class, CacheMissed::class], function (CacheHit|CacheMissed $event) use (&$versionReads, &$cacheReads): void {
+        if ($event->storeName !== 'brand-budget') {
+            return;
+        }
+
+        $cacheReads++;
+
+        if (str_starts_with($event->key, 'brand-cache:v:')) {
+            $versionReads++;
+        }
+    });
+
+    guestBudgetRequest($this);
+
+    // Measured 2026-10-12: a warm guest `/` read the brand store 18 times
+    // before the per-request version memo, 9 of them version keys (one per
+    // cached read); with it 11, the global and the brand version once each.
+    expect($versionReads)->toBe(2)
+        ->and($cacheReads)->toBeLessThanOrEqual(11);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {

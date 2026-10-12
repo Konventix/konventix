@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Actions\UpdateBrand;
 use Konventix\Platform\Actions\UpdateBrandMenu;
 use Konventix\Platform\Actions\UpdateFooterColumns;
 use Konventix\Platform\Actions\UpdateFooterLinks;
@@ -14,6 +16,7 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\FooterColumnsData;
 use Konventix\Platform\Data\FooterLinksData;
+use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Enums\PageVisibility;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
@@ -22,6 +25,7 @@ use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Navigation\BrandMenu;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Laravel\Pennant\Feature;
@@ -194,4 +198,96 @@ it('does not bump when a write rolls back', function (): void {
     }
 
     expect(app(BrandCache::class)->version($brand->getKey()))->toBe($version);
+});
+
+it('drops a deleted logo from the cached identity on the next request', function (): void {
+    Storage::fake('media');
+    $brand = $this->withBrand();
+    $logo = MediaItem::factory()->create(['brand_id' => $brand->getKey(), 'alt_text' => 'Doomed mark']);
+    $brand->forceFill(['logo_media_id' => $logo->getKey()])->save();
+
+    expect(brandCacheProps($this)['brand']['logoAlt'])->toBe('Doomed mark');
+
+    // The logo FKs null on delete, so by `deleted` the brand no longer
+    // names the item: the wearers are captured while `deleting`.
+    $logo->delete();
+
+    expect($brand->refresh()->logo_media_id)->toBeNull()
+        ->and(brandCacheProps($this)['brand']['logoAlt'])->not->toBe('Doomed mark');
+});
+
+it('stops resolving a host removed through UpdateBrand', function (): void {
+    $brand = $this->withBrand();
+    $brand->domains()->create(['host' => 'leaving.test', 'is_primary' => false]);
+    $hosts = app(BrandHostResolver::class);
+    expect($hosts->brandForHost('leaving.test')?->getKey())->toBe($brand->getKey());
+
+    $kept = $brand->domains()->where('host', '!=', 'leaving.test')->pluck('host')->all();
+    app(UpdateBrand::class)->handle($brand, new UpdateBrandData(
+        name: $brand->name,
+        slug: $brand->slug,
+        currency: $brand->currency,
+        hosts: $kept,
+    ));
+
+    app()->forgetScopedInstances();
+    expect(app(BrandHostResolver::class)->brandForHost('leaving.test'))->toBeNull();
+});
+
+it('shows a catalogue theme edit and a new default theme on the next request', function (): void {
+    Storage::fake('media');
+    $brand = $this->withBrand();
+    [$own, [$catalogue]] = themeBrandOffering($brand, 'Before');
+
+    $selection = brandCacheProps($this)['themeSelection'];
+    expect(array_column($selection['options'], 'name'))->toContain('Before')
+        ->and($selection['defaultThemeId'])->toBe((string) $own->getKey());
+
+    $catalogue->update(['name' => 'After']);
+    expect(array_column(brandCacheProps($this)['themeSelection']['options'], 'name'))->toContain('After')->not->toContain('Before');
+
+    $brand->refresh()->forceFill(['default_theme_id' => $catalogue->getKey()])->save();
+    expect(brandCacheProps($this)['themeSelection']['defaultThemeId'])->toBe((string) $catalogue->getKey());
+});
+
+it('reads the menu of the brand it is asked for, not the ambient one', function (): void {
+    $brand = $this->withBrand();
+    brandCacheMenuPage($brand, 'mine');
+
+    $other = Brand::factory()->create(['operator_id' => $brand->operator_id]);
+    brandCacheMenuPage($other, 'theirs');
+
+    // The ambient brand stays `$brand`; ask for the other one.
+    $labels = array_map(
+        fn ($entry): string => $entry->label,
+        app(BrandMenu::class)->forViewer($other, null),
+    );
+
+    expect($labels)->toBe(['Theirs']);
+});
+
+it('keeps an unknown host for seconds, not minutes', function (): void {
+    $brand = $this->withBrand();
+    $hosts = app(BrandHostResolver::class);
+    expect($hosts->brandForHost('scanned.test'))->toBeNull();
+
+    // A write no observer sees, so only the miss's own TTL can end it.
+    DB::table('brand_domains')->insert([
+        'id' => (string) Str::ulid(),
+        'brand_id' => $brand->getKey(),
+        'host' => 'scanned.test',
+        'is_primary' => false,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect($hosts->brandForHost('scanned.test'))->toBeNull();
+
+    $this->travel(31)->seconds();
+    expect($hosts->brandForHost('scanned.test')?->getKey())->toBe($brand->getKey());
+
+    // A hit lives for the full TTL.
+    DB::table('brand_domains')->where('host', 'scanned.test')->delete();
+    $this->travel(5)->minutes();
+    expect($hosts->brandForHost('scanned.test')?->getKey())->toBe($brand->getKey());
 });

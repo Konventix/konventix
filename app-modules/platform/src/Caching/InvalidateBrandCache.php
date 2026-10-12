@@ -23,6 +23,7 @@ use Laravel\Pennant\Events\FeatureDeleted;
 use Laravel\Pennant\Events\FeaturesPurged;
 use Laravel\Pennant\Events\FeatureUpdated;
 use Laravel\Pennant\Events\FeatureUpdatedForAllScopes;
+use WeakMap;
 
 /**
  * Which writes move `BrandCache`'s versions (0.24.0 §4a), in one place.
@@ -50,18 +51,46 @@ use Laravel\Pennant\Events\FeatureUpdatedForAllScopes;
  * | Theme                          | the brand theme's brand; every brand for a catalogue theme |
  * | ThemeFont                      | every brand (heading font samples)            |
  * | BrandStorageSetting            | the brand (identity media URLs, CSP origins)  |
- * | MediaItem                      | every brand wearing it as a logo or favicon   |
+ * | MediaItem                      | every brand wearing it as a logo or favicon — captured while `deleting`, because the logo FKs null on delete |
  * | Pennant feature write          | the scoped brand; every brand for a global one |
  */
 final class InvalidateBrandCache
 {
+    /**
+     * The brands wearing a media item, read while it is `deleting`: by
+     * `deleted` the logo and favicon FKs are already nulled (`nullOnDelete`),
+     * so a lookup then finds no wearer to bump. Static because the
+     * dispatcher builds a fresh observer for every event; weak so an item
+     * whose delete never finished takes its entry with it.
+     *
+     * @var WeakMap<MediaItem, list<string>>|null
+     */
+    private static ?WeakMap $wearersBeingDeleted = null;
+
     public function saved(Model $model): void
     {
         $this->invalidate($model);
     }
 
+    public function deleting(Model $model): void
+    {
+        if ($model instanceof MediaItem) {
+            self::$wearersBeingDeleted ??= new WeakMap;
+            self::$wearersBeingDeleted[$model] = $this->brandsWearing((string) $model->getKey());
+        }
+    }
+
     public function deleted(Model $model): void
     {
+        if ($model instanceof MediaItem) {
+            $wearers = self::$wearersBeingDeleted[$model] ?? [];
+            unset(self::$wearersBeingDeleted[$model]);
+
+            $this->bumpAfterCommit($wearers);
+
+            return;
+        }
+
         $this->invalidate($model);
     }
 
@@ -177,6 +206,15 @@ final class InvalidateBrandCache
     public function brandChanged(string $brandId): void
     {
         $this->bumpAfterCommit([$brandId]);
+    }
+
+    /**
+     * For an Action that deleted brand domains with a query-builder delete
+     * (UpdateBrand): the host map is global.
+     */
+    public function hostsChanged(): void
+    {
+        $this->bumpAfterCommit([], global: true);
     }
 
     /**
