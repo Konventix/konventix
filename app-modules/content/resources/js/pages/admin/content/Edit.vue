@@ -153,7 +153,9 @@ const mailWaveCounts = computed<{ label: string; count: number }[]>(() => {
         { label: trans('Failed'), count: wave.failed },
         { label: trans('Suppressed'), count: wave.suppressed },
         { label: trans('Skipped'), count: wave.skipped },
-        { label: trans('Withheld'), count: wave.withheld },
+        ...(wave.withheld > 0
+            ? [{ label: trans('Withheld'), count: wave.withheld }]
+            : []),
     ];
 });
 

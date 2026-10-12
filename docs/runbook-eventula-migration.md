@@ -758,6 +758,11 @@ durch:
 - **Karte „E-Mail"** auf der Ankündigung: Gesendet, Eingereiht,
   Zurückgehalten, Fehlgeschlagen, Gesperrt, Übersprungen, dazu
   „Voraussichtlich fertig um …" (rechnet mit dem Bulk-Anteil).
+  **Zurückgehalten** ist der Wellen-Hold: die Mail geht noch raus.
+  **Nicht zugestellt (Allowlist)** erscheint nur, wenn die Allowlist
+  (Dev/Staging) die Mail abfängt: sie geht nie raus. Die Kachel fehlt, solange
+  sie 0 zeigt; in Produktion bleibt sie leer. Dieselben beiden Stati stehen
+  im Nachrichtenprotokoll-Filter.
 - **„Im Nachrichtenprotokoll öffnen"** führt ins Message-Log, gefiltert auf
   `correlation=entry:<id>` (braucht `messaging.view-message-log`).
 - **Übersprungen** sind die Platzhalter-Adressen (`@pending.invalid`, #293):

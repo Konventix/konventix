@@ -17,6 +17,7 @@ it('counts what this brand queued and suppressed since the cutoff', function ():
     MessageRecord::factory()->create(['status' => MessageStatus::Queued]);
     MessageRecord::factory()->sent()->create();
     MessageRecord::factory()->held()->create();
+    MessageRecord::factory()->create(['status' => MessageStatus::Withheld]);
     MessageRecord::factory()->create(['status' => MessageStatus::Suppressed, 'status_reason' => 'suppressed_import']);
     $backdated = MessageRecord::factory()->create(['status' => MessageStatus::Suppressed, 'status_reason' => 'suppressed_import']);
     MessageRecord::withoutBrandScope()->whereKey($backdated->getKey())->update(['created_at' => $since->copy()->subYear()]);
@@ -29,7 +30,7 @@ it('counts what this brand queued and suppressed since the cutoff', function ():
 
     expect(app(MessagingImportSummary::class)->key())->toBe('messages')
         ->and(app(MessagingImportSummary::class)->summarize((string) $brand->getKey(), $since->copy()->subHour()))
-        ->toBe(['queuedSince' => 3, 'suppressedImport' => 2]);
+        ->toBe(['queuedSince' => 4, 'suppressedImport' => 2]);
 });
 
 it('is tagged for the platform summary', function (): void {
