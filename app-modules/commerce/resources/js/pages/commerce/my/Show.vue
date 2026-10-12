@@ -240,9 +240,9 @@ const billingLines = computed(() => {
                 <div
                     v-for="(line, index) in props.order.lines"
                     :key="index"
-                    class="flex items-center justify-between gap-2"
+                    class="flex items-start justify-between gap-3"
                 >
-                    <span>
+                    <span class="min-w-0 break-words">
                         {{ line.quantity }}×
                         <Link
                             v-if="line.registrationUrl ?? line.productUrl"
@@ -255,7 +255,7 @@ const billingLines = computed(() => {
                         </Link>
                         <span v-else>{{ line.label }}</span>
                     </span>
-                    <span>{{
+                    <span class="shrink-0 tabular-nums">{{
                         formatMoney(
                             line.listGross ?? line.lineGross,
                             props.order.currency,
@@ -264,10 +264,10 @@ const billingLines = computed(() => {
                 </div>
                 <template v-if="props.order.coupons.length > 0">
                     <div
-                        class="mt-2 flex items-center justify-between border-t border-border pt-2"
+                        class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2"
                     >
                         <span>{{ $t('Subtotal') }}</span>
-                        <span>{{
+                        <span class="shrink-0 tabular-nums">{{
                             formatMoney(
                                 props.order.subtotalGross ??
                                     props.order.totalGross,
@@ -278,12 +278,12 @@ const billingLines = computed(() => {
                     <div
                         v-for="coupon in props.order.coupons"
                         :key="coupon.code"
-                        class="flex items-center justify-between text-text-muted"
+                        class="flex items-baseline justify-between gap-3 text-text-muted"
                     >
-                        <span>{{
+                        <span class="min-w-0 break-all">{{
                             $t('Discount (:code)', { code: coupon.code })
                         }}</span>
-                        <span>{{
+                        <span class="shrink-0 tabular-nums">{{
                             '−' +
                             formatMoney(
                                 coupon.discountGross,
@@ -293,22 +293,20 @@ const billingLines = computed(() => {
                     </div>
                 </template>
                 <div
-                    class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
+                    class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold"
                 >
                     <span>{{ $t('Total') }}</span>
-                    <span
-                        >{{
-                            formatMoney(
-                                props.order.totalGross,
-                                props.order.currency,
-                            )
-                        }}
-                        {{
-                            taxNote('gross', props.order.smallBusinessScheme)
-                        }}</span
-                    >
+                    <span class="shrink-0 tabular-nums">{{
+                        formatMoney(
+                            props.order.totalGross,
+                            props.order.currency,
+                        )
+                    }}</span>
                 </div>
-                <p class="text-xs text-text-muted">
+                <p class="text-right text-xs text-text-muted">
+                    {{ taxNote('gross', props.order.smallBusinessScheme) }}
+                </p>
+                <p class="text-right text-xs text-text-muted">
                     {{
                         $t(':net net, includes :tax tax', {
                             net: formatMoney(

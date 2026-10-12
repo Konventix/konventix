@@ -57,6 +57,7 @@ it('counts a wave\'s mail rows by status and ignores other channels and other wa
     mailWaveRow($brand, [...$wave, 'status' => MessageStatus::Held, 'hold_until' => '2026-09-22 20:00:00']);
     mailWaveRow($brand, [...$wave, 'status' => MessageStatus::Skipped, 'status_reason' => 'undeliverable_address']);
     mailWaveRow($brand, [...$wave, 'status' => MessageStatus::Suppressed, 'status_reason' => 'preferences']);
+    mailWaveRow($brand, [...$wave, 'status' => MessageStatus::Withheld, 'status_reason' => 'mail_allowlist']);
 
     // Not counted: the same wave's in-app rows, another wave, the test send.
     mailWaveRow($brand, ['correlation_key' => 'entry:A', 'channel' => Channel::InApp, 'status' => MessageStatus::Sent]);
@@ -66,14 +67,15 @@ it('counts a wave\'s mail rows by status and ignores other channels and other wa
 
     $summary = app(SummariseMailWave::class)->handle($brand->getKey(), 'entry:A', $now);
 
-    // 3 + 1 + 2 + 1 + 1 = 8 mail rows under entry:A.
+    // 3 + 1 + 2 + 1 + 1 + 1 = 9 mail rows under entry:A.
     expect($summary->sent)->toBe(3)
         ->and($summary->failed)->toBe(1)
         ->and($summary->held)->toBe(2)
         ->and($summary->skipped)->toBe(1)
         ->and($summary->suppressed)->toBe(1)
+        ->and($summary->withheld)->toBe(1)
         ->and($summary->queued)->toBe(0)
-        ->and($summary->total)->toBe(8)
+        ->and($summary->total)->toBe(9)
         // Two pending fit into the current hour (estimate: 19:10), but the
         // digest hold only opens at 23:00 — the later of the two wins.
         ->and($summary->expectedDoneAt)->toBe('2026-09-22T23:00:00+00:00');

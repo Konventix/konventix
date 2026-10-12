@@ -74,7 +74,7 @@ const props = defineProps<{
                     />
 
                     <div class="flex items-start justify-between gap-2">
-                        <span class="font-medium text-text">
+                        <span class="min-w-0 font-medium break-words text-text">
                             {{ product.name }}
                         </span>
                         <span

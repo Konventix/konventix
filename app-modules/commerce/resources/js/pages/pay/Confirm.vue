@@ -151,9 +151,9 @@ function pay(): void {
                 <div
                     v-for="(line, index) in props.order.lines"
                     :key="index"
-                    class="flex items-center justify-between"
+                    class="flex items-start justify-between gap-3"
                 >
-                    <span>
+                    <span class="min-w-0 break-words">
                         {{ line.quantity }}×
                         <Link
                             v-if="line.registrationUrl ?? line.productUrl"
@@ -166,27 +166,25 @@ function pay(): void {
                         </Link>
                         <template v-else>{{ line.label }}</template>
                     </span>
-                    <span>{{
+                    <span class="shrink-0 tabular-nums">{{
                         formatMoney(line.lineGross, props.order.currency)
                     }}</span>
                 </div>
                 <div
-                    class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
+                    class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold"
                 >
                     <span>{{ $t('Total') }}</span>
-                    <span
-                        >{{
-                            formatMoney(
-                                props.order.totalGross,
-                                props.order.currency,
-                            )
-                        }}
-                        {{
-                            taxNote('gross', props.order.smallBusinessScheme)
-                        }}</span
-                    >
+                    <span class="shrink-0 tabular-nums">{{
+                        formatMoney(
+                            props.order.totalGross,
+                            props.order.currency,
+                        )
+                    }}</span>
                 </div>
-                <p class="text-xs text-text-muted">
+                <p class="text-right text-xs text-text-muted">
+                    {{ taxNote('gross', props.order.smallBusinessScheme) }}
+                </p>
+                <p class="text-right text-xs text-text-muted">
                     {{
                         $t('includes :amount tax', {
                             amount: formatMoney(

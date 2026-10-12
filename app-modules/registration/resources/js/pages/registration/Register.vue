@@ -252,7 +252,7 @@ const consentRequired = props.consentSlots.some(
                     </p>
 
                     <div
-                        class="flex items-center gap-4 border-t border-border pt-4"
+                        class="flex flex-wrap items-center gap-4 border-t border-border pt-4"
                     >
                         <Button
                             :disabled="

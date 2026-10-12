@@ -114,13 +114,13 @@ function teamHref(teamId: string): string {
                     <Link
                         v-if="side.teamId"
                         :href="teamHref(side.teamId)"
-                        class="underline-offset-4 hover:underline"
+                        class="min-w-0 break-words underline-offset-4 hover:underline"
                         >{{ sideName(side) }}</Link
                     >
-                    <span v-else class="text-text-muted">{{
+                    <span v-else class="min-w-0 break-words text-text-muted">{{
                         sideName(side)
                     }}</span>
-                    <span>
+                    <span class="shrink-0 tabular-nums">
                         {{ side.score ?? '–' }}
                         <span v-if="side.winner" class="sr-only"
                             >({{ $t('Winner') }})</span

@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Konventix\Messaging\Channels\ChannelMap;
+use Konventix\Messaging\Channels\DeliveryWithheld;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
@@ -30,7 +31,8 @@ use Throwable;
  * job's bookkeeping: a successful send marks the row `sent` and emits
  * `MessageDelivered`; every failed attempt records the error and emits
  * `MessageFailed` with `willRetry`, and the final failure marks the row
- * `failed` in `failed()`.
+ * `failed` in `failed()`. A mail the off-production guard withheld
+ * (`DeliveryWithheld`) is marked `withheld` instead, with nothing sent.
  *
  * Bodies land on the log row only for template keys flagged `logBodies`
  * (D-MSG-07 hybrid) — the render this job already produced, so the record
@@ -70,6 +72,10 @@ final class SendQueuedMessage implements ShouldQueue
         try {
             $channels->driverFor(Channel::from($this->message->channel))
                 ->send($this->message, $rendered);
+        } catch (DeliveryWithheld) {
+            $this->recordWithheld();
+
+            return;
         } catch (Throwable $failure) {
             $this->recordAttemptFailure($failure);
 
@@ -114,6 +120,19 @@ final class SendQueuedMessage implements ShouldQueue
             'status' => MessageStatus::Failed,
             'failed_at' => now(),
             'last_error' => mb_substr($exception?->getMessage() ?? 'unknown', 0, 500),
+        ])->save();
+    }
+
+    /**
+     * The mail guard dropped the recipient (#226): the row says so instead of
+     * `sent`, with no `sent_at`, no quota use and no `MessageDelivered`.
+     */
+    private function recordWithheld(): void
+    {
+        $this->record()?->forceFill([
+            'status' => MessageStatus::Withheld,
+            'status_reason' => DeliveryWithheld::REASON,
+            'attempts' => $this->attempts(),
         ])->save();
     }
 

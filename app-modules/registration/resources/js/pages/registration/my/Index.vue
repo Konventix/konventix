@@ -140,14 +140,14 @@ const paymentTone: Record<string, string> = {
                     <Link
                         v-if="registration.eventSlug"
                         :href="showEvent(registration.eventSlug).url"
-                        class="font-medium text-text hover:text-accent"
+                        class="font-medium break-words text-text hover:text-accent"
                     >
                         {{ registration.eventName }}
                     </Link>
-                    <span v-else class="font-medium text-text">
+                    <span v-else class="font-medium break-words text-text">
                         {{ registration.eventName }}
                     </span>
-                    <span class="text-sm text-text-muted">
+                    <span class="text-sm break-words text-text-muted">
                         {{ registration.typeName
                         }}<template v-if="registration.organizationName">
                             — {{ registration.organizationName }}
@@ -178,7 +178,7 @@ const paymentTone: Record<string, string> = {
 
                 <Link
                     :href="showRegistration(registration.id).url"
-                    class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
+                    class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                 >
                     {{ $t('Details') }}
                     <ChevronRight

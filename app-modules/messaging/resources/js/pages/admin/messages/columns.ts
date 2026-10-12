@@ -10,10 +10,10 @@ export type MessageRow = Konventix.Messaging.Data.MessageLogRowData;
 
 /**
  * Status badge tone, one arm per `MessageStatus` case. `queued`/`held` share
- * the "still on its way" tone; `suppressed` and `skipped` read as muted
- * rather than as an error, since they are deliberate refusals (preferences,
- * the suppression list, or an address that can never receive mail, #354),
- * not failures.
+ * the "still on its way" tone; `suppressed`, `skipped` and `withheld` read
+ * as muted rather than as an error, since they are deliberate refusals
+ * (preferences, the suppression list, an address that can never receive
+ * mail, #354, or the off-production allowlist, #226), not failures.
  */
 const statusVariants: Record<string, BadgeVariants['variant']> = {
     sent: 'secondary',
@@ -22,6 +22,7 @@ const statusVariants: Record<string, BadgeVariants['variant']> = {
     held: 'default',
     suppressed: 'outline',
     skipped: 'outline',
+    withheld: 'outline',
 };
 
 /**

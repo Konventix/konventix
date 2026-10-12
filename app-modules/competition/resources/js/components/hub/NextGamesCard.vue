@@ -162,11 +162,12 @@ function opponentLabel(game: Konventix.Competition.Data.NextGameData): string {
                     "
                 >
                     <span class="flex items-start justify-between gap-2">
-                        <span class="font-medium text-text">
+                        <span class="min-w-0 font-medium break-words text-text">
                             {{ game.competitionName }}
                         </span>
                         <Badge
                             v-if="game.nudge"
+                            class="shrink-0"
                             :variant="
                                 game.nudge === 'disputed'
                                     ? 'destructive'

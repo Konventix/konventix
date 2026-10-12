@@ -63,6 +63,24 @@ it('refuses to edit or delete a pause Agenda owns', function (): void {
         ->and(fn () => app(DeletePause::class)->handle($pause))->toThrow(BoardWriteRefusedException::class);
 });
 
+it('words the board refusals as catalog lines without ids (#375)', function (): void {
+    $messages = [
+        BoardWriteRefusedException::eventOver()->getMessage(),
+        BoardWriteRefusedException::agendaOwnsPause()->getMessage(),
+        BoardWriteRefusedException::calledTooRecently(1)->getMessage(),
+        BoardWriteRefusedException::calledTooRecently(4)->getMessage(),
+    ];
+
+    foreach ($messages as $message) {
+        expect($message)->not->toMatch('/[0-9A-HJKMNP-TV-Z]{26}/');
+    }
+
+    app()->setLocale('de');
+
+    expect(BoardWriteRefusedException::eventOver()->getMessage())->toBe('Diese Veranstaltung ist vorbei; ihre Pausen lassen sich nicht mehr ändern.')
+        ->and(BoardWriteRefusedException::calledTooRecently(4)->getMessage())->toContain('4 Minuten');
+});
+
 it('refuses a pause for an event that is over', function (): void {
     $brand = $this->withBrand();
     $eventId = competitionPublicEvent($brand->getKey());

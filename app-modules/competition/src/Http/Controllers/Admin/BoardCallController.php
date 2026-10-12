@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Actions\CallToPlay;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Exceptions\BoardWriteRefusedException;
+use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Stage;
@@ -29,7 +31,15 @@ final class BoardCallController
 
         $roundKey = $request->validate(['roundKey' => ['nullable', 'string', 'regex:/^[a-z_]*\|\d+$/']])['roundKey'] ?? null;
 
-        $addressed = $this->attempt(fn (): int => $call->handle($model, $roundKey, $this->actorId($request)));
+        $addressed = $this->attempt(function () use ($call, $model, $roundKey, $request): int {
+            try {
+                return $call->handle($model, $roundKey, $this->actorId($request));
+            } catch (CompetitionLifecycleException) {
+                // The exception text names the competition by id, for the log;
+                // the desk gets a catalog line instead (#375).
+                throw BoardWriteRefusedException::callClosed();
+            }
+        });
 
         return $this->done(trans_choice('{0} Nobody to call.|{1} :count person asked to play.|[2,*] :count people asked to play.', $addressed));
     }

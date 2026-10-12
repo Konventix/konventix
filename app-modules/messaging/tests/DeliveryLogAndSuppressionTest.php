@@ -208,3 +208,35 @@ it('refuses a suppression bound to both or neither key', function (): void {
     expect(fn () => app(AddSuppression::class)->handle($brand->id, Channel::Mail, 'a@b.test', 'some-ulid', 'x'))
         ->toThrow(InvalidArgumentException::class);
 });
+
+it('logs a mail the allowlist withheld as withheld, and one it let through as sent (#226)', function (): void {
+    $this->withBrand();
+    deliveryLogRegisterTemplate();
+
+    config([
+        'app.env' => 'staging',
+        'mail.guard.tag_subjects' => false,
+        'mail.guard.allowlist' => 'someone-else@example.test',
+    ]);
+    Event::fake([MessageDelivered::class]);
+
+    [$withheld] = deliveryLogSend();
+
+    $record = MessageRecord::withoutBrandScope()->findOrFail($withheld->messageId);
+
+    expect($record->status)->toBe(MessageStatus::Withheld)
+        ->and($record->status_reason)->toBe('mail_allowlist')
+        ->and($record->sent_at)->toBeNull()
+        ->and($record->attempts)->toBe(1);
+    Event::assertNotDispatched(MessageDelivered::class);
+
+    config(['mail.guard.allowlist' => 'erika@example.test']);
+
+    [$sent] = deliveryLogSend();
+
+    $record = MessageRecord::withoutBrandScope()->findOrFail($sent->messageId);
+
+    expect($record->status)->toBe(MessageStatus::Sent)
+        ->and($record->sent_at)->not->toBeNull();
+    Event::assertDispatched(MessageDelivered::class);
+});

@@ -2774,6 +2774,7 @@ declare namespace Konventix {
                 readonly failed: number;
                 readonly suppressed: number;
                 readonly skipped: number;
+                readonly withheld: number;
                 readonly total: number;
                 readonly expectedDoneAt: string | null;
             };
@@ -2883,7 +2884,8 @@ declare namespace Konventix {
                 | 'sent'
                 | 'failed'
                 | 'suppressed'
-                | 'skipped';
+                | 'skipped'
+                | 'withheld';
             export type Permission =
                 | 'messaging.view-message-log'
                 | 'messaging.view-message-content'

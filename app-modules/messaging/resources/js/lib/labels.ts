@@ -17,6 +17,7 @@ export function messageStatusLabel(status: string): string {
         failed: trans('Failed'),
         suppressed: trans('Suppressed'),
         skipped: trans('Skipped'),
+        withheld: trans('Withheld'),
     };
 
     return labels[status] ?? status;
@@ -32,6 +33,7 @@ export function messageStatusReasonLabel(reason: string): string {
         suppressed_import: trans('Suppressed by an import'),
         preferences: trans('Opted out'),
         suppression_list: trans('On the suppression list'),
+        mail_allowlist: trans('Not on the mail allowlist'),
     };
 
     return labels[reason] ?? reason;

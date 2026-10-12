@@ -161,10 +161,10 @@ function remove(coupon: CartCoupon): void {
                     class="flex items-center justify-between gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-3 text-sm"
                 >
                     <span class="flex min-w-0 flex-col">
-                        <span class="font-medium text-text">{{
+                        <span class="font-medium break-words text-text">{{
                             coupon.name
                         }}</span>
-                        <span class="text-text-muted">
+                        <span class="break-words text-text-muted">
                             {{ coupon.summary }}
                             <template v-if="coupon.validUntil">
                                 ·
@@ -180,6 +180,7 @@ function remove(coupon: CartCoupon): void {
                         type="button"
                         size="sm"
                         variant="outline"
+                        class="shrink-0"
                         :disabled="busy !== null"
                         :aria-label="$t('Apply :code', { code: coupon.code })"
                         @click="apply(coupon.code)"

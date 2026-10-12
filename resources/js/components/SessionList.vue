@@ -32,8 +32,8 @@ defineProps<{
                 :key="session.id"
                 class="flex items-center justify-between gap-4 p-4"
             >
-                <div class="space-y-0.5">
-                    <div class="flex items-center gap-2">
+                <div class="min-w-0 flex-1 space-y-0.5 break-words">
+                    <div class="flex flex-wrap items-center gap-2">
                         <span
                             class="text-sm font-medium"
                             :title="session.userAgent ?? undefined"
@@ -67,6 +67,7 @@ defineProps<{
 
                 <Form
                     v-if="!session.isCurrentDevice"
+                    class="shrink-0"
                     v-bind="sessionRoutes.destroy.form(session.id)"
                     :options="{ preserveScroll: true }"
                 >

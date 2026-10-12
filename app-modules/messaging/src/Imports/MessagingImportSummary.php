@@ -23,7 +23,7 @@ final class MessagingImportSummary implements ImportSummaryContributor
         $base = MessageRecord::withoutBrandScope()->where('brand_id', $brandId);
 
         return [
-            'queuedSince' => (clone $base)->where('created_at', '>=', $since)->whereIn('status', ['queued', 'held', 'sent'])->count(),
+            'queuedSince' => (clone $base)->where('created_at', '>=', $since)->whereIn('status', ['queued', 'held', 'sent', 'withheld'])->count(),
             // Import rows carry backdated timestamps, so no time filter: every
             // message an import suppressed counts, whenever it was stamped.
             'suppressedImport' => (clone $base)->where('status_reason', 'suppressed_import')->count(),

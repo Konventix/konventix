@@ -106,10 +106,12 @@ function submit(): void {
                 class="flex flex-col gap-3 rounded-surfaces-panel edge-surfaces border-border p-4"
             >
                 <div class="flex items-baseline justify-between gap-4">
-                    <h2 class="text-lg font-medium">{{ version.name }}</h2>
+                    <h2 class="min-w-0 text-lg font-medium break-words">
+                        {{ version.name }}
+                    </h2>
                     <Link
                         :href="showPolicy(version.slug).url"
-                        class="text-xs text-text-muted underline hover:text-text"
+                        class="shrink-0 text-xs text-text-muted underline hover:text-text"
                         target="_blank"
                     >
                         {{ $t('Open in a new tab') }}

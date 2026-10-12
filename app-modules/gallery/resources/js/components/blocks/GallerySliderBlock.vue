@@ -285,7 +285,7 @@ function onFocusout(event: FocusEvent): void {
                     v-for="index in visibleDots"
                     :key="index"
                     type="button"
-                    class="flex size-6 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    class="flex size-8 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     :aria-label="label(index)"
                     :aria-current="index === active ? 'true' : undefined"
                     @click="go(index)"

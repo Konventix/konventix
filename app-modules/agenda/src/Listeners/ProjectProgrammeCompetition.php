@@ -121,6 +121,13 @@ final class ProjectProgrammeCompetition
     {
         $row = $this->find($event->brandId, $event->competitionId);
 
+        // Before the early return: an unpublished competition has no row, yet
+        // its old programme's selection must go with the move, or the editor
+        // shows it as withdrawn for good once it is republished.
+        if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
+            $this->forgetSelection($event->brandId, $event->competitionId, $event->previousEventId);
+        }
+
         if ($row === null) {
             return;
         }
@@ -130,14 +137,6 @@ final class ProjectProgrammeCompetition
             'name' => $event->name,
             'slug' => $event->slug,
         ])->save();
-
-        if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
-            CompetitionEntry::withoutBrandScope()
-                ->where('brand_id', $event->brandId)
-                ->where('competition_id', $event->competitionId)
-                ->where('event_id', $event->previousEventId)
-                ->delete();
-        }
     }
 
     /**
@@ -248,6 +247,8 @@ final class ProjectProgrammeCompetition
         $row = $this->find($brandId, $competitionId)
             ?? new ProgrammeCompetition(['competition_id' => $competitionId]);
 
+        $previousEventId = $row->exists ? $row->event_id : null;
+
         $row->forceFill([
             'brand_id' => $brandId,
             'event_id' => $eventId,
@@ -256,6 +257,24 @@ final class ProjectProgrammeCompetition
             'starts_at' => self::instant($startsAt),
             'state' => $state,
         ])->save();
+
+        // A move the lifecycle never told us about (made before #332, or its
+        // event lost) reaches the row through the backfill: the old event's
+        // selection goes exactly as `handleDetailsChanged` removes it, or
+        // that programme's editor keeps showing it as "Unpublished in
+        // Competition" long after the repair (#337 M2).
+        if ($previousEventId !== null && $previousEventId !== $eventId) {
+            $this->forgetSelection($brandId, $competitionId, $previousEventId);
+        }
+    }
+
+    private function forgetSelection(string $brandId, string $competitionId, string $eventId): void
+    {
+        CompetitionEntry::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('competition_id', $competitionId)
+            ->where('event_id', $eventId)
+            ->delete();
     }
 
     /**

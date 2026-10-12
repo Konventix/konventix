@@ -92,6 +92,18 @@ it('refuses a second call for the same round inside fifteen minutes, not after',
     $this->travelTo('2026-11-20 20:14:00');
     expect(fn () => app(CallToPlay::class)->handle($stage, '|1', null))->toThrow(BoardWriteRefusedException::class);
 
+    // Shown to the desk (#375): a catalog line with the minutes left, no id.
+    $refusal = null;
+
+    try {
+        app(CallToPlay::class)->handle($stage, '|1', null);
+    } catch (BoardWriteRefusedException $e) {
+        $refusal = $e;
+    }
+
+    expect($refusal)->toBeInstanceOf(BoardWriteRefusedException::class)
+        ->and($refusal?->getMessage())->toContain('1 minute')->not->toMatch('/[0-9A-HJKMNP-TV-Z]{26}/');
+
     // The block-wide call is its own button with its own window.
     expect(app(CallToPlay::class)->handle($stage, null, null))->toBe(4);
 

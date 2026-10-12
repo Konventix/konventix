@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Actions\UpdateStagePlan;
 use Konventix\Competition\Data\StagePlanData;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Exceptions\BoardWriteRefusedException;
+use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Stage;
@@ -30,7 +32,15 @@ final class BoardPlanController
 
         $data = StagePlanData::validateAndCreate($request->all());
 
-        $this->attempt(fn () => $update->handle($model, $data));
+        $this->attempt(function () use ($update, $model, $data): void {
+            try {
+                $update->handle($model, $data);
+            } catch (CompetitionLifecycleException) {
+                // The exception text names the competition by id, for the log;
+                // the desk gets a catalog line instead (#375).
+                throw BoardWriteRefusedException::planClosed();
+            }
+        });
 
         return $this->done(__('Plan saved.'));
     }

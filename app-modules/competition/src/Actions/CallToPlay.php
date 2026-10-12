@@ -68,7 +68,7 @@ final class CallToPlay
             if ($last !== null && $last->issued_at->greaterThan(now()->subMinutes(self::WINDOW_MINUTES))) {
                 $left = (int) ceil(self::WINDOW_MINUTES - ($last->issued_at->diffInSeconds(now(), true) / 60));
 
-                throw BoardWriteRefusedException::calledTooRecently($stage->id, max(1, $left));
+                throw BoardWriteRefusedException::calledTooRecently(max(1, $left));
             }
 
             /** @var Competition $competition */

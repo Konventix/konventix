@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { ref, useTemplateRef, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import RecoveryCodesDialog from '@/components/RecoveryCodesDialog.vue';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,7 @@ const props = defineProps<{
     confirming: boolean;
 }>();
 
+const confirmForm = useTemplateRef('confirmForm');
 const qrCodeSvg = ref<string | null>(null);
 
 // Scoped: the sign-in challenge page has a `code` field of its own.
@@ -125,7 +126,8 @@ watch(
                 v-slot="{ errors, processing }"
                 class="flex flex-col gap-2"
                 novalidate
-                @error="focusFirstInvalid()"
+                ref="confirmForm"
+                @error="focusFirstInvalid(confirmForm?.$el ?? null)"
             >
                 <Label :for="codeField.id">{{ $t('Confirmation code') }}</Label>
                 <Input

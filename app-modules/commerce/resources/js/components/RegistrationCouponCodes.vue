@@ -180,7 +180,7 @@ async function applyTyped(): Promise<void> {
                 >
                     <span class="flex min-w-0 flex-col">
                         <span class="truncate text-text">{{ offer.name }}</span>
-                        <span class="text-xs text-text-muted">
+                        <span class="text-xs break-words text-text-muted">
                             {{ offer.summary }}
                             <template v-if="offer.validUntil">
                                 ·
@@ -196,6 +196,7 @@ async function applyTyped(): Promise<void> {
                         type="button"
                         size="sm"
                         variant="outline"
+                        class="shrink-0"
                         :disabled="processing || codes.includes(offer.code)"
                         @click="apply(offer.code)"
                     >

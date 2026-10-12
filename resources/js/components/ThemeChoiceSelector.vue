@@ -9,7 +9,7 @@
  */
 import { router, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { applyThemeSelection } from '@/lib/brandTheme';
@@ -43,6 +43,7 @@ const field = useFormField('themeId', {
     hint: true,
 });
 const error = ref<string | undefined>(undefined);
+const root = useTemplateRef<HTMLElement>('root');
 const saving = ref(false);
 
 const queue = ref<SaveQueue>(idleSaves);
@@ -88,17 +89,17 @@ function send(value: SaveValue): void {
                     errors.themeId ??
                         trans('The choice could not be saved. Try again.'),
                 );
-                void focusFirstInvalid();
+                void focusFirstInvalid(root.value);
             },
             onNetworkError: () => {
                 fail(trans('The choice did not reach the server. Try again.'));
-                void focusFirstInvalid();
+                void focusFirstInvalid(root.value);
 
                 return false;
             },
             onHttpException: () => {
                 fail(trans('The choice could not be saved. Try again.'));
-                void focusFirstInvalid();
+                void focusFirstInvalid(root.value);
 
                 return false;
             },
@@ -177,6 +178,7 @@ onMounted(() => {
 <template>
     <section
         v-if="options.length > 1"
+        ref="root"
         aria-labelledby="theme-choice-heading"
         class="space-y-3"
     >

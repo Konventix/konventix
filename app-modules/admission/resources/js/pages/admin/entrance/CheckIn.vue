@@ -359,7 +359,7 @@ const pagination = computed(() => ({
                 data-test="scan-form"
                 @submit.prevent="handleCode(scanValue)"
             >
-                <div class="grid min-w-64 flex-1 gap-2">
+                <div class="grid min-w-0 grow basis-64 gap-2">
                     <Label :for="SCAN_FIELD">{{ $t('Scan a ticket') }}</Label>
                     <Input
                         :id="SCAN_FIELD"

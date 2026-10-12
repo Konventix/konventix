@@ -290,7 +290,7 @@ function open(notification: { id: string; url: string | null }): void {
                     <button
                         v-if="!notification.readAt"
                         type="button"
-                        class="mt-1.5 mr-0 inline-flex size-7 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
+                        class="mt-1.5 mr-0 inline-flex size-9 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
                         :aria-label="
                             $t('Mark “:title” as read', {
                                 title: notification.title,
@@ -302,7 +302,7 @@ function open(notification: { id: string; url: string | null }): void {
                     </button>
                     <button
                         type="button"
-                        class="mt-1.5 mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
+                        class="mt-1.5 mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-surface-muted hover:text-text"
                         :aria-label="
                             $t('Archive “:title”', {
                                 title: notification.title,

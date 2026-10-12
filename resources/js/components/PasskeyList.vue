@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, router, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,6 +56,9 @@ const serverError = computed(
  */
 const nameField = useFormField('name', { scope: 'passkey' });
 
+/** The add form's own root: the page has other forms with their own refusals (#369). */
+const addForm = useTemplateRef<HTMLFormElement>('addForm');
+
 async function addPasskey(): Promise<void> {
     notice.value = null;
     busy.value = true;
@@ -89,7 +92,7 @@ async function addPasskey(): Promise<void> {
                 onSuccess: () => {
                     name.value = '';
                 },
-                onError: () => focusFirstInvalid(),
+                onError: () => focusFirstInvalid(addForm.value),
             },
         );
     } finally {
@@ -118,7 +121,7 @@ async function addPasskey(): Promise<void> {
                 :key="passkey.id"
                 class="flex items-center justify-between gap-4 p-4"
             >
-                <div class="space-y-0.5">
+                <div class="min-w-0 flex-1 space-y-0.5 break-words">
                     <p class="text-sm font-medium">
                         {{ passkey.name }}
                         <span
@@ -147,6 +150,7 @@ async function addPasskey(): Promise<void> {
                 </div>
 
                 <Form
+                    class="shrink-0"
                     v-bind="passkeyRoutes.destroy.form(passkey.id)"
                     :options="{ preserveScroll: true }"
                 >
@@ -168,6 +172,7 @@ async function addPasskey(): Promise<void> {
         </p>
 
         <form
+            ref="addForm"
             class="flex flex-col gap-2"
             data-test="add-passkey-form"
             @submit.prevent="addPasskey"
