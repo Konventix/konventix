@@ -19,7 +19,9 @@ use Throwable;
  * provider needs no change here. Outcome follows the status the handler
  * answered: 2xx accepted, 4xx rejected (bad signature, unknown payment),
  * 5xx error. An accepted webhook also stamps the provider's last-received
- * time, which is what KonventixWebhookSilence watches (#168). A throttled
+ * time, which is what KonventixWebhookSilence watches (#168) — on the
+ * persistent store, since an evicted stamp would fall back to the seed and
+ * age into a false silence alert (0.24.0 spec §3). A throttled
  * call never reaches this middleware, and `WebhookThrottle` counts it as
  * `throttled` (#178).
  */
@@ -54,7 +56,7 @@ final class RecordWebhookMetrics
             try {
                 // Best-effort stamp: Metrics already contains its own storage failures,
                 // this cache write gets the same treatment rather than breaking the request.
-                Cache::forever(CommerceMetrics::webhookReceivedKey($provider), now()->getTimestamp());
+                Cache::store((string) config('cache.persistent_store'))->forever(CommerceMetrics::webhookReceivedKey($provider), now()->getTimestamp());
             } catch (Throwable $e) {
                 report($e);
             }

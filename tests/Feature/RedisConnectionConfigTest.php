@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Redis;
+
 /**
  * The Valkey split (0.24.0, spec §3): each Redis connection may name its own
  * host, and with nothing set every connection keeps the shared one. What must
@@ -196,4 +198,46 @@ it('no longer issues a search_path SET on every postgres connect', function (): 
     $config = require base_path('config/database.php');
 
     expect($config['connections']['pgsql'])->not->toHaveKey('search_path');
+});
+
+it('gives every redis connection a connect and a read timeout of seconds, above any blocking pop', function (): void {
+    // Unset, phpredis waits default_socket_timeout (60 s) for an unreachable
+    // or stalled Valkey. Option names are the ones PhpRedisConnector reads.
+    foreach (['default', 'persistent', 'cache', 'waiting-room', 'metrics'] as $name) {
+        $connection = config("database.redis.{$name}");
+
+        expect($connection['timeout'])->toBeFloat()->toBeGreaterThan(0.0)->toBeLessThanOrEqual(5.0)
+            ->and($connection['read_timeout'])->toBeFloat()->toBeGreaterThan(0.0)->toBeLessThanOrEqual(10.0)
+            ->and($connection['read_timeout'])->toBeGreaterThanOrEqual($connection['timeout']);
+    }
+
+    // A blocking pop longer than the read timeout would fail every idle
+    // poll with "read error on connection".
+    $queue = config('queue.connections.redis');
+    expect((float) ($queue['block_for'] ?? 0))->toBeLessThan(config("database.redis.{$queue['connection']}.read_timeout"));
+
+    // The client really carries it.
+    expect(Redis::connection('cache')->client()->getOption(\Redis::OPT_READ_TIMEOUT))
+        ->toBe(config('database.redis.cache.read_timeout'));
+});
+
+it('reads the redis timeouts from the environment', function (): void {
+    $overrides = ['REDIS_CONNECT_TIMEOUT' => '1.5', 'REDIS_READ_TIMEOUT' => '7'];
+
+    foreach ($overrides as $name => $value) {
+        putenv("{$name}={$value}");
+        $_ENV[$name] = $_SERVER[$name] = $value;
+    }
+
+    try {
+        $config = require base_path('config/database.php');
+
+        expect($config['redis']['default']['timeout'])->toBe(1.5)
+            ->and($config['redis']['metrics']['read_timeout'])->toBe(7.0);
+    } finally {
+        foreach (array_keys($overrides) as $name) {
+            putenv($name);
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+    }
 });

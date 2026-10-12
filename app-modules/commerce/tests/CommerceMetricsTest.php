@@ -182,14 +182,19 @@ it('seeds the webhook last-received timestamp once and keeps a real one', functi
     config()->set('services.stripe.webhook_secret', 'whsec_configured');
     $this->withBrand();
     SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
+    config(['cache.stores.persistent-probe' => ['driver' => 'array'], 'cache.persistent_store' => 'persistent-probe']);
 
     $first = commerceMetricsScrape();
+
+    // The seed and the stamp live on the persistent store, not the evictable cache.
+    expect(Cache::store('persistent-probe')->get(CommerceMetrics::WEBHOOK_SEEDED_KEY))->not->toBeNull()
+        ->and(Cache::get(CommerceMetrics::WEBHOOK_SEEDED_KEY))->toBeNull();
 
     preg_match('/konventix_payment_webhook_last_received_timestamp_seconds\{provider="stripe"\} (\d+)/', $first, $m);
     expect($m)->toHaveCount(2);
     $seeded = (int) $m[1];
 
-    Cache::forever(CommerceMetrics::webhookReceivedKey('stripe'), 1_800_000_000);
+    Cache::store('persistent-probe')->forever(CommerceMetrics::webhookReceivedKey('stripe'), 1_800_000_000);
     $this->travel(1)->hours();
 
     $second = commerceMetricsScrape();

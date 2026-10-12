@@ -96,10 +96,13 @@ final class GameOpsGauges implements Collector
                 // Kept alive by every scrape, so it lapses only a day after the
                 // gauge stopped reporting (the HMAC was removed): re-adding one
                 // months later starts a fresh clock instead of an ancient one.
-                $seededAt = (int) (Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY) ?? now()->getTimestamp());
-                Cache::put(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY, $seededAt, now()->addDay());
+                // On the persistent store, like the middleware's stamp: an
+                // evicted key would restart the clock (0.24.0 spec §3).
+                $store = Cache::store((string) config('cache.persistent_store'));
+                $seededAt = (int) ($store->get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY) ?? now()->getTimestamp());
+                $store->put(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY, $seededAt, now()->addDay());
 
-                return [[(float) (Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY) ?? $seededAt), ['spawnpoint']]];
+                return [[(float) ($store->get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY) ?? $seededAt), ['spawnpoint']]];
             });
     }
 

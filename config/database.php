@@ -170,6 +170,16 @@ return [
             'persistent' => env('REDIS_PERSISTENT', false),
         ],
 
+        // Every connection below gives up on a connect after
+        // REDIS_CONNECT_TIMEOUT and on a reply after REDIS_READ_TIMEOUT
+        // seconds. Unset, phpredis falls back to PHP's default_socket_timeout
+        // (60 s): one unreachable Valkey then held each request, job and
+        // health check for a minute before the retry budget even started.
+        // The read timeout must stay above any blocking command on the
+        // connection: the redis queue's `block_for` is null (config/queue.php,
+        // no BLPOP — Horizon polls), nothing here subscribes, and Reverb's
+        // scaling client has its own `timeout` (config/reverb.php), so 5 s
+        // bounds a sick server without cutting off a healthy reply.
         'default' => [
             'url' => env('REDIS_URL'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
@@ -181,6 +191,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
         // The `persistent` cache store (config/cache.php): idempotency replays,
@@ -199,6 +211,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
         // The cache store (config/cache.php). The one connection that may
@@ -216,6 +230,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
         // Commerce's waiting room (ADR-0047 point 5, config/commerce.php).
@@ -236,6 +252,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
         // The Prometheus metrics registry (ObservabilityServiceProvider,
@@ -262,6 +280,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
             'options' => ['prefix' => ''],
         ],
 

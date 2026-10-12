@@ -24,6 +24,13 @@ use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
 
+beforeEach(function (): void {
+    // The webhook stamp and the silence seed live on the persistent store
+    // (0.24.0 spec §3); a store of its own here, so one written to the
+    // default cache instead shows up as a failure.
+    config(['cache.stores.persistent-probe' => ['driver' => 'array'], 'cache.persistent_store' => 'persistent-probe']);
+});
+
 /**
  * ADR-0059 for GameOps (spec §12). Counters from this module's own events,
  * the webhook middleware and Laravel's Http client events; gauges at
@@ -86,7 +93,7 @@ it('counts provider calls only for requests a GameOps driver marked', function (
 
 it('counts webhooks by source and outcome and stamps accepted Spawnpoint deliveries', function (): void {
     $this->withBrand();
-    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
+    Cache::store('persistent-probe')->forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
 
     // No signature: the receiver answers 401 (Task 19), which is `rejected`.
     $this->postJson('/api/game-ops/webhooks/spawnpoint', ['id' => 'evt-0000000000000000'])->assertUnauthorized();
@@ -96,7 +103,7 @@ it('counts webhooks by source and outcome and stamps accepted Spawnpoint deliver
     expect(gameOpsMetricsRendered())
         ->toContain('konventix_game_ops_webhooks_total{source="spawnpoint",outcome="rejected"} 1')
         ->toContain('konventix_game_ops_webhooks_total{source="tmt2",outcome="invalid"} 1')
-        ->and(Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBeNull();
+        ->and(Cache::store('persistent-probe')->get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBeNull();
 });
 
 it('reports sessions by state and unhealthy sessions for every brand, zero included', function (): void {
@@ -130,7 +137,7 @@ it('reports the Spawnpoint webhook timestamp only where a webhook secret is conf
         'base_url' => 'https://spawnpoint-api-dev.example.org',
         'secrets' => ['token_url' => 'https://idp.example/token/', 'client_id' => 'c', 'username' => 'u', 'password' => 'p', 'webhook_hmac' => 'example-secret'],
     ]);
-    Cache::forever(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY, 1_700_000_000);
+    Cache::store('persistent-probe')->forever(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY, 1_700_000_000);
 
     expect(gameOpsMetricsScrape($this))
         ->toContain('konventix_game_ops_webhook_last_received_timestamp_seconds{source="spawnpoint"} 1700000000');
@@ -150,7 +157,7 @@ it('counts an accepted Spawnpoint webhook and stamps the time the silence alert 
         'lease_id' => 'lease-d74377905d39a64b',
         'state' => DeploymentState::Allocating,
     ]);
-    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
+    Cache::store('persistent-probe')->forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
     $this->freezeTime();
 
     $raw = json_encode([
@@ -169,7 +176,9 @@ it('counts an accepted Spawnpoint webhook and stamps the time the silence alert 
 
     expect(gameOpsMetricsRendered())
         ->toContain('konventix_game_ops_webhooks_total{source="spawnpoint",outcome="accepted"} 1')
-        ->and((int) Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBe(now()->getTimestamp());
+        ->and((int) Cache::store('persistent-probe')->get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBe(now()->getTimestamp())
+        // Not on the evictable cache, where an LRU pass would fake a silence.
+        ->and(Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBeNull();
 });
 
 it('counts a refused webhook as throttled, because the metrics sit before the throttle', function (): void {
@@ -182,7 +191,7 @@ it('counts a refused webhook as throttled, because the metrics sit before the th
 
     expect(gameOpsMetricsRendered())
         ->toContain('konventix_game_ops_webhooks_total{source="spawnpoint",outcome="throttled"} 1')
-        ->and(Cache::get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBeNull();
+        ->and(Cache::store('persistent-probe')->get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY))->toBeNull();
 });
 
 it('keeps the webhook silence seed while scraped and lets it lapse a day after the gauge stopped reporting', function (): void {
@@ -192,8 +201,8 @@ it('keeps the webhook silence seed while scraped and lets it lapse a day after t
         'base_url' => 'https://spawnpoint-api-dev.example.org',
         'secrets' => ['token_url' => 'https://idp.example/token/', 'client_id' => 'c', 'username' => 'u', 'password' => 'p', 'webhook_hmac' => 'example-secret'],
     ]);
-    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
-    Cache::forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY);
+    Cache::store('persistent-probe')->forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY);
+    Cache::store('persistent-probe')->forget(GameOpsMetrics::SPAWNPOINT_WEBHOOK_SEEDED_KEY);
     $this->freezeTime();
     $seededAt = now()->getTimestamp();
     $row = fn (int $at): string => 'konventix_game_ops_webhook_last_received_timestamp_seconds{source="spawnpoint"} '.$at;

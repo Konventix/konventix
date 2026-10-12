@@ -440,7 +440,7 @@ class ObservabilityServiceProvider extends ServiceProvider
             ->name('schedule_last_heartbeat_timestamp_seconds')
             ->helpText('When health:schedule-check-heartbeat last ran.')
             ->value(function (): array {
-                $check = ScheduleCheck::new();
+                $check = self::scheduleCheck();
                 $at = cache()->store($check->getCacheStoreName())->get($check->getCacheKey());
 
                 return is_numeric($at) ? [[(float) $at, []]] : [];
@@ -677,8 +677,8 @@ class ObservabilityServiceProvider extends ServiceProvider
             DatabaseCheck::new(),
             RedisCheck::new(),
             CacheCheck::new(),
-            ScheduleCheck::new()->heartbeatMaxAgeInMinutes(5),
-            HorizonCheck::new(),
+            self::scheduleCheck(),
+            HorizonCheck::new()->useCacheStore((string) config('cache.persistent_store')),
             // ADR-0047 point 5, Task 13: the waiting room's admission tick
             // is a Horizon queue worker like any other, but "Horizon is
             // running" (the check above) does not prove THIS supervisor is
@@ -707,6 +707,19 @@ class ObservabilityServiceProvider extends ServiceProvider
         }
 
         Health::checks($checks);
+    }
+
+    /**
+     * The scheduler's heartbeat lives on the persistent store (0.24.0 spec
+     * §3), as does HorizonCheck's first-failure stamp: on the evictable cache
+     * an LRU pass would drop the heartbeat and report a running scheduler
+     * dead. The gauge above reads the same key through this same check.
+     */
+    private static function scheduleCheck(): ScheduleCheck
+    {
+        return ScheduleCheck::new()
+            ->heartbeatMaxAgeInMinutes(5)
+            ->useCacheStore((string) config('cache.persistent_store'));
     }
 
     /**

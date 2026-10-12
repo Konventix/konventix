@@ -50,7 +50,7 @@ final class RecordGameOpsWebhookMetrics
 
         if ($outcome === 'accepted' && $source === 'spawnpoint') {
             try {
-                Cache::forever(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY, now()->getTimestamp());
+                Cache::store((string) config('cache.persistent_store'))->forever(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY, now()->getTimestamp());
             } catch (Throwable $e) {
                 report($e);
             }
