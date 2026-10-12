@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
+use Konventix\Agenda\Data\CompetitionSelectionRowData;
 use Konventix\Agenda\Enums\CompetitionBlockState;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
@@ -523,4 +524,38 @@ it('replays an event move idempotently: the second delivery changes nothing and 
         ->and(CompetitionEntry::withoutBrandScope()->count())->toBe($entries)
         ->and(CompetitionEntry::withoutBrandScope()->find($stays->id))->not->toBeNull()
         ->and(ProgrammeCompetition::withoutBrandScope()->count())->toBe(2);
+});
+
+it('drops the old programme\'s selection when the backfill repairs a move nobody announced, so the editor no longer shows it as withdrawn (#337 M2)', function (): void {
+    $brand = $this->withBrand();
+    $oldEvent = (string) Str::ulid();
+    $newEvent = (string) Str::ulid();
+    $competitionId = agendaPublishedCompetition($brand, $oldEvent);
+    $otherId = agendaPublishedCompetition($brand, $oldEvent, ['slug' => 'other-cup', 'name' => 'Other Cup']);
+    $moved = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $competitionId, 'position' => 1]);
+    $stays = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $otherId, 'position' => 2]);
+
+    $repair = new CompetitionAnnounced(
+        competitionId: $competitionId,
+        eventId: $newEvent,
+        brandId: $brand->getKey(),
+        name: 'CS2 5v5',
+        slug: 'cs2-5v5',
+        status: 'published',
+        startsAt: '2026-11-21T11:00:00+01:00',
+        announced: true,
+    );
+
+    event($repair);
+    event($repair);
+
+    $oldRows = CompetitionSelectionRowData::ofRows(
+        CompetitionEntry::withoutBrandScope()->where('event_id', $oldEvent)->get(),
+        ProgrammeCompetition::withoutBrandScope()->where('event_id', $oldEvent)->get(),
+    );
+
+    expect(agendaProjectedCompetition($competitionId)?->event_id)->toBe($newEvent)
+        ->and(CompetitionEntry::withoutBrandScope()->find($moved->id))->toBeNull()
+        ->and(CompetitionEntry::withoutBrandScope()->find($stays->id))->not->toBeNull()
+        ->and(collect($oldRows)->where('withdrawn', true))->toHaveCount(0);
 });

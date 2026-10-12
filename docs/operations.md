@@ -946,7 +946,8 @@ announced tournament, or moving it to another event, emits no contract
 event (#332). The block keeps the old name, or links to the old slug and
 404s, and a tournament moved away stays in the old event's programme.
 After the repair a moved tournament leaves the old event's programme, and
-the old event's panel shows its selection as withdrawn. The repair is:
+the old event's panel no longer lists its selection (the repair deletes it, as
+the live move does). The repair is:
 
     vendor/bin/sail artisan competition:announce-competitions
     kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-competitions
