@@ -127,10 +127,12 @@ function checkout(): void {
                 <div
                     v-for="(line, index) in props.summary.lines"
                     :key="index"
-                    class="flex items-center justify-between"
+                    class="flex items-start justify-between gap-3"
                 >
-                    <span>{{ line.quantity }}× {{ line.label }}</span>
-                    <span>{{
+                    <span class="min-w-0 break-words"
+                        >{{ line.quantity }}× {{ line.label }}</span
+                    >
+                    <span class="shrink-0 tabular-nums">{{
                         formatMoney(line.lineGross, props.summary.currency)
                     }}</span>
                 </div>

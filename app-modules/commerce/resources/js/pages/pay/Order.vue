@@ -141,9 +141,9 @@ const holdUntilLabel = computed(() =>
                 <div
                     v-for="(line, index) in props.order.lines"
                     :key="index"
-                    class="flex items-center justify-between"
+                    class="flex items-start justify-between gap-3"
                 >
-                    <span>
+                    <span class="min-w-0 break-words">
                         {{ line.quantity }}×
                         <Link
                             v-if="line.registrationUrl ?? line.productUrl"
@@ -156,7 +156,7 @@ const holdUntilLabel = computed(() =>
                         </Link>
                         <template v-else>{{ line.label }}</template>
                     </span>
-                    <span>{{
+                    <span class="shrink-0 tabular-nums">{{
                         formatMoney(line.lineGross, props.order.currency)
                     }}</span>
                 </div>
