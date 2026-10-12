@@ -118,7 +118,7 @@ async function addPasskey(): Promise<void> {
                 :key="passkey.id"
                 class="flex items-center justify-between gap-4 p-4"
             >
-                <div class="space-y-0.5">
+                <div class="min-w-0 flex-1 space-y-0.5 break-words">
                     <p class="text-sm font-medium">
                         {{ passkey.name }}
                         <span
@@ -147,6 +147,7 @@ async function addPasskey(): Promise<void> {
                 </div>
 
                 <Form
+                    class="shrink-0"
                     v-bind="passkeyRoutes.destroy.form(passkey.id)"
                     :options="{ preserveScroll: true }"
                 >

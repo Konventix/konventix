@@ -736,7 +736,7 @@ function submitBanner(event: Event): void {
                             class="h-full w-full object-cover"
                         />
                     </div>
-                    <div class="flex flex-col gap-2">
+                    <div class="flex min-w-0 flex-1 flex-col gap-2">
                         <Input
                             v-bind="
                                 imageFields.avatar.inputAttrs(

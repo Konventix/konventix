@@ -137,7 +137,7 @@ async function signInWithPasskey(): Promise<void> {
             </div>
 
             <div class="grid gap-2">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <Label :for="fields.password.id">{{
                         $t('Password')
                     }}</Label>
