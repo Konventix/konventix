@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import MembershipImageController from '@/actions/Konventix/Identity/Http/Controllers/MembershipImageController';
 import ProfileController from '@/actions/Konventix/Identity/Http/Controllers/ProfileController';
 import DeleteUser from '@/components/DeleteUser.vue';
@@ -135,6 +135,12 @@ const imageFields = {
     steam: useFormField('steam', { scope: 'avatar' }),
 };
 
+// Each block owns its refusals; focus must not jump to another block's stale
+// invalid field (#369).
+const profileForm = useTemplateRef('profileForm');
+const avatarBlock = useTemplateRef<HTMLElement>('avatarBlock');
+const bannerBlock = useTemplateRef<HTMLElement>('bannerBlock');
+
 const avatarForm = useForm<{ file: File | null }>({ file: null });
 const bannerForm = useForm<{ file: File | null }>({ file: null });
 const page = usePage();
@@ -161,7 +167,7 @@ function submitAvatar(event: Event): void {
     avatarForm.post(MembershipImageController.storeAvatar().url, {
         forceFormData: true,
         preserveScroll: true,
-        onError: () => focusFirstInvalid(),
+        onError: () => focusFirstInvalid(avatarBlock.value),
         onFinish: () => {
             avatarForm.reset('file');
             input.value = '';
@@ -188,7 +194,7 @@ function submitBanner(event: Event): void {
     bannerForm.post(MembershipImageController.storeBanner().url, {
         forceFormData: true,
         preserveScroll: true,
-        onError: () => focusFirstInvalid(),
+        onError: () => focusFirstInvalid(bannerBlock.value),
         onFinish: () => {
             bannerForm.reset('file');
             input.value = '';
@@ -221,7 +227,8 @@ function submitBanner(event: Event): void {
             class="space-y-6"
             v-slot="{ errors, processing }"
             novalidate
-            @error="focusFirstInvalid()"
+            ref="profileForm"
+            @error="focusFirstInvalid(profileForm?.$el ?? null)"
         >
             <div class="grid gap-2">
                 <Label :for="fields.name.id">{{ $t('Name') }}</Label>
@@ -722,7 +729,7 @@ function submitBanner(event: Event): void {
         />
 
         <div class="grid gap-6 sm:grid-cols-2">
-            <div class="grid gap-2">
+            <div ref="avatarBlock" class="grid gap-2">
                 <Label :for="imageFields.avatar.id">{{ $t('Avatar') }}</Label>
                 <div class="flex items-center gap-4">
                     <div
@@ -792,7 +799,7 @@ function submitBanner(event: Event): void {
                 </div>
             </div>
 
-            <div class="grid gap-2">
+            <div ref="bannerBlock" class="grid gap-2">
                 <Label :for="imageFields.banner.id">{{ $t('Banner') }}</Label>
                 <div class="flex flex-col gap-2">
                     <div

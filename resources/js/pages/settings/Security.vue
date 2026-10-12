@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import { useTemplateRef } from 'vue';
 import SecurityController from '@/actions/Konventix/Identity/Http/Controllers/SecurityController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -26,6 +27,8 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+const passwordForm = useTemplateRef('passwordForm');
 
 const fields = {
     current_password: useFormField('current_password'),
@@ -81,7 +84,8 @@ defineOptions({
             class="space-y-6"
             v-slot="{ errors, processing }"
             novalidate
-            @error="focusFirstInvalid()"
+            ref="passwordForm"
+            @error="focusFirstInvalid(passwordForm?.$el ?? null)"
         >
             <div v-if="props.hasPassword" class="grid gap-2">
                 <Label :for="fields.current_password.id">{{

@@ -93,6 +93,27 @@ describe('focusFirstInvalid', () => {
         await expect(focusFirstInvalid(root)).resolves.toBe(false);
     });
 
+    it('looks only inside the root it is given, so a stale invalid field of another form keeps its focus (#369)', async () => {
+        const focused: string[] = [];
+        const formRoot = (name: string, invalid: boolean) =>
+            ({
+                querySelector: () =>
+                    invalid
+                        ? ({
+                              focus: () => focused.push(name),
+                          } as unknown as HTMLElement)
+                        : null,
+            }) as Pick<ParentNode, 'querySelector'>;
+
+        const avatar = formRoot('avatar', true);
+        const banner = formRoot('banner', false);
+
+        await expect(focusFirstInvalid(avatar)).resolves.toBe(true);
+        await expect(focusFirstInvalid(banner)).resolves.toBe(false);
+
+        expect(focused).toEqual(['avatar']);
+    });
+
     it('does nothing without a document', async () => {
         await expect(focusFirstInvalid(null)).resolves.toBe(false);
     });

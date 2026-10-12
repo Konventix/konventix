@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, router, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,6 +56,9 @@ const serverError = computed(
  */
 const nameField = useFormField('name', { scope: 'passkey' });
 
+/** The add form's own root: the page has other forms with their own refusals (#369). */
+const addForm = useTemplateRef<HTMLFormElement>('addForm');
+
 async function addPasskey(): Promise<void> {
     notice.value = null;
     busy.value = true;
@@ -89,7 +92,7 @@ async function addPasskey(): Promise<void> {
                 onSuccess: () => {
                     name.value = '';
                 },
-                onError: () => focusFirstInvalid(),
+                onError: () => focusFirstInvalid(addForm.value),
             },
         );
     } finally {
@@ -169,6 +172,7 @@ async function addPasskey(): Promise<void> {
         </p>
 
         <form
+            ref="addForm"
             class="flex flex-col gap-2"
             data-test="add-passkey-form"
             @submit.prevent="addPasskey"
