@@ -147,6 +147,13 @@ class MediaOrigins
             return null;
         }
 
+        // A deployment without APP_URL leaves the local media disk on
+        // http://localhost: outside local development that names the
+        // visitor's own machine, never the deployment.
+        if (! app()->isLocal() && in_array(strtolower($parts['host']), ['localhost', '127.0.0.1'], true)) {
+            return null;
+        }
+
         return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 }
