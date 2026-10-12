@@ -229,6 +229,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
         RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
+        // The guest page cache's session primer (0.24.0 §4b): a visitor
+        // needs one session per brand, and each call writes a session row.
+        // Per IP and generous, because an event's whole LAN may share one
+        // address; a script minting sessions is what it bounds.
+        RateLimiter::for('platform-session-start', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('platform-session-start:'.($request->ip() ?? 'unknown')));
+
         // Spec §3: per user, every interactions write route is behind `auth`.
         RateLimiter::for('interactions-comment', fn (Request $request): Limit => Limit::perMinute(10)
             ->by('interactions-comment:'.$request->user()?->getAuthIdentifier()));

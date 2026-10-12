@@ -29,7 +29,11 @@ Route::get('/pages/{slug}', [StaticPageController::class, 'show'])
 
 // A session for a guest whose page came from the guest page cache (0.24.0
 // §4b): the client asks for it before its first write without an XSRF token.
-Route::get('/session/start', SessionController::class)->name('platform.session.start');
+// Every answer is a new session row, so it has its own per-IP budget
+// (`platform-session-start`, PlatformServiceProvider::configureRateLimiting()).
+Route::get('/session/start', SessionController::class)
+    ->middleware('throttle:platform-session-start')
+    ->name('platform.session.start');
 
 // The cookie-settings dialog's one write. No auth: a guest's choice about
 // their own device is theirs to make (§ 25 TDDDG).

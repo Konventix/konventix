@@ -66,6 +66,18 @@
       guest forms (cookie settings, support request) post after the
       client's session primer (`resources/js/lib/sessionPrimer.ts` →
       `platform.session.start`) instead of answering 419.
+- [x] Guest page cache review fixes (0.24.0): the preference cookies are
+      reduced to the variants the shell renders (`appearance` light/dark/
+      system, `sidebar_state` true/false, `cookie_preferences` via
+      `CookiePreferences`) and any other value bypasses, `?page=` caps at
+      three digits, an `Authorization` header bypasses; each entry mints
+      its own random nonce and correlation placeholders; controllers opt
+      out with `GuestPageCache::doNotCache($request)` (guest-form static
+      pages, Competition's pages while they poll) instead of the old
+      `no-cache, private` heuristic, and only an explicitly set `private`
+      or `no-store` still keeps a page out; the manifest hash is memoised
+      by path, mtime and size; `platform.session.start` is behind
+      `throttle:platform-session-start` (60/min per IP).
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.

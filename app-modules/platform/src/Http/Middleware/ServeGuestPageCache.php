@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Vite;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\GuestPageCache;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 /**
  * Serves anonymous GETs of opted-in public pages from a short-lived cache
@@ -38,9 +39,6 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ServeGuestPageCache
 {
-    /** What Symfony computes for a response that set no cache header. */
-    private const string UNDECIDED_CACHE_CONTROL = 'no-cache, private';
-
     public function __construct(
         private readonly GuestPageCache $pages,
         private readonly BrandContext $brands,
@@ -68,7 +66,7 @@ final class ServeGuestPageCache
 
         // HEAD may read a stored GET, never fill one: the router has already
         // emptied a HEAD response's body by the time it gets back here.
-        if ($request->isMethod('GET') && $this->isStorable($response) && $nonce !== '' && $correlationId !== '') {
+        if ($request->isMethod('GET') && $this->isStorable($request, $response) && $nonce !== '' && $correlationId !== '') {
             foreach ($response->headers->getCookies() as $cookie) {
                 $response->headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
             }
@@ -120,26 +118,33 @@ final class ServeGuestPageCache
     }
 
     /**
-     * Only a complete 200 that nobody marked `private` or `no-store`.
-     * Symfony answers `no-cache, private` for every response that set no
-     * cache header at all, and reports only that computed value — so that
-     * exact value is "nobody decided" and stays storable, while a `private`
-     * anywhere else (`private`, `max-age=0, private`) was somebody's
-     * decision about this page.
+     * Only a complete 200 that its controller did not opt out of the cache
+     * ({@see GuestPageCache::doNotCache()}) and that nobody marked `private`
+     * or `no-store` themselves. Symfony computes `no-cache, private` for a
+     * response that set no cache header at all, and appends `private` to one
+     * that set anything without `public` — so the computed value says nothing
+     * about anybody's decision; the directives somebody actually set do.
      */
-    private function isStorable(Response $response): bool
+    private function isStorable(Request $request, Response $response): bool
     {
-        if ($response->getStatusCode() !== 200 || $response->getContent() === false) {
+        if ($response->getStatusCode() !== 200 || $response->getContent() === false || GuestPageCache::isOptedOut($request)) {
             return false;
         }
 
-        $headers = $response->headers;
+        $explicit = $this->explicitCacheControl($response->headers);
 
-        if ($headers->hasCacheControlDirective('no-store')) {
-            return false;
-        }
+        return ! array_key_exists('no-store', $explicit) && ! array_key_exists('private', $explicit);
+    }
 
-        return ! $headers->hasCacheControlDirective('private')
-            || $headers->get('Cache-Control') === self::UNDECIDED_CACHE_CONTROL;
+    /**
+     * The `Cache-Control` directives set on the response, before Symfony's
+     * computed defaults: `ResponseHeaderBag` answers every public read with
+     * the computed value and keeps the set ones in its parent's property.
+     *
+     * @return array<string, mixed>
+     */
+    private function explicitCacheControl(ResponseHeaderBag $headers): array
+    {
+        return (fn (): array => $this->cacheControl)->call($headers);
     }
 }

@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware as InertiaMiddleware;
+use Konventix\Platform\Cookies\CookiePreferences;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -28,6 +29,10 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * correlation id is replaced only inside its own JSON member, never as a
  * bare substring: a client may choose its own `X-Request-ID`, and a short
  * one matching ordinary page text must not rewrite that text for everyone.
+ * Each entry mints its own random placeholders and stores them beside the
+ * body: a fixed, public placeholder would let anyone who can put text on a
+ * page (a news body, a profile) write `nonce="<placeholder>"` into it and
+ * have every hit turn that into the request's valid nonce.
  *
  * The key is `page:{brand}:{brand version}:{release}:{asset version}:{hash}`.
  * The brand version moves on every brand bump (`BrandCache`, §4a) and on
@@ -35,30 +40,54 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * (`X-Inertia-Version`), so a deploy starts from an empty cache.
  *
  * What may vary a page for a guest is the host, the path, the paging query
- * and the three unencrypted preference cookies the shell reads. Anything else
- * a request can choose freely — other query parameters, Inertia partial
- * reloads, an outdated asset version — makes the request uncacheable
- * (`key()` answers null) instead of becoming part of the key: an LRU
- * instance shared with the brand data cache must not hold one entry per
- * random `?utm_…` value.
+ * and the three unencrypted preference cookies the shell reads — each reduced
+ * to what the shell renders from it, so the key space is a handful of
+ * variants per page. Anything else a request can choose freely — other query
+ * parameters, a preference cookie with a value the shell never writes,
+ * Inertia partial reloads, an outdated asset version, an `Authorization`
+ * header — makes the request uncacheable (`key()` answers null) instead of
+ * becoming part of the key: an LRU instance shared with the brand data cache
+ * must not hold one entry per random `?utm_…` or cookie value.
+ *
+ * A controller that knows its answer must not be shared calls
+ * {@see doNotCache()} — a page with a guest form, a live page that polls
+ * faster than the cache expires.
  */
 final class GuestPageCache
 {
-    public const string NONCE = '__KX_CSP_NONCE__';
-
-    public const string CORRELATION = '__KX_CORRELATION_ID__';
-
     public const string HEADER = 'X-Page-Cache';
+
+    /** The request attribute {@see doNotCache()} sets. */
+    public const string OPT_OUT = 'konventix.guest_page_cache.opt_out';
+
+    /** What every per-entry placeholder starts with (random tail, {@see put()}). */
+    public const string PLACEHOLDER_PREFIX = '__KX_';
 
     /**
      * Query parameters an opted-in route reads (`paginate()` and
      * `simplePaginate()` on the news and gallery indexes), with the longest
-     * value accepted. Any other parameter bypasses the cache.
+     * value accepted. Any other parameter, or a longer page number, bypasses
+     * the cache: nobody pages past 999 of a news index, and every digit more
+     * is ten times the entries one script can make.
      */
-    private const array QUERY_ALLOWLIST = ['page' => 6];
+    private const array QUERY_ALLOWLIST = ['page' => 3];
 
-    /** @var list<string> the shell's preference cookies (unencrypted, bootstrap/app.php) */
-    private const array VARY_COOKIES = ['sidebar_state', 'appearance', 'cookie_preferences'];
+    /** The values `useAppearance` writes into the `appearance` cookie. */
+    private const array APPEARANCES = ['light', 'dark', 'system'];
+
+    /** The values the sidebar writes into `sidebar_state`. */
+    private const array SIDEBAR_STATES = ['true', 'false'];
+
+    /**
+     * The asset version last computed from the build manifest, keyed by its
+     * path, mtime and size. A static on purpose: it holds the hash of a
+     * public build file, the same for every request, brand and visitor of
+     * the worker, so it cannot carry one request's data into the next under
+     * Octane; it holds one entry, and a rebuilt manifest changes the key.
+     *
+     * @var array{key: string, version: string}|null
+     */
+    private static ?array $manifestVersion = null;
 
     /**
      * Headers the outer middleware sets again on every response — the
@@ -91,10 +120,20 @@ final class GuestPageCache
      */
     public function key(Request $request, string $brandId): ?string
     {
+        if ($request->headers->has('Authorization')) {
+            return null;
+        }
+
         $query = $this->allowedQuery($request);
+        $preferences = $this->preferenceVariant($request);
+
+        if ($query === null || $preferences === null) {
+            return null;
+        }
+
         $assetVersion = $this->assetVersion($request);
 
-        if ($query === null || $this->isUncacheableInertiaVisit($request, $assetVersion)) {
+        if ($this->isUncacheableInertiaVisit($request, $assetVersion)) {
             return null;
         }
 
@@ -103,11 +142,8 @@ final class GuestPageCache
             '/'.ltrim($request->path(), '/'),
             http_build_query($query),
             $request->headers->has('X-Inertia') ? 'inertia' : 'html',
+            ...$preferences,
         ];
-
-        foreach (self::VARY_COOKIES as $cookie) {
-            $parts[] = (string) $request->cookies->get($cookie, '');
-        }
 
         $release = (string) (config('app.version') ?: 'dev');
 
@@ -122,35 +158,74 @@ final class GuestPageCache
     }
 
     /**
+     * Marks this request's answer as not for the guest page cache. The
+     * middleware reads the mark once the controller has answered; a hit
+     * never reaches a controller, so a page is marked on every miss that
+     * renders it.
+     */
+    public static function doNotCache(Request $request): void
+    {
+        $request->attributes->set(self::OPT_OUT, true);
+    }
+
+    public static function isOptedOut(Request $request): bool
+    {
+        return $request->attributes->get(self::OPT_OUT) === true;
+    }
+
+    /**
      * The asset version Inertia answers `X-Inertia-Version` with. Computed
      * the way Inertia's own middleware does (the host's
      * `HandleInertiaRequests::version()` defers to it; GuestPageCacheTest
      * pins the two together), because a module cannot import the host's
      * middleware (ArchitectureTest) and Inertia only learns the version once
-     * its middleware has run — after this one.
+     * its middleware has run — after this one. The manifest's hash is
+     * remembered while its path, mtime and size stay the same
+     * ({@see $manifestVersion}), so a request does not read and hash the
+     * whole manifest to build a key.
      */
     public function assetVersion(Request $request): string
     {
-        return (string) (new InertiaMiddleware)->version($request);
+        $manifest = public_path('build/manifest.json');
+
+        if (config('app.asset_url') || ! is_file($manifest)) {
+            return (string) (new InertiaMiddleware)->version($request);
+        }
+
+        clearstatcache(true, $manifest);
+        $memoKey = $manifest.'|'.(int) filemtime($manifest).'|'.(int) filesize($manifest);
+
+        if (self::$manifestVersion === null || self::$manifestVersion['key'] !== $memoKey) {
+            self::$manifestVersion = ['key' => $memoKey, 'version' => (string) hash_file('xxh128', $manifest)];
+        }
+
+        return self::$manifestVersion['version'];
     }
 
     /**
-     * @return array{status: int, headers: array<string, list<string|null>>, body: string}|null
+     * @return array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string}|null
      */
     public function get(string $key): ?array
     {
         $entry = $this->store()->get($key);
 
-        if (! is_array($entry) || ! is_int($entry['status'] ?? null) || ! is_string($entry['body'] ?? null) || ! is_array($entry['headers'] ?? null)) {
+        if (! is_array($entry)
+            || ! is_int($entry['status'] ?? null)
+            || ! is_string($entry['body'] ?? null)
+            || ! is_array($entry['headers'] ?? null)
+            || ! $this->isPlaceholder($entry['nonce'] ?? null)
+            || ! $this->isPlaceholder($entry['correlation'] ?? null)) {
             return null;
         }
 
-        /** @var array{status: int, headers: array<string, list<string|null>>, body: string} $entry */
+        /** @var array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string} $entry */
         return $entry;
     }
 
     public function put(string $key, SymfonyResponse $response, string $nonce, string $correlationId, int $ttlSeconds): void
     {
+        $noncePlaceholder = $this->mintPlaceholder('N');
+        $correlationPlaceholder = $this->mintPlaceholder('C');
         $headers = [];
 
         foreach ($response->headers->allPreserveCaseWithoutCookies() as $name => $values) {
@@ -159,28 +234,30 @@ final class GuestPageCache
             }
 
             $headers[(string) $name] = array_map(
-                fn (?string $value): ?string => $value === null ? null : $this->withNoncePlaceholder($value, $nonce),
+                fn (?string $value): ?string => $value === null ? null : $this->withNoncePlaceholder($value, $nonce, $noncePlaceholder),
                 array_values($values),
             );
         }
 
-        $body = $this->withNoncePlaceholder((string) $response->getContent(), $nonce);
-        $body = str_replace($this->correlationMember($correlationId), $this->correlationMember(self::CORRELATION), $body);
+        $body = $this->withNoncePlaceholder((string) $response->getContent(), $nonce, $noncePlaceholder);
+        $body = str_replace($this->correlationMember($correlationId), $this->correlationMember($correlationPlaceholder), $body);
 
         $this->store()->put($key, [
             'status' => $response->getStatusCode(),
             'headers' => $headers,
             'body' => $body,
+            'nonce' => $noncePlaceholder,
+            'correlation' => $correlationPlaceholder,
         ], $ttlSeconds);
     }
 
     /**
-     * @param  array{status: int, headers: array<string, list<string|null>>, body: string}  $entry
+     * @param  array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string}  $entry
      */
     public function restore(array $entry, string $nonce, string $correlationId): Response
     {
         $body = str_replace(
-            [self::NONCE, $this->correlationMember(self::CORRELATION)],
+            [$entry['nonce'], $this->correlationMember($entry['correlation'])],
             [$nonce, $this->correlationMember($correlationId)],
             $entry['body'],
         );
@@ -189,7 +266,7 @@ final class GuestPageCache
 
         foreach ($entry['headers'] as $name => $values) {
             $response->headers->set($name, array_map(
-                fn (?string $value): ?string => $value === null ? null : str_replace(self::NONCE, $nonce, $value),
+                fn (?string $value): ?string => $value === null ? null : str_replace($entry['nonce'], $nonce, $value),
                 $values,
             ));
         }
@@ -198,13 +275,64 @@ final class GuestPageCache
     }
 
     /**
+     * A placeholder only this entry knows: 96 random bits, letters and
+     * digits only, so it needs no escaping in an attribute, a header or JSON.
+     */
+    private function mintPlaceholder(string $kind): string
+    {
+        return self::PLACEHOLDER_PREFIX.$kind.'_'.bin2hex(random_bytes(12)).'__';
+    }
+
+    private function isPlaceholder(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/\A'.self::PLACEHOLDER_PREFIX.'[NC]_[0-9a-f]{24}__\z/', $value) === 1;
+    }
+
+    /**
      * The nonce as it appears in an attribute or a header, and with its
      * slashes escaped as `json_encode()` writes them, should it ever reach
      * the page JSON.
      */
-    private function withNoncePlaceholder(string $value, string $nonce): string
+    private function withNoncePlaceholder(string $value, string $nonce, string $placeholder): string
     {
-        return str_replace([$nonce, str_replace('/', '\/', $nonce)], self::NONCE, $value);
+        return str_replace([$nonce, str_replace('/', '\/', $nonce)], $placeholder, $value);
+    }
+
+    /**
+     * The three preference cookies reduced to what the shell renders from
+     * them (`HandleAppearance`, `HandleInertiaRequests`' `sidebarOpen` and
+     * `cookiePreferences`), or null when one of them holds a value the shell
+     * never writes — such a request bypasses the cache rather than adding a
+     * variant. An absent cookie and its default render alike and share an
+     * entry; with functional storage refused, the `appearance` cookie is
+     * ignored, as `HandleAppearance` ignores it.
+     *
+     * @return list<string>|null
+     */
+    private function preferenceVariant(Request $request): ?array
+    {
+        $cookies = $request->cookies->all();
+        $choice = $cookies[CookiePreferences::COOKIE] ?? null;
+        $appearance = $cookies['appearance'] ?? null;
+        $sidebar = $cookies['sidebar_state'] ?? null;
+
+        if (($choice !== null && ! in_array($choice, [CookiePreferences::value(true), CookiePreferences::value(false)], true))
+            || ($appearance !== null && ! in_array($appearance, self::APPEARANCES, true))
+            || ($sidebar !== null && ! in_array($sidebar, self::SIDEBAR_STATES, true))) {
+            return null;
+        }
+
+        $refused = $choice === CookiePreferences::value(false);
+
+        return [
+            match ($choice) {
+                null => 'functional:unset',
+                CookiePreferences::value(true) => 'functional:granted',
+                default => 'functional:refused',
+            },
+            'appearance:'.($refused ? 'system' : ($appearance ?? 'system')),
+            'sidebar:'.($sidebar === 'false' ? 'closed' : 'open'),
+        ];
     }
 
     /**

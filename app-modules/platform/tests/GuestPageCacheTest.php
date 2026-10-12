@@ -23,6 +23,7 @@ use Konventix\Platform\Data\Blocks\TextBlockData;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
 use Konventix\Platform\Http\Middleware\ServeGuestPageCache;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\StaticPage;
 use Laravel\Pennant\Feature;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -98,8 +99,7 @@ it('serves the second guest request from the cache with a fresh nonce, correlati
         ->and($nonce)->not->toBe($firstNonce)
         ->and($second->getContent())->toContain('nonce="'.$nonce.'"')
         ->not->toContain($firstNonce)
-        ->not->toContain(GuestPageCache::NONCE)
-        ->not->toContain(GuestPageCache::CORRELATION)
+        ->not->toContain(GuestPageCache::PLACEHOLDER_PREFIX)
         ->toContain('"correlationId":"second-request-0002"')
         ->not->toContain('first-request-0001')
         // The global middleware still dresses a hit.
@@ -211,8 +211,7 @@ it('keeps a page with a guest form block out of the cache', function (): void {
     $page->brand_id = $brand->getKey();
     $page->save();
 
-    $first = $this->get('/pages/contact')->assertOk()->assertHeaderMissing('X-Page-Cache');
-    expect($first->headers->hasCacheControlDirective('private'))->toBeTrue();
+    $this->get('/pages/contact')->assertOk()->assertHeaderMissing('X-Page-Cache');
 
     pageCacheNextRequest();
     $this->get('/pages/contact')->assertOk()->assertHeaderMissing('X-Page-Cache');
@@ -319,6 +318,144 @@ it('caches only allowlisted query parameters', function (): void {
     $this->get('/news?utm_source=x')->assertOk()->assertHeaderMissing('X-Page-Cache');
     pageCacheNextRequest();
     $this->get('/news?page=abc')->assertOk()->assertHeaderMissing('X-Page-Cache');
+
+    // Three digits at most: every digit more is ten times the entries.
+    pageCacheNextRequest();
+    $this->get('/news?page=999')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $this->get('/news?page=1000')->assertOk()->assertHeaderMissing('X-Page-Cache');
+});
+
+it('bypasses the cache for a preference cookie with a value the shell never writes', function (string $cookie, string $value): void {
+    $this->withBrand();
+    ContentEntry::factory()->published()->create();
+
+    // Neither read nor written: no `X-Page-Cache` header at all, which the
+    // middleware sets on every store.
+    $this->withUnencryptedCookie($cookie, $value)->get('/news')->assertOk()->assertHeaderMissing('X-Page-Cache');
+    pageCacheNextRequest();
+    $this->withUnencryptedCookie($cookie, $value)->get('/news')->assertOk()->assertHeaderMissing('X-Page-Cache');
+})->with([
+    'appearance' => ['appearance', 'x'.bin2hex(random_bytes(8))],
+    'sidebar_state' => ['sidebar_state', 'x'.bin2hex(random_bytes(8))],
+    'cookie_preferences' => ['cookie_preferences', 'functional='.bin2hex(random_bytes(8))],
+]);
+
+it('keeps the appearance variants apart and never serves a dark page to a light visitor', function (): void {
+    $this->withBrand();
+    ContentEntry::factory()->published()->create();
+    $isDark = fn (TestResponse $response): bool => preg_match('/<html[^>]*class="[^"]*\bdark\b/', (string) $response->getContent()) === 1;
+
+    $dark = $this->withUnencryptedCookie('appearance', 'dark')->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    expect($isDark($dark))->toBeTrue();
+
+    $this->unencryptedCookies = [];
+    pageCacheNextRequest();
+    $light = $this->withUnencryptedCookie('appearance', 'light')->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    expect($isDark($light))->toBeFalse();
+
+    pageCacheNextRequest();
+    $lightHit = $this->get('/news')->assertHeader('X-Page-Cache', 'hit');
+    expect($isDark($lightHit))->toBeFalse();
+
+    $this->unencryptedCookies = [];
+    pageCacheNextRequest();
+    $darkHit = $this->withUnencryptedCookie('appearance', 'dark')->get('/news')->assertHeader('X-Page-Cache', 'hit');
+    expect($isDark($darkHit))->toBeTrue();
+
+    // No cookie and `system` render alike and share one entry; so does a
+    // `dark` cookie the visitor's refusal of functional storage voids
+    // (HandleAppearance).
+    $this->unencryptedCookies = [];
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $this->withUnencryptedCookie('appearance', 'system')->get('/news')->assertHeader('X-Page-Cache', 'hit');
+});
+
+it('never caches a request that carries an Authorization header', function (): void {
+    $this->withBrand();
+    ContentEntry::factory()->published()->create();
+
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $this->get('/news', ['Authorization' => 'Bearer x'])->assertOk()->assertHeaderMissing('X-Page-Cache');
+});
+
+it('mints a placeholder per entry, so text on a page cannot claim the nonce', function (): void {
+    $this->withBrand();
+    // The old fixed placeholder and one shaped like the new ones, as page text.
+    ContentEntry::factory()->published()->create(['title' => 'Probe __KX_CSP_NONCE__ and __KX_N_000000000000000000000000__']);
+
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $hit = $this->get('/news')->assertHeader('X-Page-Cache', 'hit');
+    $nonce = pageCacheNonce($hit);
+
+    expect($nonce)->not->toBe('')
+        ->and($hit->getContent())
+        ->toContain('Probe __KX_CSP_NONCE__ and __KX_N_000000000000000000000000__')
+        ->toContain('nonce="'.$nonce.'"')
+        ->and(substr_count((string) $hit->getContent(), $nonce))
+        ->toBe(substr_count((string) $hit->getContent(), 'nonce="'.$nonce.'"'));
+});
+
+it('puts this request\'s correlation id into an Inertia hit', function (): void {
+    $this->withBrand();
+    ContentEntry::factory()->published()->create();
+    $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(Request::create('/news'))];
+
+    $this->get('/news', [...$inertia, 'X-Request-ID' => 'inertia-first-0001'])->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $hit = $this->get('/news', [...$inertia, 'X-Request-ID' => 'inertia-second-0002'])->assertHeader('X-Page-Cache', 'hit');
+
+    expect($hit->json('props.correlationId'))->toBe('inertia-second-0002')
+        ->and($hit->getContent())->not->toContain('inertia-first-0001');
+});
+
+it('starts empty for the brand once an observed model changes', function (): void {
+    $this->withBrand();
+    ContentEntry::factory()->published()->create();
+    $item = BrandMenuItem::factory()->create(['label' => 'Menu before', 'position' => 0]);
+
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss')->assertSee('Menu before');
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'hit');
+
+    // A plain Eloquent save: InvalidateBrandCache observes it and bumps the
+    // brand after commit, which moves every page key of the brand.
+    $item->update(['label' => 'Menu after']);
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss')->assertSee('Menu after')->assertDontSee('Menu before');
+});
+
+it('honours a controller\'s opt-out and an explicit private or no-store, and stores an undecided answer', function (): void {
+    $this->withBrand();
+    Route::middleware(['web', 'guest-page-cache'])->group(function (): void {
+        Route::get('/__page-cache-probe/undecided', fn () => response('undecided'));
+        Route::get('/__page-cache-probe/no-cache', fn () => response('no-cache')->header('Cache-Control', 'no-cache'));
+        Route::get('/__page-cache-probe/opted-out', function (Request $request) {
+            GuestPageCache::doNotCache($request);
+
+            return response('opted out');
+        });
+        Route::get('/__page-cache-probe/private', fn () => response('private')->header('Cache-Control', 'max-age=0, private'));
+        Route::get('/__page-cache-probe/no-store', fn () => response('no-store')->header('Cache-Control', 'no-store'));
+    });
+
+    $this->get('/__page-cache-probe/undecided')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/no-cache')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+
+    foreach (['opted-out', 'private', 'no-store'] as $probe) {
+        pageCacheNextRequest();
+        $this->get('/__page-cache-probe/'.$probe)->assertOk()->assertHeaderMissing('X-Page-Cache');
+    }
+});
+
+it('puts the session primer behind its own per-IP budget', function (): void {
+    expect(Route::getRoutes()->getByName('platform.session.start')->gatherMiddleware())
+        ->toContain('throttle:platform-session-start');
 });
 
 it('lets HEAD read a cached page but never fill one', function (): void {

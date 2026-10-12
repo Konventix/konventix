@@ -9,6 +9,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Blocks\RendersGuestForm;
 use Konventix\Platform\Blocks\StaticPageRenderer;
+use Konventix\Platform\Caching\GuestPageCache;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubPage;
 use Konventix\Platform\Models\StaticPage;
@@ -116,22 +117,19 @@ class StaticPageController
     }
 
     /**
-     * A page with a block a guest can post from answers `Cache-Control:
-     * private`, which keeps it out of the guest page cache (spec 0.24.0 §4b,
-     * {@see RendersGuestForm}).
+     * A page with a block a guest can post from opts out of the guest page
+     * cache (spec 0.24.0 §4b, {@see RendersGuestForm}).
      */
     private function renderPage(Request $request, StaticPage $page): SymfonyResponse
     {
-        $response = Inertia::render('StaticPage', [
+        if ($this->renderer->containsGuestForm($page)) {
+            GuestPageCache::doNotCache($request);
+        }
+
+        return Inertia::render('StaticPage', [
             'title' => $page->title,
             'blocks' => $this->renderer->render($page),
         ])->toResponse($request);
-
-        if ($this->renderer->containsGuestForm($page)) {
-            $response->headers->set('Cache-Control', 'private');
-        }
-
-        return $response;
     }
 
     private function viewerId(Request $request): ?string
