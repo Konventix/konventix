@@ -22,8 +22,8 @@ use Konventix\Content\Http\Controllers\ContentController;
 // rather than by `{entry:slug}`: the controllers must apply the live-and-
 // audience rules before an entry exists as far as a reader is concerned, and
 // implicit binding would resolve a draft first and 403 it afterwards.
-Route::get('/news', [ContentController::class, 'index'])->name('content.index');
-Route::get('/news/{slug}', [ContentController::class, 'show'])->name('content.show');
+Route::get('/news', [ContentController::class, 'index'])->middleware('guest-page-cache')->name('content.index');
+Route::get('/news/{slug}', [ContentController::class, 'show'])->middleware('guest-page-cache')->name('content.show');
 
 // The urgent-announcement feed the site-wide banner polls once per page load.
-Route::get('/announcements', [ContentController::class, 'announcements'])->name('content.announcements');
+Route::get('/announcements', [ContentController::class, 'announcements'])->middleware('guest-page-cache')->name('content.announcements');

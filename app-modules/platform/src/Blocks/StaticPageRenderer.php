@@ -21,7 +21,10 @@ use Konventix\Platform\Models\StaticPage;
  */
 class StaticPageRenderer
 {
-    public function __construct(private readonly BlockCompositionRenderer $blocks) {}
+    public function __construct(
+        private readonly BlockCompositionRenderer $blocks,
+        private readonly BlockRegistry $registry,
+    ) {}
 
     /**
      * @return list<array{key: string, component: string, props: array<string, mixed>}>
@@ -29,5 +32,23 @@ class StaticPageRenderer
     public function render(StaticPage $page): array
     {
         return $this->blocks->render($page->blocks?->toArray() ?? []);
+    }
+
+    /**
+     * Whether a block this page renders lets a guest post a form
+     * ({@see RendersGuestForm}): such a page must not be served from the
+     * guest page cache.
+     */
+    public function containsGuestForm(StaticPage $page): bool
+    {
+        foreach ($page->blocks?->toArray() ?? [] as $block) {
+            $type = is_string($block['type'] ?? null) ? $this->registry->resolveActive($block['type']) : null;
+
+            if ($type instanceof RendersGuestForm) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

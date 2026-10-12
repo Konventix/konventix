@@ -56,6 +56,7 @@ use Konventix\Platform\Http\Middleware\EnsureBrandContext;
 use Konventix\Platform\Http\Middleware\EnsureFeatureIsActive;
 use Konventix\Platform\Http\Middleware\EnsureModuleIsActive;
 use Konventix\Platform\Http\Middleware\EnsureWaitingRoomAdmission;
+use Konventix\Platform\Http\Middleware\ServeGuestPageCache;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
@@ -844,5 +845,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // admitted to a running event on this brand. Named as an alias so
         // the route reads what it requires, like the three above.
         $router->aliasMiddleware('ensure-active-event', EnsureActiveEvent::class);
+
+        // The guest page cache (0.24.0 §4b): public pages opt in by this
+        // name, `guest-page-cache:{seconds}` for their own TTL. Its slot in
+        // the priority list (before EncryptCookies and StartSession) is set
+        // in bootstrap/app.php, where the kernel's list lives.
+        $router->aliasMiddleware('guest-page-cache', ServeGuestPageCache::class);
     }
 }

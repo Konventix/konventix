@@ -26,7 +26,7 @@ use Konventix\Compliance\Http\Controllers\PublicDataRequestController;
 // link that only works for logged-in visitors is not a published policy.
 // Never carries `require-consent` — a gate that blocks the page explaining
 // what you are agreeing to is a loop.
-Route::get('/policies/{slug}', [PolicyController::class, 'show'])->name('policies.show');
+Route::get('/policies/{slug}', [PolicyController::class, 'show'])->middleware('guest-page-cache')->name('policies.show');
 
 // Public Art. 15 / Art. 17 entry (ADR-0050 §4). Deliberately outside
 // `auth`: the obligation does not depend on whether the subject can log in.

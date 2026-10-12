@@ -27,6 +27,7 @@ use Konventix\Event\Http\Middleware\RecordCalendarDownloadMetrics;
 // `Event::scopeListedPublicly()` allows: unlisted events keep their landing
 // page and stay out of this list.
 Route::get('/events', [EventLandingController::class, 'index'])
+    ->middleware('guest-page-cache')
     ->name('event.index');
 
 // The public event landing page, resolved on the brand's own domain
@@ -41,6 +42,7 @@ Route::get('/events', [EventLandingController::class, 'index'])
 // 301 onto the canonical URL instead of the 404. Only this route: the old
 // system's other paths are out of the issue's scope.
 Route::get('/events/{event:slug}', [EventLandingController::class, 'show'])
+    ->middleware('guest-page-cache')
     ->name('event.show')
     ->missing(fn (Request $request): RedirectResponse => app(EventLandingController::class)->redirectLegacySlug($request));
 
@@ -58,4 +60,5 @@ Route::get('/events/{event:slug}/calendar.ics', [EventLandingController::class, 
 // publicly visible event happens here (`Venue::isPubliclyReachable()`): a
 // venue is public *through* an event, never on its own.
 Route::get('/venues/{venue:slug}', [VenueLandingController::class, 'show'])
+    ->middleware('guest-page-cache')
     ->name('venue.show');

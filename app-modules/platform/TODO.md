@@ -39,6 +39,24 @@
       update, which `InvalidateBrandCache` does not see. Harmless today
       (proofs are never a brand's logo); bump the wearing brands there if
       that ever changes.
+- [x] Guest page cache (0.24.0, spec §4b, plan Task 5):
+      `Http\Middleware\ServeGuestPageCache` (alias `guest-page-cache`,
+      priority before EncryptCookies/StartSession, after ResolveBrand) and
+      `Caching\GuestPageCache` (key with brand version and Inertia asset
+      version, nonce and correlation-id placeholders, plain-array entries
+      on `cache.brand_store`). Never for the brand's session cookie, a
+      `remember_*` cookie or a user already on the guard; only GET fills,
+      only an undecided 200 is stored, cookies stripped; queries other
+      than `?page=`, partial reloads and stale versions bypass. A hit runs
+      one query (ResolveBrand's brand read). `page-cache:clear {brand?}`;
+      `PAGE_CACHE_ENABLED`/`PAGE_CACHE_TTL`. A static page with a
+      `Blocks\RendersGuestForm` block answers `private`. The shell's
+      guest forms (cookie settings, support request) post after the
+      client's session primer (`resources/js/lib/sessionPrimer.ts` →
+      `platform.session.start`) instead of answering 419.
+- [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
+      response header (ingress log); a counter would cost a Redis write on
+      every hit. Decide after the 0.24.0 load test whether it earns one.
 
 - [x] The live-event hub, Platform's half (0.9.0 sub-project A, design
       2026-09-22, tasks 8–14). `platform_hub_access` + `Models\HubAccess`

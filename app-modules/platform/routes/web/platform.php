@@ -18,12 +18,18 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Platform\Http\Controllers\CookiePreferencesController;
 use Konventix\Platform\Http\Controllers\HubController;
+use Konventix\Platform\Http\Controllers\SessionController;
 use Konventix\Platform\Http\Controllers\StaticPageController;
 use Konventix\Platform\Http\Controllers\ThemeChoiceController;
 
 Route::get('/pages/{slug}', [StaticPageController::class, 'show'])
     ->where('slug', '[a-z0-9-]+')
+    ->middleware('guest-page-cache')
     ->name('platform.pages.show');
+
+// A session for a guest whose page came from the guest page cache (0.24.0
+// §4b): the client asks for it before its first write without an XSRF token.
+Route::get('/session/start', SessionController::class)->name('platform.session.start');
 
 // The cookie-settings dialog's one write. No auth: a guest's choice about
 // their own device is theirs to make (§ 25 TDDDG).

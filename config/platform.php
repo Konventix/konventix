@@ -25,4 +25,23 @@ return [
         'enabled' => (bool) env('SIGNUPS_ENABLED', true),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Guest page cache
+    |--------------------------------------------------------------------------
+    |
+    | Anonymous GETs of the public pages that opt in (route middleware
+    | `guest-page-cache`) are served from the brand cache store for `ttl`
+    | seconds (spec 0.24.0 §4b, `ServeGuestPageCache`). A request with the
+    | brand's session cookie or a remember cookie never reads or writes it.
+    | `PAGE_CACHE_ENABLED=false` is the rollback; `php artisan
+    | page-cache:clear {brand?}` empties it without one.
+    |
+    */
+
+    'page_cache' => [
+        'enabled' => (bool) env('PAGE_CACHE_ENABLED', true),
+        'ttl' => (int) env('PAGE_CACHE_TTL', 60),
+    ],
+
 ];
