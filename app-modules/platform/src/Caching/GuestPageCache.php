@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Caching;
 
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -39,8 +42,10 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * `page-cache:clear`; the asset version is the one Inertia compares
  * (`X-Inertia-Version`), so a deploy starts from an empty cache.
  *
- * What may vary a page for a guest is the host, the path, the paging query
- * and the three unencrypted preference cookies the shell reads — each reduced
+ * What may vary a page for a guest is the host, the path, the query
+ * parameters its route allows (`guest-page-cache:page` on a paginated index;
+ * none by default) and the three unencrypted preference cookies the shell
+ * reads — each reduced
  * to what the shell renders from it, so the key space is a handful of
  * variants per page. Anything else a request can choose freely — other query
  * parameters, a preference cookie with a value the shell never writes,
@@ -51,7 +56,16 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  *
  * A controller that knows its answer must not be shared calls
  * {@see doNotCache()} — a page with a guest form, a live page that polls
- * faster than the cache expires.
+ * faster than the cache expires, a page past the last one
+ * ({@see doNotCachePastTheLastPage()}).
+ *
+ * Expiry is stale-while-revalidate: an entry is fresh for its TTL and stays
+ * in the store for as long again ({@see put()}). The first request after the
+ * TTL that wins {@see fillLock()} renders and stores the page; every other
+ * request meanwhile gets the stale entry instead of rendering it too. A
+ * brand bump changes the key, so the first requests after one have no stale
+ * entry to fall back on and render together — accepted: bumps follow an
+ * operator's edit, not the clock.
  */
 final class GuestPageCache
 {
@@ -64,13 +78,20 @@ final class GuestPageCache
     public const string PLACEHOLDER_PREFIX = '__KX_';
 
     /**
-     * Query parameters an opted-in route reads (`paginate()` and
-     * `simplePaginate()` on the news and gallery indexes), with the longest
-     * value accepted. Any other parameter, or a longer page number, bypasses
-     * the cache: nobody pages past 999 of a news index, and every digit more
-     * is ten times the entries one script can make.
+     * Query parameters a route may allow (`guest-page-cache:page`), with the
+     * longest value accepted. A parameter the route does not allow, or a
+     * longer page number, bypasses the cache: nobody pages past 999 of a news
+     * index, and every digit more is ten times the entries one script can
+     * make. A route allows none unless it says so, so `?page=` on a page that
+     * does not paginate never becomes a thousand copies of it.
      */
-    private const array QUERY_ALLOWLIST = ['page' => 3];
+    public const array QUERY_LIMITS = ['page' => 3];
+
+    /** How long, beyond its TTL, a stale entry is kept to serve while one request refills it. */
+    private const int GRACE_FACTOR = 1;
+
+    /** How long one request may hold the right to refill an entry. */
+    private const int FILL_LOCK_SECONDS = 10;
 
     /** The values `useAppearance` writes into the `appearance` cookie. */
     private const array APPEARANCES = ['light', 'dark', 'system'];
@@ -118,13 +139,16 @@ final class GuestPageCache
      * The cache key for this request, or null when the request may not use
      * the cache at all.
      */
-    public function key(Request $request, string $brandId): ?string
+    /**
+     * @param  list<string>  $allowedQuery  the query parameters this route reads
+     */
+    public function key(Request $request, string $brandId, array $allowedQuery = []): ?string
     {
         if ($request->headers->has('Authorization')) {
             return null;
         }
 
-        $query = $this->allowedQuery($request);
+        $query = $this->allowedQuery($request, $allowedQuery);
         $preferences = $this->preferenceVariant($request);
 
         if ($query === null || $preferences === null) {
@@ -168,6 +192,21 @@ final class GuestPageCache
         $request->attributes->set(self::OPT_OUT, true);
     }
 
+    /**
+     * Marks a paginated answer past the last page as not for the cache: an
+     * empty page 7 of a 3-page index is a valid render, and without this
+     * every page number up to the limit would be an entry. Page 1 is stored
+     * even when empty — it is the index itself, and there is one of it.
+     *
+     * @param  Paginator<array-key, mixed>  $paginator
+     */
+    public static function doNotCachePastTheLastPage(Request $request, Paginator $paginator): void
+    {
+        if ($paginator->isEmpty() && $paginator->currentPage() > 1) {
+            self::doNotCache($request);
+        }
+    }
+
     public static function isOptedOut(Request $request): bool
     {
         return $request->attributes->get(self::OPT_OUT) === true;
@@ -203,7 +242,7 @@ final class GuestPageCache
     }
 
     /**
-     * @return array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string}|null
+     * @return array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string, freshUntil: int}|null
      */
     public function get(string $key): ?array
     {
@@ -211,6 +250,7 @@ final class GuestPageCache
 
         if (! is_array($entry)
             || ! is_int($entry['status'] ?? null)
+            || ! is_int($entry['freshUntil'] ?? null)
             || ! is_string($entry['body'] ?? null)
             || ! is_array($entry['headers'] ?? null)
             || ! $this->isPlaceholder($entry['nonce'] ?? null)
@@ -218,10 +258,36 @@ final class GuestPageCache
             return null;
         }
 
-        /** @var array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string} $entry */
+        /** @var array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string, freshUntil: int} $entry */
         return $entry;
     }
 
+    /**
+     * @param  array{freshUntil: int}  $entry
+     */
+    public function isFresh(array $entry): bool
+    {
+        return $entry['freshUntil'] > now()->getTimestamp();
+    }
+
+    /**
+     * The right to refill a stale entry, short and never waited for: the
+     * request that gets it renders, the others serve the stale page. On the
+     * redis store the lock lives on its `lock_connection` (`default`, the
+     * noeviction instance), so an LRU pass cannot hand it to a second
+     * renderer; it expires on its own should its holder die.
+     */
+    public function fillLock(string $key): ?Lock
+    {
+        $store = $this->store()->getStore();
+
+        return $store instanceof LockProvider ? $store->lock('page-fill:'.$key, self::FILL_LOCK_SECONDS) : null;
+    }
+
+    /**
+     * Stores the page fresh for `$ttlSeconds` and keeps it as long again
+     * as a stale fallback (the class comment's stale-while-revalidate).
+     */
     public function put(string $key, SymfonyResponse $response, string $nonce, string $correlationId, int $ttlSeconds): void
     {
         $noncePlaceholder = $this->mintPlaceholder('N');
@@ -248,11 +314,17 @@ final class GuestPageCache
             'body' => $body,
             'nonce' => $noncePlaceholder,
             'correlation' => $correlationPlaceholder,
-        ], $ttlSeconds);
+            'freshUntil' => now()->getTimestamp() + $ttlSeconds,
+        ], $ttlSeconds * (1 + self::GRACE_FACTOR));
+    }
+
+    public function forget(string $key): void
+    {
+        $this->store()->forget($key);
     }
 
     /**
-     * @param  array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string}  $entry
+     * @param  array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string, freshUntil: int}  $entry
      */
     public function restore(array $entry, string $nonce, string $correlationId): Response
     {
@@ -345,20 +417,31 @@ final class GuestPageCache
     }
 
     /**
-     * The request's query, sorted, when every parameter is on the allowlist
-     * and short; null otherwise.
+     * The request's query, sorted and normalised, when every parameter is one
+     * the route allows and short; null otherwise. A page number is reduced
+     * to the page it renders: `page=1`, `page=0` and `page=01` are the index
+     * itself and share its entry.
      *
+     * @param  list<string>  $allowed
      * @return array<string, string>|null
      */
-    private function allowedQuery(Request $request): ?array
+    private function allowedQuery(Request $request, array $allowed): ?array
     {
         $query = [];
 
         foreach ($request->query->all() as $name => $value) {
-            $limit = self::QUERY_ALLOWLIST[$name] ?? null;
+            $limit = in_array($name, $allowed, true) ? (self::QUERY_LIMITS[$name] ?? null) : null;
 
             if ($limit === null || ! is_string($value) || $value === '' || strlen($value) > $limit || ! ctype_digit($value)) {
                 return null;
+            }
+
+            if ($name === 'page') {
+                if ((int) $value <= 1) {
+                    continue;
+                }
+
+                $value = (string) (int) $value;
             }
 
             $query[(string) $name] = $value;

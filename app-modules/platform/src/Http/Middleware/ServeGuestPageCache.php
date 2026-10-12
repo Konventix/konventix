@@ -15,8 +15,16 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 /**
  * Serves anonymous GETs of opted-in public pages from a short-lived cache
- * (spec 0.24.0 §4b). Opt in per route with the alias `guest-page-cache`
- * (`guest-page-cache:120` for a TTL other than `platform.page_cache.ttl`).
+ * (spec 0.24.0 §4b). Opt in per route with the alias `guest-page-cache`.
+ * Its parameters: a number is the TTL in seconds (default
+ * `platform.page_cache.ttl`), anything else names a query parameter the
+ * route reads — `guest-page-cache:page` on a paginated index,
+ * `guest-page-cache:120,page` for both. Any query the route does not allow
+ * bypasses the cache.
+ *
+ * An entry past its TTL is refilled by one request while the others are
+ * served the stale page (`X-Page-Cache: stale`, see GuestPageCache), so an
+ * expiry under load is one render, not one per waiting guest.
  *
  * Where it runs is the whole design (bootstrap/app.php): after ResolveBrand,
  * which the `web` group prepends and which names the brand's session cookie,
@@ -44,9 +52,20 @@ final class ServeGuestPageCache
         private readonly BrandContext $brands,
     ) {}
 
-    public function handle(Request $request, Closure $next, ?string $seconds = null): Response
+    public function handle(Request $request, Closure $next, string ...$parameters): Response
     {
-        $key = $this->keyFor($request);
+        $seconds = null;
+        $allowedQuery = [];
+
+        foreach ($parameters as $parameter) {
+            if (ctype_digit($parameter)) {
+                $seconds = (int) $parameter;
+            } elseif ($parameter !== '') {
+                $allowedQuery[] = $parameter;
+            }
+        }
+
+        $key = $this->keyFor($request, $allowedQuery);
 
         if ($key === null) {
             return $next($request);
@@ -54,14 +73,49 @@ final class ServeGuestPageCache
 
         $nonce = (string) Vite::cspNonce();
         $correlationId = (string) $request->headers->get('X-Request-ID', '');
+        $entry = $this->pages->get($key);
 
-        if ($request->isMethodCacheable() && ($entry = $this->pages->get($key)) !== null) {
-            $response = $this->pages->restore($entry, $nonce, $correlationId);
-            $response->headers->set(GuestPageCache::HEADER, 'hit');
-
-            return $response;
+        if ($entry !== null && $this->pages->isFresh($entry)) {
+            return $this->serve($entry, $nonce, $correlationId, 'hit');
         }
 
+        // Stale: one request refills, everyone else keeps getting the old
+        // page until it has. HEAD cannot refill (below), so it never asks.
+        $lock = null;
+
+        if ($entry !== null) {
+            $lock = $request->isMethod('GET') ? $this->pages->fillLock($key) : null;
+
+            if ($lock === null || ! $lock->get()) {
+                return $this->serve($entry, $nonce, $correlationId, 'stale');
+            }
+        }
+
+        try {
+            return $this->render($request, $next, $key, $nonce, $correlationId, $seconds, replacesStale: $lock !== null);
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    /**
+     * @param  array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string, freshUntil: int}  $entry
+     */
+    private function serve(array $entry, string $nonce, string $correlationId, string $outcome): Response
+    {
+        $response = $this->pages->restore($entry, $nonce, $correlationId);
+        $response->headers->set(GuestPageCache::HEADER, $outcome);
+
+        return $response;
+    }
+
+    /**
+     * Renders the page and stores it when it may be stored. A refill whose
+     * answer may no longer be stored (an opt-out, a 404 now) drops the stale
+     * entry rather than leaving it to be served for the rest of its grace.
+     */
+    private function render(Request $request, Closure $next, string $key, string $nonce, string $correlationId, ?int $seconds, bool $replacesStale): Response
+    {
         $response = $next($request);
 
         // HEAD may read a stored GET, never fill one: the router has already
@@ -71,9 +125,11 @@ final class ServeGuestPageCache
                 $response->headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
             }
 
-            $ttl = $seconds !== null && ctype_digit($seconds) ? (int) $seconds : (int) config('platform.page_cache.ttl', 60);
+            $ttl = $seconds ?? (int) config('platform.page_cache.ttl', 60);
             $this->pages->put($key, $response, $nonce, $correlationId, max(1, $ttl));
             $response->headers->set(GuestPageCache::HEADER, 'miss');
+        } elseif ($replacesStale) {
+            $this->pages->forget($key);
         }
 
         return $response;
@@ -81,8 +137,10 @@ final class ServeGuestPageCache
 
     /**
      * The key when this request may use the cache, null when it must not.
+     *
+     * @param  list<string>  $allowedQuery
      */
-    private function keyFor(Request $request): ?string
+    private function keyFor(Request $request, array $allowedQuery): ?string
     {
         if (! (bool) config('platform.page_cache.enabled', true) || ! $request->isMethodCacheable()) {
             return null;
@@ -114,7 +172,7 @@ final class ServeGuestPageCache
             return null;
         }
 
-        return $this->pages->key($request, (string) $brand->getKey());
+        return $this->pages->key($request, (string) $brand->getKey(), $allowedQuery);
     }
 
     /**

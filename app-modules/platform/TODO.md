@@ -78,6 +78,14 @@
       or `no-store` still keeps a page out; the manifest hash is memoised
       by path, mtime and size; `platform.session.start` is behind
       `throttle:platform-session-start` (60/min per IP).
+- [x] Guest page cache hardening (0.24.0 final review): the query a route
+      may vary by is per route (`guest-page-cache:page` on the news and
+      gallery indexes, none elsewhere), `page=1`/`0`/padded numbers share
+      the index entry, a page past the last one is not stored
+      (`GuestPageCache::doNotCachePastTheLastPage()`), and expiry is
+      stale-while-revalidate: entries live TTL + grace, one request wins
+      `page-fill:{key}` and refills, the others get `X-Page-Cache: stale`.
+      A brand bump changes the key and has no stale fallback (accepted).
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.

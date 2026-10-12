@@ -298,9 +298,9 @@ it('keeps Inertia visits and full page loads apart, and leaves stale versions an
         ->assertOk()->assertHeaderMissing('X-Page-Cache');
 });
 
-it('caches only allowlisted query parameters', function (): void {
+it('caches only the query parameters its route allows', function (): void {
     $this->withBrand();
-    ContentEntry::factory()->published()->create();
+    ContentEntry::factory()->published()->count(11)->create();
 
     $this->get('/news?page=2')->assertHeader('X-Page-Cache', 'miss');
     pageCacheNextRequest();
@@ -311,11 +311,104 @@ it('caches only allowlisted query parameters', function (): void {
     pageCacheNextRequest();
     $this->get('/news?page=abc')->assertOk()->assertHeaderMissing('X-Page-Cache');
 
-    // Three digits at most: every digit more is ten times the entries.
+    // A route that does not paginate allows no query at all.
     pageCacheNextRequest();
-    $this->get('/news?page=999')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+    $this->get('/events?page=2')->assertOk()->assertHeaderMissing('X-Page-Cache');
+});
+
+it('accepts three digits of a page number at most and only where the route allows it', function (): void {
+    $brand = $this->withBrand();
+    $pages = app(GuestPageCache::class);
+    $key = fn (string $uri, array $allowed): ?string => $pages->key(Request::create($uri), (string) $brand->getKey(), $allowed);
+
+    // Every digit more is ten times the entries one script can make.
+    expect($key('/news?page=999', ['page']))->toBeString()
+        ->and($key('/news?page=1000', ['page']))->toBeNull()
+        ->and($key('/news?page=2', []))->toBeNull()
+        ->and($key('/news', []))->toBeString();
+});
+
+it('shares the index entry for page 1, page 0 and a padded page number', function (): void {
+    $this->withBrand();
+    ContentEntry::factory()->published()->count(11)->create();
+
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+
+    foreach (['/news?page=1', '/news?page=0', '/news?page=01'] as $uri) {
+        pageCacheNextRequest();
+        $this->get($uri)->assertHeader('X-Page-Cache', 'hit');
+    }
+
     pageCacheNextRequest();
-    $this->get('/news?page=1000')->assertOk()->assertHeaderMissing('X-Page-Cache');
+    $this->get('/news?page=2')->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $this->get('/news?page=002')->assertHeader('X-Page-Cache', 'hit');
+});
+
+it('does not store a page past the last one', function (string $index): void {
+    $this->activateModule('gallery', $this->withBrand());
+
+    $this->get($index.'?page=7')->assertOk()->assertHeaderMissing('X-Page-Cache');
+    pageCacheNextRequest();
+    $this->get($index.'?page=7')->assertOk()->assertHeaderMissing('X-Page-Cache');
+
+    // The index itself is stored even with nothing on it.
+    pageCacheNextRequest();
+    $this->get($index)->assertOk()->assertHeader('X-Page-Cache', 'miss');
+})->with(['news' => '/news', 'gallery' => '/gallery']);
+
+it('serves the stale page while one request refills it', function (): void {
+    $brand = $this->withBrand();
+    ContentEntry::factory()->published()->create(['title' => 'First headline']);
+
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    $key = app(GuestPageCache::class)->key(Request::create(url('/news')), (string) $brand->getKey());
+    expect(app(GuestPageCache::class)->get((string) $key))->not->toBeNull();
+
+    // Past the TTL, inside the grace.
+    $this->travel(61)->seconds();
+
+    // Another request is already rendering: this one gets the stale page.
+    $lock = app(GuestPageCache::class)->fillLock((string) $key);
+    expect($lock?->get())->toBeTrue();
+
+    pageCacheNextRequest();
+    $this->get('/news')->assertOk()->assertHeader('X-Page-Cache', 'stale')->assertSee('First headline');
+
+    // Once nobody holds the lock, the next request refills and is fresh again.
+    $lock->release();
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'hit');
+
+    // Past TTL and grace the entry is gone.
+    $this->travel(121)->seconds();
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+});
+
+it('drops a stale entry whose refill may no longer be stored', function (): void {
+    $this->withBrand();
+    $answer = 'cached';
+    Route::middleware(['web', 'guest-page-cache'])->get('/__page-cache-probe/refill', function (Request $request) use (&$answer) {
+        if ($answer === 'opted out') {
+            GuestPageCache::doNotCache($request);
+        }
+
+        return response($answer);
+    });
+
+    $this->get('/__page-cache-probe/refill')->assertHeader('X-Page-Cache', 'miss');
+    $this->travel(61)->seconds();
+    $answer = 'opted out';
+
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/refill')->assertSee('opted out')->assertHeaderMissing('X-Page-Cache');
+
+    // Not the old page for the rest of its grace: the next guest renders too.
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/refill')->assertSee('opted out')->assertHeaderMissing('X-Page-Cache');
 });
 
 it('bypasses the cache for a preference cookie with a value the shell never writes', function (string $cookie, string $value): void {
@@ -501,7 +594,10 @@ it('does nothing when disabled', function (): void {
 
 it('opts in the public pages and none of the forms, the shop, the cart or the account', function (): void {
     $optedIn = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn ($route): bool => in_array('guest-page-cache', $route->gatherMiddleware(), true))
+        ->filter(fn ($route): bool => in_array('guest-page-cache', array_map(
+            fn (string $middleware): string => Str::before($middleware, ':'),
+            array_filter($route->gatherMiddleware(), 'is_string'),
+        ), true))
         ->map(fn ($route): ?string => $route->getName())
         ->sort()
         ->values()
@@ -528,4 +624,9 @@ it('opts in the public pages and none of the forms, the shop, the cart or the ac
         'support.known-issues',
         'venue.show',
     ]);
+
+    // Only the paginated indexes read a query.
+    expect(Route::getRoutes()->getByName('content.index')->gatherMiddleware())->toContain('guest-page-cache:page')
+        ->and(Route::getRoutes()->getByName('gallery.index')->gatherMiddleware())->toContain('guest-page-cache:page')
+        ->and(Route::getRoutes()->getByName('event.index')->gatherMiddleware())->toContain('guest-page-cache');
 });
