@@ -33,6 +33,9 @@ request around it.
   (production 250; 0 = off): `time_ms`, `connection`, `sql` and
   `location`, the first frame under `app/` or `app-modules/`. The SQL is
   the prepared statement with `?` placeholders — bindings are never logged.
+  Each worker logs one statement at most once per 10 s; the next line's
+  `suppressed` says how many it held back, so a slow database shows as a
+  count rather than a flood.
 - `db.slow_request_queries` — once per request or job whose queries add up
   to more than `DB_SLOW_REQUEST_QUERIES_MS` (default 1000), while
   `db.slow_query` is on: `total_ms`, `connection`. Octane resets the
@@ -42,7 +45,8 @@ request around it.
   load instead of silently running it: `model`, `relation`, `location`;
   once per model and relation per request and at most once a minute across
   pods (a marker in the cache store — an evicted marker only means one more
-  line). Outside production strict mode still throws, so an N+1 found here
+  line). A model that was just created or no longer exists is not logged,
+  as Laravel does not count it. Outside production strict mode still throws, so an N+1 found here
   is one the test suite never walked.
 
 In VictoriaLogs (Explore, datasource VictoriaLogs):

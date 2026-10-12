@@ -172,3 +172,72 @@ it('keeps throwing on a lazy load outside production even with lazy-load logging
 
     Brand::query()->get()->first()?->operator;
 })->throws(LazyLoadingViolationException::class);
+
+it('logs a slow statement once per ten seconds per worker and counts what it held back', function (): void {
+    config(['database.slow_query_ms' => 1]);
+    Log::spy();
+    QueryLogging::register($this->app);
+
+    foreach (range(1, 3) as $ignored) {
+        DB::select('select pg_sleep(0.002)');
+    }
+
+    // Another statement has its own budget.
+    DB::select('select 2, pg_sleep(0.002)');
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context = []): bool => $message === 'db.slow_query' && $context['sql'] === 'select pg_sleep(0.002)' && $context['suppressed'] === 0)
+        ->once();
+    Log::shouldHaveReceived('warning')->withArgs(queryLoggingLines('db.slow_query'))->twice();
+
+    $this->travel(QueryLogging::SLOW_QUERY_EVERY_SECONDS + 1)->seconds();
+    DB::select('select pg_sleep(0.002)');
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context = []): bool => $message === 'db.slow_query' && $context['sql'] === 'select pg_sleep(0.002)' && $context['suppressed'] === 2)
+        ->once();
+});
+
+it('tracks a bounded number of statements and forgets the oldest first', function (): void {
+    config(['database.slow_query_ms' => 1]);
+    Log::spy();
+    QueryLogging::register($this->app);
+
+    DB::select('select 0 as probe, pg_sleep(0.002)');
+
+    foreach (range(1, QueryLogging::SLOW_QUERY_FINGERPRINTS) as $i) {
+        DB::select("select {$i} as probe, pg_sleep(0.001)");
+    }
+
+    // The first statement was pushed out, so it logs again at once.
+    DB::select('select 0 as probe, pg_sleep(0.002)');
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context = []): bool => $message === 'db.slow_query' && $context['sql'] === 'select 0 as probe, pg_sleep(0.002)')
+        ->twice();
+});
+
+it('does not log a lazy load on a model that no longer exists or was just created', function (): void {
+    Brand::factory()->count(2)->create();
+
+    $this->app['env'] = 'production';
+    Model::shouldBeStrict(false);
+    config(['database.log_lazy_loading' => true]);
+    $messages = queryLoggingMessages();
+    QueryLogging::register($this->app);
+
+    // Only a hydrated collection carries the lazy-loading guard; these are
+    // the two states Laravel's own handler exempts (a deleted row, a row an
+    // upsert-style call just inserted).
+    [$gone, $fresh] = Brand::query()->get()->all();
+    $gone->exists = false;
+    $fresh->wasRecentlyCreated = true;
+    $gone->operator;
+    $fresh->operator;
+
+    expect($messages->getArrayCopy())->not->toContain('db.lazy_load');
+
+    // The guard itself is live: an ordinary hydrated model still logs.
+    Brand::query()->get()->each(fn (Brand $brand) => $brand->operator);
+    expect($messages->getArrayCopy())->toContain('db.lazy_load');
+});
