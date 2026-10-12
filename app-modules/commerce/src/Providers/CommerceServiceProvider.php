@@ -18,6 +18,7 @@ use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Commerce\Cart\InvalidateShopVisibility;
 use Konventix\Commerce\Console\BackfillOrderEvents;
 use Konventix\Commerce\Console\BrandsWithoutPayment;
 use Konventix\Commerce\Console\CancelUnpaidReversals;
@@ -363,6 +364,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerListeners(): void
     {
+        // `BrandShopCatalogue`'s answer is cached per brand (0.24.0 §4a);
+        // a product's publish-state change bumps the brand.
+        Product::observe(InvalidateShopVisibility::class);
+
         Event::listen(RegistrationSettlementRequested::class, CreateOrderOnSettlementRequested::class);
 
         // D-REG-15: a confirmed registration bought fewer units, so the

@@ -46,6 +46,8 @@ use WeakMap;
  * | Brand                          | the brand, and the global host map            |
  * | BrandDomain                    | the global host map                           |
  * | Operator (`admin_host`)        | the global host map                           |
+ * | Operator (locale, date/time format) | every brand of the operator              |
+ * | Commerce's Product (publish state) | the product's brand (shop nav visibility; Commerce's own observer) |
  * | BrandMenuItem, StaticPage      | the item's brand (menu)                       |
  * | FooterLink, FooterColumn       | the row's brand, or every brand of its operator for an operator-wide row |
  * | Theme                          | the brand theme's brand; every brand for a catalogue theme |
@@ -125,13 +127,21 @@ final class InvalidateBrandCache
     }
 
     /**
-     * Only the admin host is cached: a rename or a locale change touches
-     * nothing `BrandCache` holds.
+     * The admin host is in the global host map; the language and the date
+     * and time conventions are in each of the operator's brands
+     * (`BrandOperatorPreferences`). A rename touches nothing `BrandCache`
+     * holds.
      */
     private function operatorChanged(Operator $operator): void
     {
-        if (! $operator->exists || $operator->wasRecentlyCreated || $operator->wasChanged('admin_host')) {
+        $isNewOrGone = ! $operator->exists || $operator->wasRecentlyCreated;
+
+        if ($isNewOrGone || $operator->wasChanged('admin_host')) {
             $this->bumpAfterCommit([], global: true);
+        }
+
+        if ($isNewOrGone || $operator->wasChanged(['locale', 'date_format', 'time_format'])) {
+            $this->bumpAfterCommit($this->operatorBrandIds((string) $operator->getKey()));
         }
     }
 

@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\BrandOperatorPreferences;
 use Konventix\Platform\Operators\OperatorContext;
 
 /**
@@ -48,7 +49,7 @@ final class LocaleResolver
             return $this->forOperator(null);
         }
 
-        return $this->firstSupported([$brand->locale, $brand->operator?->locale, (string) config('app.locale')]);
+        return $this->firstSupported([$brand->locale, $this->operatorLocaleOf($brand), (string) config('app.locale')]);
     }
 
     public function forUser(?HasLocalePreference $user, ?Brand $brand, ?Operator $operator = null): string
@@ -112,9 +113,18 @@ final class LocaleResolver
         return $this->firstSupported([
             $userLocale,
             $brand?->locale,
-            ($operator ?? $brand?->operator)?->locale,
+            $operator !== null ? $operator->locale : ($brand === null ? null : $this->operatorLocaleOf($brand)),
             (string) config('app.locale'),
         ]);
+    }
+
+    /**
+     * The brand's operator's language, from the per-brand cache rather than
+     * the operator row (0.24.0 §4a) — every brand-host request asks.
+     */
+    private function operatorLocaleOf(Brand $brand): ?string
+    {
+        return app(BrandOperatorPreferences::class)->forBrand($brand)['locale'];
     }
 
     /** @param list<string|null> $candidates */

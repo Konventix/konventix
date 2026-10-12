@@ -93,6 +93,7 @@ use Konventix\Platform\Modules\RequestBrandLookup;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\BrandOperatorPreferences;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -329,6 +330,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.
         $this->app->scoped(BrandCache::class);
+        $this->app->scoped(BrandOperatorPreferences::class);
 
         // #285: one merge's collector. Scoped, so a merge never reads the
         // lines of an earlier request in the same Octane worker.

@@ -78,12 +78,12 @@ it('serves a warm guest home within its query budget', function (): void {
     $cold = guestBudgetRequest($this);
     $warm = guestBudgetRequest($this);
 
-    // Measured 2026-10-12: 12 queries before the per-brand cache, 4 after —
-    // the brand by primary key, its operator (the locale and date format
-    // read `$brand->operator`), the shop entry's "any published product?"
-    // visibility check (ADR-0080, Commerce's, per request) and the home
-    // page the controller reads. Lower is fine, higher fails.
-    expect(count($warm))->toBeLessThanOrEqual(4)
+    // Measured 2026-10-12: 12 queries before the per-brand cache, 4 after
+    // it, 2 once the operator's preferences and the shop entry's "any
+    // published product?" check (ADR-0080) came from the cache too — the
+    // brand by primary key before the controller (spec §4a's target) and
+    // the home page the controller reads. Lower is fine, higher fails.
+    expect(count($warm))->toBeLessThanOrEqual(2)
         ->and(count($cold))->toBeGreaterThan(count($warm))
         ->and(implode("\n", $warm))->not->toContain('brand_menu_items')
         ->not->toContain('footer_links')
@@ -94,7 +94,9 @@ it('serves a warm guest home within its query budget', function (): void {
         ->not->toContain('media_items')
         ->not->toContain('theme_fonts')
         ->not->toContain('brand_storage_settings')
-        ->not->toContain('admin_host');
+        ->not->toContain('admin_host')
+        ->not->toContain('"operators"')
+        ->not->toContain('"products"');
 });
 
 it('reads each brand-cache version key once per warm request', function (): void {
@@ -120,9 +122,11 @@ it('reads each brand-cache version key once per warm request', function (): void
 
     // Measured 2026-10-12: a warm guest `/` read the brand store 18 times
     // before the per-request version memo, 9 of them version keys (one per
-    // cached read); with it 11, the global and the brand version once each.
+    // cached read); with it 11, the global and the brand version once each;
+    // 13 with the operator's preferences and the shop's nav visibility
+    // cached too. Lower is fine, higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(11);
+        ->and($cacheReads)->toBeLessThanOrEqual(13);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {
@@ -140,4 +144,22 @@ it('recomputes after a brand edit and settles again', function (): void {
     expect(count($afterEdit))->toBeGreaterThan($warm)
         ->and(implode("\n", $afterEdit))->toContain('brand_menu_items')
         ->and(count($settled))->toBe($warm);
+});
+
+it('reads an operator language change on the next request', function (): void {
+    $brand = $this->withBrand();
+    guestBudgetBrand($brand);
+    $brand->refresh()->forceFill(['locale' => null])->save();
+    $brand->operator->forceFill(['locale' => 'en'])->save();
+
+    guestBudgetRequest($this);
+    guestBudgetRequest($this);
+    expect(app()->getLocale())->toBe('en');
+
+    $brand->operator->refresh()->forceFill(['locale' => 'de'])->save();
+
+    $afterEdit = guestBudgetRequest($this);
+
+    expect(app()->getLocale())->toBe('de')
+        ->and(implode("\n", $afterEdit))->toContain('"operators"');
 });
