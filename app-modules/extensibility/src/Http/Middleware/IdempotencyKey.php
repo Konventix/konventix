@@ -5,18 +5,26 @@ declare(strict_types=1);
 namespace Konventix\Extensibility\Http\Middleware;
 
 use Closure;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Extensibility\Http\Problems\ApiProblem;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * `Idempotency-Key` on creating POSTs (spec §1.4): the same key and token
  * within 24 h answers the stored response; a different body is a conflict.
+ *
+ * Replays and their lock live on the `persistent` store, the noeviction
+ * instance (0.24.0, spec §3): an LRU pass on the cache instance must not
+ * turn a retried payment or import into a second one.
  */
 final class IdempotencyKey
 {
     private const int TTL_SECONDS = 86_400;
+
+    private const string STORE = 'persistent';
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -46,20 +54,27 @@ final class IdempotencyKey
         ksort($query);
         $bodyHash = hash('sha256', $request->method().' '.$request->path().'?'.http_build_query($query)."\n".$request->getContent());
 
-        $stored = Cache::get($cacheKey);
+        $cache = Cache::store(self::STORE);
+        $stored = $cache->get($cacheKey);
 
         if (is_array($stored)) {
             return $this->replay($stored, $bodyHash);
         }
 
-        $lock = Cache::lock($cacheKey.':lock', 300);
+        $lockProvider = $cache->getStore();
+
+        if (! $lockProvider instanceof LockProvider) {
+            throw new LogicException('The '.self::STORE.' cache store must support locks.');
+        }
+
+        $lock = $lockProvider->lock($cacheKey.':lock', 300);
 
         if (! $lock->get()) {
             throw new ApiProblem(409, 'idempotency_key_in_flight', 'A request with this key is still running.');
         }
 
         try {
-            $stored = Cache::get($cacheKey);
+            $stored = $cache->get($cacheKey);
 
             if (is_array($stored)) {
                 return $this->replay($stored, $bodyHash);
@@ -68,7 +83,7 @@ final class IdempotencyKey
             $response = $next($request);
 
             if ($response->getStatusCode() < 500) {
-                Cache::put($cacheKey, [
+                $cache->put($cacheKey, [
                     'bodyHash' => $bodyHash,
                     'status' => $response->getStatusCode(),
                     'headers' => array_filter([

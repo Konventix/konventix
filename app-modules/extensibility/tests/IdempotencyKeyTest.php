@@ -49,7 +49,7 @@ it('refuses a key longer than 255 characters', function (): void {
 
 it('refuses a repeat while the first request still holds the lock', function (): void {
     [, $token, $secret] = apiTokenFor(['platform.view-brands']);
-    $lock = Cache::lock('api-idem:'.$token->getKey().':'.hash('sha256', 'busy').':lock', 10);
+    $lock = Cache::store('persistent')->lock('api-idem:'.$token->getKey().':'.hash('sha256', 'busy').':lock', 10);
     $lock->get();
 
     $this->postJson(apiUrl('probe-create'), [], [...apiHeaders($secret), 'Idempotency-Key' => 'busy'])

@@ -97,7 +97,9 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'public',
+            // No 'search_path': the server's default resolves to `public`
+            // anyway, and setting it costs a `SET` on every connect, which
+            // behind PgBouncer is every transaction (0.24.0, spec §2).
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
@@ -181,12 +183,15 @@ return [
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
         ],
 
+        // The cache store (config/cache.php). The one connection that may
+        // evict: nothing on it must outlive an LRU pass (spec §3).
         'cache' => [
-            'url' => env('REDIS_URL'),
-            'host' => env('REDIS_HOST', '127.0.0.1'),
+            // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
+            'url' => env('REDIS_CACHE_URL', env('REDIS_URL')),
+            'host' => env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
-            'port' => env('REDIS_PORT', '6379'),
+            'port' => env('REDIS_CACHE_PORT', env('REDIS_PORT', '6379')),
             'database' => env('REDIS_CACHE_DB', '1'),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
@@ -200,11 +205,12 @@ return [
         // cache FLUSHDB (or the cache store's own eviction) must never
         // touch an active queue, nor the reverse.
         'waiting-room' => [
-            'url' => env('REDIS_URL'),
-            'host' => env('REDIS_HOST', '127.0.0.1'),
+            // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
+            'url' => env('REDIS_WAITING_ROOM_URL', env('REDIS_URL')),
+            'host' => env('REDIS_WAITING_ROOM_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
-            'port' => env('REDIS_PORT', '6379'),
+            'port' => env('REDIS_WAITING_ROOM_PORT', env('REDIS_PORT', '6379')),
             'database' => env('REDIS_WAITING_ROOM_DB', '2'),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
@@ -224,12 +230,13 @@ return [
         // the shared 'options.prefix', so setting it to '' here means no
         // OPT_PREFIX at all, regardless of REDIS_PREFIX.
         'metrics' => [
-            'url' => env('REDIS_URL'),
-            'host' => env('REDIS_HOST', '127.0.0.1'),
+            // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
+            'url' => env('REDIS_METRICS_URL', env('REDIS_URL')),
+            'host' => env('REDIS_METRICS_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
-            'port' => env('REDIS_PORT', '6379'),
-            'database' => env('REDIS_DB', '0'),
+            'port' => env('REDIS_METRICS_PORT', env('REDIS_PORT', '6379')),
+            'database' => env('REDIS_METRICS_DB', env('REDIS_DB', '0')),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),

@@ -98,6 +98,17 @@ return [
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
+        'persistent' => [
+            'driver' => 'redis',
+            // The noeviction instance (spec §3): idempotency replays and maintenance
+            // mode must survive the cache instance's LRU eviction.
+            'connection' => env('REDIS_PERSISTENT_CACHE_CONNECTION', 'default'),
+            'lock_connection' => 'default',
+            // Its own prefix: on a single shared instance its keys never mix with
+            // the cache store's, so neither can read or clear the other's.
+            'prefix' => env('CACHE_PERSISTENT_PREFIX', Str::slug((string) env('APP_NAME', 'konventix')).'-persistent-'),
+        ],
+
         'dynamodb' => [
             'driver' => 'dynamodb',
             'key' => env('AWS_ACCESS_KEY_ID'),
@@ -133,6 +144,21 @@ return [
     */
 
     'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'konventix')).'-cache-'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Rate Limiter Store
+    |--------------------------------------------------------------------------
+    |
+    | The store `RateLimiter` counts in. Named explicitly (spec §3) so it stays
+    | on the evictable cache store when the deployment splits Valkey; a lost
+    | counter only forgives a few requests. It follows CACHE_STORE unless
+    | CACHE_LIMITER_STORE says otherwise, which is `redis` in every deployment
+    | and `array` in the suite, exactly as before this key existed.
+    |
+    */
+
+    'limiter' => env('CACHE_LIMITER_STORE', env('CACHE_STORE', 'database')),
 
     /*
     |--------------------------------------------------------------------------
