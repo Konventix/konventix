@@ -9,7 +9,7 @@ use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionInterest;
-use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
 
@@ -80,24 +80,25 @@ final class ExpressInterest
 
     /**
      * The team this person already plays for in this competition, if any.
+     *
+     * One query however large the field: the membership row is looked up
+     * among the slot-holding entrants' teams directly, rather than loading
+     * each team and asking it in turn.
      */
     private function enteredTeamOf(Competition $competition, string $userId): ?string
     {
-        $teamIds = Entrant::withoutBrandScope()
+        $enteredTeamIds = Entrant::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->where('competition_id', $competition->getKey())
             ->whereIn('state', Entrant::slotHoldingStates())
-            ->pluck('competition_team_id');
+            ->select('competition_team_id');
 
-        foreach ($teamIds as $teamId) {
-            /** @var CompetitionTeam|null $team */
-            $team = CompetitionTeam::withoutBrandScope()->whereKey($teamId)->first();
+        $teamId = CompetitionTeamMember::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->where('user_id', $userId)
+            ->whereIn('competition_team_id', $enteredTeamIds)
+            ->value('competition_team_id');
 
-            if ($team !== null && $team->hasMember($userId)) {
-                return (string) $team->getKey();
-            }
-        }
-
-        return null;
+        return $teamId === null ? null : (string) $teamId;
     }
 }

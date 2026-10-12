@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -103,4 +104,36 @@ it('does not announce an on-site deferral', function (): void {
     app(NotifyOperatorsOnOrderSettlementDeferred::class)->handle(deferredNoticeEvent($order, 'on_site', null));
 
     Queue::assertNotPushed(SendQueuedMessage::class);
+});
+
+it('remembers the notice on the persistent store, so a cache flush cannot repeat it', function (): void {
+    // A store of its own, so a marker landing on the default store instead
+    // cannot pass for one on the persistent store (both are `array` in the suite).
+    config([
+        'cache.stores.deferred-notice-persistent-probe' => ['driver' => 'array'],
+        'cache.persistent_store' => 'deferred-notice-persistent-probe',
+    ]);
+
+    $brand = $this->withBrand();
+    deferredNoticeOperator($brand->id);
+    Queue::fake();
+
+    $order = Order::factory()->create(['settles_type' => 'cart']);
+    $event = deferredNoticeEvent($order, 'bank_transfer', '2031-05-20');
+    $listener = app(NotifyOperatorsOnOrderSettlementDeferred::class);
+
+    $listener->handle($event);
+
+    expect(Cache::store('deferred-notice-persistent-probe')->has('commerce:deferred-order-notice:'.$order->id))->toBeTrue()
+        ->and(Cache::has('commerce:deferred-order-notice:'.$order->id))->toBeFalse();
+
+    // An eviction or `cache:clear` on the default store, then a redelivery.
+    Cache::flush();
+    $listener->handle($event);
+
+    // Mail and in-app, once: the redelivery after the flush sent nothing.
+    expect(Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice',
+    ))->toHaveCount(2);
 });

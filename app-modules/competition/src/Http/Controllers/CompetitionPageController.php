@@ -20,6 +20,7 @@ use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
 use Konventix\Competition\Rooms\ChatSlots;
+use Konventix\Platform\Caching\GuestPageCache;
 
 /**
  * A competition's public page (design §10) and the two participant writes
@@ -40,9 +41,16 @@ final class CompetitionPageController
     {
         $event = $pages->event($slug);
         $model = $pages->competition($event, $competition);
+        $page = $pages->competitionPage($event, $model, $this->viewerId($request));
+
+        // A running competition's page polls every POLL_SECONDS, faster than
+        // the guest page cache expires: a guest would reload stale brackets.
+        if ($page->pollSeconds !== null) {
+            GuestPageCache::doNotCache($request);
+        }
 
         return Inertia::render('competition/Competition', [
-            'page' => $pages->competitionPage($event, $model, $this->viewerId($request)),
+            'page' => $page,
             'chat' => $chat->forCompetition($model, $request->user()),
         ]);
     }

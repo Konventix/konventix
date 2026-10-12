@@ -45,14 +45,19 @@ it('counts accepted, rejected and erroring webhooks per provider and times them'
         ->toContain('konventix_payment_webhook_duration_seconds_count{provider="stripe"} 1');
 });
 
-it('stamps the last-received time only for an accepted webhook', function (): void {
+it('stamps the last-received time only for an accepted webhook, on the persistent store', function (): void {
+    // A store of its own, so a stamp on the evictable default cache fails.
+    config(['cache.stores.persistent-probe' => ['driver' => 'array'], 'cache.persistent_store' => 'persistent-probe']);
     $this->travelTo(now()->setTimestamp(1_800_000_000));
 
     $this->postJson('/probe/webhooks/stripe')->assertOk();
     $this->postJson('/probe/webhooks/mollie')->assertStatus(400);
 
-    expect(Cache::get(CommerceMetrics::webhookReceivedKey('stripe')))->toBe(1_800_000_000)
-        ->and(Cache::get(CommerceMetrics::webhookReceivedKey('mollie')))->toBeNull();
+    $persistent = Cache::store('persistent-probe');
+
+    expect($persistent->get(CommerceMetrics::webhookReceivedKey('stripe')))->toBe(1_800_000_000)
+        ->and($persistent->get(CommerceMetrics::webhookReceivedKey('mollie')))->toBeNull()
+        ->and(Cache::get(CommerceMetrics::webhookReceivedKey('stripe')))->toBeNull();
 });
 
 it('is wired onto the real webhook routes', function (): void {

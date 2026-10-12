@@ -21,20 +21,23 @@ $dockerfile = fn (): string => (string) file_get_contents(base_path('Dockerfile'
  * two paths that have to be written, and both are mounts in the deployment
  * anyway.
  *
- * What this does not close: `public/storage` symlinks into
+ * What this does not close on its own: `public/storage` symlinks into
  * `storage/app/public`, which stays writable, and Octane's Caddyfile stub
- * serves `public/` with `php_server` + `resolve_root_symlink`. A `.php` written
- * into the media tree is therefore still executed. The claim this test pins is
- * "the application tree is no longer writable", not "a write is no longer
- * execution"; the second one needs the `docker/Caddyfile` of #257's still-open
- * criterion, refusing PHP under `/storage`.
+ * serves `public/` with `php_server` + `resolve_root_symlink`. The claim this
+ * test pins is "the application tree is no longer writable"; "a write under
+ * /storage is no longer execution" is the Caddy directive of 0.24.0, pinned
+ * by `OctaneCaddyDirectivesTest`.
+ *
+ * Three copies since 0.24.0: the tree, the package-manifest seed and
+ * `/opt/konventix-cache` (the baked event map and compiled-view seed), all
+ * root-owned — the runtime user reads them, and nothing writes them.
  */
 it('gives the runtime user only the directories it has to write', function () use ($dockerfile): void {
     $contents = $dockerfile();
 
     $copies = preg_grep('/^COPY\s+--from=build\s/m', preg_split('/\R/', $contents) ?: []);
 
-    expect($copies)->toHaveCount(2);
+    expect($copies)->toHaveCount(3);
 
     foreach ($copies as $copy) {
         expect($copy)->toContain('--chown=root:root');

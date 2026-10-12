@@ -18,6 +18,7 @@ use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Commerce\Cart\InvalidateShopVisibility;
 use Konventix\Commerce\Console\BackfillOrderEvents;
 use Konventix\Commerce\Console\BrandsWithoutPayment;
 use Konventix\Commerce\Console\CancelUnpaidReversals;
@@ -106,6 +107,7 @@ use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
 use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
+use Konventix\Commerce\Settlement\PspTimeouts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -166,6 +168,8 @@ use Konventix\Registration\Events\WaitlistEntryConverted;
 use Konventix\Registration\Events\WaitlistOfferExpired;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
+use Stripe\ApiRequestor;
+use Stripe\HttpClient\CurlClient;
 use Stripe\StripeClient;
 
 /**
@@ -363,6 +367,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerListeners(): void
     {
+        // `BrandShopCatalogue`'s answer is cached per brand (0.24.0 §4a);
+        // a product's publish-state change bumps the brand.
+        Product::observe(InvalidateShopVisibility::class);
+
         Event::listen(RegistrationSettlementRequested::class, CreateOrderOnSettlementRequested::class);
 
         // D-REG-15: a confirmed registration bought fewer units, so the
@@ -503,9 +511,30 @@ class CommerceServiceProvider extends ModuleServiceProvider
             return $registry;
         });
 
+        // How long a PSP call may take and how often it is retried (0.24.0).
+        // Read per resolution: it is three integers, and a fresh read is what
+        // lets a test change them.
+        $this->app->bind(PspTimeouts::class, fn (): PspTimeouts => PspTimeouts::fromConfig());
+
+        // Stripe's HTTP client is process-global in the SDK: `ApiRequestor`
+        // keeps one static instance for every `StripeClient`, and there is no
+        // per-client way to hand it another. A singleton here, so the curl
+        // handle — and with it the kept-alive connection to Stripe — survives
+        // from one call to the next, as the SDK's own default instance does.
+        // Safe under Octane because nothing in it is per request: the two
+        // timeouts come from config and are the same for every brand and
+        // every request a worker serves.
+        $this->app->singleton(CurlClient::class, function (): CurlClient {
+            $timeouts = $this->app->make(PspTimeouts::class);
+
+            return new CurlClient()
+                ->setConnectTimeout($timeouts->connectSeconds)
+                ->setTimeout($timeouts->totalSeconds);
+        });
+
         // Mollie and Unzer have no platform credential (ADR-0039): the
         // brand's own key travels with every call, so the bindings need no
-        // config at all.
+        // config beyond the timeouts, which the container injects.
         $this->app->bind(MollieApi::class, SdkMollieApi::class);
         $this->app->bind(UnzerApi::class, SdkUnzerApi::class);
 
@@ -546,7 +575,19 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 throw StripeNotConfiguredException::missingPlatformKey();
             }
 
-            return new SdkStripeApi(new StripeClient($secret));
+            // Set on every resolution, but always to the same singleton:
+            // whatever else in the process touched the SDK's static slot,
+            // a Stripe call made through this seam runs on these timeouts.
+            ApiRequestor::setHttpClient($this->app->make(CurlClient::class));
+
+            return new SdkStripeApi(new StripeClient([
+                'api_key' => $secret,
+                // Per client, not `Stripe::setMaxNetworkRetries()`: the
+                // global would also govern any static SDK call. The retry
+                // reuses the request's idempotency key, which `SdkStripeApi`
+                // sets on every write.
+                'max_network_retries' => $this->app->make(PspTimeouts::class)->retries,
+            ]));
         });
 
         // The waiting room (ADR-0047 point 5). ArrayWaitingRoomStore is a

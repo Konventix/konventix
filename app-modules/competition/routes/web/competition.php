@@ -40,6 +40,7 @@ use Konventix\Competition\Http\Controllers\TeamPageController;
  */
 Route::prefix('/events/{slug}/tournaments')
     ->where(['slug' => '[a-z0-9-]+'])
+    ->middleware('guest-page-cache')
     ->group(function (): void {
         Route::get('/', EventTournamentsController::class)
             ->name('competition.event.tournaments');

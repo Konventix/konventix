@@ -25,6 +25,6 @@ Route::get('/gallery/media/{image}/{variant}', GalleryMediaController::class)
     ->whereIn('variant', [GalleryVariants::THUMB, GalleryVariants::LARGE])
     ->name('gallery.media');
 
-Route::get('/gallery', [GalleryController::class, 'index'])->name('gallery.index');
+Route::get('/gallery', [GalleryController::class, 'index'])->middleware('guest-page-cache:page')->name('gallery.index');
 Route::get('/gallery/{slug}/images', [GalleryController::class, 'images'])->where('slug', '(?!media$)[a-z0-9-]+')->name('gallery.images');
-Route::get('/gallery/{slug}/{image?}', [GalleryController::class, 'show'])->where('slug', '(?!media$)[a-z0-9-]+')->whereUlid('image')->name('gallery.show');
+Route::get('/gallery/{slug}/{image?}', [GalleryController::class, 'show'])->where('slug', '(?!media$)[a-z0-9-]+')->whereUlid('image')->middleware('guest-page-cache')->name('gallery.show');

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Observability\ResetQueryDuration;
 use Laravel\Octane\Contracts\OperationTerminated;
 use Laravel\Octane\Events\RequestHandled;
 use Laravel\Octane\Events\RequestReceived;
@@ -58,6 +59,51 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Caddy directives (FrankenPHP)
+    |--------------------------------------------------------------------------
+    |
+    | `octane:start --server=frankenphp` runs Caddy on Octane's own stub
+    | (vendor/laravel/octane/src/Commands/stubs/Caddyfile) and hands it its
+    | placeholders as process environment. `caddy.env` is spread last over
+    | those, and the stub interpolates `{$CADDY_SERVER_EXTRA_DIRECTIVES}`
+    | inside its `route` block, after `root` and `encode`, before
+    | `php_server` — so the directives below run on every request without a
+    | Caddyfile of our own and without a change to the chart's command
+    | (0.24.0 spec §4c, ADR-0049 §2 amendment of 2026-10-12). Caddy
+    | substitutes `{$VAR}` before it parses, so a multi-line value becomes
+    | multi-line config. A container environment variable of the same name
+    | would not work: Octane overwrites it. This key replaces Octane's Mercure
+    | block, which this application does not use (`octane.mercure` unset).
+    |
+    | 1. PHP under `/storage/` is refused (#257). `public/storage` links into
+    |    the writable media tree, and `php_server` would execute a `.php`
+    |    written there. Case-insensitive and unanchored, so `//storage/`,
+    |    `.PHP` and a `x.php/path-info` tail are refused too.
+    | 2. Vite's hashed output under `/build/assets/` is cached for a year as
+    |    immutable: a new build writes new file names. Not `/build/*` —
+    |    `manifest.json` keeps its name across builds and must revalidate. The
+    |    `file` matcher keeps a 404 for an asset that is not (yet) on this pod
+    |    during a rollout from being cached as immutable.
+    |
+    */
+
+    'caddy' => [
+        'env' => [
+            'CADDY_SERVER_EXTRA_DIRECTIVES' => <<<'CADDY'
+                @konventixStoragePhp path_regexp (?i)/storage/.*\.php
+                respond @konventixStoragePhp 404
+
+                @konventixBuildAssets {
+                    path /build/assets/*
+                    file
+                }
+                header @konventixBuildAssets Cache-Control "public, max-age=31536000, immutable"
+                CADDY,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Octane Listeners
     |--------------------------------------------------------------------------
     |
@@ -76,7 +122,8 @@ return [
         RequestReceived::class => [
             ...Octane::prepareApplicationForNextOperation(),
             ...Octane::prepareApplicationForNextRequest(),
-            //
+            // Per-request total for db.slow_request_queries (0.24.0).
+            ResetQueryDuration::class,
         ],
 
         RequestHandled::class => [

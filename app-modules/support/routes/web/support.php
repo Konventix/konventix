@@ -45,6 +45,7 @@ Route::post('/support/requests', [SupportRequestController::class, 'store'])
  * limiter would only add state to something that has none.
  */
 Route::get('/support/known-issues', KnownIssueController::class)
+    ->middleware('guest-page-cache')
     ->name('support.known-issues');
 
 /*

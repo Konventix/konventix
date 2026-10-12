@@ -2,13 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Providers\ObservabilityServiceProvider;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Konventix\Platform\Observability\MetricCatalog;
 use Prometheus\CollectorRegistry;
 use Prometheus\RenderTextFormat;
+use Spatie\Health\Checks\Check;
+use Spatie\Health\Checks\Checks\HorizonCheck;
+use Spatie\Health\Checks\Checks\ScheduleCheck;
 use Spatie\Health\Enums\Status;
+use Spatie\Health\Facades\Health;
 use Spatie\Health\ResultStores\ResultStore;
 use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResult;
 use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResults;
@@ -88,9 +94,30 @@ it('renders the latest stored health result per check as a number', function ():
 });
 
 it('renders the schedule heartbeat when one was written', function (): void {
-    cache()->set('health:checks:schedule:latestHeartbeatAt', 1_700_000_000);
+    cache()->store(config('cache.persistent_store'))->set('health:checks:schedule:latestHeartbeatAt', 1_700_000_000);
 
     expect(platformMetricsScrape())->toContain('konventix_schedule_last_heartbeat_timestamp_seconds 1700000000');
+});
+
+it('keeps the schedule heartbeat and Horizon first-failure stamp on the persistent store', function (): void {
+    // A store of its own, so a heartbeat on the evictable default cache —
+    // where an LRU pass would report a running scheduler dead — fails here.
+    config(['cache.stores.persistent-probe' => ['driver' => 'array'], 'cache.persistent_store' => 'persistent-probe']);
+    Health::clearChecks();
+    (new ReflectionMethod(ObservabilityServiceProvider::class, 'registerHealthChecks'))
+        ->invoke(app()->getProvider(ObservabilityServiceProvider::class));
+
+    $this->travelTo(now()->setTimestamp(1_700_000_000));
+    $this->artisan('health:schedule-check-heartbeat')->assertSuccessful();
+
+    $schedule = Health::registeredChecks()->first(fn (Check $check): bool => $check instanceof ScheduleCheck);
+    $horizon = Health::registeredChecks()->first(fn (Check $check): bool => $check instanceof HorizonCheck);
+
+    expect($schedule->getCacheStoreName())->toBe('persistent-probe')
+        ->and($horizon->getCacheStoreName())->toBe('persistent-probe')
+        ->and(Cache::store('persistent-probe')->get($schedule->getCacheKey()))->toBe(1_700_000_000)
+        ->and(Cache::get($schedule->getCacheKey()))->toBeNull()
+        ->and(platformMetricsScrape())->toContain('konventix_schedule_last_heartbeat_timestamp_seconds 1700000000');
 });
 
 it('exposes the Horizon and queue collectors under the konventix namespace', function (): void {

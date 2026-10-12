@@ -33,6 +33,8 @@ use Konventix\Platform\Blocks\Types\TextBlock;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
+use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
@@ -54,6 +56,7 @@ use Konventix\Platform\Http\Middleware\EnsureBrandContext;
 use Konventix\Platform\Http\Middleware\EnsureFeatureIsActive;
 use Konventix\Platform\Http\Middleware\EnsureModuleIsActive;
 use Konventix\Platform\Http\Middleware\EnsureWaitingRoomAdmission;
+use Konventix\Platform\Http\Middleware\ServeGuestPageCache;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
@@ -73,12 +76,24 @@ use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Locales\VariantAwareLoader;
 use Konventix\Platform\Metrics\PlatformMetrics;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\BrandDomain;
+use Konventix\Platform\Models\BrandMenuItem;
+use Konventix\Platform\Models\BrandStorageSetting;
+use Konventix\Platform\Models\FooterColumn;
+use Konventix\Platform\Models\FooterLink;
+use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Modules\RequestBrandLookup;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\BrandOperatorPreferences;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -105,6 +120,11 @@ use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\Theming\ThemeSelectionResolver;
 use Laravel\Octane\Events\RequestTerminated;
+use Laravel\Pennant\Events\AllFeaturesPurged;
+use Laravel\Pennant\Events\FeatureDeleted;
+use Laravel\Pennant\Events\FeaturesPurged;
+use Laravel\Pennant\Events\FeatureUpdated;
+use Laravel\Pennant\Events\FeatureUpdatedForAllScopes;
 use Laravel\Pennant\Feature;
 use Laravel\Reverb\ApplicationManager;
 use Laravel\Telescope\Telescope;
@@ -209,6 +229,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
         RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
+        // The guest page cache's session primer (0.24.0 §4b): a visitor
+        // needs one session per brand, and each call writes a session row.
+        // Per IP and generous, because an event's whole LAN may share one
+        // address; a script minting sessions is what it bounds.
+        RateLimiter::for('platform-session-start', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('platform-session-start:'.($request->ip() ?? 'unknown')));
+
         // Spec §3: per user, every interactions write route is behind `auth`.
         RateLimiter::for('interactions-comment', fn (Request $request): Limit => Limit::perMinute(10)
             ->by('interactions-comment:'.$request->user()?->getAuthIdentifier()));
@@ -306,6 +333,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+
+        // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
+        // scoped all the same, so nothing it ever holds can outlive a request.
+        $this->app->scoped(BrandCache::class);
+        $this->app->scoped(BrandOperatorPreferences::class);
 
         // #285: one merge's collector. Scoped, so a merge never reads the
         // lines of an earlier request in the same Octane worker.
@@ -466,6 +498,24 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // #285: what Platform holds about a person follows an account merge
         // (Identity's contract event; ungated, inside the merge transaction).
         Event::listen(AccountsMerged::class, MovePlatformDataOnAccountsMerged::class);
+
+        $this->registerBrandCacheInvalidation();
+    }
+
+    /**
+     * 0.24.0 §4a: every write to what `BrandCache` holds bumps a version
+     * after commit. One observer on each source model sees every Eloquent
+     * write whatever path made it; Pennant's own events cover the module and
+     * feature toggles. `InvalidateBrandCache` has the table.
+     */
+    private function registerBrandCacheInvalidation(): void
+    {
+        foreach ([Brand::class, BrandDomain::class, Operator::class, BrandMenuItem::class, StaticPage::class, FooterLink::class, FooterColumn::class, Theme::class, ThemeFont::class, BrandStorageSetting::class, MediaItem::class] as $model) {
+            $model::observe(InvalidateBrandCache::class);
+        }
+
+        Event::listen([FeatureUpdated::class, FeatureDeleted::class], [InvalidateBrandCache::class, 'featureUpdated']);
+        Event::listen([FeatureUpdatedForAllScopes::class, FeaturesPurged::class, AllFeaturesPurged::class], [InvalidateBrandCache::class, 'featuresChangedForEveryone']);
     }
 
     /**
@@ -804,5 +854,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // admitted to a running event on this brand. Named as an alias so
         // the route reads what it requires, like the three above.
         $router->aliasMiddleware('ensure-active-event', EnsureActiveEvent::class);
+
+        // The guest page cache (0.24.0 §4b): public pages opt in by this
+        // name, `guest-page-cache:{seconds}` for their own TTL. Its slot in
+        // the priority list (before EncryptCookies and StartSession) is set
+        // in bootstrap/app.php, where the kernel's list lives.
+        $router->aliasMiddleware('guest-page-cache', ServeGuestPageCache::class);
     }
 }

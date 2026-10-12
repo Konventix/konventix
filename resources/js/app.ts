@@ -1,5 +1,5 @@
 import type { InertiaConfig } from '@inertiajs/core';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, http } from '@inertiajs/vue3';
 import { configureEcho } from '@laravel/echo-vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
@@ -14,6 +14,8 @@ import { initializeFlashToast } from '@/lib/flashToast';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
 import { echoAppKey, reverbAuthOptions } from '@/lib/reverbKey';
+import { sessionPrimer } from '@/lib/sessionPrimer';
+import { start as startSession } from '@/routes/platform/session';
 
 /**
  * The Reverb app key is per host — the brand's, or on the admin host the
@@ -200,3 +202,7 @@ followThemeSelection();
 
 // This will listen for flash toast data from the server...
 initializeFlashToast();
+
+// A guest whose page came from the guest page cache has no session yet; the
+// first write fetches one so it does not answer 419 (spec 0.24.0 §4b).
+http.onRequest(sessionPrimer(startSession().url));

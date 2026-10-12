@@ -62,4 +62,15 @@ describe('ConsentNotice', () => {
             expect.anything(),
         );
     });
+
+    it('draws the agree button in the banner colours inverted, not on the page background', () => {
+        state.props = {
+            consentNotice: { titles: ['Privacy'], url: '/policies-required' },
+        };
+        const classes = mountNotice().get('a').classes();
+
+        expect(classes).toContain('bg-warning-contrast');
+        expect(classes).toContain('text-warning');
+        expect(classes).not.toContain('bg-background');
+    });
 });

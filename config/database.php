@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Pdo\Mysql;
+use Pdo\Pgsql;
 
 return [
 
@@ -97,8 +98,23 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'public',
+            // No 'search_path': the server's default resolves to `public`
+            // anyway, and setting it costs a `SET` on every connect, which
+            // behind PgBouncer is every transaction (0.24.0, spec §2).
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Unnamed statements only (0.24.0): below libpq 17 PDO destroys a
+            // named prepare with a plain SQL `DEALLOCATE pdo_stmt_…`, which a
+            // transaction-mode PgBouncer does not track — SQLSTATE 26000, and
+            // inside DB::transaction the transaction is lost (25P02). With
+            // prepares disabled PDO sends each query through PQexecParams:
+            // parameters stay bound on the server (nothing is emulated or
+            // interpolated), there is no statement name to deallocate, so
+            // every pool mode works, and it is one round trip fewer, since
+            // Laravel prepares every query afresh and never reuses a plan.
+            // Laravel merges these with its defaults (Connector::getOptions).
+            'options' => extension_loaded('pdo_pgsql') ? [
+                Pgsql::ATTR_DISABLE_PREPARES => (bool) env('DB_PGSQL_DISABLE_PREPARES', true),
+            ] : [],
         ],
 
         'sqlsrv' => [
@@ -149,6 +165,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Slow-Query And Lazy-Loading Logging
+    |--------------------------------------------------------------------------
+    |
+    | App\Observability\QueryLogging (0.24.0, spec §5). A query slower than
+    | slow_query_ms is logged as `db.slow_query` (0 = off, today's default;
+    | production sets 250 through the chart), and a request or job whose
+    | queries add up to more than slow_request_queries_ms is logged once as
+    | `db.slow_request_queries` while slow-query logging is on. With
+    | log_lazy_loading, production logs `db.lazy_load` instead of loading
+    | silently; outside production strict mode keeps throwing.
+    |
+    */
+
+    'slow_query_ms' => (int) env('DB_SLOW_QUERY_MS', 0),
+
+    'slow_request_queries_ms' => (int) env('DB_SLOW_REQUEST_QUERIES_MS', 1000),
+
+    'log_lazy_loading' => (bool) env('DB_LOG_LAZY_LOADING', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Redis Databases
     |--------------------------------------------------------------------------
     |
@@ -168,6 +205,16 @@ return [
             'persistent' => env('REDIS_PERSISTENT', false),
         ],
 
+        // Every connection below gives up on a connect after
+        // REDIS_CONNECT_TIMEOUT and on a reply after REDIS_READ_TIMEOUT
+        // seconds. Unset, phpredis falls back to PHP's default_socket_timeout
+        // (60 s): one unreachable Valkey then held each request, job and
+        // health check for a minute before the retry budget even started.
+        // The read timeout must stay above any blocking command on the
+        // connection: the redis queue's `block_for` is null (config/queue.php,
+        // no BLPOP — Horizon polls), nothing here subscribes, and Reverb's
+        // scaling client has its own `timeout` (config/reverb.php), so 5 s
+        // bounds a sick server without cutting off a healthy reply.
         'default' => [
             'url' => env('REDIS_URL'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
@@ -179,19 +226,50 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
-        'cache' => [
+        // The `persistent` cache store (config/cache.php): idempotency replays,
+        // maintenance mode, dedupe markers and quota counters. The same
+        // noeviction server as `default`, but its own database, so a
+        // `cache:clear persistent` (FLUSHDB) can never take the queues,
+        // Horizon and the sessions on database 0 with it.
+        'persistent' => [
             'url' => env('REDIS_URL'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
-            'database' => env('REDIS_CACHE_DB', '1'),
+            'database' => env('REDIS_PERSISTENT_DB', '3'),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
+        ],
+
+        // The cache store (config/cache.php). The one connection that may
+        // evict: nothing on it must outlive an LRU pass (spec §3).
+        'cache' => [
+            // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
+            // A URL outranks host and port, so the shared REDIS_URL only applies while no own host is set.
+            'url' => env('REDIS_CACHE_URL', env('REDIS_CACHE_HOST') ? null : env('REDIS_URL')),
+            'host' => env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
+            'username' => env('REDIS_USERNAME'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_CACHE_PORT', env('REDIS_PORT', '6379')),
+            'database' => env('REDIS_CACHE_DB', '1'),
+            // One retry, not three: everything on this connection fails open
+            // (Platform's CacheOutage), so a sick instance should cost a
+            // request as little waiting as possible before it gives up.
+            'max_retries' => env('REDIS_CACHE_MAX_RETRIES', 1),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
+            'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
         // Commerce's waiting room (ADR-0047 point 5, config/commerce.php).
@@ -200,16 +278,20 @@ return [
         // cache FLUSHDB (or the cache store's own eviction) must never
         // touch an active queue, nor the reverse.
         'waiting-room' => [
-            'url' => env('REDIS_URL'),
-            'host' => env('REDIS_HOST', '127.0.0.1'),
+            // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
+            // A URL outranks host and port, so the shared REDIS_URL only applies while no own host is set.
+            'url' => env('REDIS_WAITING_ROOM_URL', env('REDIS_WAITING_ROOM_HOST') ? null : env('REDIS_URL')),
+            'host' => env('REDIS_WAITING_ROOM_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
-            'port' => env('REDIS_PORT', '6379'),
+            'port' => env('REDIS_WAITING_ROOM_PORT', env('REDIS_PORT', '6379')),
             'database' => env('REDIS_WAITING_ROOM_DB', '2'),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
         ],
 
         // The Prometheus metrics registry (ObservabilityServiceProvider,
@@ -224,16 +306,20 @@ return [
         // the shared 'options.prefix', so setting it to '' here means no
         // OPT_PREFIX at all, regardless of REDIS_PREFIX.
         'metrics' => [
-            'url' => env('REDIS_URL'),
-            'host' => env('REDIS_HOST', '127.0.0.1'),
+            // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
+            // A URL outranks host and port, so the shared REDIS_URL only applies while no own host is set.
+            'url' => env('REDIS_METRICS_URL', env('REDIS_METRICS_HOST') ? null : env('REDIS_URL')),
+            'host' => env('REDIS_METRICS_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
-            'port' => env('REDIS_PORT', '6379'),
-            'database' => env('REDIS_DB', '0'),
+            'port' => env('REDIS_METRICS_PORT', env('REDIS_PORT', '6379')),
+            'database' => env('REDIS_METRICS_DB', env('REDIS_DB', '0')),
             'max_retries' => env('REDIS_MAX_RETRIES', 3),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_CONNECT_TIMEOUT', 2),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 5),
             'options' => ['prefix' => ''],
         ],
 

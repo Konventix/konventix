@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Http\Controllers\CspReportController;
+use App\Observability\QueryLogging;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,9 @@ class AppServiceProvider extends ServiceProvider
          * the lazy load; never disable this to make a page work.
          */
         Model::shouldBeStrict(! app()->isProduction());
+
+        // Production logs slow queries and lazy loads instead (0.24.0); off by default.
+        QueryLogging::register($this->app);
 
         DB::prohibitDestructiveCommands(
             app()->isProduction(),

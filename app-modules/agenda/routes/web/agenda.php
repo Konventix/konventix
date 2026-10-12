@@ -33,4 +33,5 @@ use Konventix\Agenda\Http\Controllers\ProgrammeController;
  */
 Route::get('/events/{slug}/programm', ProgrammeController::class)
     ->where('slug', '[a-z0-9-]+')
+    ->middleware('guest-page-cache')
     ->name('agenda.programme');

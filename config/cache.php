@@ -98,6 +98,20 @@ return [
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
+        'persistent' => [
+            'driver' => 'redis',
+            // The noeviction instance (spec §3): idempotency replays, maintenance
+            // mode, dedupe markers and quota counters must survive the cache
+            // instance's LRU eviction. Its own connection and database
+            // (config/database.php), so flushing this store is a FLUSHDB of
+            // its own keys only, never of the queues and sessions.
+            'connection' => env('REDIS_PERSISTENT_CACHE_CONNECTION', 'persistent'),
+            'lock_connection' => env('REDIS_PERSISTENT_CACHE_CONNECTION', 'persistent'),
+            // Its own prefix: on a single shared instance its keys never mix with
+            // the cache store's, so neither can read or clear the other's.
+            'prefix' => env('CACHE_PERSISTENT_PREFIX', Str::slug((string) env('APP_NAME', 'konventix')).'-persistent-'),
+        ],
+
         'dynamodb' => [
             'driver' => 'dynamodb',
             'key' => env('AWS_ACCESS_KEY_ID'),
@@ -133,6 +147,53 @@ return [
     */
 
     'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'konventix')).'-cache-'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Rate Limiter Store
+    |--------------------------------------------------------------------------
+    |
+    | The store `RateLimiter` counts in. Named explicitly (spec §3) so it stays
+    | on the evictable cache store when the deployment splits Valkey; a lost
+    | counter only forgives a few requests. It follows CACHE_STORE unless
+    | CACHE_LIMITER_STORE says otherwise, which is `redis` in every deployment
+    | and `array` in the suite, exactly as before this key existed.
+    |
+    */
+
+    'limiter' => env('CACHE_LIMITER_STORE', env('CACHE_STORE', 'database')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Brand Data Store
+    |--------------------------------------------------------------------------
+    |
+    | The store Platform's `BrandCache` keeps per-brand request data in (spec
+    | 0.24.0 §4a): host lookups, identity, menu, footer, theme options and
+    | navigation flags, each keyed under a per-brand version a write bumps.
+    | Every value is rebuildable, so it belongs on the evictable cache
+    | instance. Follows CACHE_STORE unless CACHE_BRAND_STORE says otherwise —
+    | `redis` in every deployment, `array` in the suite.
+    |
+    */
+
+    'brand_store' => env('CACHE_BRAND_STORE', env('CACHE_STORE', 'database')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Persistent Store
+    |--------------------------------------------------------------------------
+    |
+    | The store for what must not be evicted (spec 0.24.0 §3): idempotency
+    | replays and their locks, "already notified" markers, mail quota
+    | counters. Read by name from here, never hard-coded, so modules agree on
+    | it without importing one another (ADR-0004). `persistent` in every
+    | deployment; phpunit.xml sets `array`, so each test starts empty and
+    | parallel workers never share a counter on the one Redis server.
+    |
+    */
+
+    'persistent_store' => env('CACHE_PERSISTENT_STORE', 'persistent'),
 
     /*
     |--------------------------------------------------------------------------

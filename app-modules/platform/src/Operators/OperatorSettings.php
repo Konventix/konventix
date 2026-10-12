@@ -25,7 +25,7 @@ class OperatorSettings
 {
     public function sellerForBrand(string $brandId): OperatorSellerData
     {
-        $brand = Brand::query()->findOrFail($brandId);
+        $brand = $this->brand($brandId);
 
         $operator = $brand->operator;
 
@@ -41,7 +41,24 @@ class OperatorSettings
 
     public function currencyForBrand(string $brandId): string
     {
-        return Brand::query()->findOrFail($brandId)->currency;
+        return $this->brand($brandId)->currency;
+    }
+
+    /**
+     * The request's own brand when that is the one asked about — the shop
+     * and the cart ask for the currency and the seller of the brand they run
+     * on, and the row (and its operator, once loaded) is already in memory
+     * (0.24.0 §4d) — else the row by id.
+     */
+    private function brand(string $brandId): Brand
+    {
+        $current = app(BrandContext::class)->current();
+
+        if ($current !== null && (string) $current->getKey() === $brandId) {
+            return $current;
+        }
+
+        return Brand::query()->findOrFail($brandId);
     }
 
     /**

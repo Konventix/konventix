@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Http\Controllers;
 
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Blocks\RendersGuestForm;
 use Konventix\Platform\Blocks\StaticPageRenderer;
+use Konventix\Platform\Caching\GuestPageCache;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubPage;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Pages\PageAccess;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Renders a brand's static page from its block list (ADR-0003 pattern: block
@@ -45,7 +47,7 @@ class StaticPageController
         private readonly HubPage $hub,
     ) {}
 
-    public function show(Request $request, string $slug): Response
+    public function show(Request $request, string $slug): SymfonyResponse
     {
         /** @var StaticPage $page */
         $page = StaticPage::query()
@@ -55,10 +57,7 @@ class StaticPageController
 
         abort_unless($this->access->allows($page, $this->viewerId($request)), 404);
 
-        return Inertia::render('StaticPage', [
-            'title' => $page->title,
-            'blocks' => $this->renderer->render($page),
-        ]);
+        return $this->renderPage($request, $page);
     }
 
     /**
@@ -68,7 +67,7 @@ class StaticPageController
      * back to the minimal Welcome page — unless the live hub has taken the
      * root over for this viewer (D-HUB-04).
      */
-    public function home(Request $request, OperatorContext $operator): Response|RedirectResponse
+    public function home(Request $request, OperatorContext $operator): SymfonyResponse|Response
     {
         // The admin host has no brand and therefore no home page: BrandScope
         // hardens the query below to nothing and the operator would land on
@@ -94,7 +93,7 @@ class StaticPageController
     }
 
     /** The plain brand home, always — `/home` while the hub occupies `/`. */
-    public function plainHome(Request $request, OperatorContext $operator): Response|RedirectResponse
+    public function plainHome(Request $request, OperatorContext $operator): SymfonyResponse|Response
     {
         if ($operator->hasOperator()) {
             return redirect()->route('admin.dashboard');
@@ -103,7 +102,7 @@ class StaticPageController
         return $this->brandHome($request);
     }
 
-    private function brandHome(Request $request): Response
+    private function brandHome(Request $request): SymfonyResponse|Response
     {
         $home = StaticPage::query()
             ->where('slug', 'home')
@@ -114,10 +113,23 @@ class StaticPageController
             return Inertia::render('Welcome');
         }
 
+        return $this->renderPage($request, $home);
+    }
+
+    /**
+     * A page with a block a guest can post from opts out of the guest page
+     * cache (spec 0.24.0 §4b, {@see RendersGuestForm}).
+     */
+    private function renderPage(Request $request, StaticPage $page): SymfonyResponse
+    {
+        if ($this->renderer->containsGuestForm($page)) {
+            GuestPageCache::doNotCache($request);
+        }
+
         return Inertia::render('StaticPage', [
-            'title' => $home->title,
-            'blocks' => $this->renderer->render($home),
-        ]);
+            'title' => $page->title,
+            'blocks' => $this->renderer->render($page),
+        ])->toResponse($request);
     }
 
     private function viewerId(Request $request): ?string

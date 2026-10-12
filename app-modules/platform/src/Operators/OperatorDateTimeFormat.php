@@ -96,14 +96,30 @@ final class OperatorDateTimeFormat
             return $this->chosen;
         }
 
-        $operator = app(OperatorContext::class)->current()
-            ?? app(BrandContext::class)->current()?->operator;
+        $operator = app(OperatorContext::class)->current();
 
         if ($operator instanceof Operator) {
             return $this->chosen = [
                 'date_format' => $operator->date_format,
                 'time_format' => $operator->time_format,
             ];
+        }
+
+        // A brand host: the brand's operator, from the per-brand cache
+        // rather than the operator row (0.24.0 §4a).
+        $brand = app(BrandContext::class)->current();
+
+        if ($brand !== null && $brand->operator_id !== null) {
+            $preferences = app(BrandOperatorPreferences::class)->forBrand($brand);
+
+            // Both null only when the operator row is gone: fall through to
+            // the instance's operator, as before.
+            if ($preferences['date_format'] !== null || $preferences['time_format'] !== null) {
+                return $this->chosen = [
+                    'date_format' => $preferences['date_format'],
+                    'time_format' => $preferences['time_format'],
+                ];
+            }
         }
 
         // Both columns in one row read, not one query per column: a mail that

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement\Unzer;
 
+use Konventix\Commerce\Settlement\PspTimeouts;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaymentSnapshot as PaymentSnapshot;
 use RuntimeException;
 use UnzerSDK\Constants\ApiResponseCodes;
@@ -23,6 +24,10 @@ use UnzerSDK\Unzer;
  */
 final class SdkUnzerApi implements UnzerApi
 {
+    public function __construct(
+        private readonly PspTimeouts $timeouts,
+    ) {}
+
     public function createPaypage(
         float $amount,
         string $currency,
@@ -40,7 +45,7 @@ final class SdkUnzerApi implements UnzerApi
         $urls->setReturnCancel($returnUrl);
         $paypage->setUrls($urls);
 
-        $created = new Unzer($privateKey)->createPaypage($paypage);
+        $created = $this->client($privateKey)->createPaypage($paypage);
 
         $id = $created->getId();
         $redirectUrl = $created->getRedirectUrl();
@@ -54,7 +59,7 @@ final class SdkUnzerApi implements UnzerApi
 
     public function fetchPayment(string $paymentId, string $privateKey): PaymentSnapshot
     {
-        $payment = new Unzer($privateKey)->fetchPayment($paymentId);
+        $payment = $this->client($privateKey)->fetchPayment($paymentId);
 
         return new PaymentSnapshot(
             id: $payment->getId() ?? $paymentId,
@@ -80,7 +85,7 @@ final class SdkUnzerApi implements UnzerApi
     public function fetchPaymentByOrderId(string $orderId, string $privateKey): ?PaymentSnapshot
     {
         try {
-            $payment = new Unzer($privateKey)->fetchPaymentByOrderId($orderId);
+            $payment = $this->client($privateKey)->fetchPaymentByOrderId($orderId);
         } catch (UnzerApiException $e) {
             if ($this->isPaymentNotFound($e)) {
                 return null;
@@ -149,7 +154,7 @@ final class SdkUnzerApi implements UnzerApi
 
     public function refundPayment(string $paymentId, float $amount, string $privateKey): string
     {
-        $client = new Unzer($privateKey);
+        $client = $this->client($privateKey);
 
         // One cancellation per charge the refund had to touch — a payment
         // charged in parts cancels in parts. The first is the one an
@@ -163,6 +168,21 @@ final class SdkUnzerApi implements UnzerApi
 
     public function registerWebhook(string $url, string $privateKey): void
     {
-        new Unzer($privateKey)->createWebhook($url, WebhookEvents::ALL);
+        $this->client($privateKey)->createWebhook($url, WebhookEvents::ALL);
+    }
+
+    /**
+     * One client per call (the key is per brand), every one on our
+     * timeouts rather than the SDK's 60 s — see `TimeBoundCurlAdapter`.
+     */
+    private function client(string $privateKey): Unzer
+    {
+        $client = new Unzer($privateKey);
+        $client->getHttpService()->setHttpAdapter(new TimeBoundCurlAdapter(
+            connectSeconds: $this->timeouts->connectSeconds,
+            totalSeconds: $this->timeouts->totalSeconds,
+        ));
+
+        return $client;
     }
 }

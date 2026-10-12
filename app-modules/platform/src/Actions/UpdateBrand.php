@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
@@ -20,7 +21,10 @@ use Konventix\Platform\Models\MediaItem;
  */
 final class UpdateBrand
 {
-    public function __construct(private readonly MediaLibrary $media) {}
+    public function __construct(
+        private readonly MediaLibrary $media,
+        private readonly InvalidateBrandCache $invalidation,
+    ) {}
 
     public function handle(Brand $brand, UpdateBrandData $data): Brand
     {
@@ -43,7 +47,12 @@ final class UpdateBrand
 
             $hosts = array_values(array_map(mb_strtolower(...), $data->hosts));
 
-            $brand->domains()->whereNotIn('host', $hosts)->delete();
+            // A query-builder delete fires no model event: the host map is
+            // bumped here, not left to the brand's own `saved` above, which
+            // covers it today only by coincidence (app-modules-src.md).
+            if ($brand->domains()->whereNotIn('host', $hosts)->delete() > 0) {
+                $this->invalidation->hostsChanged();
+            }
 
             foreach ($hosts as $index => $host) {
                 $brand->domains()->updateOrCreate(

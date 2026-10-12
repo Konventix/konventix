@@ -5,7 +5,13 @@
 # its throwaway .env on purpose: the bundle then derives the websocket
 # endpoint from the page (ADR-0049 §5).
 
-ARG PHP_IMAGE=dunglas/frankenphp:1-php8.5-bookworm
+# FrankenPHP, pinned to an exact release and its digest (0.24.0 spec §7) the
+# same way NODE_IMAGE is below. `1-php8.5-bookworm` moved under every build:
+# a FrankenPHP or Caddy release reached production unannounced, and the
+# toolchain stage — the CI image — moved with it. This is the digest the dev
+# cluster ran on 2026-10-12. Next bump: tag and digest together, and keep the
+# Debian release (bookworm) in step with NODE_IMAGE.
+ARG PHP_IMAGE=dunglas/frankenphp:1.13.1-php8.5.11-bookworm@sha256:cbe891d9411baf58a3da2b4e05b47edda54410a487a818b4e7605882d796b1bb
 
 # Node for the Vite build, taken from the official image and pinned to a
 # digest (#255). It used to be `curl -fsSL https://deb.nodesource.com/... |
@@ -111,9 +117,10 @@ FROM toolchain AS build
 # wayfinder and Vite read files.
 #
 # None of it reaches the artifact. The runtime stage is a separate `FROM`;
-# `.env` is deleted at the end of this stage; the only thing carried forward,
-# `/opt/bootstrap-cache`, holds package discovery, which does not vary with
-# these; and Vite bakes only `VITE_*`. Laravel's Dotenv is immutable, so a real
+# `.env` is deleted at the end of this stage; the two things carried forward,
+# `/opt/bootstrap-cache` (package discovery) and `/opt/konventix-cache` (the
+# event map and the compiled Blade views), do not vary with these; and Vite
+# bakes only `VITE_*`. Laravel's Dotenv is immutable, so a real
 # environment variable wins over the `.env` copied in below — which is what
 # makes setting them here enough.
 ENV DB_HOST=127.0.0.1 \
@@ -175,6 +182,32 @@ RUN cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php \
 # needed — an accepted non-hermetic step, ADR-0049 consequences).
 RUN npm run build:ssr
 
+# The two caches that do not depend on the deployment (ADR-0049 §2, amended
+# 2026-10-12). Every cache used to be built by the entrypoint at start — and
+# in the cluster nothing at all was, because the chart's `command:` replaced
+# the ENTRYPOINT. Two of the four are safe to build here:
+#
+# - `event:cache`: the map of every EventServiceProvider's `$listen` plus
+#   discovery, and both come from code (module discovery is off in
+#   config/app-modules.php, and app/Listeners does not exist). It is read
+#   from `/opt/konventix-cache/events.php` through APP_EVENTS_CACHE (set in
+#   the runtime stage), root-owned: nothing writes it at runtime.
+# - `view:cache`: Blade's compiled file name is a hash of the source's
+#   absolute path, the same /var/www/html here and in the pod. This is only
+#   a *seed*: view.compiled stays the writable storage/framework/views,
+#   because `Blade::render()` (messaging's TemplateRenderer) and Livewire
+#   compile into it at runtime. The entrypoint copies the seed in with its
+#   timestamps, which are newer than the sources' — so Blade takes them as
+#   fresh, and an older one would merely be recompiled, never wrong.
+#
+# Not here, on purpose: `config:cache` freezes the environment, and
+# `route:cache` does too — Livewire (through Pulse) names its update route
+# after a hash of APP_KEY and picks its script by APP_DEBUG, and the Horizon
+# and Pulse paths come from the deployment. Both stay in the entrypoint.
+RUN mkdir -p /opt/konventix-cache/views \
+ && APP_EVENTS_CACHE=/opt/konventix-cache/events.php php artisan event:cache \
+ && VIEW_COMPILED_PATH=/opt/konventix-cache/views php artisan view:cache
+
 RUN php artisan storage:link \
     && rm .env \
     && rm -rf node_modules \
@@ -187,7 +220,7 @@ RUN php artisan storage:link \
 # contract (#257) held on a laptop and failed in CI. Stripping the write bits
 # here, still inside the build stage, costs nothing in the runtime image: the
 # COPY --from that follows carries the corrected modes and adds no layer.
-RUN find /var/www/html /opt/bootstrap-cache ! -type l \( -perm /g+w -o -perm /o+w \) -exec chmod go-w {} +
+RUN find /var/www/html /opt/bootstrap-cache /opt/konventix-cache ! -type l \( -perm /g+w -o -perm /o+w \) -exec chmod go-w {} +
 
 ########## runtime ##########
 FROM base AS runtime
@@ -210,6 +243,11 @@ RUN apt-get update \
 ENV XDG_CONFIG_HOME=/tmp/xdg-config \
     XDG_DATA_HOME=/tmp/xdg-data \
     OCTANE_SERVER=frankenphp
+
+# The event map built in the build stage, read from the root-owned copy
+# (ADR-0049 §2, amended 2026-10-12). KONVENTIX_RUNTIME_CACHES=true makes the
+# entrypoint unset this and build the map at start instead (the rollback).
+ENV APP_EVENTS_CACHE=/opt/konventix-cache/events.php
 
 ARG APP_VERSION=dev
 ARG SENTRY_RELEASE=
@@ -245,29 +283,29 @@ RUN useradd --create-home --uid 1000 konventix
 # boot as well. The chart's `readOnlyRootFilesystem` is a mitigation in another
 # repository; this one lives with the artifact.
 #
-# What this does *not* close, stated plainly: `public/storage` is a symlink into
+# What this did *not* close on its own: `public/storage` is a symlink into
 # `storage/app/public`, which stays writable by design, and Octane's Caddyfile
 # stub serves `public/` with `php_server` + `resolve_root_symlink` — its own
 # comment says the option is there "for the `public/storage/` directory". So a
 # `.php` written into the media tree (the `local` media disk with
-# `public_direct`, which `ci/values-local-disk.yaml` deploys) is still executed
-# by the web server. Closing that needs `docker/Caddyfile` — #257's still-open
-# criterion — with a matcher that refuses PHP under `/storage`
-# (`@storagephp path_regexp ^/storage/.*\.php$` → `respond 404`) placed before
-# `php_server`. Until that file exists, the honest claim for this block is "the
-# application tree is no longer writable", not "a write is no longer execution".
-# `storage:link` must stay in the build stage either way: the local-disk
-# deployment mode needs it.
+# `public_direct`, which `ci/values-local-disk.yaml` deploys) was executed by
+# the web server. Since 0.24.0 the stub refuses it: `config/octane.php`
+# `caddy.env` injects `path_regexp (?i)/storage/.*\.php` → `respond 404` into
+# the stub's route block ahead of `php_server` (#257's remaining criterion),
+# without a Caddyfile of our own. `storage:link` must stay in the build stage
+# either way: the local-disk deployment mode needs it.
 #
 # `storage` and `bootstrap/cache` are the whole of what is written at runtime:
-# the entrypoint's `artisan config:cache` / `route:cache` / `view:cache` /
-# `event:cache` write into them, and both are mounts in the deployment anyway.
-# Nothing else is: `public/frankenphp-worker.php` already ships (Octane's
+# the entrypoint's `artisan config:cache` / `route:cache` and its copy of the
+# compiled-view seed write into them, and both are mounts in the deployment
+# anyway. Nothing else is: `/opt/konventix-cache` (the event map, the view
+# seed) is read-only, `public/frankenphp-worker.php` already ships (Octane's
 # `ensureFrankenPhpWorkerIsInstalled()` only copies its stub when the file is
 # absent), Octane reads the Caddyfile out of `vendor/`, and Caddy's own state
 # goes to the XDG paths pointed at /tmp above.
 COPY --from=build --chown=root:root /var/www/html /var/www/html
 COPY --from=build --chown=root:root /opt/bootstrap-cache /opt/bootstrap-cache
+COPY --from=build --chown=root:root /opt/konventix-cache /opt/konventix-cache
 
 #
 # The base image leaves the WORKDIR itself at `www-data:www-data 1777`, which
@@ -302,5 +340,10 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/up || exit 1
 
+# A consumer selects the role by replacing CMD, never ENTRYPOINT: Kubernetes
+# `command:` replaces the ENTRYPOINT, `args:` replaces CMD. Until chart 0.24.0
+# every role used `command:`, so the entrypoint never ran in the cluster — no
+# config or route cache, and every `php artisan` the scheduler spawned paid a
+# full uncached boot (ADR-0049 §2, amended 2026-10-12).
 ENTRYPOINT ["/var/www/html/docker/entrypoint.sh"]
 CMD ["php", "artisan", "octane:start", "--server=frankenphp", "--host=0.0.0.0", "--port=8000"]

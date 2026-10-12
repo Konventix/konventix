@@ -35,10 +35,23 @@ function dismiss(): void {
         class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 bg-warning px-4 py-2 text-center text-sm text-warning-contrast print:hidden"
     >
         <span>{{ $t('Please read and confirm: :titles', { titles }) }}</span>
-        <Button as-child size="sm" variant="outline">
+        <!-- Inverted against the banner: the outline variant paints the page
+             background but inherits the banner's light text, which left the
+             label white on white. -->
+        <Button
+            as-child
+            size="sm"
+            class="bg-warning-contrast text-warning hover:bg-warning-contrast/85 hover:text-warning"
+        >
             <Link :href="notice.url">{{ $t('Read and agree') }}</Link>
         </Button>
-        <Button type="button" size="sm" variant="ghost" @click="dismiss">
+        <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            class="hover:bg-warning-contrast/15 hover:text-warning-contrast"
+            @click="dismiss"
+        >
             {{ $t('Later') }}
         </Button>
     </div>

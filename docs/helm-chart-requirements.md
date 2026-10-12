@@ -58,6 +58,13 @@ The image must:
   SIGTERM. `bootstrap/cache` therefore has to be writable at runtime (writable
   layer, or an emptyDir the entrypoint seeds with the build-time
   `packages.php`/`services.php`).
+  *Since 0.24.0 (ADR-0049 §2 amendment of 2026-10-12):* the entrypoint runs
+  `config:cache` and `route:cache` only; the event map and a compiled-view seed
+  are built at image build under `/opt/konventix-cache`, and the seed is copied
+  into `storage/framework/views` at start. `KONVENTIX_RUNTIME_CACHES=true`
+  restores all four at start for one release. **The chart must pass each PHP
+  role as `args:`, never `command:`** — `command:` replaces the ENTRYPOINT, and
+  until chart 0.24.0 that is how every pod ran: with no cache at all.
 - Point `XDG_CONFIG_HOME` / `XDG_DATA_HOME` at a writable tmp path (the chart
   mounts an emptyDir). compose.yaml points them at `config/` and `data/` in the
   repo, which is why `config/caddy` and `data/caddy` litter exists — in a
@@ -203,6 +210,46 @@ single-endpoint standalone Redis and the numbered-database split stays, as
 this document's own D2 recommends; the external-Redis requirements
 (`noeviction`, AOF, AUTH) stand as section 3 states them.
 
+**Delivered (0.24.0, spec §3): the eviction contract is per instance.** The
+single-endpoint rule now applies to each Redis/Valkey instance, not to the
+deployment: the cache, waiting-room and metrics connections may each point at
+their own standalone instance, and only the cache instance may evict. Five
+connections in `config/database.php`, each with its own database number:
+
+| Connection | Database (env, default) | Instance | Holds |
+| --- | --- | --- | --- |
+| `default` | `REDIS_DB`, 0 | shared, **noeviction**, AOF | sessions, queue and Horizon, cache locks (the `redis` store's `lock_connection` is `default`), Pulse ingest, presence |
+| `persistent` | `REDIS_PERSISTENT_DB`, 3 | same server as `default`, **noeviction** | the `persistent` cache store: idempotency replays and their locks, the maintenance flag, "already notified" dedupe markers, mail quota counters, the webhook and health/Horizon heartbeats |
+| `cache` | `REDIS_CACHE_DB`, 1 | own instance or shared; the only one that may run **`allkeys-lru`**, no persistence needed | the `redis` cache store, the rate limiter (`cache.limiter`), the brand data cache (`cache.brand_store`), the guest page cache |
+| `waiting-room` | `REDIS_WAITING_ROOM_DB`, 2 | own instance or shared, **noeviction**, AOF | Commerce's waiting room |
+| `metrics` | `REDIS_METRICS_DB`, falls back to `REDIS_DB` | own instance or shared, **noeviction**, no persistence needed | the promphp registry (no `OPT_PREFIX`) |
+
+- `persistent` always shares the `default` server: it is a database of its
+  own so a `cache:clear persistent` (a `FLUSHDB`) never takes the queues and
+  sessions with it, and the store carries its own prefix
+  (`CACHE_PERSISTENT_PREFIX`, default `<app-name>-persistent-`).
+- `REDIS_CACHE_HOST/PORT/URL`, `REDIS_WAITING_ROOM_HOST/PORT/URL` and
+  `REDIS_METRICS_HOST/PORT/URL` select an own instance; unset, each falls back
+  to `REDIS_HOST`/`REDIS_PORT`/`REDIS_URL`, so a deployment that sets none of
+  them behaves exactly as before. **A connection given its own host no longer
+  inherits `REDIS_URL`** (a URL outranks host and port, and the shared one
+  would silently win); give it its own `*_URL` if it needs one.
+- Every connection takes its credentials from the same `REDIS_PASSWORD` /
+  `REDIS_USERNAME`, so all instances share one secret (the `redis` group).
+- Every connection gives up on a connect after `REDIS_CONNECT_TIMEOUT` (2 s)
+  and on a reply after `REDIS_READ_TIMEOUT` (5 s) instead of PHP's 60 s
+  `default_socket_timeout`, and reconnects within the `REDIS_MAX_RETRIES` /
+  `REDIS_BACKOFF_*` budget, so a Valkey restart costs one failed call per
+  worker rather than a dead worker until the pod restarts. The `cache`
+  connection has its own, smaller budget (`REDIS_CACHE_MAX_RETRIES`,
+  default 1): the brand cache and the guest page cache fail open — an
+  unreachable cache instance makes them read the database and skip storing
+  for 5 s per worker, logged as `cache.unavailable` at most once a minute
+  per process — so a cache outage slows brand pages instead of failing
+  them.
+- A shared single instance stays supported and must then be `noeviction`
+  for everything on it — eviction there would take sessions and queues.
+
 ### B7 — Backups: make them switchable (decision D4)
 
 `ObservabilityServiceProvider` schedules `backup:run` / `backup:clean`
@@ -233,6 +280,50 @@ new columns nullable or defaulted, renames staged over two releases,
 destructive drops one release after the code stops reading the column — with
 the maintenance-mode toggle kept as the documented escape hatch for a
 migration that cannot be shaped that way.
+
+*Since 0.24.0:* the maintenance store is `persistent`
+(`APP_MAINTENANCE_STORE=persistent`), not `redis`: the `redis` store sits on
+the evictable cache instance (B6), whose LRU pass could lift an active down
+flag. Do not switch stores while the instance is down — the flag stays behind
+in the old one.
+
+**Pooler (0.24.0, spec §2).** The application runs behind PgBouncer in
+**transaction** mode (CNPG `Pooler`, `poolMode: transaction`). That works
+because the application keeps no session state on a server connection:
+
+- locks are transaction-scoped only (`pg_advisory_xact_lock`), never
+  `pg_advisory_lock`;
+- no `SET` on connect — the pgsql connection's `search_path` was removed in
+  0.24.0 (the server default resolves to `public`), which also drops one
+  round trip per transaction behind the pooler;
+- no `LISTEN`/`NOTIFY`, no temporary tables, no session-level `SET`.
+
+The application does not use named server-side prepared statements: the
+pgsql connection sets `Pdo\Pgsql::ATTR_DISABLE_PREPARES`
+(`DB_PGSQL_DISABLE_PREPARES`, default `true`), so PDO sends each query as an
+unnamed `PQexecParams` with its parameters still bound on the server. Below
+libpq 17 (the image's `pdo_pgsql` links 15.x) PDO would otherwise destroy a
+named statement with a plain SQL `DEALLOCATE pdo_stmt_…` that PgBouncer does
+not track — SQLSTATE 26000, and inside a transaction 25P02. With prepares
+disabled any pool mode works; `max_prepared_statements` (the fleet sets 200)
+is harmless and not required. DDL
+and long-running work do not go through it: the migrate Job (and a backup
+CronJob, if one is added) connects to the primary directly. The chart reads
+that address from the database secret's key named by `database.directHostKey`
+(default `direct_host`, e.g. `konventix-db-rw`) into `DB_DIRECT_HOST`, and the
+Job's shell wrapper runs `export DB_HOST="${DB_DIRECT_HOST:-$DB_HOST}"` before
+it calls the image entrypoint itself — the export must precede
+`config:cache`, which freezes `DB_HOST`. Without the key (or with
+`directHostKey: ""`) the Job uses `host` like every other role.
+
+`pg_stat_statements` (for the slow-query views) needs a superuser to create
+it, which the application role is not. Operations create it — on CNPG
+through the `Database` resource's `spec.extensions` — and the
+`platform` migration `2026_10_12_000000_create_pg_stat_statements_extension`
+only tries: it skips a server without the extension's files, leaves an
+existing one alone, and when the role may not create it (SQLSTATE 42501) it
+logs a warning and the migration succeeds. The library itself is preloaded
+through the cluster's `pg_stat_statements.*` parameters.
 
 ### B9 — Health check semantics in a cluster (minor)
 
@@ -311,7 +402,7 @@ key itself.
 
 | Role | Command | Replicas | Probes | Needs |
 | --- | --- | --- | --- | --- |
-| `migrate` (Job, `pre-install`/`pre-upgrade` hook) | `php artisan konventix:migrate` then `permissions:sync` | 1, `backoffLimit` small | — | Postgres |
+| `migrate` (Job, `pre-install`/`pre-upgrade` hook) | `php artisan konventix:migrate` then `permissions:sync` | 1, `backoffLimit` small | — | Postgres, **direct** (not through the pooler, B8) |
 | `install` (Job, `post-install` hook, optional) | `konventix:install …` (B4) | 1 | — | Postgres, Redis |
 | `web` | `php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8000 --workers=N --max-requests=M` | 2+, HPA on CPU | HTTP `/up` on 8000 | Postgres, Redis, storage |
 | `horizon` | `php artisan horizon` | 1+ | exec `php artisan horizon:status` | Postgres, Redis, storage |
@@ -405,7 +496,7 @@ Sessions and cache live in Redis; nothing else is stateful in a pod.
 `APP_NAME APP_ENV=production APP_DEBUG=false APP_URL APP_VERSION APP_LOCALE
 ENVIRONMENT_RIBBON ENVIRONMENT_RIBBON_LABEL ENVIRONMENT_RIBBON_COLOR
 APP_FALLBACK_LOCALE LOG_CHANNEL=stderr LOG_LEVEL LOG_STDERR_FORMATTER
-TRUSTED_PROXIES SESSION_SECURE_COOKIE APP_MAINTENANCE_DRIVER=cache APP_MAINTENANCE_STORE=redis
+TRUSTED_PROXIES SESSION_SECURE_COOKIE APP_MAINTENANCE_DRIVER=cache APP_MAINTENANCE_STORE=persistent
 OCTANE_SERVER=frankenphp DB_CONNECTION=pgsql DB_SSLMODE AUTO_MIGRATE
 SESSION_DRIVER=redis SESSION_LIFETIME CACHE_STORE=redis QUEUE_CONNECTION=redis
 PULSE_INGEST_DRIVER=redis PENNANT_STORE=database REDIS_CLIENT=phpredis
@@ -426,6 +517,35 @@ Optional, through `extraEnv` (unset means the application's default; see
 `docs/operations.md` "Waiting room caps" and "Webhook throttle"):
 `WAITING_ROOM_CLIENT_CAP WAITING_ROOM_IP_CAP COMMERCE_WEBHOOK_RATE_LIMIT`
 
+**New in 0.24.0.** Unset, each keeps the default below; the chart emits one
+only when its value is set (`redis.instances.*`, `pageCache.*`,
+`queryLogging.*`, `pulse.*`), the rest go through `extraEnv`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `REDIS_CACHE_HOST/PORT/URL`, `REDIS_WAITING_ROOM_HOST/PORT/URL`, `REDIS_METRICS_HOST/PORT/URL` | `REDIS_HOST`/`REDIS_PORT`/`REDIS_URL` | own instance per connection (B6); an own host drops the shared `REDIS_URL` |
+| `REDIS_METRICS_DB` | `REDIS_DB` | the metrics connection's database |
+| `REDIS_PERSISTENT_DB` | `3` | the `persistent` store's database on the `default` server |
+| `REDIS_CONNECT_TIMEOUT` / `REDIS_READ_TIMEOUT` | `2` / `5` (s) | per connection; the read timeout must exceed any blocking command |
+| `CACHE_LIMITER_STORE` | `CACHE_STORE` | the rate limiter's store; `redis` (evictable) in a deployment |
+| `CACHE_BRAND_STORE` | `CACHE_STORE` | the brand data cache and the guest page cache; `redis` in a deployment |
+| `CACHE_PERSISTENT_STORE` | `persistent` | the store for what must not be evicted |
+| `CACHE_PERSISTENT_PREFIX` | `<app-name>-persistent-` | that store's key prefix |
+| `PAGE_CACHE_ENABLED` | `true` | guest page cache; `false` is the instant rollback (`page-cache:clear {brand?}` empties it without one) |
+| `PAGE_CACHE_TTL` | `60` (s) | guest page cache lifetime |
+| `DB_SLOW_QUERY_MS` | `0` (off) | log `db.slow_query` above this; production sets `250` |
+| `DB_SLOW_REQUEST_QUERIES_MS` | `1000` | log `db.slow_request_queries` once per request/job whose queries add up to more, while slow-query logging is on |
+| `DB_LOG_LAZY_LOADING` | `false` | production logs `db.lazy_load` instead of loading silently |
+| `PULSE_SLOW_QUERIES_THRESHOLD`, `PULSE_SLOW_REQUESTS_THRESHOLD`, `PULSE_SLOW_JOBS_THRESHOLD` | `1000` (ms) | Pulse recorder thresholds |
+| `PULSE_CACHE_SAMPLE_RATE` | `PULSE_CACHE_INTERACTIONS_SAMPLE_RATE`, else `1` | share of cache interactions Pulse records |
+| `COMMERCE_PSP_CONNECT_TIMEOUT` / `COMMERCE_PSP_TIMEOUT` / `COMMERCE_PSP_RETRIES` | `5` / `15` (s) / `1` | Stripe, Mollie and Unzer calls; a zero timeout means the default; Unzer never retries |
+| `KONVENTIX_RUNTIME_CACHES` | `false` | rollback for one release: the entrypoint compiles views and the event map at start again instead of using the image-built ones (B1) |
+
+Every PHP role must reach the image entrypoint (B1: `args:`, never
+`command:`). The one exception is the migrate Job behind a pooler, whose
+shell wrapper calls the entrypoint by path after swapping in the direct host
+(B8).
+
 `APP_ENV` is the one switch for "is this production" (ADR-0053): anything
 but the literal `production` — a staging instance, a typo, a value the chart
 forgot — wears the environment ribbon, runs strict models and holds mail
@@ -438,8 +558,8 @@ complete without that list.
 | Secret (values key) | Keys | Notes |
 | --- | --- | --- |
 | `app` | `APP_KEY`, `APP_PREVIOUS_KEYS`, `HEALTH_ENDPOINT_SECRET`, `BACKUP_ARCHIVE_PASSWORD` | `APP_KEY` generated once, never by the chart (B12) |
-| `database` | CNPG `<cluster>-app`: `username password dbname host port uri` | mapped to `DB_HOST DB_PORT DB_DATABASE DB_USERNAME DB_PASSWORD` via `secretKeyRef`, or `uri` → `DB_URL` (append `?sslmode=verify-full&sslrootcert=…` with the CNPG CA mounted) |
-| `redis` | `REDIS_PASSWORD` (`REDIS_USERNAME` for ACL users) | |
+| `database` | CNPG `<cluster>-app`: `username password dbname host port uri`, plus `direct_host` when `host` names a pooler (key name from `database.directHostKey`) | mapped to `DB_HOST DB_PORT DB_DATABASE DB_USERNAME DB_PASSWORD` via `secretKeyRef`, or `uri` → `DB_URL` (append `?sslmode=verify-full&sslrootcert=…` with the CNPG CA mounted) |
+| `redis` | `REDIS_PASSWORD` (`REDIS_USERNAME` for ACL users) | one credential for every instance (B6) |
 | `storage` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (+ per-purpose `AWS_MEDIA_*`, `AWS_INVOICES_*`, `AWS_EXPORTS_*` overrides) | |
 | `mail` | `MAIL_USERNAME`, `MAIL_PASSWORD` | operator fallback transport only; brand transports are DB rows |
 | `payments` | `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET` | this instance's own Stripe account (ADR-0058); overridable in the console; Mollie/Unzer keys are brand data |
@@ -523,8 +643,8 @@ brand without a second account.
 
 | Service | Requirement |
 | --- | --- |
-| PostgreSQL | CloudNativePG `Cluster`; **PostgreSQL ≥ 15** (`UNIQUE NULLS NOT DISTINCT`); the app role owns the database so it can `CREATE EXTENSION btree_gist` (trusted extension, needed for ADR-0020 exclusion constraints); if a CNPG `Pooler` is used, session mode or transaction mode with `max_prepared_statements > 0` (PDO pgsql uses server-side prepared statements) |
-| Redis | 7+, **standalone endpoint** (B6), `noeviction`, AOF, AUTH; sized for sessions + cache + queue + waiting room; the ACL user this application connects as needs `+@scripting` (promphp's registry, `config/prometheus.php` → `metrics` connection, writes through `EVAL`) and a key pattern covering `konventix:metrics:*` — that connection carries no `OPT_PREFIX`, so the app's own key-prefix pattern does not cover it |
+| PostgreSQL | CloudNativePG `Cluster`; **PostgreSQL ≥ 15** (`UNIQUE NULLS NOT DISTINCT`); the app role owns the database so it can `CREATE EXTENSION btree_gist` (trusted extension, needed for ADR-0020 exclusion constraints); `pg_stat_statements` created by operations (CNPG `Database` `extensions`, B8); a CNPG `Pooler` is supported in session mode or **transaction** mode — the app keeps no session state and disables named server-side prepares (`DB_PGSQL_DISABLE_PREPARES`, default on), so `max_prepared_statements` is not required (B8) — and then the secret carries `direct_host` for the migrate Job |
+| Redis / Valkey | 7+, each instance a **standalone endpoint** (B6), AUTH with one shared credential; `default` (+ `persistent` DB) and `waiting-room` instances `noeviction` with AOF; the `cache` instance may run `allkeys-lru` without persistence; the `metrics` instance `noeviction`; a single shared instance must be `noeviction`; the ACL user this application connects as needs `+@scripting` (promphp's registry, `config/prometheus.php` → `metrics` connection, writes through `EVAL`) and a key pattern covering `konventix:metrics:*` — that connection carries no `OPT_PREFIX`, so the app's own key-prefix pattern does not cover it |
 | Object storage | S3-compatible (Hetzner Object Storage, Garage): public bucket for media (anonymous read; `AWS_MEDIA_PUBLIC_DIRECT=true` only when verified), private bucket for invoices + exports (Object Lock/versioning where the provider offers it, ADR-0043 point 8), a **separate** backup destination if spatie backups stay on |
 | SMTP | operator fallback relay (`MAIL_*`) |
 | OpenBao + ESO | KV v2 mount, a `ClusterSecretStore`/`SecretStore` with the `vault` provider, Kubernetes auth for the chart's ServiceAccount or a token |
@@ -536,7 +656,7 @@ brand without a second account.
 | # | Question | Recommendation |
 | --- | --- | --- |
 | D1 | Inertia SSR in production? | Off for the first release (`INERTIA_SSR_ENABLED=false`); add the `ssr` role when a page needs it |
-| D2 | Redis: standalone-only, or move DB split to key prefixes? | Standalone with an operator-managed replica now; prefix refactor only if Cluster becomes a requirement |
+| D2 | Redis: standalone-only, or move DB split to key prefixes? | Standalone with an operator-managed replica now; prefix refactor only if Cluster becomes a requirement. *Since 0.24.0:* standalone per instance — cache, waiting room and metrics may each get their own, only the cache instance evicts (B6) |
 | D3 | Ingress hosts: values list / wildcard / on-demand-TLS proxy? | Values list + cert-manager for release (adding a brand domain = a values change); revisit with Caddy + `/caddy/ask` when domains churn |
 | D4 | Backups: CNPG for DB + spatie for files, or CNPG only? | CNPG for the database; spatie for `storage/` only when local disks are used, otherwise off (object storage has its own durability story) |
 | D5 | Default storage: S3 or RWX PVC? | S3 default; local-disk mode supported behind `storage.local.enabled` with a documented RWX requirement |

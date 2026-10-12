@@ -15,6 +15,7 @@ use Konventix\Gallery\Http\Controllers\Concerns\ReadsAsViewer;
 use Konventix\Gallery\Queries\ViewableGalleriesQuery;
 use Konventix\Gallery\Queries\ViewableImagesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Caching\GuestPageCache;
 
 /**
  * The public gallery pages (spec §6). Everything a viewer may not see is a
@@ -37,6 +38,8 @@ final class GalleryController
             ->orderByDesc('published_at')
             ->orderByDesc('id')
             ->simplePaginate(24);
+
+        GuestPageCache::doNotCachePastTheLastPage($request, $galleries);
 
         return Inertia::render('gallery/Index', [
             'galleries' => $presenter->tiles(collect($galleries->items())),

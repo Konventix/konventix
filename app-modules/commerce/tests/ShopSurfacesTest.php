@@ -9,6 +9,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Shop\ShopCatalogue;
 
 /**
@@ -79,4 +80,56 @@ it('answers ShopCatalogue from published products of that brand only', function 
 
     expect($catalogue->hasPublishedProducts($brand->getKey()))->toBeTrue()
         ->and($catalogue->hasPublishedProducts((string) Str::ulid()))->toBeFalse();
+});
+
+it('flips the cached Shop entry on the next request when the only product is unpublished, republished or deleted', function (): void {
+    // 0.24.0 §4a: the "any published product?" answer is cached per brand;
+    // a publish-state change bumps the brand, so nobody waits for the TTL.
+    $this->withBrand();
+    $product = Product::factory()->published()->create();
+    ProductVariant::factory()->create(['product_id' => $product->getKey()]);
+
+    $navOnNextRequest = function (): array {
+        $this->app->forgetScopedInstances();
+        $labels = [];
+        $this->get('/')->assertInertia(function (AssertableInertia $page) use (&$labels): void {
+            $labels = shopSurfacesNavLabels($page);
+        });
+
+        return $labels;
+    };
+
+    expect($navOnNextRequest())->toContain('Shop');
+
+    $product->refresh()->forceFill(['published_at' => null])->save();
+    expect($navOnNextRequest())->not->toContain('Shop');
+
+    $product->refresh()->forceFill(['published_at' => now()])->save();
+    expect($navOnNextRequest())->toContain('Shop');
+
+    $product->refresh()->delete();
+    expect($navOnNextRequest())->not->toContain('Shop');
+});
+
+it('leaves the brand cache alone for a product write that does not touch its publish state', function (): void {
+    $brand = $this->withBrand();
+    $product = Product::factory()->published()->create();
+    $cache = app(BrandCache::class);
+    $version = $cache->version($brand->getKey());
+
+    $product->refresh()->forceFill(['name' => 'Renamed shirt'])->save();
+
+    expect($cache->version($brand->getKey()))->toBe($version);
+});
+
+it('shows a product scheduled for later once its moment comes, without a write', function (): void {
+    $brand = $this->withBrand();
+    Product::factory()->create(['published_at' => now()->addMinutes(5)]);
+    $catalogue = app(ShopCatalogue::class);
+
+    expect($catalogue->hasPublishedProducts($brand->getKey()))->toBeFalse();
+
+    $this->travel(6)->minutes();
+
+    expect($catalogue->hasPublishedProducts($brand->getKey()))->toBeTrue();
 });

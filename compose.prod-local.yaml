@@ -29,8 +29,10 @@
 #    APP_ENV=production the rush cannot reach step 10 at all and would
 #    measure nothing past the shop page. Everything else about the artifact
 #    stays production: --no-dev vendor (no Telescope, no debugbar), the
-#    prebuilt Vite/SSR bundle, the entrypoint's config/route/view/event
-#    caching, FrankenPHP baked in, non-root `konventix` user, port 8000.
+#    prebuilt Vite/SSR bundle, the baked event map and view seed plus the
+#    entrypoint's config/route caching (compose `command:` replaces CMD, so
+#    the entrypoint runs), FrankenPHP baked in, non-root `konventix` user,
+#    port 8000.
 #    Note this also leaves Model::shouldBeStrict() on (AppServiceProvider
 #    keys it off isProduction), which makes the run a stricter test than
 #    production, not a laxer one.

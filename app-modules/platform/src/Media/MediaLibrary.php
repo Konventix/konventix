@@ -84,6 +84,10 @@ class MediaLibrary
      */
     public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null): array
     {
+        if ($mediaIds === []) {
+            return [];
+        }
+
         $items = MediaItem::withoutBrandScope()->whereKey($mediaIds)->get()->keyBy('id');
         $urls = [];
 

@@ -465,6 +465,48 @@ it('asks every page to poll every 30 seconds while the competition runs and not 
     'finished' => [CompetitionStatus::Finished, null],
 ]);
 
+it('keeps a running competition\'s pages out of the guest page cache, which would serve them staler than they poll', function (CompetitionStatus $status, bool $cached): void {
+    // The guest page cache on, serializing like Redis (GuestPageCacheTest).
+    config([
+        'cache.stores.competition-page-cache' => ['driver' => 'array', 'serialize' => true],
+        'cache.brand_store' => 'competition-page-cache',
+        'platform.page_cache.enabled' => true,
+        'security.csp.mode' => 'enforce',
+    ]);
+    $this->app->forgetScopedInstances();
+
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = publicPagesEvent($brand);
+    [$competition, [$a], , $stage] = publicPagesBracket($eventId);
+    $competition->forceFill(['status' => $status])->save();
+
+    $urls = [
+        '/events/sxlan-27/tournaments',
+        publicPagesUrl($competition),
+        publicPagesUrl($competition, '/matches/'.competitionMatchAt($stage, 1, 1)->id),
+        publicPagesUrl($competition, '/teams/'.$a->competition_team_id),
+    ];
+
+    foreach ($urls as $url) {
+        $first = $this->get($url)->assertOk();
+        $this->app->forgetScopedInstances();
+        $second = $this->get($url)->assertOk();
+        $this->app->forgetScopedInstances();
+
+        if ($cached) {
+            $first->assertHeader('X-Page-Cache', 'miss');
+            $second->assertHeader('X-Page-Cache', 'hit');
+        } else {
+            $first->assertHeaderMissing('X-Page-Cache');
+            $second->assertHeaderMissing('X-Page-Cache');
+        }
+    }
+})->with([
+    'running' => [CompetitionStatus::Running, false],
+    'published' => [CompetitionStatus::Published, true],
+]);
+
 /*
  * ---------------------------------------------------------------------------
  * The participant writes: gated, throttled, and only for one's own side

@@ -13,6 +13,7 @@ use Konventix\Identity\Profile\AvatarUrlResolver;
 use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Data\BrandIdentityData;
@@ -205,7 +206,7 @@ class HandleInertiaRequests extends Middleware
             // none of this).
             'footer' => [
                 'links' => $this->footerLinks(),
-                'columns' => $this->footerColumns(),
+                'columns' => $this->footerColumns($request),
                 'version' => config('app.version'),
             ],
             // The corner ribbon a non-production instance wears (GitLab #68):
@@ -390,7 +391,9 @@ class HandleInertiaRequests extends Middleware
      * group in its own order.
      *
      * Empty off a brand host: the operator console renders no footer, and
-     * asking for one there would be a query for markup nobody emits.
+     * asking for one there would be a query for markup nobody emits. Cached
+     * per brand and locale in `BrandCache` (0.24.0 §4a); a footer write —
+     * operator-wide rows bump every brand of the operator — invalidates it.
      *
      * @return array<int, FooterLinkData>
      */
@@ -402,14 +405,21 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        return FooterLink::query()
-            ->where('operator_id', $brand->operator_id)
-            ->where(fn ($query) => $query->whereNull('brand_id')->orWhere('brand_id', $brand->getKey()))
-            // Operator-wide rows first, then the brand's own, each in order.
-            ->inDisplayOrder()
-            ->get()
-            ->map(fn (FooterLink $link): FooterLinkData => FooterLinkData::ofModel($link))
-            ->all();
+        /** @var list<array<string, mixed>> $links */
+        $links = app(BrandCache::class)->remember(
+            $brand->getKey(),
+            'footer-links:'.app()->getLocale(),
+            fn (): array => FooterLink::query()
+                ->where('operator_id', $brand->operator_id)
+                ->where(fn ($query) => $query->whereNull('brand_id')->orWhere('brand_id', $brand->getKey()))
+                // Operator-wide rows first, then the brand's own, each in order.
+                ->inDisplayOrder()
+                ->get()
+                ->map(fn (FooterLink $link): array => FooterLinkData::ofModel($link)->toArray())
+                ->all(),
+        );
+
+        return array_map(fn (array $link): FooterLinkData => FooterLinkData::from($link), $links);
     }
 
     /**
@@ -417,9 +427,17 @@ class HandleInertiaRequests extends Middleware
      * operator-wide columns plus this brand's own, rendered through the
      * same block pipeline a static page uses.
      *
+     * The stored rows are cached per brand (0.24.0 §4a). The rendered blocks
+     * are cached on top for guests only, per locale and URL root: a block
+     * may resolve per viewer (a gallery the viewer may see) or build an
+     * absolute URL, so a signed-in request renders from the cached rows on
+     * every request instead. A resolved block's own data (latest news, a
+     * countdown) may then lag by up to `platform.page_cache.ttl` for guests,
+     * as it would in the guest page cache.
+     *
      * @return array<int, array{heading: string|null, blocks: list<array{key: string, component: string, props: array<string, mixed>}>}>
      */
-    private function footerColumns(): array
+    private function footerColumns(Request $request): array
     {
         $brand = app(BrandContext::class)->current();
 
@@ -427,19 +445,47 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        $renderer = app(BlockCompositionRenderer::class);
+        $cache = app(BrandCache::class);
+        $render = function () use ($cache, $brand): array {
+            $renderer = app(BlockCompositionRenderer::class);
 
-        return FooterColumn::query()
-            ->where('operator_id', $brand->operator_id)
-            ->where(fn ($query) => $query->whereNull('brand_id')->orWhere('brand_id', $brand->getKey()))
-            ->orderByRaw('brand_id IS NOT NULL')
-            ->orderBy('position')
-            ->get()
-            ->map(fn (FooterColumn $column): array => [
-                'heading' => $column->heading,
-                'blocks' => $renderer->render($column->blocks?->toArray() ?? []),
-            ])
-            ->all();
+            /** @var list<array{heading: string|null, blocks: array<int, array{type?: string, data?: array<string, mixed>}>}> $rows */
+            $rows = $cache->remember($brand->getKey(), 'footer-columns', fn (): array => FooterColumn::query()
+                ->where('operator_id', $brand->operator_id)
+                ->where(fn ($query) => $query->whereNull('brand_id')->orWhere('brand_id', $brand->getKey()))
+                ->orderByRaw('brand_id IS NOT NULL')
+                ->orderBy('position')
+                ->get()
+                ->map(fn (FooterColumn $column): array => [
+                    'heading' => $column->heading,
+                    'blocks' => $column->blocks?->toArray() ?? [],
+                ])
+                ->all());
+
+            return array_map(fn (array $row): array => [
+                'heading' => $row['heading'],
+                'blocks' => $renderer->render($row['blocks']),
+            ], $rows);
+        };
+
+        if ($request->user() !== null) {
+            return $render();
+        }
+
+        /** @var array<int, array{heading: string|null, blocks: list<array{key: string, component: string, props: array<string, mixed>}>}> */
+        return $cache->remember(
+            $brand->getKey(),
+            'footer-columns:guest:'.app()->getLocale().'@'.url('/'),
+            // Through JSON: a resolved block's props may hold Data objects or
+            // dates, and only plain arrays survive the cache's unserialize
+            // allowlist (.ai/rules/config.md). JSON is what they become in
+            // the response anyway.
+            fn (): array => json_decode((string) json_encode($render()), true),
+            // As long as a guest page is cached, not the brand cache's ten
+            // minutes: a resolved block (latest news, a countdown) should not
+            // lag a cached page that has already been refreshed.
+            (int) config('platform.page_cache.ttl', 60),
+        );
     }
 
     /**

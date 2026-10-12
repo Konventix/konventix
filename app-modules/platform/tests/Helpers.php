@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
@@ -29,6 +30,7 @@ use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Rooms\RoomSubjectDescription;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Konventix\Platform\Rooms\RoomSubjectType;
+use Laravel\Pennant\Feature;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -537,4 +539,31 @@ function roomsFakeSubjectType(
             return is_array($ids) && in_array((string) $user->getAuthIdentifier(), $ids, true);
         }
     };
+}
+
+/**
+ * The SQL one request runs, as a fresh worker would serve it: scoped
+ * instances forgotten and Pennant's memo flushed, which is the boundary FPM
+ * and Octane give (.ai/rules/tests.md, Octane's PennantServiceProvider). For
+ * the 0.24.0 query budgets (spec §7) — call it once to warm the per-brand
+ * cache, then again to measure. Here because five modules' budget tests
+ * call it.
+ *
+ * @param  Closure(): mixed  $request
+ * @return list<string>
+ */
+function queryBudgetQueries(Closure $request): array
+{
+    app()->forgetScopedInstances();
+    Feature::flushCache();
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    try {
+        $request();
+    } finally {
+        DB::disableQueryLog();
+    }
+
+    return array_map(fn (array $query): string => $query['query'], DB::getQueryLog());
 }

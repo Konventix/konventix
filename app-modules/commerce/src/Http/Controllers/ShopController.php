@@ -54,6 +54,13 @@ final class ShopController
 
         $smallBusinessScheme = $this->smallBusinessScheme($brandContext);
 
+        // Every product's picture in one media lookup (0.24.0 spec §4d)
+        // rather than one per product.
+        $imageUrls = $this->media->urlsFor(array_values(array_unique(array_filter(
+            $products->pluck('image_media_id')->all(),
+            fn (?string $id): bool => $id !== null,
+        ))));
+
         return Inertia::render('shop/Index', [
             // The brand's own (#234): a public page prints no hardcoded
             // currency symbol, here or in a contributed offer's end price.
@@ -61,7 +68,7 @@ final class ShopController
             'products' => $products
                 ->map(fn (Product $product): array => ShopProductData::ofModel(
                     $product,
-                    $this->imageUrl($product),
+                    $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
                     $this->taxCalculator,
                     $smallBusinessScheme,
                 )->toArray())

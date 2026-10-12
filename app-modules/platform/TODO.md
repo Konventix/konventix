@@ -6,6 +6,110 @@
 
 ## Next
 
+- [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
+      `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version
+      key with an eviction guard, release in every key) holds the host →
+      brand/operator ids, the identity, the brand menu's full entry list
+      (`PageAccess` still filters per viewer), the footer links and rows
+      (rendered columns for guests only), the theme options, the navigation
+      module/feature flags and the brand's storage URLs for the CSP.
+      `Caching\InvalidateBrandCache` observes every source model and
+      Pennant's events and bumps after commit; the three wholesale-replace
+      Actions bump explicitly. A warm guest `/` went from 12 queries to 4
+      (`GuestRequestQueryBudgetTest`).
+- [x] Review fixes on the above: a deleted logo bumps the brands that wore
+      it (wearers captured while `deleting`, the FKs null on delete);
+      `UpdateBrand` bumps the host map for its query-builder domain delete;
+      `bump()` is one Lua step on Redis so an eviction between read and
+      INCR cannot restart the version at 1; host misses live 30 s, not
+      10 min; the menu is read for the brand the key names; and each
+      version is memoised per request (warm guest `/`: 18 brand-store
+      reads to 11, version keys 9 to 2).
+- [ ] The version memo lives as long as the scoped instance: a long-running
+      console command (a seeder, `themes:backfill`) sees its own bumps but
+      not another process's until it ends. Harmless for today's commands,
+      which read nothing they did not write.
+- [x] Follow-up to the above (Task 6): a warm guest `/` runs 2 queries,
+      the brand by id before the controller (spec §4a's target) and the
+      home page. The operator's locale and date/time formats come from
+      `Operators\BrandOperatorPreferences` (per brand in `BrandCache`, bumped
+      for every brand of an operator that changes them); the shop entry's
+      "any published product?" answer is cached by Commerce's
+      `BrandShopCatalogue`, bumped by its `InvalidateShopVisibility` on a
+      publish-state change through `InvalidateBrandCache::brandChanged()`.
+- [x] Query budgets (0.24.0 §7, Task 6): guest home, event landing, news
+      show, shop index, cart, waiting-room pass-through and the hub each
+      pin their measured count; `queryBudgetQueries()` in `tests/Helpers.php`
+      measures one request as a fresh worker serves it.
+- [ ] What the budgets showed and Task 6 left alone: the cart page reads
+      `policies` twice, its own lines twice and the variants/products twice
+      (24 queries); the event landing reads Pennant's `features` table three
+      times and the hub five times per request (module gates on slots and
+      cards are not cached per brand the way the nav flags are); a news
+      entry is read three times by the interactions subject check.
+- [ ] `ProtectedMedia` flips `media_items.access` with a query-builder
+      update, which `InvalidateBrandCache` does not see. Harmless today
+      (proofs are never a brand's logo); bump the wearing brands there if
+      that ever changes.
+- [x] Guest page cache (0.24.0, spec §4b, plan Task 5):
+      `Http\Middleware\ServeGuestPageCache` (alias `guest-page-cache`,
+      priority before EncryptCookies/StartSession, after ResolveBrand) and
+      `Caching\GuestPageCache` (key with brand version and Inertia asset
+      version, nonce and correlation-id placeholders, plain-array entries
+      on `cache.brand_store`). Never for the brand's session cookie, a
+      `remember_*` cookie or a user already on the guard; only GET fills,
+      only an undecided 200 is stored, cookies stripped; queries other
+      than `?page=`, partial reloads and stale versions bypass. A hit runs
+      one query (ResolveBrand's brand read). `page-cache:clear {brand?}`;
+      `PAGE_CACHE_ENABLED`/`PAGE_CACHE_TTL`. A static page with a
+      `Blocks\RendersGuestForm` block answers `private`. The shell's
+      guest forms (cookie settings, support request) post after the
+      client's session primer (`resources/js/lib/sessionPrimer.ts` →
+      `platform.session.start`) instead of answering 419.
+- [x] Guest page cache review fixes (0.24.0): the preference cookies are
+      reduced to the variants the shell renders (`appearance` light/dark/
+      system, `sidebar_state` true/false, `cookie_preferences` via
+      `CookiePreferences`) and any other value bypasses, `?page=` caps at
+      three digits, an `Authorization` header bypasses; each entry mints
+      its own random nonce and correlation placeholders; controllers opt
+      out with `GuestPageCache::doNotCache($request)` (guest-form static
+      pages, Competition's pages while they poll) instead of the old
+      `no-cache, private` heuristic, and only an explicitly set `private`
+      or `no-store` still keeps a page out; the manifest hash is memoised
+      by path, mtime and size; `platform.session.start` is behind
+      `throttle:platform-session-start` (60/min per IP).
+- [x] Guest page cache hardening (0.24.0 final review): the query a route
+      may vary by is per route (`guest-page-cache:page` on the news and
+      gallery indexes, none elsewhere), `page=1`/`0`/padded numbers share
+      the index entry, a page past the last one is not stored
+      (`GuestPageCache::doNotCachePastTheLastPage()`), and expiry is
+      stale-while-revalidate: entries live TTL + grace, one request wins
+      `page-fill:{key}` and refills, the others get `X-Page-Cache: stale`.
+      A brand bump changes the key and has no stale fallback (accepted).
+- [x] Cache outage fails open (0.24.0 final review): `Caching\CacheOutage`
+      catches an unreachable cache instance in `BrandCache` and
+      `GuestPageCache` (readers compute directly, writes and bumps are
+      skipped, no page-cache key), opens a 5 s per-process breaker and logs
+      `cache.unavailable` at most once a minute per process; the `cache`
+      connection retries once (`REDIS_CACHE_MAX_RETRIES`). A bump lost
+      during the outage can leave an instance that kept its data serving
+      old entries until their TTL.
+- [x] Guest page cache re-review (0.24.0): a page number is cached only
+      when written as plain digits without a leading zero (the paginator
+      reads `page=02` as page 1), a GET with a body or a JSON content type
+      bypasses (`input()` would read the page from it), a refill that
+      answers 5xx keeps the stale entry and serves it (`X-Page-Cache:
+      stale`), and `fillLock()` goes through `CacheOutage`.
+- [ ] Throttled routes still answer 500 while the cache instance is down:
+      `cache.limiter` sits on the evictable instance, and `RateLimiter`
+      does not go through `CacheOutage`, so every `throttle:` route (login
+      included) fails during an outage while brand pages fail open. Either
+      a fail-open limiter (count nothing while the breaker is open) or the
+      limiter on the persistent instance; decide before the next load test.
+- [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
+      response header (ingress log); a counter would cost a Redis write on
+      every hit. Decide after the 0.24.0 load test whether it earns one.
+
 - [x] The live-event hub, Platform's half (0.9.0 sub-project A, design
       2026-09-22, tasks 8–14). `platform_hub_access` + `Models\HubAccess`
       projected from Admission's `ParticipantAdmitted`/

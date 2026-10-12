@@ -22,6 +22,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
 use Konventix\Competition\Rooms\ChatSlots;
+use Konventix\Platform\Caching\GuestPageCache;
 
 /**
  * A match's page (design §10) and §8.2/§8.4's three participant writes:
@@ -46,6 +47,11 @@ final class MatchPageController
         $event = $pages->event($slug);
         $owner = $pages->competition($event, $competition);
         $page = $pages->matchPage($event, $owner, $match, $this->viewerId($request));
+
+        // A live page polls faster than the guest page cache expires.
+        if ($page->pollSeconds !== null) {
+            GuestPageCache::doNotCache($request);
+        }
 
         /** @var CompetitionMatch $model */
         $model = CompetitionMatch::query()->where('competition_id', $owner->id)->whereKey($match)->firstOrFail();

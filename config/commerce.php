@@ -112,4 +112,29 @@ return [
         'in_flight_grace_days' => (int) env('COMMERCE_IN_FLIGHT_GRACE_DAYS', 14),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | PSP Timeouts
+    |--------------------------------------------------------------------------
+    |
+    | 0.24.0 (spec §7): every call to Stripe, Mollie and Unzer gives up after
+    | `connect` seconds without a connection and `total` seconds overall, and
+    | a failed network attempt is tried `retries` more times — the SDKs'
+    | own defaults let one call hang for over a minute (`PspTimeouts`).
+    |
+    | Unzer never retries whatever this says: its SDK sends no idempotency
+    | key, so a second attempt at a refund could pay it out twice. Stripe and
+    | Mollie retry under the same key as the first attempt.
+    |
+    | A zero or non-numeric timeout falls back to the default, because cURL
+    | reads zero as "wait 300 s" or "wait for ever". Zero retries is honoured.
+    |
+    */
+
+    'psp_timeouts' => [
+        'connect' => (int) env('COMMERCE_PSP_CONNECT_TIMEOUT', 5),
+        'total' => (int) env('COMMERCE_PSP_TIMEOUT', 15),
+        'retries' => (int) env('COMMERCE_PSP_RETRIES', 1),
+    ],
+
 ];

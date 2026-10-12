@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Cart;
 
 use Illuminate\Http\Request;
 use Konventix\Commerce\Models\Cart;
+use Konventix\Commerce\Models\CartLine;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -57,11 +58,16 @@ final class CartSummary
             return 0;
         }
 
-        $cart = Cart::query()
-            ->open()
-            ->where('payer_user_id', (string) $user->getAuthIdentifier())
-            ->first();
-
-        return $cart?->lines()->count() ?? 0;
+        // One query rather than the cart and then its lines: every signed-in
+        // brand-host request asks twice, for the badge and for the nav entry
+        // (0.24.0 §4d). The person's one open cart, as `first()` read it.
+        return CartLine::query()
+            ->whereNull('removed_at')
+            ->whereIn('cart_id', Cart::query()
+                ->open()
+                ->where('payer_user_id', (string) $user->getAuthIdentifier())
+                ->limit(1)
+                ->select('id'))
+            ->count();
     }
 }

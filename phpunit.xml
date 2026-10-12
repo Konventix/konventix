@@ -38,6 +38,11 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <!-- The persistent store (config/cache.php) is real Redis everywhere else;
+             here each test starts empty, and parallel workers never share a
+             counter or marker on the one server. A test that needs the real
+             store points cache.persistent_store at `persistent` itself. -->
+        <env name="CACHE_PERSISTENT_STORE" value="array"/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
@@ -57,6 +62,11 @@
         <env name="EXPORTS_DISK" value="exports"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- The guest page cache (0.24.0 §4b) is on in every deployment, off
+             here: a test that GETs a public page, changes a row and GETs it
+             again expects the second answer to be fresh, and actingAs() sends
+             no session cookie. GuestPageCacheTest switches it on itself. -->
+        <env name="PAGE_CACHE_ENABLED" value="false"/>
         <!-- ArrayWaitingRoomStore, not Redis (ADR-0047 point 5) — a test
              process needs no real queue infrastructure. -->
         <env name="WAITING_ROOM_STORE" value="array"/>

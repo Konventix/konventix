@@ -22,6 +22,93 @@ the `http.request` record with route, status and duration, every record
 the request wrote, and the `queue.job` records of the jobs it dispatched,
 in time order.
 
+## Retrying a Stripe refund
+
+A Stripe refund carries an idempotency key derived from its parameters
+(0.24.0, `SdkStripeApi::refundIdempotencyKey()`): the payment, the amount and
+the refund's sequence number, which is the count of reversals already
+recorded against the payment. The key is therefore the same for every retry
+of one refund until a reversal is recorded. That is the point: pressing
+refund again after a timeout that recorded nothing gets Stripe's first refund
+back instead of sending the money twice.
+
+Stripe keeps a key's result for 24 hours and replays it, errors included.
+After a definitive refusal (Stripe declined the refund, rather than the
+request never arriving), pressing refund again with the same amount returns
+the same error without asking Stripe afresh, even once the cause is fixed.
+Either wait 24 hours, or refund a different amount (for instance in two
+parts), which makes a new key. A timeout or a network failure is not
+replayed this way: Stripe stores no result for a request it never finished,
+so the retry is a real one.
+
+## Slow queries
+
+Three log records, all off by default and switched on per deployment
+(chart values, `config/database.php`); each carries the request's
+`correlation_id`, so the Logs dashboard's correlation box shows the whole
+request around it.
+
+- `db.slow_query` — one statement slower than `DB_SLOW_QUERY_MS`
+  (production 250; 0 = off): `time_ms`, `connection`, `sql` and
+  `location`, the first frame under `app/` or `app-modules/`. The SQL is
+  the prepared statement with `?` placeholders — bindings are never logged.
+  Each worker logs one statement at most once per 10 s; the next line's
+  `suppressed` says how many it held back, so a slow database shows as a
+  count rather than a flood.
+- `db.slow_request_queries` — once per request or job whose queries add up
+  to more than `DB_SLOW_REQUEST_QUERIES_MS` (default 1000), while
+  `db.slow_query` is on: `total_ms`, `connection`. Octane resets the
+  running total per request (`App\Observability\ResetQueryDuration`), the
+  queue worker per job.
+- `db.lazy_load` — with `DB_LOG_LAZY_LOADING=true`, production logs a lazy
+  load instead of silently running it: `model`, `relation`, `location`;
+  once per model and relation per request and at most once a minute across
+  pods (a marker in the cache store — an evicted marker only means one more
+  line). A model that was just created or no longer exists is not logged,
+  as Laravel does not count it. Outside production strict mode still throws, so an N+1 found here
+  is one the test suite never walked.
+
+In VictoriaLogs (Explore, datasource VictoriaLogs):
+
+```
+kubernetes.pod_namespace:="konventix" _msg:="db.slow_query"
+  | stats by (context.sql) count() calls, max(context.time_ms) worst, avg(context.time_ms) avg
+  | sort by (calls desc) | limit 20
+
+kubernetes.pod_namespace:="konventix" _msg:="db.slow_request_queries"
+  | fields _time, extra.route, extra.job, context.total_ms, context.correlation_id
+
+kubernetes.pod_namespace:="konventix" _msg:="db.lazy_load"
+  | stats by (context.model, context.relation, context.location) count() lines
+```
+
+`pg_stat_statements` sees every statement, not just the slow ones and
+not just the app's. The extension is not trusted, so the application
+role cannot create it: the migration `2026_10_12_000000` skips it with a
+warning, and operations create it through the `extensions` of the CNPG
+`Database` resource. Then, as a role with `pg_read_all_stats` (the
+`postgres` superuser via `kubectl cnpg psql`):
+
+```sql
+select round(total_exec_time::numeric, 0) as total_ms,
+       calls,
+       round(mean_exec_time::numeric, 1) as mean_ms,
+       rows,
+       left(query, 200) as query
+from pg_stat_statements
+where dbid = (select oid from pg_database where datname = current_database())
+order by total_exec_time desc
+limit 20;
+```
+
+`select pg_stat_statements_reset();` starts a fresh measurement, before a
+load test for instance. Pulse (`admin/pulse` on the admin host) shows the
+slowest queries, requests and jobs over its own thresholds
+(`PULSE_SLOW_QUERIES_THRESHOLD`, `PULSE_SLOW_REQUESTS_THRESHOLD`,
+`PULSE_SLOW_JOBS_THRESHOLD`; the chart sets 300/500/1000 ms) and cache
+interactions sampled at `PULSE_CACHE_SAMPLE_RATE` (the old
+`PULSE_CACHE_INTERACTIONS_SAMPLE_RATE` still works).
+
 ## Triggering each alert once
 
 Acceptance for #168: every alert fired on purpose and received. Record
@@ -1983,6 +2070,22 @@ scraper presents no longer matches `HEALTH_ENDPOINT_SECRET`. Check
 missing route on purpose rather than confirming the endpoint exists to a
 caller who cannot open it (ADR-0029) — connection refused or a timeout
 means the NetworkPolicy.
+
+A 500 is the application failing to render. Until 0.24.0 one stored
+series of the wrong shape did that: promphp writes a counter's label
+names into its Redis hash once, when the counter is first seen, so a
+release that adds a label (0.23.5's `kind` on
+`community_shoutbox_broadcasts_total`) left two names next to
+three-value samples and every scrape died on a `ValueError` from
+`array_combine()`. Since 0.24.0 `App\Observability\RenderMetrics`
+renders catalogued metrics under the catalogue's label names and leaves
+samples of any other shape out, logging `metrics.samples_skipped`
+(metric, labels, stored labels, count) once per pod. The old-shaped
+samples are dead weight from then on; to drop them, delete that one
+metric's hash on the metrics Valkey
+(`valkey-cli --scan --pattern 'konventix:metrics:*<metric name>*'`, then
+`DEL` the `counter:`/`gauge:`/`histogram:` key it lists) — the next write
+recreates it with the current labels.
 
 ### KonventixHealthCheckCritical
 

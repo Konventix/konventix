@@ -17,6 +17,7 @@ use Konventix\Content\Queries\AuthorsQuery;
 use Konventix\Content\Queries\PublicEntriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Caching\GuestPageCache;
 use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Modules\ModuleGate;
@@ -50,6 +51,8 @@ final class ContentController
             ->orderByDesc('published_at')
             ->paginate(10)
             ->withQueryString();
+
+        GuestPageCache::doNotCachePastTheLastPage($request, $entries);
 
         $authors = $this->authorsById($reader, $entries->getCollection()->pluck('author_user_id')->all());
 

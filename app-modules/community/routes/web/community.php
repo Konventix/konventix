@@ -25,6 +25,7 @@ use Konventix\Community\Http\Controllers\RoomController;
 // `ProfileQuery` (through `ProfileAccess`), which ProfileController::show() runs.
 Route::get('/u/{username}', [ProfileController::class, 'show'])
     ->where('username', '[A-Za-z0-9-]{1,64}')
+    ->middleware('guest-page-cache')
     ->name('community.profile.show');
 
 // The event shoutbox (design §8). `auth` only: whether this member may read

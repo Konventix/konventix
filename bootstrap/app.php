@@ -13,6 +13,7 @@ use App\Http\Middleware\VerifyHealthSecret;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -29,6 +30,7 @@ use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
+use Konventix\Platform\Http\Middleware\ServeGuestPageCache;
 use Konventix\Platform\Http\Middleware\SetRequestLocale;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Models\Operator;
@@ -145,6 +147,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(
             before: AuthenticatesRequests::class,
             prepend: EnsureAccountIsActive::class,
+        );
+
+        // The guest page cache (0.24.0 §4b); Platform's provider registers
+        // the `guest-page-cache` alias routes opt in with. Its slot here is
+        // the design: after ResolveBrand (prepended to the `web` group above and
+        // not in the priority list, so the sorter leaves it first), which
+        // resolves the brand and names its session cookie; before
+        // EncryptCookies, AddQueuedCookiesToResponse and StartSession, so a
+        // hit starts no session and runs nothing behind it, and a miss sees
+        // every cookie the stack below sets — and can strip them all.
+        $middleware->prependToPriorityList(
+            before: EncryptCookies::class,
+            prepend: ServeGuestPageCache::class,
         );
 
         // The entrance device API marks every answer `no-store`, including

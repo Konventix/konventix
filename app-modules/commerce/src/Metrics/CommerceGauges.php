@@ -38,7 +38,9 @@ use Spatie\Prometheus\Facades\Prometheus;
  * is noted in TODO.md.
  *
  * The webhook timestamp is the one gauge with memory: the middleware writes
- * the last arrival per provider into the cache, and a provider that has not
+ * the last arrival per provider into the persistent store (0.24.0 spec §3 —
+ * an LRU pass on the cache would reset it to the seed, which then ages into
+ * a false KonventixWebhookSilence), and a provider that has not
  * been heard from since the deploy reports the moment of the first scrape
  * (`Cache::add`, set once, never overwritten). Without that seed a fresh
  * deploy with pending payments would trip KonventixWebhookSilence at once.
@@ -124,13 +126,14 @@ final class CommerceGauges implements Collector
             ->label('provider')
             ->helpText('When a webhook from the provider last arrived; seeded with the first scrape after deploy.')
             ->value(function (): array {
-                Cache::add(CommerceMetrics::WEBHOOK_SEEDED_KEY, now()->getTimestamp());
-                $seededAt = (int) Cache::get(CommerceMetrics::WEBHOOK_SEEDED_KEY);
+                $store = Cache::store((string) config('cache.persistent_store'));
+                $store->add(CommerceMetrics::WEBHOOK_SEEDED_KEY, now()->getTimestamp());
+                $seededAt = (int) $store->get(CommerceMetrics::WEBHOOK_SEEDED_KEY);
 
                 $rows = [];
 
                 foreach ($this->configuredWebhookProviders() as $provider) {
-                    $rows[] = [(float) (Cache::get(CommerceMetrics::webhookReceivedKey($provider)) ?? $seededAt), [$provider]];
+                    $rows[] = [(float) ($store->get(CommerceMetrics::webhookReceivedKey($provider)) ?? $seededAt), [$provider]];
                 }
 
                 return $rows;
