@@ -48,6 +48,22 @@ it('refuses a plan write on a finished competition as a desk error', function ()
         ->not->toMatch('/[0-9A-HJKMNP-TV-Z]{26}/');
 });
 
+it('refuses a call to play on a finished competition as a desk error without the id', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4, ['status' => CompetitionStatus::Finished]);
+    $stage = Stage::factory()->create(['competition_id' => $competition->id]);
+    [, $desk] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.manage-schedule']);
+
+    $this->actingAs($desk)
+        ->post(boardWriteUrl("/competition-stages/{$stage->id}/call-to-play"))
+        ->assertSessionHasErrors('desk');
+
+    $message = session('errors')->get('desk')[0];
+
+    expect($message)->toBe(__('This tournament is over; nobody can be asked to play any more.'))
+        ->not->toMatch('/[0-9A-HJKMNP-TV-Z]{26}/');
+});
+
 it('creates, updates and deletes a pause for an operator\'s event, and 404s a stranger\'s', function (): void {
     $brand = $this->withBrand();
     $eventId = competitionPublicEvent($brand->getKey());
