@@ -90,7 +90,9 @@ it('sets the brand context from each booking while releasing and restores it aft
         ->and(app(BrandContext::class)->current())->toBeNull();
 });
 
-it('records the last run for the heartbeat gauge, even when nothing expired', function (): void {
+it('records the last run for the heartbeat gauge on the persistent store, even when nothing expired', function (): void {
+    // Its own store, so a write to the default (evictable) one would show.
+    config(['cache.stores.persistent-heartbeat-test' => ['driver' => 'array'], 'cache.persistent_store' => 'persistent-heartbeat-test']);
     $this->withBrand();
 
     expect(ExpireResourceHolds::lastRunAt())->toBeNull();
@@ -99,7 +101,8 @@ it('records the last run for the heartbeat gauge, even when nothing expired', fu
 
     app(ExpireResourceHolds::class)->handle();
 
-    expect(Cache::get(ExpireResourceHolds::LAST_RUN_CACHE_KEY))->toBeString()
+    expect(Cache::store('persistent-heartbeat-test')->get(ExpireResourceHolds::LAST_RUN_CACHE_KEY))->toBeString()
+        ->and(Cache::get(ExpireResourceHolds::LAST_RUN_CACHE_KEY))->toBeNull()
         ->and(ExpireResourceHolds::lastRunAt()?->format('Y-m-d H:i:s'))->toBe('2027-06-15 10:00:00');
 });
 

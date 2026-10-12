@@ -6,10 +6,13 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
 use Konventix\Commerce\Settlement\Stripe\StripeSettlementAdapter;
@@ -319,6 +322,35 @@ it('refunds against the payment intent recorded by the webhook', function (): vo
     expect($fake->refunds)->toHaveCount(1)
         ->and($fake->refunds[0]['payment_intent'])->toBe('pi_test_789')
         ->and($fake->refunds[0]['amount'])->toBe(15470);
+});
+
+it('names which refund of the payment it sends, so a retry repeats the idempotency key and the next refund does not', function (): void {
+    [$account, $order, $fake] = stripeAdapterTestSetup();
+
+    $payment = Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_STRIPE,
+        'settlement_account_id' => $account->id,
+        'external_id' => 'cs_test_settled',
+        'provider_transaction_id' => 'pi_test_789',
+        'amount' => '154.70',
+        'currency' => 'EUR',
+    ]);
+    $adapter = app(StripeSettlementAdapter::class);
+
+    // The first attempt timed out and left nothing recorded; the retry is the same request.
+    $adapter->refund($account->id, $order, '50.00', 'EUR');
+    $adapter->refund($account->id, $order, '50.00', 'EUR');
+
+    PaymentReversal::factory()->create(['payment_id' => $payment->id, 'kind' => ReversalKind::Refund]);
+    $adapter->refund($account->id, $order, '50.00', 'EUR');
+
+    $keys = array_map(fn (array $params): string => SdkStripeApi::refundIdempotencyKey($params), $fake->refunds);
+
+    expect($fake->refunds[0]['metadata'])->toBe(['konventix_payment' => $payment->id, 'konventix_refund_sequence' => '0'])
+        ->and($fake->refunds[2]['metadata']['konventix_refund_sequence'])->toBe('1')
+        ->and($keys[0])->toBe($keys[1])
+        ->and($keys[2])->not->toBe($keys[0]);
 });
 
 it('refuses to refund without a recorded payment intent', function (): void {

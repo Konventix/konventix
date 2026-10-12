@@ -33,7 +33,10 @@ use Konventix\Resources\Models\ResourceBooking;
  * `resource_hold_sweep_last_run_timestamp_seconds` reads it through
  * `lastRunAt()`; the cache is Redis on the cluster, so the web role that
  * answers `/metrics` sees what the scheduler role wrote. A process-static
- * would not survive that boundary.
+ * would not survive that boundary. It lives on the persistent store
+ * (`cache.persistent_store`, noeviction) like the webhook heartbeats: on
+ * the evictable cache instance an LRU pass would drop it, the gauge would
+ * go absent, and `KonventixResourceHoldSweepStale` could never fire.
  */
 final class ExpireResourceHolds
 {
@@ -77,7 +80,7 @@ final class ExpireResourceHolds
                 }
             });
 
-        Cache::forever(self::LAST_RUN_CACHE_KEY, now()->toIso8601String());
+        Cache::store((string) config('cache.persistent_store'))->forever(self::LAST_RUN_CACHE_KEY, now()->toIso8601String());
 
         return $expired;
     }
@@ -87,7 +90,7 @@ final class ExpireResourceHolds
      */
     public static function lastRunAt(): ?CarbonImmutable
     {
-        $value = Cache::get(self::LAST_RUN_CACHE_KEY);
+        $value = Cache::store((string) config('cache.persistent_store'))->get(self::LAST_RUN_CACHE_KEY);
 
         return is_string($value) ? CarbonImmutable::parse($value) : null;
     }

@@ -11,6 +11,7 @@ use Konventix\Platform\Actions\UpdateBrand;
 use Konventix\Platform\Actions\UpdateBrandMenu;
 use Konventix\Platform\Actions\UpdateFooterColumns;
 use Konventix\Platform\Actions\UpdateFooterLinks;
+use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\BrandMenuData;
@@ -143,6 +144,19 @@ it('shows a renamed brand and a re-labelled logo on the next request', function 
 
     $logo->update(['alt_text' => 'New mark']);
     expect(brandCacheProps($this)['brand']['logoAlt'])->toBe('New mark');
+});
+
+it('shows a brand edit to a render later in the same request', function (): void {
+    $brand = $this->withBrand();
+    $resolver = app(BrandIdentityResolver::class);
+
+    expect($resolver->forBrand($brand)->name)->toBe($brand->name);
+
+    // No request boundary: the console saves and then renders the shell.
+    $brand->update(['name' => 'Renamed mid-request']);
+
+    expect(app(BrandIdentityResolver::class))->toBe($resolver)
+        ->and($resolver->forBrand($brand->refresh())->name)->toBe('Renamed mid-request');
 });
 
 it('follows domain and admin-host changes in the host lookup', function (): void {

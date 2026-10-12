@@ -40,12 +40,16 @@ use UnzerSDK\Unzer;
  */
 final class PspClientTimeoutTestStripeHttp implements ClientInterface
 {
-    /** @var list<array{method: string, headers: list<string>, maxNetworkRetries: ?int}> */
+    /** @var list<array{method: string, url: string, headers: list<string>, maxNetworkRetries: ?int}> */
     public array $requests = [];
 
     public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null): array
     {
-        $this->requests[] = ['method' => $method, 'headers' => $headers, 'maxNetworkRetries' => $maxNetworkRetries];
+        $this->requests[] = ['method' => $method, 'url' => $absUrl, 'headers' => $headers, 'maxNetworkRetries' => $maxNetworkRetries];
+
+        if (str_contains($absUrl, '/checkout/sessions')) {
+            return ['{"id":"cs_test_'.count($this->requests).'","object":"checkout.session","url":"https://checkout.stripe.test/'.count($this->requests).'"}', 200, []];
+        }
 
         return ['{"id":"re_test_'.count($this->requests).'","object":"refund"}', 200, []];
     }
@@ -127,16 +131,29 @@ it('falls back to the defaults for a zero timeout rather than waiting for ever',
         ->and(ApiRequestor::httpClient()->getTimeout())->toBe(15);
 });
 
-it('sends every Stripe write under a key of its own, which a retry reuses', function (): void {
+it('sends every Stripe write under an idempotency key, the same one for a repeated refund', function (): void {
     // The SDK invents a key for a v1 write only when the deprecated global
     // retry count is set, never for a per-client one — without ours, a
     // refund retried after a lost answer would be a second refund.
     $api = app(StripeApi::class);
     $http = new PspClientTimeoutTestStripeHttp;
     ApiRequestor::setHttpClient($http);
+    $refund = fn (string $sequence): array => [
+        'payment_intent' => 'pi_test_1',
+        'amount' => 100,
+        'metadata' => ['konventix_payment' => 'pay_1', 'konventix_refund_sequence' => $sequence],
+    ];
 
-    $api->createRefund(['payment_intent' => 'pi_test_1', 'amount' => 100]);
-    $api->createRefund(['payment_intent' => 'pi_test_1', 'amount' => 100]);
+    // An operator's retry after a timeout: nothing was recorded, so the
+    // same refund of the same payment, under the same key.
+    $api->createRefund($refund('0'));
+    $api->createRefund($refund('0'));
+    // The next refund of the payment, after one was recorded.
+    $api->createRefund($refund('1'));
+    // A checkout session: a key per call (the descriptor fallback sends
+    // different parameters).
+    $api->createCheckoutSession(['mode' => 'payment']);
+    $api->createCheckoutSession(['mode' => 'payment']);
 
     $keys = array_map(
         fn (array $request): ?string => collect($request['headers'])
@@ -144,11 +161,17 @@ it('sends every Stripe write under a key of its own, which a retry reuses', func
         $http->requests,
     );
 
-    expect($http->requests)->toHaveCount(2)
+    expect($http->requests)->toHaveCount(5)
         ->and($http->requests[0]['maxNetworkRetries'])->toBe(1)
-        ->and($keys[0])->not->toBeNull()
-        ->and($keys[1])->not->toBeNull()
-        ->and($keys[0])->not->toBe($keys[1]);
+        ->and($keys)->each->not->toBeNull()
+        ->and($keys[0])->toBe($keys[1])
+        ->and($keys[0])->toBe('Idempotency-Key: '.SdkStripeApi::refundIdempotencyKey($refund('0')))
+        ->and($keys[2])->not->toBe($keys[0])
+        ->and($keys[3])->not->toBe($keys[4]);
+
+    // The key does not depend on the order the parameters were written in.
+    expect(SdkStripeApi::refundIdempotencyKey(['amount' => 100, 'payment_intent' => 'pi_test_1', 'metadata' => ['konventix_refund_sequence' => '0', 'konventix_payment' => 'pay_1']]))
+        ->toBe(SdkStripeApi::refundIdempotencyKey($refund('0')));
 });
 
 it('turns a Stripe timeout into a refused refund for the operator, not a 500', function (): void {

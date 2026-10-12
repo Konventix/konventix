@@ -432,8 +432,8 @@ class HandleInertiaRequests extends Middleware
      * may resolve per viewer (a gallery the viewer may see) or build an
      * absolute URL, so a signed-in request renders from the cached rows on
      * every request instead. A resolved block's own data (latest news, a
-     * countdown) may then lag by up to the TTL for guests, as it would in
-     * the guest page cache.
+     * countdown) may then lag by up to `platform.page_cache.ttl` for guests,
+     * as it would in the guest page cache.
      *
      * @return array<int, array{heading: string|null, blocks: list<array{key: string, component: string, props: array<string, mixed>}>}>
      */
@@ -481,6 +481,10 @@ class HandleInertiaRequests extends Middleware
             // allowlist (.ai/rules/config.md). JSON is what they become in
             // the response anyway.
             fn (): array => json_decode((string) json_encode($render()), true),
+            // As long as a guest page is cached, not the brand cache's ten
+            // minutes: a resolved block (latest news, a countdown) should not
+            // lag a cached page that has already been refreshed.
+            (int) config('platform.page_cache.ttl', 60),
         );
     }
 

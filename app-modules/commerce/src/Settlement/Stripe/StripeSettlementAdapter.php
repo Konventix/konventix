@@ -12,6 +12,7 @@ use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
 use Konventix\Commerce\Settlement\MinorUnits;
@@ -301,9 +302,21 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
             // The `re_…` Stripe assigns, carried back so the reversal row can
             // record it (#247): without it no path led from the order to the
             // money's own identifier at the provider.
+            //
+            // The metadata names which refund of this payment this is: the
+            // number of reversals already recorded against it. `SdkStripeApi`
+            // derives the idempotency key from these parameters, so an
+            // operator's retry after a timeout — nothing recorded, same
+            // amount — repeats the same key and Stripe answers with the first
+            // refund instead of making a second; the next legitimate refund
+            // comes after a recorded one and gets a key of its own.
             return $this->stripe->createRefund([
                 'payment_intent' => $payment->provider_transaction_id,
                 'amount' => MinorUnits::fromDecimal($amount, $currency),
+                'metadata' => [
+                    'konventix_payment' => (string) $payment->id,
+                    'konventix_refund_sequence' => (string) PaymentReversal::withoutBrandScope()->where('payment_id', $payment->id)->count(),
+                ],
             ]);
         } catch (AuthenticationException $e) {
             throw ProviderRefusedRefundException::misconfigured(

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
@@ -98,4 +100,23 @@ it('renders the operator\'s and the brand\'s columns through the block pipeline'
         expect($columns->pluck('heading')->all())->toBe(['Contact', 'Ours'])
             ->and($columns[0]['blocks'][0]['component'])->toBe('platform/blocks/TextBlock');
     });
+});
+
+it('keeps a guest\'s rendered columns only as long as the guest page cache keeps a page', function (): void {
+    config(['platform.page_cache.ttl' => 45]);
+    $brand = $this->withBrand();
+    $operator = Operator::factory()->create();
+    $brand->forceFill(['operator_id' => $operator->getKey()])->save();
+    FooterColumn::factory()->create(['operator_id' => $operator->getKey(), 'heading' => 'Contact', 'position' => 0]);
+
+    $written = [];
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
+        $written[$event->key] = $event->seconds;
+    });
+
+    $this->get('/')->assertOk();
+
+    $guestRender = collect($written)->filter(fn (?int $seconds, string $key): bool => str_contains($key, ':footer-columns:guest:'));
+    expect($guestRender)->toHaveCount(1)
+        ->and($guestRender->first())->toBe(45);
 });

@@ -28,15 +28,26 @@ use Stripe\StripeClient;
  * request option anywhere, because there is no connected account to act on
  * (ADR-0058).
  *
- * Both writes carry an idempotency key of their own (0.24.0). The client
- * retries a failed network attempt once (`PspTimeouts`), and the SDK reuses
- * whatever key the request carries for that retry — but it only invents one
- * itself when the deprecated *global* retry count is set, never for a
- * per-client count like ours. Without the key a refund whose answer was
- * lost to a timeout would be sent again as a new refund. One key per call,
- * not per payment: the descriptor fallback in `StripeSettlementAdapter`
- * sends a second, different session request, which Stripe would refuse
- * under the first one's key.
+ * Both writes carry an idempotency key (0.24.0). The client retries a
+ * failed network attempt once (`PspTimeouts`), and the SDK reuses whatever
+ * key the request carries for that retry — but it only invents one itself
+ * when the deprecated *global* retry count is set, never for a per-client
+ * count like ours.
+ *
+ * A refund's key is derived from its parameters, which name the payment
+ * intent, the amount and which refund of the payment this is
+ * (`StripeSettlementAdapter::refund()`'s metadata). So it survives more than
+ * the SDK's own retry: an operator who presses refund again after a timeout
+ * left nothing recorded sends the same key, and Stripe answers with the
+ * first refund (for 24 hours, Stripe's key lifetime) instead of sending the
+ * money twice.
+ *
+ * A checkout session's key is per call. The descriptor fallback in
+ * `StripeSettlementAdapter` sends a second, different session request,
+ * which Stripe would refuse under the first one's key, and a payer who
+ * starts checkout again is making a new attempt that should get a new
+ * session — what it must not do is make two for one request, which the
+ * per-call key already prevents.
  */
 final class SdkStripeApi implements StripeApi
 {
@@ -49,7 +60,7 @@ final class SdkStripeApi implements StripeApi
      */
     public function createCheckoutSession(array $params): StripeCheckoutSession
     {
-        $session = $this->client->checkout->sessions->create($params, self::idempotent());
+        $session = $this->client->checkout->sessions->create($params, ['idempotency_key' => (string) Str::uuid()]);
 
         if ($session->url === null) {
             throw new RuntimeException(sprintf(
@@ -66,15 +77,28 @@ final class SdkStripeApi implements StripeApi
      */
     public function createRefund(array $params): string
     {
-        return $this->client->refunds->create($params, self::idempotent())->id;
+        return $this->client->refunds->create($params, ['idempotency_key' => self::refundIdempotencyKey($params)])->id;
     }
 
     /**
-     * @return array{idempotency_key: string}
+     * The same parameters, the same key — see the class comment.
+     *
+     * @param  array<string, mixed>  $params
      */
-    private static function idempotent(): array
+    public static function refundIdempotencyKey(array $params): string
     {
-        return ['idempotency_key' => (string) Str::uuid()];
+        return 'konventix-refund-'.hash('sha256', json_encode(self::sortedRecursively($params), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return array<array-key, mixed>
+     */
+    private static function sortedRecursively(array $values): array
+    {
+        ksort($values);
+
+        return array_map(fn (mixed $value): mixed => is_array($value) ? self::sortedRecursively($value) : $value, $values);
     }
 
     /**

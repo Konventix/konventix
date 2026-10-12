@@ -21,11 +21,14 @@ use Konventix\Platform\Models\Operator;
  * came in on — so the key carries the root, and a write to the brand, its
  * storage settings or a media item it wears bumps the brand's version
  * (`InvalidateBrandCache`). The binding is scoped, so the memo dies with the
- * request even on a long-lived Octane worker.
+ * request even on a long-lived Octane worker. The memo is keyed by the
+ * brand's cache version too, like `BrandOperatorPreferences`: a request that
+ * edits the brand and then renders (the console's own save) sees the edit,
+ * because the bump moves this request's version.
  */
 final class BrandIdentityResolver
 {
-    /** @var array<string, BrandIdentityData> */
+    /** @var array<string, BrandIdentityData> by `{brand id}:{brand cache version}` */
     private array $memo = [];
 
     public function __construct(
@@ -36,15 +39,16 @@ final class BrandIdentityResolver
     public function forBrand(Brand $brand): BrandIdentityData
     {
         $brandId = (string) $brand->getKey();
+        $memoKey = $brandId.':'.$this->cache->version($brandId);
 
-        if (isset($this->memo[$brandId])) {
-            return $this->memo[$brandId];
+        if (isset($this->memo[$memoKey])) {
+            return $this->memo[$memoKey];
         }
 
         /** @var array{name: string, logoUrl: string|null, logoDarkUrl: string|null, logoAlt: string|null, faviconUrl: string|null} $identity */
         $identity = $this->cache->remember($brandId, 'identity@'.url('/'), fn (): array => $this->resolve($brand));
 
-        return $this->memo[$brandId] = new BrandIdentityData(...$identity);
+        return $this->memo[$memoKey] = new BrandIdentityData(...$identity);
     }
 
     /**
