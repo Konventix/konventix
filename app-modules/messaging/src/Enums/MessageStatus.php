@@ -35,4 +35,12 @@ enum MessageStatus: string
      * `status_reason`.
      */
     case Skipped = 'skipped';
+
+    /**
+     * Handed to the mailer, which delivered nothing: off production the
+     * `MAIL_ALLOWLIST` guard dropped the recipient (ADR-0053, #226). No
+     * `sent_at`, no quota use — the log must not claim a delivery that did
+     * not happen. `status_reason` is `mail_allowlist`.
+     */
+    case Withheld = 'withheld';
 }

@@ -2883,7 +2883,8 @@ declare namespace Konventix {
                 | 'sent'
                 | 'failed'
                 | 'suppressed'
-                | 'skipped';
+                | 'skipped'
+                | 'withheld';
             export type Permission =
                 | 'messaging.view-message-log'
                 | 'messaging.view-message-content'

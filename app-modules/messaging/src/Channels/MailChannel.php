@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Channels;
 
 use Illuminate\Contracts\Mail\Factory as MailFactory;
+use Illuminate\Mail\Mailer;
 use Illuminate\Support\Facades\Route;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Contracts\MessageChannel;
@@ -80,9 +81,17 @@ final class MailChannel implements MessageChannel
                 : array_values($message->attachments->toCollection()->all()),
         );
 
-        $this->mail->mailer($this->resolveMailerName($settings))
-            ->to($message->recipientEmail)
-            ->send($mailable);
+        $mailer = $this->mail->mailer($this->resolveMailerName($settings));
+
+        $sent = $mailer->to($message->recipientEmail)->send($mailable);
+
+        // The real mailer answers null only when a `MessageSending` listener
+        // halted the send — off production, the allowlist guard dropping the
+        // one recipient (ADR-0053). A faked mailer always answers null, so it
+        // is left out of the check.
+        if ($sent === null && $mailer instanceof Mailer) {
+            throw new DeliveryWithheld('The mail guard withheld the message.');
+        }
     }
 
     /**
