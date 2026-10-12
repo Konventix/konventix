@@ -485,6 +485,34 @@ it('moves the block to the new event and deletes the selection in the old progra
         ->and(agendaProjectedCompetition($otherId)?->event_id)->toBe($oldEvent);
 });
 
+it('drops the old programme\'s selection when an unpublished competition moves, before it is republished (#337 M2)', function (): void {
+    $brand = $this->withBrand();
+    $oldEvent = (string) Str::ulid();
+    $newEvent = (string) Str::ulid();
+    $competitionId = (string) Str::ulid();
+    $moved = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $competitionId, 'position' => 1]);
+
+    // No read-model row: the competition is unpublished.
+    event(agendaDetailsChanged($brand->getKey(), $competitionId, $newEvent, $oldEvent, 'Moved Cup', 'moved-cup'));
+
+    expect(ProgrammeCompetition::withoutBrandScope()->count())->toBe(0)
+        ->and(CompetitionEntry::withoutBrandScope()->find($moved->id))->toBeNull();
+
+    event(new CompetitionAnnounced(
+        competitionId: $competitionId,
+        eventId: $newEvent,
+        brandId: $brand->getKey(),
+        name: 'Moved Cup',
+        slug: 'moved-cup',
+        status: 'published',
+        startsAt: null,
+        announced: true,
+    ));
+
+    expect(agendaProjectedCompetition($competitionId)?->event_id)->toBe($newEvent)
+        ->and(CompetitionEntry::withoutBrandScope()->where('competition_id', $competitionId)->count())->toBe(0);
+});
+
 it('never creates a block from a details change, and replays idempotently (#332)', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();

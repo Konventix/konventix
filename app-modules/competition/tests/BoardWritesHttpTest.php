@@ -41,6 +41,11 @@ it('refuses a plan write on a finished competition as a desk error', function ()
     $this->actingAs($desk)
         ->put(boardWriteUrl("/competition-stages/{$stage->id}/plan"), ['turnaroundMinutes' => 60, 'reserveMinutes' => 15, 'calibrate' => true])
         ->assertSessionHasErrors('desk');
+
+    $message = session('errors')->get('desk')[0];
+
+    expect($message)->toBe(__('This tournament is over; its plan can no longer change.'))
+        ->not->toMatch('/[0-9A-HJKMNP-TV-Z]{26}/');
 });
 
 it('creates, updates and deletes a pause for an operator\'s event, and 404s a stranger\'s', function (): void {

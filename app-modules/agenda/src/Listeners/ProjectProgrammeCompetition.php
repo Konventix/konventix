@@ -121,6 +121,13 @@ final class ProjectProgrammeCompetition
     {
         $row = $this->find($event->brandId, $event->competitionId);
 
+        // Before the early return: an unpublished competition has no row, yet
+        // its old programme's selection must go with the move, or the editor
+        // shows it as withdrawn for good once it is republished.
+        if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
+            $this->forgetSelection($event->brandId, $event->competitionId, $event->previousEventId);
+        }
+
         if ($row === null) {
             return;
         }
@@ -130,10 +137,6 @@ final class ProjectProgrammeCompetition
             'name' => $event->name,
             'slug' => $event->slug,
         ])->save();
-
-        if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
-            $this->forgetSelection($event->brandId, $event->competitionId, $event->previousEventId);
-        }
     }
 
     /**

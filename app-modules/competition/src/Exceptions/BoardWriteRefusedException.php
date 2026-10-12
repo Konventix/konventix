@@ -18,6 +18,11 @@ final class BoardWriteRefusedException extends RuntimeException
         return new self(__('This event is over; its pauses can no longer change.'));
     }
 
+    public static function planClosed(): self
+    {
+        return new self(__('This tournament is over; its plan can no longer change.'));
+    }
+
     public static function agendaOwnsPause(): self
     {
         return new self(__('This pause comes from the programme; change the programme item instead.'));
