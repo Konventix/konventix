@@ -195,6 +195,39 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
     }
 
     /**
+     * `SCAN` over `waiting-room:{brand}:*` in pages of a thousand, never
+     * `KEYS`: the instance keeps serving every other brand's queue while
+     * this runs. The raw phpredis client is used because Laravel's `scan()`
+     * wrapper neither prefixes the pattern nor exposes the cursor by
+     * reference. The client prefixes every command it sends but not a
+     * `SCAN` pattern, and it returns the names it finds with the prefix
+     * on — so the pattern is prefixed by hand and every name is stripped
+     * again before `DEL`, which would otherwise prefix it twice and
+     * delete nothing (the trap `RedisWaitingRoomStoreTest`'s cleanup
+     * helper describes).
+     */
+    public function forgetBrand(string $brandId): int
+    {
+        /** @var \Redis $client */
+        $client = $this->connection()->client();
+        $prefix = (string) $client->getOption(\Redis::OPT_PREFIX);
+        $pattern = $prefix."waiting-room:{$brandId}:*";
+        $forgotten = 0;
+        $cursor = null;
+
+        do {
+            $keys = $client->scan($cursor, $pattern, 1000);
+
+            if (is_array($keys) && $keys !== []) {
+                $names = array_map(static fn (string $key): string => substr($key, strlen($prefix)), $keys);
+                $forgotten += (int) $client->del($names);
+            }
+        } while ($cursor > 0);
+
+        return $forgotten;
+    }
+
+    /**
      * One fixed window per key, counted from its first increment. The
      * seed (`SET … EX … NX`) and the `INCR` run in one MULTI/EXEC, so no
      * crash between two round trips can leave a counter without a

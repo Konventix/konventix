@@ -134,3 +134,38 @@ it('drives the real Redis store through arrival order, admission, and cleanup', 
         redisWaitingRoomCleanup($keys);
     }
 });
+
+it('forgets one brand entirely on the real Redis store and leaves the others alone', function (): void {
+    if (! redisWaitingRoomReachable()) {
+        $this->markTestSkipped('waiting-room Redis unreachable');
+    }
+
+    $brandId = 'test-'.Str::ulid();
+    $otherBrandId = 'test-'.Str::ulid();
+    $store = new RedisWaitingRoomStore;
+    $ipHash = hash('sha256', '203.0.113.2');
+    $clientId = (string) Str::ulid();
+    $kept = (string) Str::ulid();
+
+    try {
+        $store->enqueue($brandId, (string) Str::ulid(), 'https://example.test/shop', 'user-1');
+        $store->enqueue($brandId, (string) Str::ulid(), 'https://example.test/shop', null);
+        $store->incrementIpAttempts($brandId, $ipHash);
+        $store->incrementClientAttempts($brandId, $clientId);
+        $store->recordAdmissionRun($brandId);
+        $store->enqueue($otherBrandId, $kept, 'https://example.test/shop', null);
+
+        // Queue, two ticket hashes, the user mapping, both counters and the
+        // admission stamp: seven keys, and every one of them goes.
+        expect($store->forgetBrand($brandId))->toBe(7)
+            ->and($store->depth($brandId))->toBe(0)
+            ->and($store->ticketForUser($brandId, 'user-1'))->toBeNull()
+            ->and($store->clientWindowIsOpen($brandId, $clientId))->toBeFalse()
+            ->and($store->incrementIpAttempts($brandId, $ipHash))->toBe(1)
+            ->and($store->lastAdmissionAt($brandId))->toBeNull()
+            ->and($store->positionOf($otherBrandId, $kept))->toBe(1);
+    } finally {
+        $store->forgetBrand($brandId);
+        $store->forgetBrand($otherBrandId);
+    }
+});

@@ -1,0 +1,112 @@
+# The ticket rush as an indexed Kubernetes Job (0.24.0 Task 13, spec §8).
+# A template: tests/Load/k8s/render.sh fills the __PLACEHOLDERS__ for one
+# tier and prints it together with the script's ConfigMap. Applying it is a
+# live action on dev and needs the operator's go — tests/Load/README.md.
+#
+# One pod per shard of at most 2,500 VUs: parallelism = completions =
+# ceil(TARGET_VUS / 2500). Each pod reads its index from
+# JOB_COMPLETION_INDEX (completionMode: Indexed) and runs only its
+# `--execution-segment` of the scenario, so the shards together are exactly
+# one TARGET_VUS run. They wait for START_AT (epoch seconds) so they ramp up
+# together however long their image pulls took.
+#
+# k6 exits 99 when a threshold fails. The wrapper below still exits 0 and
+# prints `K6_EXIT_CODE` instead: with backoffLimit 0 one failed pod fails
+# the whole Job, which kills the other shards before their summaries are
+# written. Pass or fail is read from the summaries, never from the pod
+# phase. backoffLimit 0 so a failed pod is never retried — a retry would be
+# a second, unplanned load run.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: konventix-loadtest-__TIER__
+  namespace: konventix
+  labels: &labels
+    app.kubernetes.io/name: konventix-loadtest
+    app.kubernetes.io/part-of: konventix
+    konventix.de/load-test: "true"
+    konventix.de/load-test-tier: "__TIER__"
+spec:
+  completionMode: Indexed
+  completions: __SHARDS__
+  parallelism: __SHARDS__
+  backoffLimit: 0
+  # Ramp + hold + ramp-down + the start delay, with room to spare: a run
+  # that is still going after this is not a run anyone is watching.
+  activeDeadlineSeconds: __DEADLINE__
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345 # the image's own k6 user
+        runAsGroup: 12345
+        seccompProfile: {type: RuntimeDefault}
+      # One shard per node where possible, so a shard does not share a
+      # node's network and CPU with another shard.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: konventix-loadtest
+              konventix.de/load-test-tier: "__TIER__"
+      containers:
+        - name: k6
+          image: grafana/k6:2.2.0 # same release as compose.yaml's local rush
+          command:
+            - sh
+            - -c
+            - |
+              i="${JOB_COMPLETION_INDEX:-0}"
+              n="${SHARDS}"
+              sequence="0"
+              k=1
+              while [ "$k" -le "$n" ]; do sequence="$sequence,$k/$n"; k=$((k + 1)); done
+              now=$(date +%s)
+              if [ "${START_AT:-0}" -gt "$now" ]; then
+                echo "shard $i/$n waits $((START_AT - now)) s for START_AT"
+                sleep $((START_AT - now))
+              fi
+              k6 run --quiet --no-usage-report --include-system-env-vars \
+                --execution-segment "$i/$n:$((i + 1))/$n" \
+                --execution-segment-sequence "$sequence" \
+                -e SHARD_INDEX="$i" \
+                /scripts/ticket-rush.js
+              echo "K6_EXIT_CODE shard=$i code=$?"
+              exit 0
+          env:
+            - {name: TIER, value: "__TIER__"}
+            - {name: TARGET_VUS, value: "__TARGET_VUS__"}
+            - {name: SHARDS, value: "__SHARDS__"}
+            - {name: START_AT, value: "__START_AT__"}
+            - {name: BASE_URL, value: "__BASE_URL__"}
+            - {name: EVENT_SLUG, value: "__EVENT_SLUG__"}
+            - {name: EVENT_ID, value: "__EVENT_ID__"}
+            - {name: TYPE_ID, value: "__TYPE_ID__"}
+            - {name: PRODUCT_SLUG, value: "__PRODUCT_SLUG__"}
+            - {name: USER_COUNT, value: "__USER_COUNT__"}
+            - {name: RAMP_UP, value: "__RAMP_UP__"}
+            - {name: HOLD, value: "__HOLD__"}
+            - {name: ACCOUNT_PROVIDER, value: bank_transfer}
+            - name: USER_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: konventix-loadtest, key: USER_PASSWORD}
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: script, mountPath: /scripts, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: script
+          configMap: {name: konventix-loadtest-script}
+        - name: tmp
+          emptyDir: {}

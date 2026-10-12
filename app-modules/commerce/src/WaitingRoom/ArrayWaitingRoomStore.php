@@ -160,6 +160,27 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
         return $this->lastAdmission[$brandId] ?? null;
     }
 
+    public function forgetBrand(string $brandId): int
+    {
+        $forgotten = count($this->queues[$brandId] ?? [])
+            + count($this->tickets[$brandId] ?? [])
+            + count($this->userTickets[$brandId] ?? [])
+            + count($this->ipAttempts[$brandId] ?? [])
+            + count($this->clientAttempts[$brandId] ?? [])
+            + (isset($this->lastAdmission[$brandId]) ? 1 : 0);
+
+        unset(
+            $this->queues[$brandId],
+            $this->tickets[$brandId],
+            $this->userTickets[$brandId],
+            $this->ipAttempts[$brandId],
+            $this->clientAttempts[$brandId],
+            $this->lastAdmission[$brandId],
+        );
+
+        return $forgotten;
+    }
+
     /**
      * One hourly window per brand and key, shared by the IP and the
      * browser counters. The clock is Carbon's, not `time()`, so a test can
