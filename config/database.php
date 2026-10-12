@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Pdo\Mysql;
+use Pdo\Pgsql;
 
 return [
 
@@ -101,6 +102,19 @@ return [
             // anyway, and setting it costs a `SET` on every connect, which
             // behind PgBouncer is every transaction (0.24.0, spec §2).
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Unnamed statements only (0.24.0): below libpq 17 PDO destroys a
+            // named prepare with a plain SQL `DEALLOCATE pdo_stmt_…`, which a
+            // transaction-mode PgBouncer does not track — SQLSTATE 26000, and
+            // inside DB::transaction the transaction is lost (25P02). With
+            // prepares disabled PDO sends each query through PQexecParams:
+            // parameters stay bound on the server (nothing is emulated or
+            // interpolated), there is no statement name to deallocate, so
+            // every pool mode works, and it is one round trip fewer, since
+            // Laravel prepares every query afresh and never reuses a plan.
+            // Laravel merges these with its defaults (Connector::getOptions).
+            'options' => extension_loaded('pdo_pgsql') ? [
+                Pgsql::ATTR_DISABLE_PREPARES => (bool) env('DB_PGSQL_DISABLE_PREPARES', true),
+            ] : [],
         ],
 
         'sqlsrv' => [

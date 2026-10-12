@@ -292,8 +292,15 @@ because the application keeps no session state on a server connection:
   round trip per transaction behind the pooler;
 - no `LISTEN`/`NOTIFY`, no temporary tables, no session-level `SET`.
 
-PDO pgsql uses server-side prepared statements, so the pooler needs
-`max_prepared_statements > 0` (PgBouncer ≥ 1.21; the fleet sets 200). DDL
+The application does not use named server-side prepared statements: the
+pgsql connection sets `Pdo\Pgsql::ATTR_DISABLE_PREPARES`
+(`DB_PGSQL_DISABLE_PREPARES`, default `true`), so PDO sends each query as an
+unnamed `PQexecParams` with its parameters still bound on the server. Below
+libpq 17 (the image's `pdo_pgsql` links 15.x) PDO would otherwise destroy a
+named statement with a plain SQL `DEALLOCATE pdo_stmt_…` that PgBouncer does
+not track — SQLSTATE 26000, and inside a transaction 25P02. With prepares
+disabled any pool mode works; `max_prepared_statements` (the fleet sets 200)
+is harmless and not required. DDL
 and long-running work do not go through it: the migrate Job (and a backup
 CronJob, if one is added) connects to the primary directly. The chart reads
 that address from the database secret's key named by `database.directHostKey`
@@ -630,7 +637,7 @@ brand without a second account.
 
 | Service | Requirement |
 | --- | --- |
-| PostgreSQL | CloudNativePG `Cluster`; **PostgreSQL ≥ 15** (`UNIQUE NULLS NOT DISTINCT`); the app role owns the database so it can `CREATE EXTENSION btree_gist` (trusted extension, needed for ADR-0020 exclusion constraints); `pg_stat_statements` created by operations (CNPG `Database` `extensions`, B8); a CNPG `Pooler` is supported in session mode or **transaction** mode with `max_prepared_statements > 0` (PgBouncer ≥ 1.21; PDO pgsql uses server-side prepared statements) — the app keeps no session state (B8) — and then the secret carries `direct_host` for the migrate Job |
+| PostgreSQL | CloudNativePG `Cluster`; **PostgreSQL ≥ 15** (`UNIQUE NULLS NOT DISTINCT`); the app role owns the database so it can `CREATE EXTENSION btree_gist` (trusted extension, needed for ADR-0020 exclusion constraints); `pg_stat_statements` created by operations (CNPG `Database` `extensions`, B8); a CNPG `Pooler` is supported in session mode or **transaction** mode — the app keeps no session state and disables named server-side prepares (`DB_PGSQL_DISABLE_PREPARES`, default on), so `max_prepared_statements` is not required (B8) — and then the secret carries `direct_host` for the migrate Job |
 | Redis / Valkey | 7+, each instance a **standalone endpoint** (B6), AUTH with one shared credential; `default` (+ `persistent` DB) and `waiting-room` instances `noeviction` with AOF; the `cache` instance may run `allkeys-lru` without persistence; the `metrics` instance `noeviction`; a single shared instance must be `noeviction`; the ACL user this application connects as needs `+@scripting` (promphp's registry, `config/prometheus.php` → `metrics` connection, writes through `EVAL`) and a key pattern covering `konventix:metrics:*` — that connection carries no `OPT_PREFIX`, so the app's own key-prefix pattern does not cover it |
 | Object storage | S3-compatible (Hetzner Object Storage, Garage): public bucket for media (anonymous read; `AWS_MEDIA_PUBLIC_DIRECT=true` only when verified), private bucket for invoices + exports (Object Lock/versioning where the provider offers it, ADR-0043 point 8), a **separate** backup destination if spatie backups stay on |
 | SMTP | operator fallback relay (`MAIL_*`) |
