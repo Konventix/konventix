@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\FooterLinkData;
 use Konventix\Platform\Data\FooterLinksData;
 use Konventix\Platform\Enums\FooterLinkKind;
@@ -25,6 +26,8 @@ use Konventix\Platform\Models\Operator;
  */
 final class UpdateFooterLinks implements AuthorizingAction
 {
+    public function __construct(private readonly InvalidateBrandCache $invalidation) {}
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageFooterLinks;
@@ -44,6 +47,10 @@ final class UpdateFooterLinks implements AuthorizingAction
                 ->when($data->brandId === null, fn ($query) => $query->whereNull('brand_id'))
                 ->when($data->brandId !== null, fn ($query) => $query->where('brand_id', $data->brandId))
                 ->delete();
+
+            // The delete above fires no model event; an emptied list must
+            // still invalidate the cached footer (0.24.0 §4a).
+            $this->invalidation->footerReplaced((string) $operator->getKey(), $data->brandId);
 
             $saved = [];
 

@@ -162,6 +162,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Brand Data Store
+    |--------------------------------------------------------------------------
+    |
+    | The store Platform's `BrandCache` keeps per-brand request data in (spec
+    | 0.24.0 §4a): host lookups, identity, menu, footer, theme options and
+    | navigation flags, each keyed under a per-brand version a write bumps.
+    | Every value is rebuildable, so it belongs on the evictable cache
+    | instance. Follows CACHE_STORE unless CACHE_BRAND_STORE says otherwise —
+    | `redis` in every deployment, `array` in the suite.
+    |
+    */
+
+    'brand_store' => env('CACHE_BRAND_STORE', env('CACHE_STORE', 'database')),
+
+    /*
+    |--------------------------------------------------------------------------
     | Serializable Classes
     |--------------------------------------------------------------------------
     |

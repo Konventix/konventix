@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Branding;
 
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\BrandIdentityData;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
@@ -12,26 +13,45 @@ use Konventix\Platform\Models\Operator;
 /**
  * Turns whoever the request resolved to into the identity the shell renders.
  *
- * Three media lookups per request would otherwise repeat for every asset on
- * every page, so results are memoized per brand. Deliberately in-instance
- * rather than in the cache store: a media URL depends on the brand's storage
- * settings (ADR-0043 point 6), which a cross-request cache keyed on the
- * brand alone would happily serve stale. The binding is scoped, so the memo
- * dies with the request even on a long-lived Octane worker.
+ * A brand's identity is three media lookups, so it is cached per brand in
+ * `BrandCache` (0.24.0 §4a) as a plain array, and memoized per instance on
+ * top so the two readers of one request (ResolveBrand, the shared props) ask
+ * the cache once. A media URL depends on the brand's storage settings
+ * (ADR-0043 point 6) and, for proxied delivery, on the URL root the request
+ * came in on — so the key carries the root, and a write to the brand, its
+ * storage settings or a media item it wears bumps the brand's version
+ * (`InvalidateBrandCache`). The binding is scoped, so the memo dies with the
+ * request even on a long-lived Octane worker.
  */
 final class BrandIdentityResolver
 {
     /** @var array<string, BrandIdentityData> */
     private array $memo = [];
 
-    public function __construct(private readonly MediaLibrary $library) {}
+    public function __construct(
+        private readonly MediaLibrary $library,
+        private readonly BrandCache $cache,
+    ) {}
 
     public function forBrand(Brand $brand): BrandIdentityData
     {
-        if (isset($this->memo[$brand->getKey()])) {
-            return $this->memo[$brand->getKey()];
+        $brandId = (string) $brand->getKey();
+
+        if (isset($this->memo[$brandId])) {
+            return $this->memo[$brandId];
         }
 
+        /** @var array{name: string, logoUrl: string|null, logoDarkUrl: string|null, logoAlt: string|null, faviconUrl: string|null} $identity */
+        $identity = $this->cache->remember($brandId, 'identity@'.url('/'), fn (): array => $this->resolve($brand));
+
+        return $this->memo[$brandId] = new BrandIdentityData(...$identity);
+    }
+
+    /**
+     * @return array{name: string, logoUrl: string|null, logoDarkUrl: string|null, logoAlt: string|null, faviconUrl: string|null}
+     */
+    private function resolve(Brand $brand): array
+    {
         // One call for the light mark, because a renderer needs its URL and
         // its alt text together and MediaLibrary::referenceFor exists to
         // spare the second lookup.
@@ -39,13 +59,13 @@ final class BrandIdentityResolver
             ? null
             : $this->library->referenceFor($brand->logo_media_id);
 
-        return $this->memo[$brand->getKey()] = new BrandIdentityData(
-            name: $brand->name,
-            logoUrl: $logo['url'] ?? null,
-            logoDarkUrl: $this->urlFor($brand->logo_dark_media_id),
-            logoAlt: $logo['altText'] ?? null,
-            faviconUrl: $this->urlFor($brand->favicon_media_id),
-        );
+        return [
+            'name' => $brand->name,
+            'logoUrl' => $logo['url'] ?? null,
+            'logoDarkUrl' => $this->urlFor($brand->logo_dark_media_id),
+            'logoAlt' => $logo['altText'] ?? null,
+            'faviconUrl' => $this->urlFor($brand->favicon_media_id),
+        ];
     }
 
     /**

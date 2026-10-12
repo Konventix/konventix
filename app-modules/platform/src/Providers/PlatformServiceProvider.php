@@ -33,6 +33,8 @@ use Konventix\Platform\Blocks\Types\TextBlock;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
+use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
@@ -73,6 +75,17 @@ use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Locales\VariantAwareLoader;
 use Konventix\Platform\Metrics\PlatformMetrics;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\BrandDomain;
+use Konventix\Platform\Models\BrandMenuItem;
+use Konventix\Platform\Models\BrandStorageSetting;
+use Konventix\Platform\Models\FooterColumn;
+use Konventix\Platform\Models\FooterLink;
+use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Modules\RequestBrandLookup;
@@ -105,6 +118,11 @@ use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\Theming\ThemeSelectionResolver;
 use Laravel\Octane\Events\RequestTerminated;
+use Laravel\Pennant\Events\AllFeaturesPurged;
+use Laravel\Pennant\Events\FeatureDeleted;
+use Laravel\Pennant\Events\FeaturesPurged;
+use Laravel\Pennant\Events\FeatureUpdated;
+use Laravel\Pennant\Events\FeatureUpdatedForAllScopes;
 use Laravel\Pennant\Feature;
 use Laravel\Reverb\ApplicationManager;
 use Laravel\Telescope\Telescope;
@@ -307,6 +325,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         $this->app->scoped(ActorContext::class);
 
+        // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
+        // scoped all the same, so nothing it ever holds can outlive a request.
+        $this->app->scoped(BrandCache::class);
+
         // #285: one merge's collector. Scoped, so a merge never reads the
         // lines of an earlier request in the same Octane worker.
         $this->app->scoped(AccountMergeReport::class);
@@ -466,6 +488,24 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // #285: what Platform holds about a person follows an account merge
         // (Identity's contract event; ungated, inside the merge transaction).
         Event::listen(AccountsMerged::class, MovePlatformDataOnAccountsMerged::class);
+
+        $this->registerBrandCacheInvalidation();
+    }
+
+    /**
+     * 0.24.0 §4a: every write to what `BrandCache` holds bumps a version
+     * after commit. One observer on each source model sees every Eloquent
+     * write whatever path made it; Pennant's own events cover the module and
+     * feature toggles. `InvalidateBrandCache` has the table.
+     */
+    private function registerBrandCacheInvalidation(): void
+    {
+        foreach ([Brand::class, BrandDomain::class, Operator::class, BrandMenuItem::class, StaticPage::class, FooterLink::class, FooterColumn::class, Theme::class, ThemeFont::class, BrandStorageSetting::class, MediaItem::class] as $model) {
+            $model::observe(InvalidateBrandCache::class);
+        }
+
+        Event::listen([FeatureUpdated::class, FeatureDeleted::class], [InvalidateBrandCache::class, 'featureUpdated']);
+        Event::listen([FeatureUpdatedForAllScopes::class, FeaturesPurged::class, AllFeaturesPurged::class], [InvalidateBrandCache::class, 'featuresChangedForEveryone']);
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Storage;
 
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
@@ -56,10 +57,8 @@ class MediaOrigins
 
         $brandIds = $this->brandIds();
 
-        if ($brandIds !== []) {
-            foreach (BrandStorageSetting::withoutBrandScope()->whereIn('brand_id', $brandIds)->pluck('url') as $url) {
-                $urls[] = $url;
-            }
+        foreach ($this->storageUrls($brandIds) as $url) {
+            $urls[] = $url;
         }
 
         $origins = [];
@@ -115,6 +114,26 @@ class MediaOrigins
         $pathStyle = filter_var($config['use_path_style_endpoint'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         return $parts['scheme'].'://'.($pathStyle ? '' : $bucket.'.').$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+    }
+
+    /**
+     * The brands' own bucket URLs. On a brand host — one brand, every
+     * request — they are cached per brand in `BrandCache` (0.24.0 §4a) and a
+     * storage-settings write bumps them; the console's brand list is read
+     * directly.
+     *
+     * @param  list<string>  $brandIds
+     * @return array<int, mixed>
+     */
+    private function storageUrls(array $brandIds): array
+    {
+        $read = fn (): array => BrandStorageSetting::withoutBrandScope()->whereIn('brand_id', $brandIds)->pluck('url')->all();
+
+        return match (count($brandIds)) {
+            0 => [],
+            1 => app(BrandCache::class)->remember($brandIds[0], 'storage-urls', $read),
+            default => $read(),
+        };
     }
 
     /** @return list<string> */

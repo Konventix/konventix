@@ -7,6 +7,7 @@ namespace Konventix\Platform\Theming;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\ThemeChoiceData;
 use Konventix\Platform\Data\ThemeOptionData;
 use Konventix\Platform\Data\ThemeSelectionData;
@@ -25,14 +26,21 @@ use Konventix\Platform\Models\UserThemeChoice;
  * the brand theme otherwise. A brand without any file — not yet reached by
  * `themes:backfill` — gets no selection and renders the platform look.
  *
+ * The brand's option list and default are cached per brand in `BrandCache`
+ * (0.24.0 §4a) as plain arrays; the signed-in member's choice is read on
+ * every request, outside the cache.
+ *
  * Bound scoped (PlatformServiceProvider) because it holds the scoped
- * BrandContext; it memoises nothing — HandleInertiaRequests asks once per
+ * BrandContext; it memoises nothing in-process — HandleInertiaRequests asks once per
  * request, and a memo would outlive the request inside a test's shared
  * container (.ai/rules/tests.md).
  */
 final class ThemeSelectionResolver
 {
-    public function __construct(private readonly BrandContext $brands) {}
+    public function __construct(
+        private readonly BrandContext $brands,
+        private readonly BrandCache $cache,
+    ) {}
 
     public function forRequest(?string $userId): ?ThemeSelectionData
     {
@@ -48,21 +56,46 @@ final class ThemeSelectionResolver
      */
     public function forBrand(Brand $brand, ?string $userId): ?ThemeSelectionData
     {
+        /** @var array{defaultThemeId: string|null, options: array<int, array<string, mixed>>} $cached */
+        $cached = $this->cache->remember($brand->getKey(), 'theme-options', fn (): array => $this->options($brand));
+
+        if ($cached['options'] === []) {
+            return null;
+        }
+
+        return new ThemeSelectionData(
+            brandId: (string) $brand->getKey(),
+            defaultThemeId: $cached['defaultThemeId'],
+            generation: (int) $brand->theme_generation,
+            options: array_map(static fn (array $option): ThemeOptionData => ThemeOptionData::from($option), $cached['options']),
+            choice: $userId === null ? null : $this->choiceOf($brand, $userId),
+        );
+    }
+
+    /**
+     * The brand's options and default as plain arrays — what `forBrand()`
+     * caches per brand (0.24.0 §4a). A brand, theme or font write bumps it
+     * (`InvalidateBrandCache`); the member's own choice stays outside.
+     *
+     * @return array{defaultThemeId: string|null, options: array<int, array<string, mixed>>}
+     */
+    private function options(Brand $brand): array
+    {
         $themes = $this->selectableThemes($brand);
 
         if ($themes->isEmpty()) {
-            return null;
+            return ['defaultThemeId' => null, 'options' => []];
         }
 
         $headingFontUrls = $this->headingFontUrls($themes);
 
-        return new ThemeSelectionData(
-            brandId: (string) $brand->getKey(),
-            defaultThemeId: $this->defaultThemeId($brand, $themes),
-            generation: (int) $brand->theme_generation,
-            options: $themes->map(static fn (Theme $theme): ThemeOptionData => ThemeOptionData::ofTheme($theme, $headingFontUrls))->values()->all(),
-            choice: $userId === null ? null : $this->choiceOf($brand, $userId),
-        );
+        return [
+            'defaultThemeId' => $this->defaultThemeId($brand, $themes),
+            'options' => $themes
+                ->map(static fn (Theme $theme): array => ThemeOptionData::ofTheme($theme, $headingFontUrls)->toArray())
+                ->values()
+                ->all(),
+        ];
     }
 
     /**

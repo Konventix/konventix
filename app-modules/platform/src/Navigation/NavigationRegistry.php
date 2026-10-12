@@ -6,6 +6,8 @@ namespace Konventix\Platform\Navigation;
 
 use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Laravel\Pennant\Feature;
@@ -63,6 +65,10 @@ class NavigationRegistry
         // ConsoleModuleActivation below) are scoped per request, and this
         // registry is a singleton that outlives them under Octane.
         $brand = app(BrandContext::class)->current();
+        // Asked once for the whole list rather than per entry: one cache
+        // read. An entry added after the map was cached (a test's runtime
+        // registration) falls back to asking directly.
+        $flags = $area === NavigationItem::AREA_ADMIN ? [] : $this->brandFlags($brand);
 
         return Collection::make($this->items)
             ->filter(fn (NavigationItem $item): bool => $item->area === $area)
@@ -72,9 +78,9 @@ class NavigationRegistry
                 || auth()->user()?->can($item->permission) === true)
             ->filter(fn (NavigationItem $item): bool => $area === NavigationItem::AREA_ADMIN
                 ? $item->operatorLevel || app(ConsoleModuleActivation::class)->isActive($item->module)
-                : $this->gate->isActive($item->module))
+                : $flags['module:'.$item->module] ?? $this->gate->isActive($item->module))
             ->filter(fn (NavigationItem $item): bool => $item->feature === null
-                || ($brand !== null && Feature::for($brand)->active($item->feature)))
+                || ($brand !== null && ($flags['feature:'.$item->feature] ?? Feature::for($brand)->active($item->feature))))
             // ADR-0080: last, because it is the only filter that may query —
             // everything cheaper has already narrowed the list.
             ->filter(fn (NavigationItem $item): bool => $item->isVisible())
@@ -86,6 +92,49 @@ class NavigationRegistry
             // labels must still land in the order they were registered in.
             ->sortBy(fn (NavigationItem $item, int $key): array => [$item->order, $key])
             ->values();
+    }
+
+    /**
+     * Module activation and feature state for every brand- and account-area
+     * entry, per brand — the Pennant reads `visible()` would otherwise make
+     * on every request, cached in `BrandCache` (0.24.0 §4a) as a plain
+     * `name => bool` map and bumped on every Pennant write
+     * (`InvalidateBrandCache`). Capabilities and the entries' own visibility
+     * checks are per viewer and stay outside. No brand, no flags: nothing
+     * gated is active then, the same answer `ModuleGate` gives.
+     *
+     * @return array<string, bool>
+     */
+    private function brandFlags(?Brand $brand): array
+    {
+        if ($brand === null) {
+            return $this->flags();
+        }
+
+        /** @var array<string, bool> */
+        return app(BrandCache::class)->remember($brand->getKey(), 'nav-flags', fn (): array => $this->flags($brand));
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function flags(?Brand $brand = null): array
+    {
+        $flags = [];
+
+        foreach ($this->items as $item) {
+            if ($item->area === NavigationItem::AREA_ADMIN) {
+                continue;
+            }
+
+            $flags['module:'.$item->module] ??= $this->gate->isActive($item->module);
+
+            if ($item->feature !== null) {
+                $flags['feature:'.$item->feature] ??= $brand !== null && Feature::for($brand)->active($item->feature);
+            }
+        }
+
+        return $flags;
     }
 
     /**

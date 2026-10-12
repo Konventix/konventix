@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
+use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\Blocks\BlockData;
 use Konventix\Platform\Data\FooterColumnsData;
 use Konventix\Platform\Enums\Permission;
@@ -36,7 +37,10 @@ final class UpdateFooterColumns implements AuthorizingAction
 
     private const array FOOTER_BLOCKS = ['text', 'social-links'];
 
-    public function __construct(private readonly BlockRegistry $registry) {}
+    public function __construct(
+        private readonly BlockRegistry $registry,
+        private readonly InvalidateBrandCache $invalidation,
+    ) {}
 
     /** @return list<FooterColumn> */
     public function handle(Operator $operator, FooterColumnsData $data): array
@@ -68,6 +72,10 @@ final class UpdateFooterColumns implements AuthorizingAction
                 ->when($data->brandId === null, fn ($q) => $q->whereNull('brand_id'))
                 ->when($data->brandId !== null, fn ($q) => $q->where('brand_id', $data->brandId))
                 ->delete();
+
+            // The delete above fires no model event; an emptied list must
+            // still invalidate the cached footer (0.24.0 §4a).
+            $this->invalidation->footerReplaced((string) $operator->getKey(), $data->brandId);
 
             $saved = [];
 

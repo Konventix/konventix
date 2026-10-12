@@ -6,6 +6,28 @@
 
 ## Next
 
+- [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
+      `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version
+      key with an eviction guard, release in every key) holds the host →
+      brand/operator ids, the identity, the brand menu's full entry list
+      (`PageAccess` still filters per viewer), the footer links and rows
+      (rendered columns for guests only), the theme options, the navigation
+      module/feature flags and the brand's storage URLs for the CSP.
+      `Caching\InvalidateBrandCache` observes every source model and
+      Pennant's events and bumps after commit; the three wholesale-replace
+      Actions bump explicitly. A warm guest `/` went from 12 queries to 4
+      (`GuestRequestQueryBudgetTest`).
+- [ ] Follow-up to the above: the 4 left are the brand by id, its operator
+      (`$brand->operator` from the locale and date-format readers), the
+      shop entry's "any published product?" check (Commerce, ADR-0080) and
+      the home page the controller reads. The spec's target is 2 before
+      the controller; the operator read and the product check are what
+      stand between.
+- [ ] `ProtectedMedia` flips `media_items.access` with a query-builder
+      update, which `InvalidateBrandCache` does not see. Harmless today
+      (proofs are never a brand's logo); bump the wearing brands there if
+      that ever changes.
+
 - [x] The live-event hub, Platform's half (0.9.0 sub-project A, design
       2026-09-22, tasks 8–14). `platform_hub_access` + `Models\HubAccess`
       projected from Admission's `ParticipantAdmitted`/

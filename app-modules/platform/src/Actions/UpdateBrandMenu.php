@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\BrandMenuItemData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
@@ -25,6 +26,8 @@ use Konventix\Platform\Models\StaticPage;
  */
 final class UpdateBrandMenu
 {
+    public function __construct(private readonly InvalidateBrandCache $invalidation) {}
+
     /**
      * @return array<int, BrandMenuItem>
      */
@@ -37,6 +40,9 @@ final class UpdateBrandMenu
 
         return DB::transaction(function () use ($data): array {
             BrandMenuItem::withoutBrandScope()->forBrand($data->brandId)->delete();
+            // The delete fires no model event; an emptied menu must still
+            // invalidate the cached one (0.24.0 §4a).
+            $this->invalidation->brandChanged($data->brandId);
 
             $saved = [];
             $ids = [];
