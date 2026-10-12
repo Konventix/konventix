@@ -89,7 +89,7 @@ const props = defineProps<{
                     </span>
 
                     <span
-                        class="mt-auto flex items-center gap-2 pt-2 text-sm font-medium text-text"
+                        class="mt-auto flex flex-wrap items-center gap-2 pt-2 text-sm font-medium text-text"
                     >
                         <OfferPrice
                             :price="offer.price"
@@ -98,7 +98,7 @@ const props = defineProps<{
                         <span class="flex-1" />
                         <Link
                             :href="offer.url"
-                            class="inline-flex min-h-9 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
+                            class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-controls edge-controls border-border px-3 text-sm font-medium text-text shadow-controls-flat hover:border-accent"
                         >
                             {{ $t('Register') }}
                             <ArrowRight

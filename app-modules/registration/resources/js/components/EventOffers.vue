@@ -104,7 +104,10 @@ const OFFER_PRICE = 'text-sm text-text-muted sm:max-w-[45%] sm:text-right';
                         />
                     </span>
 
-                    <ArrowRight class="size-4 shrink-0 text-text-muted" />
+                    <ArrowRight
+                        class="size-4 shrink-0 text-text-muted"
+                        aria-hidden="true"
+                    />
                 </Link>
 
                 <div
