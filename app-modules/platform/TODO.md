@@ -94,6 +94,12 @@
       connection retries once (`REDIS_CACHE_MAX_RETRIES`). A bump lost
       during the outage can leave an instance that kept its data serving
       old entries until their TTL.
+- [x] Guest page cache re-review (0.24.0): a page number is cached only
+      when written as plain digits without a leading zero (the paginator
+      reads `page=02` as page 1), a GET with a body or a JSON content type
+      bypasses (`input()` would read the page from it), a refill that
+      answers 5xx keeps the stale entry and serves it (`X-Page-Cache:
+      stale`), and `fillLock()` goes through `CacheOutage`.
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.

@@ -147,7 +147,10 @@ final class GuestPageCache
      */
     public function key(Request $request, string $brandId, array $allowedQuery = []): ?string
     {
-        if ($request->headers->has('Authorization')) {
+        // `input()` reads a JSON body before the query string, so a GET with
+        // one could choose the page its controller renders while the key
+        // names another. No page a guest is served is asked for with a body.
+        if ($request->headers->has('Authorization') || $request->isJson() || $request->getContent() !== '') {
             return null;
         }
 
@@ -288,9 +291,11 @@ final class GuestPageCache
      */
     public function fillLock(string $key): ?Lock
     {
-        $store = $this->store()->getStore();
+        return CacheOutage::attempt('page-cache.lock', function () use ($key): ?Lock {
+            $store = $this->store()->getStore();
 
-        return $store instanceof LockProvider ? $store->lock('page-fill:'.$key, self::FILL_LOCK_SECONDS) : null;
+            return $store instanceof LockProvider ? $store->lock('page-fill:'.$key, self::FILL_LOCK_SECONDS) : null;
+        }, static fn (): ?Lock => null);
     }
 
     /**
@@ -447,10 +452,13 @@ final class GuestPageCache
     }
 
     /**
-     * The request's query, sorted and normalised, when every parameter is one
-     * the route allows and short; null otherwise. A page number is reduced
-     * to the page it renders: `page=1`, `page=0` and `page=01` are the index
-     * itself and share its entry.
+     * The request's query, sorted, when every parameter is one the route
+     * allows, short and written the one way every reader agrees on: plain
+     * digits without a leading zero. The paginator reads `page=02`, `page=+2`
+     * or `page= 2` as page 1 (`filter_var(..., FILTER_VALIDATE_INT)`) while a
+     * looser reading says 2, so such a request bypasses the cache rather than
+     * risk storing one page under another's key. `page=0` and `page=1` render
+     * the index itself and share its entry.
      *
      * @param  list<string>  $allowed
      * @return array<string, string>|null
@@ -462,16 +470,12 @@ final class GuestPageCache
         foreach ($request->query->all() as $name => $value) {
             $limit = in_array($name, $allowed, true) ? (self::QUERY_LIMITS[$name] ?? null) : null;
 
-            if ($limit === null || ! is_string($value) || $value === '' || strlen($value) > $limit || ! ctype_digit($value)) {
+            if ($limit === null || ! is_string($value) || strlen($value) > $limit || ! ctype_digit($value) || $value !== (string) (int) $value) {
                 return null;
             }
 
-            if ($name === 'page') {
-                if ((int) $value <= 1) {
-                    continue;
-                }
-
-                $value = (string) (int) $value;
+            if ($name === 'page' && (int) $value <= 1) {
+                continue;
             }
 
             $query[(string) $name] = $value;

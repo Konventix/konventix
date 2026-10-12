@@ -24,7 +24,9 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
  *
  * An entry past its TTL is refilled by one request while the others are
  * served the stale page (`X-Page-Cache: stale`, see GuestPageCache), so an
- * expiry under load is one render, not one per waiting guest.
+ * expiry under load is one render, not one per waiting guest. A refill
+ * that fails with a 5xx keeps the stale entry and serves it in place of the
+ * error (stale-if-error).
  *
  * Where it runs is the whole design (bootstrap/app.php): after ResolveBrand,
  * which the `web` group prepends and which names the brand's session cookie,
@@ -92,7 +94,7 @@ final class ServeGuestPageCache
         }
 
         try {
-            return $this->render($request, $next, $key, $nonce, $correlationId, $seconds, replacesStale: $lock !== null);
+            return $this->render($request, $next, $key, $nonce, $correlationId, $seconds, $lock !== null ? $entry : null);
         } finally {
             if ($lock !== null) {
                 $this->pages->releaseLock($lock);
@@ -115,10 +117,21 @@ final class ServeGuestPageCache
      * Renders the page and stores it when it may be stored. A refill whose
      * answer may no longer be stored (an opt-out, a 404 now) drops the stale
      * entry rather than leaving it to be served for the rest of its grace.
+     * A refill that failed (a 5xx) says nothing about the page: the stale
+     * entry stays and is served instead of the error (stale-if-error), and
+     * the next request past the lock tries again. The route pipeline has
+     * already turned a thrown exception into its 500 response by the time
+     * `$next` returns, so a throwing controller lands here too.
+     *
+     * @param  array{status: int, headers: array<string, list<string|null>>, body: string, nonce: string, correlation: string, freshUntil: int}|null  $stale  the entry this request refills
      */
-    private function render(Request $request, Closure $next, string $key, string $nonce, string $correlationId, ?int $seconds, bool $replacesStale): Response
+    private function render(Request $request, Closure $next, string $key, string $nonce, string $correlationId, ?int $seconds, ?array $stale): Response
     {
         $response = $next($request);
+
+        if ($stale !== null && $response->isServerError()) {
+            return $this->serve($stale, $nonce, $correlationId, 'stale');
+        }
 
         // HEAD may read a stored GET, never fill one: the router has already
         // emptied a HEAD response's body by the time it gets back here.
@@ -130,7 +143,7 @@ final class ServeGuestPageCache
             $ttl = $seconds ?? (int) config('platform.page_cache.ttl', 60);
             $this->pages->put($key, $response, $nonce, $correlationId, max(1, $ttl));
             $response->headers->set(GuestPageCache::HEADER, 'miss');
-        } elseif ($replacesStale) {
+        } elseif ($stale !== null) {
             $this->pages->forget($key);
         }
 

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Caching\CacheOutage;
+use Konventix\Platform\Caching\GuestPageCache;
 
 /**
  * The evictable cache instance down (0.24.0 final review): the brand cache
@@ -113,4 +114,13 @@ it('serves brand pages without the page cache while the cache instance is down',
     $this->get('/news')->assertOk()->assertSee('Still here')->assertHeaderMissing('X-Page-Cache');
     app()->forgetScopedInstances();
     $this->get('/news')->assertOk()->assertHeaderMissing('X-Page-Cache');
+});
+
+it('hands out no fill lock while the cache instance is down', function (): void {
+    $pages = app(GuestPageCache::class);
+
+    // The first read finds the instance unreachable and opens the breaker.
+    expect($pages->get('page:probe'))->toBeNull()
+        ->and(CacheOutage::isDown())->toBeTrue()
+        ->and($pages->fillLock('page:probe'))->toBeNull();
 });

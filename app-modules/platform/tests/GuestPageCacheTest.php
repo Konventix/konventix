@@ -328,21 +328,72 @@ it('accepts three digits of a page number at most and only where the route allow
         ->and($key('/news', []))->toBeString();
 });
 
-it('shares the index entry for page 1, page 0 and a padded page number', function (): void {
+it('shares the index entry for page 1 and page 0', function (): void {
     $this->withBrand();
     ContentEntry::factory()->published()->count(11)->create();
 
     $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
 
-    foreach (['/news?page=1', '/news?page=0', '/news?page=01'] as $uri) {
+    foreach (['/news?page=1', '/news?page=0'] as $uri) {
         pageCacheNextRequest();
         $this->get($uri)->assertHeader('X-Page-Cache', 'hit');
     }
 
     pageCacheNextRequest();
     $this->get('/news?page=2')->assertHeader('X-Page-Cache', 'miss');
+});
+
+it('bypasses a page number the paginator reads differently from its digits', function (string $page): void {
+    $brand = $this->withBrand();
+    ContentEntry::factory()->published()->count(11)->create();
+
+    // The paginator renders these as page 1 (`FILTER_VALIDATE_INT` refuses a
+    // leading zero), a looser reading as another page: neither may be stored
+    // under, or served from, a different page's key.
+    $request = Request::create('/news?page='.rawurlencode($page));
+    expect(app(GuestPageCache::class)->key($request, (string) $brand->getKey(), ['page']))->toBeNull();
+
+    $this->get('/news?page=2')->assertHeader('X-Page-Cache', 'miss');
     pageCacheNextRequest();
-    $this->get('/news?page=002')->assertHeader('X-Page-Cache', 'hit');
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+
+    pageCacheNextRequest();
+    $response = $this->get('/news?page='.rawurlencode($page))->assertOk();
+
+    // `TrimStrings` runs first and makes ` 2` a plain `2` for the cache and
+    // the paginator alike: page 2's own entry, rightly.
+    if ($page === ' 2') {
+        $response->assertHeader('X-Page-Cache', 'hit');
+        expect((string) $response->getContent())->toMatch('/current_page(&quot;|"):2\b/');
+    } else {
+        $response->assertHeaderMissing('X-Page-Cache');
+    }
+
+    // And the two real pages still answer what was stored for them.
+    pageCacheNextRequest();
+    $this->get('/news?page=2')->assertHeader('X-Page-Cache', 'hit');
+    pageCacheNextRequest();
+    $this->get('/news')->assertHeader('X-Page-Cache', 'hit');
+})->with(['02', '010', '+2', ' 2', '2.0', '-1']);
+
+it('bypasses a GET that carries a body, which could choose the page through input()', function (): void {
+    $brand = $this->withBrand();
+    ContentEntry::factory()->published()->count(11)->create();
+    $pages = app(GuestPageCache::class);
+
+    $json = Request::create('/news', 'GET', server: ['CONTENT_TYPE' => 'application/json'], content: '{"page":2}');
+    $form = Request::create('/news', 'GET', content: 'page=2');
+    expect($json->input('page'))->toBe(2)
+        ->and($pages->key($json, (string) $brand->getKey(), ['page']))->toBeNull()
+        ->and($pages->key($form, (string) $brand->getKey(), ['page']))->toBeNull();
+
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+
+    // The JSON body picks page 2 while the query names the index: no hit
+    // of the index, and nothing stored under its key.
+    pageCacheNextRequest();
+    $this->call('GET', '/news', server: ['CONTENT_TYPE' => 'application/json'], content: '{"page":2}')
+        ->assertOk()->assertHeaderMissing('X-Page-Cache');
 });
 
 it('does not store a page past the last one', function (string $index): void {
@@ -409,6 +460,66 @@ it('drops a stale entry whose refill may no longer be stored', function (): void
     // Not the old page for the rest of its grace: the next guest renders too.
     pageCacheNextRequest();
     $this->get('/__page-cache-probe/refill')->assertSee('opted out')->assertHeaderMissing('X-Page-Cache');
+});
+
+it('keeps and serves the stale entry when its refill fails', function (): void {
+    $brand = $this->withBrand();
+    $answer = 'cached';
+    Route::middleware(['web', 'guest-page-cache'])->get('/__page-cache-probe/failing', function () use (&$answer) {
+        if ($answer === 'broken') {
+            throw new RuntimeException('The refill failed.');
+        }
+
+        return response($answer);
+    });
+
+    $this->get('/__page-cache-probe/failing')->assertHeader('X-Page-Cache', 'miss');
+    $this->travel(61)->seconds();
+    $answer = 'broken';
+
+    // The 500 the pipeline renders is not what the guest gets: the old page is.
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/failing')->assertOk()->assertHeader('X-Page-Cache', 'stale')->assertSee('cached');
+
+    // Kept, not dropped: the next guest gets it too, and its refill is tried again.
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/failing')->assertOk()->assertHeader('X-Page-Cache', 'stale')->assertSee('cached');
+    $key = (string) app(GuestPageCache::class)->key(Request::create(url('/__page-cache-probe/failing')), (string) $brand->getKey());
+    expect(app(GuestPageCache::class)->get($key))->not->toBeNull();
+
+    $answer = 'repaired';
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/failing')->assertOk()->assertHeader('X-Page-Cache', 'miss')->assertSee('repaired');
+});
+
+it('answers a failing page with its 500 when there is no stale entry to fall back on', function (): void {
+    $this->withBrand();
+    Route::middleware(['web', 'guest-page-cache'])->get('/__page-cache-probe/broken', function (): never {
+        throw new RuntimeException('Nothing to fall back on.');
+    });
+
+    $this->get('/__page-cache-probe/broken')->assertInternalServerError()->assertHeaderMissing('X-Page-Cache');
+});
+
+it('drops a stale entry whose refill answers 404', function (): void {
+    $brand = $this->withBrand();
+    $found = true;
+    Route::middleware(['web', 'guest-page-cache'])->get('/__page-cache-probe/gone', function () use (&$found) {
+        abort_unless($found, 404);
+
+        return response('still here');
+    });
+
+    $this->get('/__page-cache-probe/gone')->assertHeader('X-Page-Cache', 'miss');
+    $this->travel(61)->seconds();
+    $found = false;
+
+    pageCacheNextRequest();
+    $this->get('/__page-cache-probe/gone')->assertNotFound()->assertHeaderMissing('X-Page-Cache');
+
+    // Gone from the store, not left for the rest of its grace.
+    $key = (string) app(GuestPageCache::class)->key(Request::create(url('/__page-cache-probe/gone')), (string) $brand->getKey());
+    expect(app(GuestPageCache::class)->get($key))->toBeNull();
 });
 
 it('bypasses the cache for a preference cookie with a value the shell never writes', function (string $cookie, string $value): void {
