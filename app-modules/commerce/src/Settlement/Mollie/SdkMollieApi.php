@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement\Mollie;
 
+use Composer\CaBundle\CaBundle;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\RequestOptions;
+use Konventix\Commerce\Settlement\PspTimeouts;
+use Mollie\Api\Http\LinearRetryStrategy;
 use Mollie\Api\MollieApiClient;
 use Mollie\Api\Resources\Chargeback;
 use Mollie\Api\Resources\Refund;
@@ -16,6 +21,10 @@ use Mollie\Api\Resources\Refund;
  */
 final class SdkMollieApi implements MollieApi
 {
+    public function __construct(
+        private readonly PspTimeouts $timeouts,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $params
      */
@@ -127,9 +136,24 @@ final class SdkMollieApi implements MollieApi
         return $entries;
     }
 
+    /**
+     * The Guzzle client the SDK would build for itself
+     * (`GuzzleMollieHttpAdapter::createClient()`, SDK v3.13: bundled CA
+     * file, no exception on an HTTP error status) with our timeouts instead
+     * of its 2 s connect and 10 s total, and our retry count instead of its
+     * `LinearRetryStrategy` default of five (0.24.0). A retry is safe: the
+     * SDK stamps the idempotency key on the pending request once, before
+     * its attempt loop, so every attempt at a write carries the same key.
+     */
     private function client(string $apiKey): MollieApiClient
     {
-        $client = new MollieApiClient;
+        $client = new MollieApiClient(new GuzzleClient([
+            RequestOptions::VERIFY => CaBundle::getBundledCaBundlePath(),
+            RequestOptions::CONNECT_TIMEOUT => $this->timeouts->connectSeconds,
+            RequestOptions::TIMEOUT => $this->timeouts->totalSeconds,
+            RequestOptions::HTTP_ERRORS => false,
+        ]));
+        $client->setRetryStrategy(new LinearRetryStrategy($this->timeouts->retries));
         $client->setApiKey($apiKey);
 
         return $client;

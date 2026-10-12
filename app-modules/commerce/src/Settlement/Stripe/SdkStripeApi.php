@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Settlement\Stripe;
 
+use Illuminate\Support\Str;
 use RuntimeException;
 use Stripe\Exception\InvalidRequestException;
 use Stripe\PaymentIntent;
@@ -26,6 +27,16 @@ use Stripe\StripeClient;
  * and every call below is made on that account — no `stripe_account`
  * request option anywhere, because there is no connected account to act on
  * (ADR-0058).
+ *
+ * Both writes carry an idempotency key of their own (0.24.0). The client
+ * retries a failed network attempt once (`PspTimeouts`), and the SDK reuses
+ * whatever key the request carries for that retry — but it only invents one
+ * itself when the deprecated *global* retry count is set, never for a
+ * per-client count like ours. Without the key a refund whose answer was
+ * lost to a timeout would be sent again as a new refund. One key per call,
+ * not per payment: the descriptor fallback in `StripeSettlementAdapter`
+ * sends a second, different session request, which Stripe would refuse
+ * under the first one's key.
  */
 final class SdkStripeApi implements StripeApi
 {
@@ -38,7 +49,7 @@ final class SdkStripeApi implements StripeApi
      */
     public function createCheckoutSession(array $params): StripeCheckoutSession
     {
-        $session = $this->client->checkout->sessions->create($params);
+        $session = $this->client->checkout->sessions->create($params, self::idempotent());
 
         if ($session->url === null) {
             throw new RuntimeException(sprintf(
@@ -55,7 +66,15 @@ final class SdkStripeApi implements StripeApi
      */
     public function createRefund(array $params): string
     {
-        return $this->client->refunds->create($params)->id;
+        return $this->client->refunds->create($params, self::idempotent())->id;
+    }
+
+    /**
+     * @return array{idempotency_key: string}
+     */
+    private static function idempotent(): array
+    {
+        return ['idempotency_key' => (string) Str::uuid()];
     }
 
     /**
