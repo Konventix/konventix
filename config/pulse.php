@@ -148,7 +148,8 @@ return [
     'recorders' => [
         Recorders\CacheInteractions::class => [
             'enabled' => env('PULSE_CACHE_INTERACTIONS_ENABLED', true),
-            'sample_rate' => env('PULSE_CACHE_INTERACTIONS_SAMPLE_RATE', 1),
+            // PULSE_CACHE_SAMPLE_RATE is what the chart sets (0.24.0); the old name still works.
+            'sample_rate' => env('PULSE_CACHE_SAMPLE_RATE', env('PULSE_CACHE_INTERACTIONS_SAMPLE_RATE', 1)),
             'ignore' => [
                 ...Pulse::defaultVendorCacheKeys(),
             ],

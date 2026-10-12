@@ -22,6 +22,70 @@ the `http.request` record with route, status and duration, every record
 the request wrote, and the `queue.job` records of the jobs it dispatched,
 in time order.
 
+## Slow queries
+
+Three log records, all off by default and switched on per deployment
+(chart values, `config/database.php`); each carries the request's
+`correlation_id`, so the Logs dashboard's correlation box shows the whole
+request around it.
+
+- `db.slow_query` — one statement slower than `DB_SLOW_QUERY_MS`
+  (production 250; 0 = off): `time_ms`, `connection`, `sql` and
+  `location`, the first frame under `app/` or `app-modules/`. The SQL is
+  the prepared statement with `?` placeholders — bindings are never logged.
+- `db.slow_request_queries` — once per request or job whose queries add up
+  to more than `DB_SLOW_REQUEST_QUERIES_MS` (default 1000), while
+  `db.slow_query` is on: `total_ms`, `connection`. Octane resets the
+  running total per request (`App\Observability\ResetQueryDuration`), the
+  queue worker per job.
+- `db.lazy_load` — with `DB_LOG_LAZY_LOADING=true`, production logs a lazy
+  load instead of silently running it: `model`, `relation`, `location`;
+  once per model and relation per request and at most once a minute across
+  pods (a marker in the cache store — an evicted marker only means one more
+  line). Outside production strict mode still throws, so an N+1 found here
+  is one the test suite never walked.
+
+In VictoriaLogs (Explore, datasource VictoriaLogs):
+
+```
+kubernetes.pod_namespace:="konventix" _msg:="db.slow_query"
+  | stats by (context.sql) count() calls, max(context.time_ms) worst, avg(context.time_ms) avg
+  | sort by (calls desc) | limit 20
+
+kubernetes.pod_namespace:="konventix" _msg:="db.slow_request_queries"
+  | fields _time, extra.route, extra.job, context.total_ms, context.correlation_id
+
+kubernetes.pod_namespace:="konventix" _msg:="db.lazy_load"
+  | stats by (context.model, context.relation, context.location) count() lines
+```
+
+`pg_stat_statements` sees every statement, not just the slow ones and
+not just the app's. The extension is not trusted, so the application
+role cannot create it: the migration `2026_10_12_000000` skips it with a
+warning, and operations create it through the `extensions` of the CNPG
+`Database` resource. Then, as a role with `pg_read_all_stats` (the
+`postgres` superuser via `kubectl cnpg psql`):
+
+```sql
+select round(total_exec_time::numeric, 0) as total_ms,
+       calls,
+       round(mean_exec_time::numeric, 1) as mean_ms,
+       rows,
+       left(query, 200) as query
+from pg_stat_statements
+where dbid = (select oid from pg_database where datname = current_database())
+order by total_exec_time desc
+limit 20;
+```
+
+`select pg_stat_statements_reset();` starts a fresh measurement, before a
+load test for instance. Pulse (`admin/pulse` on the admin host) shows the
+slowest queries, requests and jobs over its own thresholds
+(`PULSE_SLOW_QUERIES_THRESHOLD`, `PULSE_SLOW_REQUESTS_THRESHOLD`,
+`PULSE_SLOW_JOBS_THRESHOLD`; the chart sets 300/500/1000 ms) and cache
+interactions sampled at `PULSE_CACHE_SAMPLE_RATE` (the old
+`PULSE_CACHE_INTERACTIONS_SAMPLE_RATE` still works).
+
 ## Triggering each alert once
 
 Acceptance for #168: every alert fired on purpose and received. Record

@@ -151,6 +151,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Slow-Query And Lazy-Loading Logging
+    |--------------------------------------------------------------------------
+    |
+    | App\Observability\QueryLogging (0.24.0, spec §5). A query slower than
+    | slow_query_ms is logged as `db.slow_query` (0 = off, today's default;
+    | production sets 250 through the chart), and a request or job whose
+    | queries add up to more than slow_request_queries_ms is logged once as
+    | `db.slow_request_queries` while slow-query logging is on. With
+    | log_lazy_loading, production logs `db.lazy_load` instead of loading
+    | silently; outside production strict mode keeps throwing.
+    |
+    */
+
+    'slow_query_ms' => (int) env('DB_SLOW_QUERY_MS', 0),
+
+    'slow_request_queries_ms' => (int) env('DB_SLOW_REQUEST_QUERIES_MS', 1000),
+
+    'log_lazy_loading' => (bool) env('DB_LOG_LAZY_LOADING', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Redis Databases
     |--------------------------------------------------------------------------
     |

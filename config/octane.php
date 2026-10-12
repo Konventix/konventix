@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Observability\ResetQueryDuration;
 use Laravel\Octane\Contracts\OperationTerminated;
 use Laravel\Octane\Events\RequestHandled;
 use Laravel\Octane\Events\RequestReceived;
@@ -76,7 +77,8 @@ return [
         RequestReceived::class => [
             ...Octane::prepareApplicationForNextOperation(),
             ...Octane::prepareApplicationForNextRequest(),
-            //
+            // Per-request total for db.slow_request_queries (0.24.0).
+            ResetQueryDuration::class,
         ],
 
         RequestHandled::class => [
