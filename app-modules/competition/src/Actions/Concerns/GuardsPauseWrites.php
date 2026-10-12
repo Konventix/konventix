@@ -22,14 +22,14 @@ trait GuardsPauseWrites
             ->value('state');
 
         if (in_array($state, ['concluded', 'cancelled', 'archived'], true)) {
-            throw BoardWriteRefusedException::eventOver($eventId, (string) $state);
+            throw BoardWriteRefusedException::eventOver();
         }
     }
 
     private function guardHandEntered(CompetitionPause $pause): void
     {
         if ($pause->isFromAgenda()) {
-            throw BoardWriteRefusedException::agendaOwnsPause($pause->id);
+            throw BoardWriteRefusedException::agendaOwnsPause();
         }
     }
 }

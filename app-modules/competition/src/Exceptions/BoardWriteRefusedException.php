@@ -8,22 +8,26 @@ use RuntimeException;
 
 /**
  * A board write refused by name (board design §7.3, §8.5): the desk sees the
- * message on `desk` (`AnswersTheDesk`) rather than a 500.
+ * message on `desk` (`AnswersTheDesk`) rather than a 500. The messages are
+ * shown to people, so they are catalog lines and carry no ids (#375).
  */
 final class BoardWriteRefusedException extends RuntimeException
 {
-    public static function eventOver(string $eventId, string $state): self
+    public static function eventOver(): self
     {
-        return new self(sprintf('Event [%s] is `%s`; its pauses can no longer change.', $eventId, $state));
+        return new self(__('This event is over; its pauses can no longer change.'));
     }
 
-    public static function agendaOwnsPause(string $pauseId): self
+    public static function agendaOwnsPause(): self
     {
-        return new self(sprintf('Pause [%s] comes from the programme; change the programme item instead.', $pauseId));
+        return new self(__('This pause comes from the programme; change the programme item instead.'));
     }
 
-    public static function calledTooRecently(string $stageId, int $minutesLeft): self
+    public static function calledTooRecently(int $minutesLeft): self
     {
-        return new self(sprintf('Stage [%s] was just called to play; the next call is possible in %d minute(s).', $stageId, $minutesLeft));
+        return new self(trans_choice(
+            '{1} This stage was just called to play; the next call is possible in :count minute.|[2,*] This stage was just called to play; the next call is possible in :count minutes.',
+            $minutesLeft,
+        ));
     }
 }
