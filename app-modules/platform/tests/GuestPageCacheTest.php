@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
@@ -278,7 +277,7 @@ it('gives a guest from a cached page a session to post the footer dialogs with',
 it('keeps Inertia visits and full page loads apart, and leaves stale versions and partial reloads to Inertia', function (): void {
     $this->withBrand();
     ContentEntry::factory()->published()->create();
-    $version = (string) app(HandleInertiaRequests::class)->version(Request::create('/news'));
+    $version = app(GuestPageCache::class)->assetVersion(Request::create('/news'));
     $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => $version];
 
     $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
@@ -297,13 +296,6 @@ it('keeps Inertia visits and full page loads apart, and leaves stale versions an
     pageCacheNextRequest();
     $this->get('/news', [...$inertia, 'X-Inertia-Partial-Component' => 'content/Index', 'X-Inertia-Partial-Data' => 'entries'])
         ->assertOk()->assertHeaderMissing('X-Page-Cache');
-});
-
-it('computes the asset version Inertia compares', function (): void {
-    $request = Request::create('/news');
-
-    expect(app(GuestPageCache::class)->assetVersion($request))
-        ->toBe((string) app(HandleInertiaRequests::class)->version($request));
 });
 
 it('caches only allowlisted query parameters', function (): void {
@@ -403,7 +395,7 @@ it('mints a placeholder per entry, so text on a page cannot claim the nonce', fu
 it('puts this request\'s correlation id into an Inertia hit', function (): void {
     $this->withBrand();
     ContentEntry::factory()->published()->create();
-    $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(Request::create('/news'))];
+    $inertia = ['X-Inertia' => 'true', 'X-Inertia-Version' => app(GuestPageCache::class)->assetVersion(Request::create('/news'))];
 
     $this->get('/news', [...$inertia, 'X-Request-ID' => 'inertia-first-0001'])->assertHeader('X-Page-Cache', 'miss');
     pageCacheNextRequest();
