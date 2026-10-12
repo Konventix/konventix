@@ -166,22 +166,20 @@ function checkout(): void {
                     </div>
                 </template>
                 <div
-                    class="mt-2 flex items-center justify-between border-t border-border pt-2 font-semibold"
+                    class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold"
                 >
                     <span>{{ $t('Total') }}</span>
-                    <span
-                        >{{
-                            formatMoney(
-                                props.summary.totalGross,
-                                props.summary.currency,
-                            )
-                        }}
-                        {{
-                            taxNote('gross', props.summary.smallBusinessScheme)
-                        }}</span
-                    >
+                    <span class="shrink-0 tabular-nums">{{
+                        formatMoney(
+                            props.summary.totalGross,
+                            props.summary.currency,
+                        )
+                    }}</span>
                 </div>
-                <p class="text-xs text-text-muted">
+                <p class="text-right text-xs text-text-muted">
+                    {{ taxNote('gross', props.summary.smallBusinessScheme) }}
+                </p>
+                <p class="text-right text-xs text-text-muted">
                     {{
                         $t('includes :amount tax', {
                             amount: formatMoney(

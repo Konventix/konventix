@@ -22,31 +22,42 @@ defineProps<{
 
 <template>
     <div class="flex flex-col gap-1 border-t border-border pt-4">
-        <div class="flex items-center justify-between text-sm text-text-muted">
+        <div
+            class="flex items-baseline justify-between gap-3 text-sm text-text-muted"
+        >
             <span>{{ $t('Subtotal') }}</span>
-            <span>{{ formatMoney(subtotalGross, currency) }}</span>
+            <span class="shrink-0 tabular-nums">{{
+                formatMoney(subtotalGross, currency)
+            }}</span>
         </div>
         <div
             v-for="coupon in coupons"
             :key="coupon.id"
-            class="flex items-center justify-between text-sm text-text-muted"
+            class="flex items-baseline justify-between gap-3 text-sm text-text-muted"
             data-test="cart-totals-coupon"
         >
             <span class="min-w-0 break-words">{{
                 $t('Discount (:code)', { code: coupon.code })
             }}</span>
-            <span>{{ '−' + formatMoney(coupon.discountGross, currency) }}</span>
+            <span class="shrink-0 tabular-nums">{{
+                '−' + formatMoney(coupon.discountGross, currency)
+            }}</span>
         </div>
-        <div class="flex items-center justify-between font-semibold text-text">
+        <div
+            class="flex items-baseline justify-between gap-3 font-semibold text-text"
+        >
             <span>{{ $t('Total') }}</span>
-            <span>
-                {{ formatMoney(totalGross, currency) }}
-                <span class="font-normal text-text-muted">
-                    {{ taxNote('gross', smallBusinessScheme) }}
-                </span>
-            </span>
+            <span class="shrink-0 tabular-nums">{{
+                formatMoney(totalGross, currency)
+            }}</span>
         </div>
-        <p v-if="!smallBusinessScheme" class="text-xs text-text-muted">
+        <p class="text-right text-xs text-text-muted">
+            {{ taxNote('gross', smallBusinessScheme) }}
+        </p>
+        <p
+            v-if="!smallBusinessScheme"
+            class="text-right text-xs text-text-muted"
+        >
             {{
                 $t('includes :amount tax', {
                     amount: formatMoney(totalTax, currency),
