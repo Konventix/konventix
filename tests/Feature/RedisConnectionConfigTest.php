@@ -6,8 +6,10 @@ declare(strict_types=1);
  * The Valkey split (0.24.0, spec §3): each Redis connection may name its own
  * host, and with nothing set every connection keeps the shared one. What must
  * survive the cache instance's LRU eviction (cache locks, idempotency replays,
- * maintenance mode) stays on the `default` connection; the rate limiter
- * follows the cache store, which is the evictable one in a deployment.
+ * maintenance mode, dedupe markers, quota counters) stays on the noeviction
+ * server: cache locks on `default`, the `persistent` store on a connection
+ * and database of its own; the rate limiter follows the cache store, which
+ * is the evictable one in a deployment.
  *
  * The config files are re-read with `require` so an env override set inside
  * a test is actually seen; `config()` holds what the application booted with.
@@ -56,17 +58,103 @@ it('reads a per-connection host, port and database when one is set', function ()
     }
 });
 
+it('drops the shared REDIS_URL for a connection that names its own host', function (): void {
+    // A URL outranks host and port in Laravel's connector, so a shared one
+    // would silently send the split connection back to the shared server.
+    $overrides = [
+        'REDIS_URL' => 'redis://valkey-shared:6379',
+        'REDIS_CACHE_HOST' => 'valkey-cache',
+        'REDIS_METRICS_HOST' => 'valkey-metrics',
+    ];
+
+    foreach ($overrides as $name => $value) {
+        putenv("{$name}={$value}");
+        $_ENV[$name] = $value;
+        $_SERVER[$name] = $value;
+    }
+
+    try {
+        $config = require base_path('config/database.php');
+
+        expect($config['redis']['cache']['url'])->toBeNull()
+            ->and($config['redis']['cache']['host'])->toBe('valkey-cache')
+            ->and($config['redis']['metrics']['url'])->toBeNull()
+            ->and($config['redis']['metrics']['host'])->toBe('valkey-metrics')
+            // No own host: the shared URL still applies.
+            ->and($config['redis']['waiting-room']['url'])->toBe('redis://valkey-shared:6379')
+            ->and($config['redis']['default']['url'])->toBe('redis://valkey-shared:6379')
+            ->and($config['redis']['persistent']['url'])->toBe('redis://valkey-shared:6379');
+    } finally {
+        foreach (array_keys($overrides) as $name) {
+            putenv($name);
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+    }
+
+    putenv('REDIS_CACHE_URL=redis://valkey-cache-by-url:6380');
+    $_ENV['REDIS_CACHE_URL'] = $_SERVER['REDIS_CACHE_URL'] = 'redis://valkey-cache-by-url:6380';
+
+    try {
+        $config = require base_path('config/database.php');
+
+        // An own URL wins, own host or not.
+        expect($config['redis']['cache']['url'])->toBe('redis://valkey-cache-by-url:6380');
+    } finally {
+        putenv('REDIS_CACHE_URL');
+        unset($_ENV['REDIS_CACHE_URL'], $_SERVER['REDIS_CACHE_URL']);
+    }
+});
+
 it('keeps locks, idempotency and maintenance off the evictable cache instance', function (): void {
     expect(config('cache.stores.redis.connection'))->toBe('cache')
         ->and(config('cache.stores.redis.lock_connection'))->toBe('default')
         ->and(config('cache.stores.persistent.driver'))->toBe('redis')
-        ->and(config('cache.stores.persistent.connection'))->toBe('default')
-        ->and(config('cache.stores.persistent.lock_connection'))->toBe('default')
+        ->and(config('cache.stores.persistent.connection'))->toBe('persistent')
+        ->and(config('cache.stores.persistent.lock_connection'))->toBe('persistent')
         // Its own prefix, so its keys never mix with the cache store's on a shared instance.
         ->and(config('cache.stores.persistent.prefix'))->not->toBe(config('cache.prefix'));
 });
 
+it('gives the persistent store a database of its own on the noeviction server', function (): void {
+    $redis = config('database.redis');
+    $persistent = $redis['persistent'];
+
+    // The `default` server (noeviction), not the evictable cache one.
+    foreach (['url', 'host', 'port', 'username', 'password'] as $key) {
+        expect($persistent[$key])->toBe($redis['default'][$key]);
+    }
+
+    // A FLUSHDB of the persistent store (`cache:clear persistent`) must not
+    // reach the queues, Horizon and sessions on `default`, nor any other
+    // connection's database on the same server.
+    $others = collect(['default', 'cache', 'waiting-room', 'metrics'])
+        ->map(fn (string $name): string => (string) $redis[$name]['database']);
+
+    expect((string) $persistent['database'])->toBe('3')
+        ->and($others)->not->toContain((string) $persistent['database'])
+        // Valkey and Redis ship 16 databases (0-15) unless `databases` is raised.
+        ->and((int) $persistent['database'])->toBeLessThan(16);
+});
+
+it('names the persistent store in config for every module to read', function (): void {
+    $previous = getenv('CACHE_PERSISTENT_STORE');
+    putenv('CACHE_PERSISTENT_STORE');
+    unset($_ENV['CACHE_PERSISTENT_STORE'], $_SERVER['CACHE_PERSISTENT_STORE']);
+
+    try {
+        $config = require base_path('config/cache.php');
+
+        expect($config['persistent_store'])->toBe('persistent');
+    } finally {
+        if ($previous !== false) {
+            putenv("CACHE_PERSISTENT_STORE={$previous}");
+            $_ENV['CACHE_PERSISTENT_STORE'] = $_SERVER['CACHE_PERSISTENT_STORE'] = $previous;
+        }
+    }
+});
+
 it('points the rate limiter at the cache store unless told otherwise', function (): void {
+    $previous = getenv('CACHE_STORE');
     putenv('CACHE_STORE=redis');
     $_ENV['CACHE_STORE'] = 'redis';
     $_SERVER['CACHE_STORE'] = 'redis';
@@ -76,10 +164,15 @@ it('points the rate limiter at the cache store unless told otherwise', function 
 
         expect($config['limiter'])->toBe('redis');
     } finally {
-        // phpunit.xml's value, restored for every later test in this process.
-        putenv('CACHE_STORE=array');
-        $_ENV['CACHE_STORE'] = 'array';
-        $_SERVER['CACHE_STORE'] = 'array';
+        // Whatever the process had (phpunit.xml's value), for every later test.
+        if ($previous === false) {
+            putenv('CACHE_STORE');
+            unset($_ENV['CACHE_STORE'], $_SERVER['CACHE_STORE']);
+        } else {
+            putenv("CACHE_STORE={$previous}");
+            $_ENV['CACHE_STORE'] = $previous;
+            $_SERVER['CACHE_STORE'] = $previous;
+        }
     }
 
     expect(config('cache.limiter'))->toBe(config('cache.default'));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Mail;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
@@ -38,7 +39,10 @@ use Konventix\Platform\Observability\Metrics;
  * not count, an urgent one does. Each key is created with `Cache::add()`
  * carrying a TTL past the window's end and then `Cache::increment()`ed,
  * which is atomic on Redis and on the database store alike and never
- * leaves a counter without an expiry.
+ * leaves a counter without an expiry. The counters live on the persistent
+ * store (`cache.persistent_store`, the noeviction instance, 0.24.0 spec §3):
+ * on the evictable cache instance an LRU pass would reset a window's count
+ * and let a burst through to the provider's wall.
  *
  * **Windows.** The hourly window is the UTC clock hour. The daily window
  * runs midnight to midnight in the scope's timezone — the same zone the
@@ -116,8 +120,8 @@ final class MailQuota
         $now ??= CarbonImmutable::now();
 
         return [
-            self::WINDOW_HOUR => (int) Cache::get($this->hourKey($scope, $now), 0),
-            self::WINDOW_DAY => (int) Cache::get($this->dayKey($scope, $now), 0),
+            self::WINDOW_HOUR => (int) $this->counters()->get($this->hourKey($scope, $now), 0),
+            self::WINDOW_DAY => (int) $this->counters()->get($this->dayKey($scope, $now), 0),
         ];
     }
 
@@ -256,13 +260,23 @@ final class MailQuota
         // `add()` seeds the key with a TTL only when it is absent (SET NX on
         // Redis, an insert-or-nothing on the database store), so the
         // increment that follows never creates a counter that lives forever.
+        $counters = $this->counters();
+
         $hourKey = $this->hourKey($scope, $now);
-        Cache::add($hourKey, 0, $now->utc()->addHour()->startOfHour()->addHour());
-        Cache::increment($hourKey);
+        $counters->add($hourKey, 0, $now->utc()->addHour()->startOfHour()->addHour());
+        $counters->increment($hourKey);
 
         $dayKey = $this->dayKey($scope, $now);
-        Cache::add($dayKey, 0, $now->setTimezone($scope->timezone)->addDay()->startOfDay()->addDay());
-        Cache::increment($dayKey);
+        $counters->add($dayKey, 0, $now->setTimezone($scope->timezone)->addDay()->startOfDay()->addDay());
+        $counters->increment($dayKey);
+    }
+
+    /**
+     * The non-evicting store the window counters live on.
+     */
+    private function counters(): Repository
+    {
+        return Cache::store((string) config('cache.persistent_store'));
     }
 
     /**

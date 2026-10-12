@@ -59,7 +59,10 @@ final class NotifyOperatorsOnOrderSettlementDeferred
             return;
         }
 
-        if (! Cache::add('commerce:deferred-order-notice:'.$order->id, true, now()->addDays(30))) {
+        // On the non-evicting store (0.24.0 spec §3): an LRU pass on the cache
+        // instance would forget the marker and a redelivered event would
+        // notify every operator a second time.
+        if (! Cache::store((string) config('cache.persistent_store'))->add('commerce:deferred-order-notice:'.$order->id, true, now()->addDays(30))) {
             return;
         }
 

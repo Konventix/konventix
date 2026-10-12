@@ -134,9 +134,15 @@ spread the load across cores and isolate failure modes):
 - App `config/database.php`: each connection (`default`, `cache`, `waiting-room`,
   `metrics`) reads its own `*_HOST`/`*_PORT`/`*_DB`, falling back to `REDIS_HOST`/
   `REDIS_PORT`. The Reverb scaling block keeps the default connection.
-- New cache store `persistent` (redis driver on the `default` connection, own prefix):
-  `IdempotencyKey` replay bodies and `APP_MAINTENANCE_STORE` move to it. The rate limiter
-  explicitly uses the evictable `redis` store (`cache.limiter`).
+- New cache store `persistent` (redis driver on its own `persistent` connection: the
+  `default` noeviction server, its own database `REDIS_PERSISTENT_DB` = 3, own prefix — so
+  `cache:clear persistent` is never a FLUSHDB of the queues and sessions):
+  `IdempotencyKey` replay bodies, `APP_MAINTENANCE_STORE`, Commerce's deferred-order
+  notice markers and Messaging's mail quota counters move to it. Modules read the store's
+  name from `cache.persistent_store` (`array` in the suite). The rate limiter explicitly
+  uses the evictable `redis` store (`cache.limiter`).
+- A connection that names its own host no longer inherits `REDIS_URL` (a URL outranks
+  host and port); it takes its own `*_URL` if it needs one.
 - `docs/helm-chart-requirements.md` B6/D2: the eviction contract is per instance now
   (queue, sessions, locks, idempotency, waiting room must sit on a `noeviction` instance;
   cache may evict).

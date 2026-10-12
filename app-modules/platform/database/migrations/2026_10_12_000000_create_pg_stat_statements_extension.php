@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 return new class extends Migration
 {
@@ -15,10 +16,13 @@ return new class extends Migration
      *
      * It must never fail a deploy. A server without the extension's files is
      * skipped, one that already has it is left alone, and a role that may not
-     * create it (the extension is not trusted, so this needs a superuser or
-     * the database owner with CREATE on it) is skipped too: the statement runs
-     * inside a savepoint, so the refusal rolls back only itself and the
-     * surrounding migration transaction carries on.
+     * create it is skipped too, with a warning: `pg_stat_statements` is not a
+     * trusted extension, so only a superuser can create it — the CNPG
+     * application owner cannot, even though it owns the database. On the
+     * cluster it is the operator's to create, through the `extensions` of the
+     * CNPG `Database` resource. The statement runs inside a savepoint, so the
+     * refusal rolls back only itself and the surrounding migration
+     * transaction carries on.
      */
     public function up(): void
     {
@@ -42,6 +46,10 @@ return new class extends Migration
             if ($exception->getCode() !== '42501') {
                 throw $exception;
             }
+
+            Log::warning('pg_stat_statements was not created: only a superuser may create it. Operations must create the extension (CNPG Database resource, spec.extensions) for the slow-query views.', [
+                'sqlstate' => $exception->getCode(),
+            ]);
         }
     }
 

@@ -162,7 +162,7 @@ it('rolls the shared budget day at UTC midnight even for a brand in another time
     $hold = $quota->holdFor($scope);
     expect($hold?->window)->toBe('day')
         ->and($hold?->until->toDateTimeString())->toBe('2026-09-22 00:00:00')
-        ->and(Cache::get('messaging:mail-quota:default:d:20260921'))->toBe(1);
+        ->and(Cache::store(config('cache.persistent_store'))->get('messaging:mail-quota:default:d:20260921'))->toBe(1);
 
     // Berlin's midnight leaves the shared count where it was...
     $this->travelTo(Carbon::parse('2026-09-21 22:00:00', 'UTC'));
@@ -182,17 +182,17 @@ it('seeds every counter with an expiry so a window can never live forever', func
     $this->travelTo(Carbon::parse('2026-09-21 14:20:00', 'UTC'));
     $quota->record($brand->getKey());
 
-    expect(Cache::get('messaging:mail-quota:default:h:2026092114'))->toBe(1)
-        ->and(Cache::get('messaging:mail-quota:default:d:20260921'))->toBe(1);
+    expect(Cache::store(config('cache.persistent_store'))->get('messaging:mail-quota:default:h:2026092114'))->toBe(1)
+        ->and(Cache::store(config('cache.persistent_store'))->get('messaging:mail-quota:default:d:20260921'))->toBe(1);
 
     // The array store honours expiries: two hours on, the hour key is gone
     // by itself and the day key still stands; two days on, both are gone.
     $this->travelTo(Carbon::parse('2026-09-21 16:20:00', 'UTC'));
-    expect(Cache::get('messaging:mail-quota:default:h:2026092114'))->toBeNull()
-        ->and(Cache::get('messaging:mail-quota:default:d:20260921'))->toBe(1);
+    expect(Cache::store(config('cache.persistent_store'))->get('messaging:mail-quota:default:h:2026092114'))->toBeNull()
+        ->and(Cache::store(config('cache.persistent_store'))->get('messaging:mail-quota:default:d:20260921'))->toBe(1);
 
     $this->travelTo(Carbon::parse('2026-09-23 00:20:00', 'UTC'));
-    expect(Cache::get('messaging:mail-quota:default:d:20260921'))->toBeNull();
+    expect(Cache::store(config('cache.persistent_store'))->get('messaging:mail-quota:default:d:20260921'))->toBeNull();
 });
 
 it('keeps a share of every window for mail that is not bulk', function (): void {
@@ -455,4 +455,26 @@ it('does not release more bulk mail while the last batch is still in flight', fu
     $this->artisan('messaging:flush-held')->assertSuccessful();
     expect($releasedMail())->toBe(4)
         ->and($mailRows()->where('status', MessageStatus::Held))->toHaveCount(1);
+});
+
+it('counts on the persistent store, out of reach of the evictable cache', function (): void {
+    // A store of its own, so a count landing on the default store instead
+    // cannot pass for one on the persistent store (both are `array` in the suite).
+    config([
+        'cache.stores.mail-quota-persistent-probe' => ['driver' => 'array'],
+        'cache.persistent_store' => 'mail-quota-persistent-probe',
+    ]);
+
+    $brand = Brand::factory()->create(['slug' => 'mq-persistent']);
+    $quota = app(MailQuota::class);
+
+    $this->travelTo(Carbon::parse('2026-09-21 14:20:00', 'UTC'));
+    $quota->record($brand->getKey());
+
+    expect(Cache::store('mail-quota-persistent-probe')->get('messaging:mail-quota:default:h:2026092114'))->toBe(1)
+        ->and(Cache::get('messaging:mail-quota:default:h:2026092114'))->toBeNull();
+
+    // The default store flushed (an eviction, a `cache:clear`) leaves the count standing.
+    Cache::flush();
+    expect($quota->usage($quota->scopeFor($brand->getKey()))['hour'])->toBe(1);
 });

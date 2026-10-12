@@ -100,10 +100,13 @@ return [
 
         'persistent' => [
             'driver' => 'redis',
-            // The noeviction instance (spec §3): idempotency replays and maintenance
-            // mode must survive the cache instance's LRU eviction.
-            'connection' => env('REDIS_PERSISTENT_CACHE_CONNECTION', 'default'),
-            'lock_connection' => 'default',
+            // The noeviction instance (spec §3): idempotency replays, maintenance
+            // mode, dedupe markers and quota counters must survive the cache
+            // instance's LRU eviction. Its own connection and database
+            // (config/database.php), so flushing this store is a FLUSHDB of
+            // its own keys only, never of the queues and sessions.
+            'connection' => env('REDIS_PERSISTENT_CACHE_CONNECTION', 'persistent'),
+            'lock_connection' => env('REDIS_PERSISTENT_CACHE_CONNECTION', 'persistent'),
             // Its own prefix: on a single shared instance its keys never mix with
             // the cache store's, so neither can read or clear the other's.
             'prefix' => env('CACHE_PERSISTENT_PREFIX', Str::slug((string) env('APP_NAME', 'konventix')).'-persistent-'),
@@ -175,6 +178,22 @@ return [
     */
 
     'brand_store' => env('CACHE_BRAND_STORE', env('CACHE_STORE', 'database')),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Persistent Store
+    |--------------------------------------------------------------------------
+    |
+    | The store for what must not be evicted (spec 0.24.0 §3): idempotency
+    | replays and their locks, "already notified" markers, mail quota
+    | counters. Read by name from here, never hard-coded, so modules agree on
+    | it without importing one another (ADR-0004). `persistent` in every
+    | deployment; phpunit.xml sets `array`, so each test starts empty and
+    | parallel workers never share a counter on the one Redis server.
+    |
+    */
+
+    'persistent_store' => env('CACHE_PERSISTENT_STORE', 'persistent'),
 
     /*
     |--------------------------------------------------------------------------

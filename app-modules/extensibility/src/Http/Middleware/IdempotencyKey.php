@@ -16,15 +16,13 @@ use Symfony\Component\HttpFoundation\Response;
  * `Idempotency-Key` on creating POSTs (spec §1.4): the same key and token
  * within 24 h answers the stored response; a different body is a conflict.
  *
- * Replays and their lock live on the `persistent` store, the noeviction
- * instance (0.24.0, spec §3): an LRU pass on the cache instance must not
- * turn a retried payment or import into a second one.
+ * Replays and their lock live on the persistent store (`cache.persistent_store`,
+ * the noeviction instance, 0.24.0 spec §3): an LRU pass on the cache instance
+ * must not turn a retried payment or import into a second one.
  */
 final class IdempotencyKey
 {
     private const int TTL_SECONDS = 86_400;
-
-    private const string STORE = 'persistent';
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -54,7 +52,8 @@ final class IdempotencyKey
         ksort($query);
         $bodyHash = hash('sha256', $request->method().' '.$request->path().'?'.http_build_query($query)."\n".$request->getContent());
 
-        $cache = Cache::store(self::STORE);
+        $store = (string) config('cache.persistent_store');
+        $cache = Cache::store($store);
         $stored = $cache->get($cacheKey);
 
         if (is_array($stored)) {
@@ -64,7 +63,7 @@ final class IdempotencyKey
         $lockProvider = $cache->getStore();
 
         if (! $lockProvider instanceof LockProvider) {
-            throw new LogicException('The '.self::STORE.' cache store must support locks.');
+            throw new LogicException("The {$store} cache store must support locks.");
         }
 
         $lock = $lockProvider->lock($cacheKey.':lock', 300);

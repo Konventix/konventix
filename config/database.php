@@ -183,11 +183,30 @@ return [
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
         ],
 
+        // The `persistent` cache store (config/cache.php): idempotency replays,
+        // maintenance mode, dedupe markers and quota counters. The same
+        // noeviction server as `default`, but its own database, so a
+        // `cache:clear persistent` (FLUSHDB) can never take the queues,
+        // Horizon and the sessions on database 0 with it.
+        'persistent' => [
+            'url' => env('REDIS_URL'),
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'username' => env('REDIS_USERNAME'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_PERSISTENT_DB', '3'),
+            'max_retries' => env('REDIS_MAX_RETRIES', 3),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
+            'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+        ],
+
         // The cache store (config/cache.php). The one connection that may
         // evict: nothing on it must outlive an LRU pass (spec §3).
         'cache' => [
             // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
-            'url' => env('REDIS_CACHE_URL', env('REDIS_URL')),
+            // A URL outranks host and port, so the shared REDIS_URL only applies while no own host is set.
+            'url' => env('REDIS_CACHE_URL', env('REDIS_CACHE_HOST') ? null : env('REDIS_URL')),
             'host' => env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
@@ -206,7 +225,8 @@ return [
         // touch an active queue, nor the reverse.
         'waiting-room' => [
             // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
-            'url' => env('REDIS_WAITING_ROOM_URL', env('REDIS_URL')),
+            // A URL outranks host and port, so the shared REDIS_URL only applies while no own host is set.
+            'url' => env('REDIS_WAITING_ROOM_URL', env('REDIS_WAITING_ROOM_HOST') ? null : env('REDIS_URL')),
             'host' => env('REDIS_WAITING_ROOM_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
@@ -231,7 +251,8 @@ return [
         // OPT_PREFIX at all, regardless of REDIS_PREFIX.
         'metrics' => [
             // Its own host when the deployment splits Valkey (0.24.0, spec §3); falls back to the shared one.
-            'url' => env('REDIS_METRICS_URL', env('REDIS_URL')),
+            // A URL outranks host and port, so the shared REDIS_URL only applies while no own host is set.
+            'url' => env('REDIS_METRICS_URL', env('REDIS_METRICS_HOST') ? null : env('REDIS_URL')),
             'host' => env('REDIS_METRICS_HOST', env('REDIS_HOST', '127.0.0.1')),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
