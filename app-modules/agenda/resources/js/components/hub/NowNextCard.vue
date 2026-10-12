@@ -139,7 +139,7 @@ const props = defineProps<Props>();
         <Link
             v-if="props.programmeUrl"
             :href="props.programmeUrl"
-            class="self-start text-sm text-accent underline-offset-4 hover:underline"
+            class="self-start text-sm text-accent underline underline-offset-4"
         >
             {{ $t('Full programme') }}
         </Link>
