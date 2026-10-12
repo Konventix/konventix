@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Observability\RenderMetrics;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Observability\MetricDefinition;
@@ -119,4 +121,49 @@ it('keeps a live metrics client rather than reconnecting on every request', func
     app(CollectorRegistry::class);
 
     expect(Redis::connection('metrics')->client())->toBe($client);
+});
+
+it('renders a counter whose labels grew after its first write instead of failing the scrape', function (): void {
+    config([
+        'prometheus.storage' => 'redis',
+        'prometheus.redis_prefix' => 'konventix:metrics-test:',
+        'health.endpoint_secret' => 'metrics-test-secret',
+    ]);
+    app()->forgetInstance(CollectorRegistry::class);
+    app()->forgetScopedInstances();
+    RenderMetrics::forgetReported();
+
+    // An older release wrote the counter with two labels; RedisNg stores those
+    // names in the hash's `__meta` once, when the key first joins its index,
+    // and never again — what 0.23.5's new `kind` label on
+    // community_shoutbox_broadcasts_total ran into on dev.
+    app(CollectorRegistry::class)
+        ->getOrRegisterCounter('konventix', 'label_drift_probe_total', 'Proves a label change cannot break /metrics.', ['brand', 'outcome'])
+        ->inc(['sxlan', 'sent']);
+
+    // The next release: same counter, one label more, written through the catalogue.
+    app()->forgetScopedInstances();
+    app(MetricCatalog::class)->register(
+        new MetricDefinition('label_drift_probe_total', MetricKind::Counter, 'Proves a label change cannot break /metrics.', ['brand', 'kind', 'outcome']),
+    );
+    app(Metrics::class)->increment('label_drift_probe_total', ['brand' => 'sxlan', 'kind' => 'event', 'outcome' => 'sent']);
+    app()->forgetScopedInstances();
+
+    Log::spy();
+
+    $this->withHeader('Authorization', 'Bearer metrics-test-secret')
+        ->get('/metrics')
+        ->assertOk()
+        ->assertSee('konventix_label_drift_probe_total{brand="sxlan",kind="event",outcome="sent"} 1', escape: false)
+        ->assertDontSee('array_combine', escape: false)
+        ->assertSee('konventix_build_info', escape: false);
+
+    $this->withHeader('Authorization', 'Bearer metrics-test-secret')->get('/metrics')->assertOk();
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context): bool => $message === 'metrics.samples_skipped'
+            && $context['metric'] === 'konventix_label_drift_probe_total'
+            && $context['stored_labels'] === ['brand', 'outcome']
+            && $context['skipped'] === 1)
+        ->once();
 });

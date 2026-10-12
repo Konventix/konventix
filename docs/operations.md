@@ -1984,6 +1984,22 @@ missing route on purpose rather than confirming the endpoint exists to a
 caller who cannot open it (ADR-0029) — connection refused or a timeout
 means the NetworkPolicy.
 
+A 500 is the application failing to render. Until 0.24.0 one stored
+series of the wrong shape did that: promphp writes a counter's label
+names into its Redis hash once, when the counter is first seen, so a
+release that adds a label (0.23.5's `kind` on
+`community_shoutbox_broadcasts_total`) left two names next to
+three-value samples and every scrape died on a `ValueError` from
+`array_combine()`. Since 0.24.0 `App\Observability\RenderMetrics`
+renders catalogued metrics under the catalogue's label names and leaves
+samples of any other shape out, logging `metrics.samples_skipped`
+(metric, labels, stored labels, count) once per pod. The old-shaped
+samples are dead weight from then on; to drop them, delete that one
+metric's hash on the metrics Valkey
+(`valkey-cli --scan --pattern 'konventix:metrics:*<metric name>*'`, then
+`DEL` the `counter:`/`gauge:`/`histogram:` key it lists) — the next write
+recreates it with the current labels.
+
 ### KonventixHealthCheckCritical
 
 One of Database, Redis, Horizon, Schedule or WaitingRoom has reported

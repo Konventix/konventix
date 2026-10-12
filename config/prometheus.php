@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\VerifyHealthSecret;
-use Spatie\Prometheus\Actions\RenderCollectorsAction;
+use App\Observability\RenderMetrics;
 
 /*
  * spatie/laravel-prometheus, plus this application's own keys at the end.
@@ -28,7 +28,9 @@ return [
     ],
 
     'actions' => [
-        'render_collectors' => RenderCollectorsAction::class,
+        // Skips stored samples whose label count no longer matches the catalogue
+        // instead of failing the whole scrape (0.24.0, App\Observability\RenderMetrics).
+        'render_collectors' => RenderMetrics::class,
     ],
 
     'wipe_storage_after_rendering' => false,
