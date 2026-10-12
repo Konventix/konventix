@@ -138,10 +138,10 @@ function checkout(): void {
                 </div>
                 <template v-if="props.summary.coupons.length > 0">
                     <div
-                        class="mt-2 flex items-center justify-between border-t border-border pt-2 text-text-muted"
+                        class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 text-text-muted"
                     >
                         <span>{{ $t('Subtotal') }}</span>
-                        <span>{{
+                        <span class="shrink-0 tabular-nums">{{
                             formatMoney(
                                 props.summary.subtotalGross,
                                 props.summary.currency,
@@ -151,12 +151,12 @@ function checkout(): void {
                     <div
                         v-for="coupon in props.summary.coupons"
                         :key="coupon.id"
-                        class="flex items-center justify-between text-text-muted"
+                        class="flex items-baseline justify-between gap-3 text-text-muted"
                     >
-                        <span>{{
+                        <span class="min-w-0 break-all">{{
                             $t('Discount (:code)', { code: coupon.code })
                         }}</span>
-                        <span>{{
+                        <span class="shrink-0 tabular-nums">{{
                             '−' +
                             formatMoney(
                                 coupon.discountGross,

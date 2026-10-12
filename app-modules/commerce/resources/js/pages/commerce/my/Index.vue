@@ -112,9 +112,9 @@ function formatPlacedOn(value: string): string {
                         <li
                             v-for="(line, index) in order.lines"
                             :key="index"
-                            class="flex items-center justify-between gap-2"
+                            class="flex items-start justify-between gap-3"
                         >
-                            <span>
+                            <span class="min-w-0 break-words">
                                 {{ line.quantity }}×
                                 <Link
                                     v-if="line.registrationUrl"
@@ -125,7 +125,7 @@ function formatPlacedOn(value: string): string {
                                 </Link>
                                 <span v-else>{{ line.label }}</span>
                             </span>
-                            <span>{{
+                            <span class="shrink-0 tabular-nums">{{
                                 formatMoney(line.lineGross, order.currency)
                             }}</span>
                         </li>

@@ -100,7 +100,7 @@ function restore(line: RemovedLine): void {
 
                 <button
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-controls edge-controls border-border px-3 py-1.5 text-sm text-text shadow-controls-flat transition hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-50"
+                    class="inline-flex shrink-0 items-center gap-2 rounded-controls edge-controls border-border px-3 py-1.5 text-sm text-text shadow-controls-flat transition hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-50"
                     :disabled="restoringLineId === line.id"
                     :aria-label="
                         $t('Put :item back in your cart', { item: line.label })
