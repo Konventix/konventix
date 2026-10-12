@@ -86,7 +86,7 @@ final class ServeGuestPageCache
         if ($entry !== null) {
             $lock = $request->isMethod('GET') ? $this->pages->fillLock($key) : null;
 
-            if ($lock === null || ! $lock->get()) {
+            if ($lock === null || ! $this->pages->acquire($lock)) {
                 return $this->serve($entry, $nonce, $correlationId, 'stale');
             }
         }
@@ -94,7 +94,9 @@ final class ServeGuestPageCache
         try {
             return $this->render($request, $next, $key, $nonce, $correlationId, $seconds, replacesStale: $lock !== null);
         } finally {
-            $lock?->release();
+            if ($lock !== null) {
+                $this->pages->releaseLock($lock);
+            }
         }
     }
 

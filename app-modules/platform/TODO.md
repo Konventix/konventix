@@ -86,6 +86,14 @@
       stale-while-revalidate: entries live TTL + grace, one request wins
       `page-fill:{key}` and refills, the others get `X-Page-Cache: stale`.
       A brand bump changes the key and has no stale fallback (accepted).
+- [x] Cache outage fails open (0.24.0 final review): `Caching\CacheOutage`
+      catches an unreachable cache instance in `BrandCache` and
+      `GuestPageCache` (readers compute directly, writes and bumps are
+      skipped, no page-cache key), opens a 5 s per-process breaker and logs
+      `cache.unavailable` at most once a minute per process; the `cache`
+      connection retries once (`REDIS_CACHE_MAX_RETRIES`). A bump lost
+      during the outage can leave an instance that kept its data serving
+      old entries until their TTL.
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.

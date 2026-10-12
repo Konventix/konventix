@@ -33,6 +33,12 @@ use Illuminate\Support\Facades\Cache;
  * version key once instead of once per cached reader; a bump from another
  * process is seen by the next request, and a bump in this one updates the
  * memo, so the request that wrote sees its own write.
+ *
+ * Fails open ({@see CacheOutage}): with the cache instance unreachable a
+ * reader computes its value directly, nothing is stored, a bump is skipped
+ * and logged, and `version()` answers 0 without remembering it. A bump lost
+ * that way can leave an instance that kept its data serving the old entries
+ * until their TTL once it is reachable again.
  */
 final class BrandCache
 {
@@ -69,22 +75,26 @@ final class BrandCache
     public function remember(int|string $brandId, string $key, Closure $callback, int|Closure $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
     {
         $store = $this->store();
-        $cacheKey = $this->key((string) $brandId, $key);
+        $cacheKey = null;
 
-        if ($ttlSeconds instanceof Closure) {
-            $value = $store->get($cacheKey);
+        $value = CacheOutage::attempt('brand-cache.get', function () use ($store, $brandId, $key, &$cacheKey): mixed {
+            $cacheKey = $this->key((string) $brandId, $key);
 
-            if ($value !== null) {
-                return $value;
-            }
+            return $store->get($cacheKey);
+        }, static fn (): mixed => null);
 
-            $value = $callback();
-            $store->put($cacheKey, $value, $ttlSeconds($value));
-
+        if ($value !== null) {
             return $value;
         }
 
-        return $store->remember($cacheKey, $ttlSeconds, $callback);
+        $value = $callback();
+
+        if ($cacheKey !== null && $value !== null) {
+            $ttl = $ttlSeconds instanceof Closure ? $ttlSeconds($value) : $ttlSeconds;
+            CacheOutage::attempt('brand-cache.put', static fn (): bool => $store->put($cacheKey, $value, $ttl), static fn (): bool => false);
+        }
+
+        return $value;
     }
 
     /**
@@ -105,6 +115,16 @@ final class BrandCache
     public function bump(int|string $brandId): void
     {
         $brandId = (string) $brandId;
+
+        CacheOutage::attempt('brand-cache.bump', function () use ($brandId): void {
+            $this->bumpVersion($brandId);
+        }, function () use ($brandId): void {
+            unset($this->versions[$brandId]);
+        });
+    }
+
+    private function bumpVersion(string $brandId): void
+    {
         $store = $this->store();
         $versionKey = $this->versionKey($brandId);
         $backend = $store->getStore();
@@ -123,7 +143,7 @@ final class BrandCache
             // Stores without scripting (the suite's array store) cannot lose
             // a key to eviction between the two calls.
             unset($this->versions[$brandId]);
-            $this->version($brandId);
+            $this->storedVersion($brandId);
             $version = $store->increment($versionKey);
         }
 
@@ -146,12 +166,22 @@ final class BrandCache
      * fall back to a number whose entries may still be cached. `add` keeps
      * two racing requests on one value; the re-read takes the winner's, and
      * if the key is gone again by then this request keeps its own candidate —
-     * never 0.
+     * never 0. With the cache unreachable it answers 0 and remembers nothing
+     * (nothing is stored under it either, {@see CacheOutage}).
      */
     public function version(int|string $brandId): int
     {
         $brandId = (string) $brandId;
 
+        if (isset($this->versions[$brandId])) {
+            return $this->versions[$brandId];
+        }
+
+        return CacheOutage::attempt('brand-cache.version', fn (): int => $this->storedVersion($brandId), static fn (): int => 0);
+    }
+
+    private function storedVersion(string $brandId): int
+    {
         if (isset($this->versions[$brandId])) {
             return $this->versions[$brandId];
         }
@@ -182,7 +212,7 @@ final class BrandCache
     {
         $release = (string) (config('app.version') ?: 'dev');
 
-        return "brand-cache:{$brandId}:v{$this->version($brandId)}:{$release}:{$key}";
+        return "brand-cache:{$brandId}:v{$this->storedVersion($brandId)}:{$release}:{$key}";
     }
 
     private function versionKey(string $brandId): string

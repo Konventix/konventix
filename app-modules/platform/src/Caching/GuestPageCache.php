@@ -66,6 +66,9 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * brand bump changes the key, so the first requests after one have no stale
  * entry to fall back on and render together — accepted: bumps follow an
  * operator's edit, not the clock.
+ *
+ * Fails open ({@see CacheOutage}): with the cache instance unreachable no
+ * request gets a key, so every page renders as if the cache were off.
  */
 final class GuestPageCache
 {
@@ -170,11 +173,17 @@ final class GuestPageCache
         ];
 
         $release = (string) (config('app.version') ?: 'dev');
+        $brandVersion = $this->brands->version($brandId);
+
+        // version() answers 0 when it could not reach the store.
+        if (CacheOutage::isDown()) {
+            return null;
+        }
 
         return sprintf(
             'page:%s:%d:%s:%s:%s',
             $brandId,
-            $this->brands->version($brandId),
+            $brandVersion,
             $release,
             $assetVersion,
             sha1(implode('|', $parts)),
@@ -246,7 +255,7 @@ final class GuestPageCache
      */
     public function get(string $key): ?array
     {
-        $entry = $this->store()->get($key);
+        $entry = CacheOutage::attempt('page-cache.get', fn (): mixed => $this->store()->get($key), static fn (): mixed => null);
 
         if (! is_array($entry)
             || ! is_int($entry['status'] ?? null)
@@ -285,6 +294,21 @@ final class GuestPageCache
     }
 
     /**
+     * Tries the fill lock without waiting. An unreachable lock store answers
+     * false: the caller serves the stale page it already has.
+     */
+    public function acquire(Lock $lock): bool
+    {
+        return CacheOutage::attempt('page-cache.lock', static fn (): bool => (bool) $lock->get(), static fn (): bool => false);
+    }
+
+    /** Gives the fill lock back; an unreachable lock store lets it expire. */
+    public function releaseLock(Lock $lock): void
+    {
+        CacheOutage::attempt('page-cache.lock', static fn (): bool => $lock->release(), static fn (): bool => false);
+    }
+
+    /**
      * Stores the page fresh for `$ttlSeconds` and keeps it as long again
      * as a stale fallback (the class comment's stale-while-revalidate).
      */
@@ -308,19 +332,25 @@ final class GuestPageCache
         $body = $this->withNoncePlaceholder((string) $response->getContent(), $nonce, $noncePlaceholder);
         $body = str_replace($this->correlationMember($correlationId), $this->correlationMember($correlationPlaceholder), $body);
 
-        $this->store()->put($key, [
+        $entry = [
             'status' => $response->getStatusCode(),
             'headers' => $headers,
             'body' => $body,
             'nonce' => $noncePlaceholder,
             'correlation' => $correlationPlaceholder,
             'freshUntil' => now()->getTimestamp() + $ttlSeconds,
-        ], $ttlSeconds * (1 + self::GRACE_FACTOR));
+        ];
+
+        CacheOutage::attempt(
+            'page-cache.put',
+            fn (): bool => $this->store()->put($key, $entry, $ttlSeconds * (1 + self::GRACE_FACTOR)),
+            static fn (): bool => false,
+        );
     }
 
     public function forget(string $key): void
     {
-        $this->store()->forget($key);
+        CacheOutage::attempt('page-cache.forget', fn (): bool => $this->store()->forget($key), static fn (): bool => false);
     }
 
     /**

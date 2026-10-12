@@ -240,7 +240,13 @@ connections in `config/database.php`, each with its own database number:
   and on a reply after `REDIS_READ_TIMEOUT` (5 s) instead of PHP's 60 s
   `default_socket_timeout`, and reconnects within the `REDIS_MAX_RETRIES` /
   `REDIS_BACKOFF_*` budget, so a Valkey restart costs one failed call per
-  worker rather than a dead worker until the pod restarts.
+  worker rather than a dead worker until the pod restarts. The `cache`
+  connection has its own, smaller budget (`REDIS_CACHE_MAX_RETRIES`,
+  default 1): the brand cache and the guest page cache fail open — an
+  unreachable cache instance makes them read the database and skip storing
+  for 5 s per worker, logged as `cache.unavailable` at most once a minute
+  per process — so a cache outage slows brand pages instead of failing
+  them.
 - A shared single instance stays supported and must then be `noeviction`
   for everything on it — eviction there would take sessions and queues.
 

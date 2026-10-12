@@ -261,7 +261,10 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_CACHE_PORT', env('REDIS_PORT', '6379')),
             'database' => env('REDIS_CACHE_DB', '1'),
-            'max_retries' => env('REDIS_MAX_RETRIES', 3),
+            // One retry, not three: everything on this connection fails open
+            // (Platform's CacheOutage), so a sick instance should cost a
+            // request as little waiting as possible before it gives up.
+            'max_retries' => env('REDIS_CACHE_MAX_RETRIES', 1),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
