@@ -908,3 +908,5 @@ depends on brand resolution and gating working.
       default. Idempotent at the row: only the absent variants are cut, and
       a map that does not change leaves `variants_generated_at` alone, so a
       picture too small for the band is not re-encoded on every pass.
+
+- [ ] Query budgets: the parallel CI suite counts one query more than local runs on some runs (HubQueryBudgetTest 12 vs 11 in main pipeline 2684, NewsShowQueryBudgetTest 13 vs 12 in 2686). The 0.24.0 budgets carry +1 headroom and print their queries on failure; name the extra query from the next failure log and remove the headroom.

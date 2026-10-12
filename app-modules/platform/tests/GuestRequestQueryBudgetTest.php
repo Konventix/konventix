@@ -83,7 +83,7 @@ it('serves a warm guest home within its query budget', function (): void {
     // published product?" check (ADR-0080) came from the cache too — the
     // brand by primary key before the controller (spec §4a's target) and
     // the home page the controller reads. Lower is fine, higher fails.
-    expect(count($warm))->toBeLessThanOrEqual(2)
+    expect(count($warm))->toBeLessThanOrEqual(2, implode("\n", $warm))
         ->and(count($cold))->toBeGreaterThan(count($warm))
         ->and(implode("\n", $warm))->not->toContain('brand_menu_items')
         ->not->toContain('footer_links')

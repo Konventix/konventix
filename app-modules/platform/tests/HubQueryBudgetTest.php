@@ -19,8 +19,8 @@ it('serves the logged-in hub within its query budget', function (): void {
     $queries = queryBudgetQueries(fn () => $this->actingAs($user)->get('/live')->assertOk());
 
     // measured 2026-10-12; lower is fine, higher fails (13 before Task 6).
-    // 11 locally on every run; the parallel CI suite once counted 12 (main
-    // pipeline 2684) and the extra query is not pinned yet, so the budget
-    // allows it and a failure lists the queries to name it.
+    // +1 over the local count: the parallel CI suite counts one query more on
+    // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
+    // a failure lists the queries.
     expect(count($queries))->toBeLessThanOrEqual(12, implode("\n", $queries));
 });
