@@ -104,7 +104,7 @@ final class ConsoleEventSources
         }
 
         $events = app(ConsoleShellCache::class)->remember($operatorId, $kind.':'.($brandId ?? 'all'), $compute);
-        $reach = $scope->brandIds();
+        $reach = $scope->operatorBrandIds();
 
         return array_values(array_filter($events, static fn (array $event): bool => in_array($event['brandId'], $reach, true)));
     }
