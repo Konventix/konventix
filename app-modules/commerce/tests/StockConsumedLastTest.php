@@ -200,3 +200,36 @@ it('locks the cart before it touches a variant when a cart is erased (GDPR)', fu
         ->and($variantTouch)->toBeGreaterThan($cartLock)
         ->and($variant->refresh()->stock_consumed)->toBe(0);
 });
+
+it('releases stock once when the same line is removed twice from a stale model', function (): void {
+    Event::fake([CartLineRemoved::class, StockExhausted::class]);
+    $this->withBrand();
+    $variant = stockLastVariant(5);
+    $cart = Cart::factory()->create();
+    $line = app(AddProductToCart::class)->handle($cart, $variant, 2);
+    // Another buyer's units, which a second release must never eat into.
+    $variant->forceFill(['stock_consumed' => 5])->save();
+    $stale = CartLine::query()->whereKey($line->getKey())->firstOrFail();
+
+    app(RemoveCartLine::class)->handle($line);
+    app(RemoveCartLine::class)->handle($stale);
+
+    expect($variant->refresh()->stock_consumed)->toBe(3);
+});
+
+it('releases on a quantity decrease as the last write and never below zero', function (): void {
+    Event::fake([StockExhausted::class]);
+    $this->withBrand();
+    $variant = stockLastVariant(5);
+    $cart = Cart::factory()->create();
+    $line = app(AddProductToCart::class)->handle($cart, $variant, 4);
+    $variant->forceFill(['stock_consumed' => 1])->save();
+
+    $statements = stockLastLog(fn () => app(ChangeCartLineQuantity::class)->handle($line->refresh(), 1));
+    $writes = stockLastWrites($statements);
+
+    expect(end($writes))->toStartWith('update "product_variants"')
+        ->and(array_filter($statements, fn (string $sql): bool => str_contains($sql, '"product_variants"') && str_contains($sql, 'for update')))->toBeEmpty()
+        ->and($variant->refresh()->stock_consumed)->toBe(0)
+        ->and($line->refresh()->quantity)->toBe(1);
+});

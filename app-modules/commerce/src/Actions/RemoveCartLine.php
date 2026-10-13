@@ -77,9 +77,19 @@ final class RemoveCartLine implements AuthorizesRows, AuthorizingAction
     {
         DB::transaction(function () use ($line): void {
             // Order: carts, cart_lines, product_variants (#233, 0.24.2).
-            $this->lockCart($line->cart_id);
+            $cart = $this->lockCart($line->cart_id);
 
-            $cart = $line->cart;
+            // The caller's model may be stale (second tab, double submit):
+            // re-read under the cart lock and release what is there now.
+            $line = CartLine::withoutBrandScope()
+                ->useWritePdo()
+                ->where('cart_id', $cart->getKey())
+                ->whereKey($line->getKey())
+                ->first();
+
+            if ($line === null) {
+                return;
+            }
 
             if ($line->kind === CartLineKind::Product) {
                 $line->delete();
