@@ -97,6 +97,7 @@ it('serves a warm guest home within its query budget', function (): void {
         ->not->toContain('theme_fonts')
         ->not->toContain('brand_storage_settings')
         ->not->toContain('admin_host')
+        ->not->toContain('api_host')
         ->not->toContain('"operators"')
         ->not->toContain('from "brands"')
         ->not->toContain('"products"');
@@ -130,9 +131,12 @@ it('reads each brand-cache version key once per warm request', function (): void
     // cached too; 14 with the brand row and the cached operator row (0.24.2
     // B8: two more reads, one fewer for the operator's preferences, which now
     // find the operator relation loaded, and the DB budget above falls by
-    // one). Lower is fine, higher fails.
+    // one); 15 with the cached `api-hosts` set (0.24.2 B13: RestrictApiHost's
+    // per-worker static memo is gone, so the warm request no longer depends on
+    // a wall-clock memo that sometimes cost a third query). Lower is fine,
+    // higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(14);
+        ->and($cacheReads)->toBeLessThanOrEqual(15);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {
