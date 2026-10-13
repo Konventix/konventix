@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Sponsoring\Actions\CreateSponsor;
@@ -82,6 +83,7 @@ it('keeps a sponsor whose logo file row is gone off the page', function (): void
     $sponsor = app(CreateSponsor::class)->handle((string) $brand->getKey(), sponsoringInput($logo, ['name' => 'Ghost']));
     app(SyncEventSponsors::class)->handle(EventSummary::query()->where('event_id', $event->getKey())->firstOrFail(), [$sponsor->id]);
     MediaItem::withoutBrandScope()->whereKey($logo)->delete();
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     $this->get("/events/{$event->slug}")
         ->assertOk()

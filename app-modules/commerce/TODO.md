@@ -6,6 +6,16 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] 0.24.2 A1 — the waiting-room status poll has a lean path. The
+      `/waiting-room/status` route moved to `routes/lean/commerce.php`, in
+      Platform's new `lean` middleware group (`EncryptCookies`,
+      `ResolveBrandLean`, `NoStoreResponses`): no session, CSRF, Inertia,
+      locale or appearance, so a poll sets no cookie and reads no user,
+      policy, media or menu row. `WaitingRoomStore::snapshot()` answers
+      rank, depth, admission and intended URL in one round trip (one Lua
+      script on Redis). Deliberately no separate depth cache: the depth is
+      the `ZCARD` inside that same script, O(1) and no second call.
+
 - [x] #244 — the §19 UStG note on the buyer's side, not just on the
       invoice. `taxNote()` (`resources/js/lib/purchaseTexts.ts`) takes the
       operator's small-business election and prints "no VAT charged
@@ -401,17 +411,16 @@
       Registration's side is one `orderBy('quotas.id')` on
       `RegistrationType::quotas()`, which every lock taker inherits.
       `CartLockOrderTest`, `QuotaLockOrderTest`.
-- [ ] The sweep and the shop take `carts` and `product_variants` in opposite
-      orders (noticed while fixing #233, left alone in a patch release):
-      `AddProductToCart`, `ChangeCartLineQuantity` and `RemoveCartLine` lock
-      the variant and then the cart, `ExpireCarts` locks the cart and then
-      the variants its lines name — it cannot know which variants those are
-      until it has read the lines under the cart's own lock. The window is
-      narrow (the sweep only touches a cart whose `expires_at` has passed,
-      which is the moment the shopper is least likely to be writing) and
-      closing it means splitting the sweep into an unlocked read, a sorted
-      variant lock and a re-read under the cart lock. Worth doing when the
-      sweep is next opened; not worth a behaviour change in 0.8.1.
+- [x] The sweep and the shop took `carts` and `product_variants` in opposite
+      orders (noticed while fixing #233) — resolved in 0.24.2 (#454): one
+      global order, `carts` (FOR UPDATE), then `cart_lines`, then
+      `product_variants` through one conditional UPDATE as the last write
+      (`Actions\Concerns\AdjustsVariantStockLast`), variants in `id` order
+      where a transaction holds several (`ExpireCarts`, `CancelUnpaidOrder`,
+      `CommerceGdprHandler::delete`, which now locks the cart first).
+      `AddProductToCart`, `ChangeCartLineQuantity` and `RemoveCartLine` no
+      longer lock the variant at all. `CartLockOrderTest`,
+      `StockConsumedLastTest`.
 - [ ] PlaceRegistrationLineInCart's read-then-insert can lose a race to cart_lines_request_key_unique and throw a QueryException out of a listener, the same shape PlaceOrderFromSettlementRequest carries. The 2026-08-27 rush never surfaced it (0 × 5xx across 754 arrivals), so this stays a converge-on-conflict cleanup — catch the violation and re-read the line the winner created, as OpenCart::handle() already does.
 - [ ] The reversal mail still sends a cart order the neutral interim text
       rather than a pay link, though the link works since #186 — see

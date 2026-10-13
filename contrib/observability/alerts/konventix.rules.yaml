@@ -38,12 +38,20 @@ groups:
           runbook: "docs/operations.md#konventixqueuejobsfailing"
 
       - alert: KonventixQueueBacklog
-        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__"} > 60
+        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__", queue!="low"} > 60
         for: 10m
         labels: {severity: warning, team: konventix}
         annotations:
           summary: "Queue {{ $labels.queue }} has waited over a minute for 10 minutes"
           runbook: "docs/operations.md#konventixqueuebacklog"
+
+      - alert: KonventixLowQueueBacklog
+        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__", queue="low"} > 900
+        for: 15m
+        labels: {severity: warning, team: konventix}
+        annotations:
+          summary: "Queue low (invoice and credit-note PDFs) has waited over 15 minutes for 15 minutes"
+          runbook: "docs/operations.md#konventixlowqueuebacklog"
 
       - alert: KonventixWaitingRoomStuck
         expr: |

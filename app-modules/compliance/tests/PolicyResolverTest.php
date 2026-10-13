@@ -66,6 +66,21 @@ it('resolves an unbound policy exactly as the brand-wide call does', function ()
         ->and($texts[0]->isBound())->toBeFalse();
 });
 
+it('breaks an effective_at tie the same way for the single and the batched read', function (): void {
+    $brand = $this->withBrand();
+    $policy = Policy::factory()->create(['slug' => 'terms', 'name' => 'Terms']);
+    $at = now()->subDay();
+
+    $first = PolicyVersion::factory()->for($policy)->published()->create(['effective_at' => $at, 'version' => '1']);
+    $second = PolicyVersion::factory()->for($policy)->published()->create(['effective_at' => $at, 'version' => '2']);
+    $highest = max($first->getKey(), $second->getKey());
+
+    $texts = app(PolicyResolver::class)->textsFor(BindingContext::forBrand($brand->getKey()));
+
+    expect((string) $policy->currentVersion()?->getKey())->toBe((string) $highest)
+        ->and($texts[0]->versionId)->toBe((string) $highest);
+});
+
 it('resolves an unbound policy even for a context that knows nothing but the brand', function (): void {
     $brand = $this->withBrand();
     resolverPolicy('terms');

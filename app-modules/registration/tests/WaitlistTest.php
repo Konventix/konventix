@@ -362,7 +362,7 @@ it('schedules the offer sweep every fifteen minutes and never overlapping itself
         ->filter(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'registration:expire-waitlist-offers'));
 
     expect($entries)->toHaveCount(1)
-        ->and($entries->first()->expression)->toBe('*/15 * * * *')
+        ->and($entries->first()->expression)->toBe('13,28,43,58 * * * *')
         ->and($entries->first()->withoutOverlapping)->toBeTrue();
 });
 

@@ -14,14 +14,16 @@ use Konventix\Commerce\Settlement\DeferredDueDay;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
- * Scrape-time gauges (ADR-0059). Each closure runs when /metrics is
- * rendered, outside any brand context, so queries drop the brand scope and
- * group by brand themselves.
+ * Snapshot gauges (ADR-0059, 0.24.2 E22). The closures run in
+ * `metrics:snapshot` (`GaugeSnapshots`), not at scrape time, outside any
+ * brand context, so queries drop the brand scope and group by brand
+ * themselves.
  *
  * **Every label set a gauge can carry is written on every scrape.** The
  * registry only ever *sets* the rows a closure returns — the Redis storage
@@ -61,65 +63,38 @@ final class CommerceGauges implements Collector
 {
     public function register(): void
     {
+        $snapshots = app(GaugeSnapshots::class);
+        $snapshots->define('commerce', fn (): array => $this->snapshot());
+
         Prometheus::addGauge('Payments pending')
             ->name('payments_pending')
             ->label('brand')
             ->helpText('Orders still awaiting payment.')
-            ->value(function (): array {
-                $pending = Order::withoutBrandScope()
-                    ->where('status', OrderStatus::Pending)
-                    // ADR-0071 §7: money a person will book is not a webhook
-                    // that failed to arrive.
-                    ->notAwaitingDeferredSettlement()
-                    ->selectRaw('brand_id, count(*) as pending')
-                    ->groupBy('brand_id')
-                    ->pluck('pending', 'brand_id');
-
-                // One row per brand, zero included: a row that is only
-                // emitted while something is pending is never reset once
-                // nothing is (class docblock).
-                return Brand::query()
-                    ->pluck('slug', 'id')
-                    ->map(fn (string $slug, string $brandId): array => [(int) ($pending[$brandId] ?? 0), [$slug]])
-                    ->values()
-                    ->all();
-            });
+            ->value($snapshots->reader('commerce', 'payments_pending'));
 
         Prometheus::addGauge('Deferred orders open')
             ->name('deferred_orders_open')
             ->labels(['brand', 'provider'])
             ->helpText('Orders waiting for a bank transfer or a payment at the entrance (ADR-0071).')
-            ->value(fn (): array => $this->deferredOrderRows(overdueOnly: false));
+            ->value($snapshots->reader('commerce', 'deferred_orders_open'));
 
         Prometheus::addGauge('Deferred orders overdue')
             ->name('deferred_orders_overdue')
             ->labels(['brand', 'provider'])
             ->helpText('Bank transfer orders past their due day — shown, never enforced (ADR-0071).')
-            ->value(fn (): array => $this->deferredOrderRows(overdueOnly: true));
+            ->value($snapshots->reader('commerce', 'deferred_orders_overdue'));
 
         Prometheus::addGauge('Waiting room depth')
             ->name('waiting_room_depth')
             ->label('brand')
             ->helpText('Tickets queued in the waiting room.')
-            ->value(fn (): array => $this->perWaitingRoomBrand(
-                fn (WaitingRoomStore $store, Brand $brand): float => (float) $store->depth($brand->getKey()),
-            ));
+            ->value($snapshots->reader('commerce', 'waiting_room_depth'));
 
         Prometheus::addGauge('Waiting room last admission')
             ->name('waiting_room_last_admission_timestamp_seconds')
             ->label('brand')
             ->helpText('When the admission tick last ran for the brand.')
-            ->value(fn (): array => $this->perWaitingRoomBrand(
-                function (WaitingRoomStore $store, Brand $brand): ?float {
-                    $timestamp = $store->lastAdmissionAt($brand->getKey())?->getTimestamp();
-
-                    // Null until the first tick: a zero here would read as
-                    // 1970 and trip KonventixWaitingRoomStuck on every
-                    // brand that merely switched the feature on. The row
-                    // stays absent, which is safe — absence cannot go stale.
-                    return $timestamp === null ? null : (float) $timestamp;
-                },
-            ));
+            ->value($snapshots->reader('commerce', 'waiting_room_last_admission_timestamp_seconds'));
 
         Prometheus::addGauge('Webhook last received')
             ->name('payment_webhook_last_received_timestamp_seconds')
@@ -141,58 +116,105 @@ final class CommerceGauges implements Collector
     }
 
     /**
-     * One row per brand and deferred provider, zero included (class
-     * docblock): orders still owed (`pending` or `payment_reversed`) whose
-     * pending payment waits on that provider. Overdue is a transfer whose
-     * `settlement_due_on` has fully passed in the brand's own calendar
-     * (the zone `PaymentWindow::endsFor()` ends the day in) — the due day itself is not yet overdue, and neither is the
-     * next UTC day while it is still the due day at the brand.
+     * Every snapshot-backed gauge's rows, computed by `metrics:snapshot`.
+     *
+     * @return array<string, list<array{0: float|int, 1: list<string>}>>
+     */
+    private function snapshot(): array
+    {
+        $deferred = $this->deferredOrderRows();
+
+        return [
+            'payments_pending' => $this->paymentsPending(),
+            'deferred_orders_open' => $deferred['open'],
+            'deferred_orders_overdue' => $deferred['overdue'],
+            'waiting_room_depth' => $this->perWaitingRoomBrand(
+                fn (WaitingRoomStore $store, Brand $brand): float => (float) $store->depth($brand->getKey()),
+            ),
+            'waiting_room_last_admission_timestamp_seconds' => $this->perWaitingRoomBrand(
+                function (WaitingRoomStore $store, Brand $brand): ?float {
+                    $timestamp = $store->lastAdmissionAt($brand->getKey())?->getTimestamp();
+
+                    // Null until the first tick: a zero here would read as
+                    // 1970 and trip KonventixWaitingRoomStuck on every
+                    // brand that merely switched the feature on. The row
+                    // stays absent, which is safe — absence cannot go stale.
+                    return $timestamp === null ? null : (float) $timestamp;
+                },
+            ),
+        ];
+    }
+
+    /**
+     * @return list<array{0: float|int, 1: list<string>}>
+     */
+    private function paymentsPending(): array
+    {
+        $pending = Order::withoutBrandScope()
+            ->where('status', OrderStatus::Pending)
+            // ADR-0071 §7: money a person will book is not a webhook
+            // that failed to arrive.
+            ->notAwaitingDeferredSettlement()
+            ->selectRaw('brand_id, count(*) as pending')
+            ->groupBy('brand_id')
+            ->pluck('pending', 'brand_id');
+
+        // One row per brand, zero included: a row that is only
+        // emitted while something is pending is never reset once
+        // nothing is (class docblock).
+        $rows = [];
+
+        foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
+            $rows[] = [(int) ($pending[$brandId] ?? 0), [(string) $slug]];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * One query for both deferred gauges: grouped by brand, provider and
+     * due day, with open and overdue derived from it. One row per brand and
+     * deferred provider, zero included (class docblock): orders still owed
+     * (`pending` or `payment_reversed`) whose pending payment waits on that
+     * provider. Overdue is a transfer whose `settlement_due_on` has fully
+     * passed in the brand's own calendar (the zone `PaymentWindow::endsFor()`
+     * ends the day in) — the due day itself is not yet overdue.
      *
      * The rule is `DeferredDueDay::hasPassed()`, shared with `PaymentWindow`.
      *
-     * @return list<array{float, list<string>}>
+     * @return array{open: list<array{float, list<string>}>, overdue: list<array{float, list<string>}>}
      */
-    private function deferredOrderRows(bool $overdueOnly): array
+    private function deferredOrderRows(): array
     {
-        $query = Payment::withoutBrandScope()
+        $grouped = Payment::withoutBrandScope()
             ->toBase()
             ->join('orders', 'orders.id', '=', 'payments.order_id')
             ->where('payments.status', PaymentStatus::Pending->value)
             ->whereIn('payments.provider', SettlementAccount::DEFERRED_PROVIDERS)
-            ->whereIn('orders.status', [OrderStatus::Pending->value, OrderStatus::PaymentReversed->value]);
+            ->whereIn('orders.status', [OrderStatus::Pending->value, OrderStatus::PaymentReversed->value])
+            ->selectRaw('payments.brand_id as brand_id, payments.provider as provider, orders.settlement_due_on as due_on, count(distinct orders.id) as total')
+            ->groupBy('payments.brand_id', 'payments.provider', 'orders.settlement_due_on')
+            ->get();
 
-        if ($overdueOnly) {
-            // Grouped by due day as well, so "today" can be each brand's own.
-            $query->whereNotNull('orders.settlement_due_on')
-                ->groupBy('orders.settlement_due_on')
-                ->addSelect('orders.settlement_due_on as due_on');
-        }
-
-        $brands = Brand::query()->pluck('slug', 'id');
         $dueDay = app(DeferredDueDay::class);
-        $counts = [];
+        $open = [];
+        $overdue = [];
 
-        foreach ($query
-            ->selectRaw('payments.brand_id as brand_id, payments.provider as provider, count(distinct orders.id) as total')
-            ->groupBy('payments.brand_id', 'payments.provider')
-            ->get() as $row) {
-            $brandId = (string) $row->brand_id;
+        foreach ($grouped as $row) {
+            $key = $row->brand_id.'|'.$row->provider;
+            $open[$key] = ($open[$key] ?? 0) + (int) $row->total;
 
-            if ($overdueOnly) {
-                if (! $dueDay->hasPassed($brandId, (string) $row->due_on)) {
-                    continue;
-                }
+            if ($row->due_on !== null && $dueDay->hasPassed((string) $row->brand_id, (string) $row->due_on)) {
+                $overdue[$key] = ($overdue[$key] ?? 0) + (int) $row->total;
             }
-
-            $key = $brandId.'|'.$row->provider;
-            $counts[$key] = ($counts[$key] ?? 0) + (int) $row->total;
         }
 
-        $rows = [];
+        $rows = ['open' => [], 'overdue' => []];
 
-        foreach ($brands as $brandId => $slug) {
+        foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
             foreach (SettlementAccount::DEFERRED_PROVIDERS as $provider) {
-                $rows[] = [(float) ($counts[$brandId.'|'.$provider] ?? 0), [(string) $slug, $provider]];
+                $rows['open'][] = [(float) ($open[$brandId.'|'.$provider] ?? 0), [(string) $slug, $provider]];
+                $rows['overdue'][] = [(float) ($overdue[$brandId.'|'.$provider] ?? 0), [(string) $slug, $provider]];
             }
         }
 

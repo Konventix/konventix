@@ -7,6 +7,8 @@ namespace Konventix\Compliance\Support;
 use Konventix\Compliance\Bindings\BindingContext;
 use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Bindings\ResolvedLegalText;
+use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\RequestMemo;
 
 /**
  * The props every consent slot contribution carries — `checkout.consent`
@@ -46,7 +48,7 @@ final class ConsentContribution
      */
     public function propsFor(BindingContext $context, ?string $subjectId): array
     {
-        $texts = $this->resolver->textsFor($context);
+        $texts = $this->textsCached($context);
 
         $agree = array_values(array_filter($texts, fn (ResolvedLegalText $text): bool => $text->requiresConsent));
         $inform = array_values(array_filter($texts, fn (ResolvedLegalText $text): bool => ! $text->requiresConsent));
@@ -65,6 +67,49 @@ final class ConsentContribution
             'policies' => self::links($agree),
             'notices' => self::links($inform),
         ];
+    }
+
+    /**
+     * The brand-wide assembly, remembered per request (cart, confirm and
+     * checkout ask 2-4 times) and across requests in scope `policies` with a
+     * TTL capped at the next effective_at. Nothing per person is in it.
+     *
+     * @return list<ResolvedLegalText>
+     */
+    private function textsCached(BindingContext $context): array
+    {
+        /** @var array{texts: list<array<string, mixed>>, kinds: list<string>, ttl: int} $entry */
+        $entry = app(RequestMemo::class)->remember(
+            'compliance.consent-parts.'.$context->brandId.'.'.$context->cacheKey(),
+            function () use ($context): array {
+                /** @var array{texts: list<array<string, mixed>>, kinds: list<string>, ttl: int} $entry */
+                $entry = app(BrandCache::class)->rememberIn(
+                    $context->brandId,
+                    'policies',
+                    'checkout-parts:'.$context->cacheKey(),
+                    function () use ($context): array {
+                        // The lifetime first: a version that becomes effective
+                        // between the two reads then only shortens it.
+                        $ttl = PolicyCacheTtl::untilNextEffective($context->brandId);
+                        $assembled = $this->resolver->assembleForCache($context);
+
+                        return [
+                            'texts' => array_map(static fn (ResolvedLegalText $text): array => $text->toArray(), $assembled['texts']),
+                            'kinds' => $assembled['kinds'],
+                            'ttl' => $ttl,
+                        ];
+                    },
+                    static fn (array $entry): int => $entry['ttl'],
+                );
+
+                // Once per request and context, hit or miss (ADR-0059).
+                $this->resolver->recordMatches($entry['kinds'], $context->brandId);
+
+                return $entry;
+            },
+        );
+
+        return array_map(static fn (array $text): ResolvedLegalText => new ResolvedLegalText(...$text), $entry['texts']);
     }
 
     /**

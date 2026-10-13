@@ -32,8 +32,11 @@ use Konventix\Commerce\Http\Controllers\WaitingRoomController;
 // straight through — `CommerceWaitingRoomGate` checks `commerce:waiting-room`
 // itself.
 Route::middleware(['ensure-brand', 'ensure-waiting-room'])->group(function (): void {
-    Route::get('/shop', [ShopController::class, 'index'])->name('commerce.shop.index');
-    Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('commerce.shop.show');
+    // 10 s: stock and sold-out state are volatile (principle 5); `door` lets
+    // the page cache work only while the waiting room would admit anyone;
+    // `scope=shop` drops a cached page the moment the shop scope is bumped.
+    Route::get('/shop', [ShopController::class, 'index'])->middleware('guest-page-cache:10,door,scope=shop')->name('commerce.shop.index');
+    Route::get('/shop/{slug}', [ShopController::class, 'show'])->middleware('guest-page-cache:10,door,scope=shop')->name('commerce.shop.show');
 });
 
 // The holding page itself (ADR-0047 point 5, Task 13). Behind its own
@@ -45,7 +48,6 @@ Route::middleware(['ensure-brand', 'ensure-waiting-room'])->group(function (): v
 // visitor, and the ticket travels in a signed cookie, not a session.
 Route::middleware(['ensure-feature:commerce:waiting-room'])->group(function (): void {
     Route::get('/waiting-room', [WaitingRoomController::class, 'show'])->name('commerce.waiting-room.show');
-    Route::get('/waiting-room/status', [WaitingRoomController::class, 'status'])->name('commerce.waiting-room.status');
 });
 
 // The person-owned cart and its checkout (ADR-0047, Task 11, ADR-0080): on

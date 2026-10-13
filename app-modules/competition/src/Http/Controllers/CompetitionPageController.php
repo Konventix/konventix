@@ -41,11 +41,11 @@ final class CompetitionPageController
     {
         $event = $pages->event($slug);
         $model = $pages->competition($event, $competition);
-        $page = $pages->competitionPage($event, $model, $this->viewerId($request));
+        $page = $pages->competitionPageProps($event, $model, $this->viewerId($request));
 
         // A running competition's page polls every POLL_SECONDS, faster than
         // the guest page cache expires: a guest would reload stale brackets.
-        if ($page->pollSeconds !== null) {
+        if ($page['pollSeconds'] !== null) {
             GuestPageCache::doNotCache($request);
         }
 

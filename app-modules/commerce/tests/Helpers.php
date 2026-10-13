@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\BookPayment;
+use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
@@ -13,6 +16,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
 use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
@@ -25,6 +29,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -438,4 +443,37 @@ function commerceBookingPayload(Order $order, array $overrides = []): array
         'receivedOn' => now()->toDateString(),
         ...$overrides,
     ];
+}
+
+/** Shop budget fixtures, shared with CartBadgeMemoTest (names prefixed: Pest helpers are process-global). */
+function shopBudgetProducts(Brand $brand, int $count): void
+{
+    Storage::fake('media');
+
+    for ($i = 0; $i < $count; $i++) {
+        $image = MediaItem::factory()->make();
+        $image->brand_id = $brand->getKey();
+        $image->save();
+
+        $product = Product::factory()->published()->create(['image_media_id' => $image->getKey()]);
+        ProductVariant::factory()->for($product, 'product')->withCapacity(10)->create();
+    }
+}
+
+/**
+ * A cart of `$lines` product lines, each a product of its own with a
+ * picture, for a fresh member.
+ */
+function shopBudgetCart(Brand $brand, int $lines): User
+{
+    $user = User::factory()->create();
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    $before = ProductVariant::query()->pluck('id')->all();
+    shopBudgetProducts($brand, $lines);
+
+    foreach (ProductVariant::query()->whereKeyNot($before)->get() as $variant) {
+        app(AddProductToCart::class)->handle($cart, $variant, 1);
+    }
+
+    return $user;
 }

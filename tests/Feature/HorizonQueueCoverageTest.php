@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Providers\ObservabilityServiceProvider;
 use Illuminate\Support\Str;
 use Symfony\Component\Finder\Finder;
 
@@ -79,3 +80,12 @@ test('every environment name resolves to a complete horizon supervisor plan', fu
         "Environment [{$environment}] matches no key of horizon.environments — Horizon would run no supervisors there.",
     )->and(array_keys($plan))->toEqual(array_keys(config('horizon.defaults')));
 })->with(['production', 'local', 'staging', 'testing', 'undeclared']);
+
+test('the low-priority queue has its own niced supervisor', function () {
+    $low = config('horizon.defaults.low');
+
+    expect($low['queue'])->toBe(['low'])
+        ->and($low['nice'])->toBeGreaterThan(0)
+        ->and($low['timeout'])->toBeLessThan((int) config('queue.connections.redis.retry_after'))
+        ->and(ObservabilityServiceProvider::QUEUES)->toContain('low');
+});

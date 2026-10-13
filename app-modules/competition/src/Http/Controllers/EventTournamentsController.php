@@ -22,10 +22,10 @@ final class EventTournamentsController
 {
     public function __invoke(Request $request, string $slug, TournamentPages $pages): Response
     {
-        $page = $pages->index($pages->event($slug));
+        $page = $pages->indexProps($pages->event($slug));
 
         // A live page polls faster than the guest page cache expires.
-        if ($page->pollSeconds !== null) {
+        if ($page['pollSeconds'] !== null) {
             GuestPageCache::doNotCache($request);
         }
 

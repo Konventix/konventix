@@ -41,6 +41,8 @@ function competitionMetricsRendered(): string
 
 function competitionMetricsScrape(object $test): string
 {
+    refreshGaugeSnapshots();
+
     config()->set('health.endpoint_secret', 'competition-metrics-secret');
 
     return $test->withHeader('Authorization', 'Bearer competition-metrics-secret')

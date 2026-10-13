@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Support;
 
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Compliance\Bindings\BindingContext;
@@ -11,10 +12,9 @@ use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
-use Konventix\Compliance\Models\Policy;
-use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Scopes\BrandScope;
 
 /**
@@ -147,13 +147,35 @@ final class OutstandingConsents
 
     public function subjectHasOutstanding(string $subjectId): bool
     {
-        $required = $this->requiredVersions();
+        return $this->memoised('any', $subjectId, function () use ($subjectId): bool {
+            $required = $this->requiredVersions();
 
-        if ($required === null) {
+            return $required !== null && $required->whereNotIn('id', $this->consentedVersionIds($subjectId))->exists();
+        });
+    }
+
+    /**
+     * The answer is live state, remembered for this request only: the gates
+     * (`require-consent`, `require-contract-consent`, the checkout slot) ask
+     * the same question of the same subject in one request.
+     * `InvalidatePolicyCache` drops it on any Consent, Policy, PolicyVersion
+     * or PolicyBinding write; the timestamp in the key covers the clock moving
+     * an `effective_at` into the past. No brand, no answer, as before.
+     *
+     * @param  Closure(): bool  $compute
+     */
+    private function memoised(string $kind, string $subjectId, Closure $compute): bool
+    {
+        $brandId = app(BrandContext::class)->id();
+
+        if ($brandId === null) {
             return false;
         }
 
-        return $required->whereNotIn('id', $this->consentedVersionIds($subjectId))->exists();
+        return app(RequestMemo::class)->remember(
+            "compliance.outstanding.{$kind}.{$brandId}.{$subjectId}.".now()->getTimestamp(),
+            $compute,
+        );
     }
 
     /**
@@ -182,16 +204,14 @@ final class OutstandingConsents
      */
     public function subjectHasOutstandingContract(string $subjectId): bool
     {
-        $required = $this->requiredVersions();
+        return $this->memoised('contract', $subjectId, function () use ($subjectId): bool {
+            $required = $this->requiredVersions();
 
-        if ($required === null) {
-            return false;
-        }
-
-        return $required
-            ->where('lawful_basis', LawfulBasis::Contract)
-            ->whereNotIn('id', $this->consentedVersionIds($subjectId))
-            ->exists();
+            return $required !== null && $required
+                ->where('lawful_basis', LawfulBasis::Contract)
+                ->whereNotIn('id', $this->consentedVersionIds($subjectId))
+                ->exists();
+        });
     }
 
     /**
@@ -265,19 +285,7 @@ final class OutstandingConsents
      */
     public function unboundPolicyIds(string $brandId): array
     {
-        $policyIds = array_values(array_map(strval(...), Policy::resolvedFor($brandId)->modelKeys()));
-
-        if ($policyIds === []) {
-            return [];
-        }
-
-        $bound = PolicyBinding::forPolicies($policyIds, $brandId)
-            ->distinct()
-            ->pluck('policy_id')
-            ->map(strval(...))
-            ->all();
-
-        return array_values(array_diff($policyIds, $bound));
+        return app(BrandPolicies::class)->unboundIds($brandId);
     }
 
     /**

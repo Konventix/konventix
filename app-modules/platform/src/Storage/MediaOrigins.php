@@ -8,6 +8,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleShellCache;
 use Konventix\Platform\Operators\OperatorContext;
 
 /**
@@ -132,7 +133,13 @@ class MediaOrigins
         return match (count($brandIds)) {
             0 => [],
             1 => app(BrandCache::class)->remember($brandIds[0], 'storage-urls', $read),
-            default => $read(),
+            default => $this->operator->id() === null
+                ? $read()
+                : app(ConsoleShellCache::class)->remember(
+                    (string) $this->operator->id(),
+                    'storage-urls:'.hash('xxh128', implode(',', $brandIds)),
+                    $read,
+                ),
         };
     }
 

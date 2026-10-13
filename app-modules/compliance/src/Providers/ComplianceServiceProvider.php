@@ -47,8 +47,14 @@ use Konventix\Compliance\Listeners\RecordOperatorApiSwitched;
 use Konventix\Compliance\Listeners\StartRetentionClock;
 use Konventix\Compliance\Metrics\ComplianceGauges;
 use Konventix\Compliance\Metrics\ComplianceMetrics;
+use Konventix\Compliance\Models\Consent;
+use Konventix\Compliance\Models\Policy;
+use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Support\BrandPolicies;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Compliance\Support\ConsentContribution;
+use Konventix\Compliance\Support\InvalidatePolicyCache;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Compliance\Support\PolicyMarkdown;
 use Konventix\Event\Events\EventConcluded;
@@ -124,6 +130,9 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // account agrees to, and the record that it did. Replaces Platform's
         // empty default.
         $this->app->singleton(SignupLegalTexts::class, PolicySignupLegalTexts::class);
+
+        // 0.24.2 B9: request memo over the brand's cached policy structure.
+        $this->app->scoped(BrandPolicies::class);
     }
 
     public function boot(): void
@@ -144,6 +153,12 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // and nowhere else. Same opt-in shape — Compliance offers the alias,
         // the module that owns a route decides the route needs it.
         $router->aliasMiddleware('require-contract-consent', EnsureContractConsent::class);
+
+        // 0.24.2 B9: every write to what BrandPolicies caches or
+        // OutstandingConsents remembers invalidates it (class-string observer).
+        foreach ([Policy::class, PolicyVersion::class, PolicyBinding::class, Consent::class] as $model) {
+            $model::observe(InvalidatePolicyCache::class);
+        }
     }
 
     /**

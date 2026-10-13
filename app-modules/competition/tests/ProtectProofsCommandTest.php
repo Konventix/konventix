@@ -12,6 +12,7 @@ use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
@@ -251,6 +252,7 @@ it('resumes an item that was restricted but never moved', function (): void {
     [, $match] = competitionMatchWithProof($brandId);
     $legacy = protectProofsLegacyItem($brandId, 'report');
     MediaItem::withoutBrandScope()->whereKey($legacy)->update(['access' => MediaAccess::Protected->value]);
+    app(RequestMemo::class)->forgetPrefix('media-item:');
     MatchResultReport::query()->where('competition_match_id', $match->getKey())->sole()
         ->forceFill(['proof_media_id' => $legacy])->save();
 
@@ -298,6 +300,7 @@ it('leaves a referenced public gallery image alone (#430)', function (): void {
     [, $match] = competitionMatchWithProof($brandId);
     $image = protectProofsLegacyItem($brandId, 'public');
     MediaItem::withoutBrandScope()->whereKey($image)->update(['access' => MediaAccess::Public->value]);
+    app(RequestMemo::class)->forgetPrefix('media-item:');
     MatchResultReport::query()->where('competition_match_id', $match->getKey())->sole()
         ->forceFill(['proof_media_id' => $image])->save();
 

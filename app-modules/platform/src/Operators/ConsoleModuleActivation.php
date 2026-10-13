@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Operators;
 
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Modules\RequestBrandLookup;
 
 /**
  * "Is module X switched on for what this console request works on?" (#420).
@@ -42,6 +43,7 @@ final class ConsoleModuleActivation
 
         $selected = $this->selectedBrandId();
         $brandIds = $selected === null ? $this->scope->brandIds() : [$selected];
+        app(RequestBrandLookup::class)->preload($brandIds);
         $active = false;
 
         foreach ($brandIds as $brandId) {

@@ -82,6 +82,24 @@ tests:
 
   - interval: 1m
     input_series:
+      - series: 'konventix_queue_oldest_pending_job_age{job="konventix", namespace="konventix", connection="redis", queue="low"}'
+        values: '1000x40'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixLowQueueBacklog
+        exp_alerts:
+          - exp_labels: {job: konventix, namespace: konventix, connection: redis, queue: low, severity: warning, team: konventix}
+            exp_annotations:
+              summary: "Queue low (invoice and credit-note PDFs) has waited over 15 minutes for 15 minutes"
+              runbook: "docs/operations.md#konventixlowqueuebacklog"
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixQueueBacklog
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
       - series: 'konventix_waiting_room_depth{job="konventix", namespace="konventix", brand="sxlan"}'
         values: '5x10'
       - series: 'konventix_waiting_room_last_admission_timestamp_seconds{job="konventix", namespace="konventix", brand="sxlan"}'

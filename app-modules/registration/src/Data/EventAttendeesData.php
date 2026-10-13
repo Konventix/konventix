@@ -46,8 +46,9 @@ final class EventAttendeesData extends Data
      *
      * @param  int  $names  How many names to carry — the card's dozen, or
      *                      none for the page, which paginates its own.
+     * @param  int|null  $count  A count the caller already has (the card's cached one).
      */
-    public static function ofSummary(EventSummary $summary, bool $viewerSignedIn, int $names = PublicAttendees::CARD_NAMES): self
+    public static function ofSummary(EventSummary $summary, bool $viewerSignedIn, int $names = PublicAttendees::CARD_NAMES, ?int $count = null): self
     {
         $namesVisible = $summary->attendeeNamesVisibleTo($viewerSignedIn);
         $named = $namesVisible ? PublicAttendees::named($summary->event_id) : null;
@@ -58,7 +59,7 @@ final class EventAttendeesData extends Data
             eventUrl: route('event.show', ['event' => $summary->slug], absolute: false),
             url: route('registration.attendees.index', ['slug' => $summary->slug], absolute: false),
             visibility: $summary->attendee_list_visibility,
-            count: PublicAttendees::count($summary->event_id),
+            count: $count ?? PublicAttendees::count($summary->event_id),
             namesVisible: $namesVisible,
             namedCount: $named === null ? 0 : (clone $named)->count(),
             attendees: $named === null || $names === 0

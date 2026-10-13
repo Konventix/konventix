@@ -37,6 +37,10 @@ namespace Konventix\Registration\Events;
  * (ADR-0004, additive): every dispatcher written before it still compiles,
  * and a consumer that reads it treats null as "not carried".
  *
+ * `imported` is true when the act came from a history import (`ImportContext`
+ * active at emission): a queued listener has no `ImportContext` of its own,
+ * so it re-enters one with this flag. Trailing and additive (ADR-0004).
+ *
  * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null}
  * @phpstan-type EntryConditionPayload array{key: string, label: string, verification: string, document_hint: string|null}
  */
@@ -56,5 +60,6 @@ final class RegistrationConfirmed
         public readonly array $grants,
         public readonly array $entryConditionKeys = [],
         public readonly ?string $registrationTypeName = null,
+        public readonly bool $imported = false,
     ) {}
 }

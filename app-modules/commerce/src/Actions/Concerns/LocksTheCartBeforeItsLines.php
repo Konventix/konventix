@@ -32,16 +32,14 @@ use Konventix\Commerce\Models\Cart;
  * therefore belongs inside the transaction that does the writing, not next
  * to the lookup that found the cart.
  *
- * **Order.** In the three product paths the `ProductVariant` row is locked
- * first and the cart second, which is the order those Actions already had
- * (the variant lock is explicit, the cart lock was the implicit FK one) —
- * `product_variants`, then `carts`, then the `cart_lines` writes.
- * `ExpireCarts` takes its cart lock first and its variant locks after, which
- * is the opposite pair; that inversion predates this trait, the sweep cannot
- * know which variants a cart holds before it has read the cart's lines under
- * the cart's own lock, and #233 deliberately keeps the shop paths as they
- * are. It is recorded in `TODO.md` rather than silently changed in a patch
- * release.
+ * **Order (0.24.2, #454).** `carts` (this lock), then `cart_lines`, then
+ * `product_variants` through one conditional UPDATE as the last write
+ * (`AdjustsVariantStockLast`). Variants are touched in `id` order when a
+ * transaction holds several (`ExpireCarts`, `CancelUnpaidOrder`, the GDPR
+ * erasure). This replaced the variant-first order of the three product
+ * paths: a 1000-buyer rush on one variant measured 245 waits up to 19.7 s
+ * on the variant row, and the sweep's cart-first order made the old pair an
+ * inversion. Now every path agrees.
  */
 trait LocksTheCartBeforeItsLines
 {

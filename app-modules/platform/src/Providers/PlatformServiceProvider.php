@@ -8,6 +8,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Translation\Loader;
+use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
@@ -34,7 +35,9 @@ use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\CachedRows;
 use Konventix\Platform\Caching\InvalidateBrandCache;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
@@ -46,6 +49,7 @@ use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
+use Konventix\Platform\Frontend\MemoizedVite;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
 use Konventix\Platform\Http\Controllers\MediaFileController;
@@ -87,6 +91,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Modules\RequestBrandLookup;
@@ -327,6 +332,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
     protected function registerBindings(): void
     {
+        // 0.24.2: the root view's `@vite` tags are rendered once per worker
+        // and entrypoint list, not on every request. The Blade directive and
+        // the facade both resolve `Illuminate\Foundation\Vite`.
+        $this->app->singleton(Vite::class, MemoizedVite::class);
+
         // Scoped, not singleton: these hold request-derived state, and under
         // Octane a singleton would leak one request's context into the next
         // request served by the same long-lived worker.
@@ -337,6 +347,8 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.
         $this->app->scoped(BrandCache::class);
+        $this->app->scoped(RequestMemo::class);
+        $this->app->scoped(CachedRows::class);
         $this->app->scoped(BrandOperatorPreferences::class);
 
         // #285: one merge's collector. Scoped, so a merge never reads the
@@ -362,6 +374,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
         $this->app->scoped(RequestBrandLookup::class);
+        $this->app->scoped(BrandFeatures::class);
         $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);

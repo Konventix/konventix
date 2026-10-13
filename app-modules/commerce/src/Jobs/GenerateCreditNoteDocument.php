@@ -43,7 +43,10 @@ final class GenerateCreditNoteDocument implements ShouldQueue
     public function __construct(
         public readonly string $creditNoteId,
         public readonly string $brandId,
-    ) {}
+    ) {
+        // Rendering is CPU-bound and nobody waits for it: keep it off the admission and mail workers.
+        $this->onQueue('low');
+    }
 
     public function handle(CreditNoteDocumentRenderer $renderer, ActionDispatcher $dispatcher): void
     {

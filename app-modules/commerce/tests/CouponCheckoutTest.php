@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -440,7 +441,7 @@ it('refuses "no payment needed" for a cart that still costs money', function ():
 });
 
 it('confirms a free cart order as paid, with no reservation window and no pay link', function (): void {
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     Storage::fake('invoices');
     Mail::fake();
     $brand = paidInvoiceBrand();

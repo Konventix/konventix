@@ -23,6 +23,13 @@ final class PublicSponsors
      */
     public function of(array $sponsors): array
     {
+        // One media query for every logo of the wall; the per-sponsor
+        // `urlFor()` calls below then read memory (0.24.2).
+        $this->media->preload(array_values(array_filter(array_merge(
+            array_map(static fn (Sponsor $sponsor): string => $sponsor->logo_media_id, $sponsors),
+            array_map(static fn (Sponsor $sponsor): ?string => $sponsor->logo_dark_media_id, $sponsors),
+        ))));
+
         $public = [];
 
         foreach ($sponsors as $sponsor) {

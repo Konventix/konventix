@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Media;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Data\MediaItemData;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
@@ -36,10 +37,17 @@ class MediaLibrary
      * Unknown ULIDs and unknown variants resolve to null — a stale
      * reference renders as a missing image, not an exception (mirrors the
      * block renderer's graceful-degradation stance).
+     *
+     * `$absolute` is true for anything that leaves the site (mails, API,
+     * calendar files, PDFs, OG tags). A payload that a cache stores for the
+     * browser passes false: the app-served route then comes back
+     * root-relative, so the entry does not pin the host of whichever request
+     * filled it (0.24.2). A `public_direct` disk's own URL is the same on
+     * every host either way.
      */
-    public function urlFor(string $mediaId, ?string $variant = null): ?string
+    public function urlFor(string $mediaId, ?string $variant = null, bool $absolute = true): ?string
     {
-        return $this->referenceFor($mediaId, $variant)['url'] ?? null;
+        return $this->referenceFor($mediaId, $variant, $absolute)['url'] ?? null;
     }
 
     /**
@@ -55,9 +63,9 @@ class MediaLibrary
      *
      * @return array{url: string, altText: string|null}|null
      */
-    public function referenceFor(string $mediaId, ?string $variant = null): ?array
+    public function referenceFor(string $mediaId, ?string $variant = null, bool $absolute = true): ?array
     {
-        $item = MediaItem::withoutBrandScope()->find($mediaId);
+        $item = $this->item($mediaId);
 
         if ($item === null || $item->access === MediaAccess::Protected) {
             return null;
@@ -70,9 +78,73 @@ class MediaLibrary
         }
 
         return [
-            'url' => $this->deliveryUrl($item, $path, $variant),
+            'url' => $this->deliveryUrl($item, $path, $variant, $absolute),
             'altText' => $item->alt_text,
         ];
+    }
+
+    /**
+     * `referenceFor()` for many items: one query for the ids this request has
+     * not read yet. For a page that loops over pictures (venues, galleries).
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, array{url: string, altText: string|null}|null>
+     */
+    public function referencesFor(array $mediaIds, ?string $variant = null, bool $absolute = true): array
+    {
+        $this->preload($mediaIds);
+        $references = [];
+
+        foreach ($mediaIds as $id) {
+            $references[$id] = $this->referenceFor($id, $variant, $absolute);
+        }
+
+        return $references;
+    }
+
+    /**
+     * Reads the given items in one query and remembers them for the rest of
+     * the request. Unknown ids are remembered as unknown.
+     *
+     * @param  list<string>  $mediaIds
+     */
+    public function preload(array $mediaIds): void
+    {
+        $memo = app(RequestMemo::class);
+        $missing = array_values(array_filter(
+            array_unique($mediaIds),
+            static fn (string $id): bool => ! $memo->has(self::memoKey($id)),
+        ));
+
+        if ($missing === []) {
+            return;
+        }
+
+        $items = MediaItem::withoutBrandScope()->whereKey($missing)->get()->keyBy('id');
+
+        foreach ($missing as $id) {
+            $item = $items->get($id) ?? false;
+            $memo->remember(self::memoKey($id), static fn (): MediaItem|false => $item);
+        }
+    }
+
+    /**
+     * One find per item per request (0.24.2). `MediaItem` forgets its entry
+     * on save and delete, so a change made in this request is seen.
+     */
+    private function item(string $mediaId): ?MediaItem
+    {
+        $item = app(RequestMemo::class)->remember(
+            self::memoKey($mediaId),
+            static fn (): MediaItem|false => MediaItem::withoutBrandScope()->find($mediaId) ?? false,
+        );
+
+        return $item === false ? null : $item;
+    }
+
+    public static function memoKey(string $mediaId): string
+    {
+        return "media-item:{$mediaId}";
     }
 
     /**
@@ -82,19 +154,19 @@ class MediaLibrary
      * @param  list<string>  $mediaIds
      * @return array<string, string|null>
      */
-    public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null): array
+    public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null, bool $absolute = true): array
     {
         if ($mediaIds === []) {
             return [];
         }
 
-        $items = MediaItem::withoutBrandScope()->whereKey($mediaIds)->get()->keyBy('id');
+        $this->preload($mediaIds);
         $urls = [];
 
         foreach ($mediaIds as $id) {
-            $item = $items->get($id);
+            $item = $this->item($id);
             $path = $item === null || $item->access === MediaAccess::Protected || ($only !== null && $item->access !== $only) ? null : $this->pathFor($item, $variant);
-            $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant);
+            $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant, $absolute);
         }
 
         return $urls;
@@ -205,7 +277,7 @@ class MediaLibrary
      * Resolution stays network-free either way — this builds a URL, it never
      * asks the store whether the object is there.
      */
-    private function deliveryUrl(MediaItem $item, string $path, ?string $variant): string
+    private function deliveryUrl(MediaItem $item, string $path, ?string $variant, bool $absolute = true): string
     {
         if ($this->disks->isPublicDirect($item->disk)) {
             return $this->disks->filesystem($item->disk)->url($path);
@@ -214,7 +286,7 @@ class MediaLibrary
         return route('platform.media.show', array_filter([
             'media' => $item->getKey(),
             'variant' => $variant,
-        ]));
+        ]), $absolute);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
@@ -27,14 +28,16 @@ use Konventix\Platform\Authorization\Capability;
  * mirroring an order's one-line-per-item shape.
  *
  * Runs on the brand's own host (the shop, Task 11), so the ordinary
- * brand-scoped query locks the variant — unlike the sweep and the admin
- * console, which escape the scope deliberately (`app-modules-src.md`).
+ * brand-scoped query reads the variant — unlike the sweep and the admin
+ * console, which escape the scope deliberately (`app-modules-src.md`). The
+ * stock itself moves last, by one conditional UPDATE (`AdjustsVariantStockLast`).
  *
  * `$quantity` is a delta for *this call*, not a target total: adding 3 then
  * 2 of the same variant consumes 5 and leaves one line at quantity 5.
  */
 final class AddProductToCart implements AuthorizesRows, AuthorizingAction
 {
+    use AdjustsVariantStockLast;
     use ChecksPayer;
     use LocksTheCartBeforeItsLines;
 
@@ -52,31 +55,26 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
 
     public function handle(Cart $cart, ProductVariant $variant, int $quantity): CartLine
     {
-        return DB::transaction(function () use ($cart, $variant, $quantity): CartLine {
-            $locked = ProductVariant::query()
-                ->with('product')
-                ->whereKey($variant->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+        // Cheap pre-check outside the transaction: a sold-out add takes no
+        // lock and writes nothing. The conditional UPDATE below is the
+        // arbiter; this read only keeps the rush from queueing on the cart.
+        $fresh = ProductVariant::query()
+            ->with('product')
+            ->whereKey($variant->getKey())
+            ->firstOrFail();
 
-            if (! $locked->hasStockFor($quantity)) {
-                throw StockExhaustedException::forVariant($locked);
-            }
+        if (! $fresh->hasStockFor($quantity)) {
+            throw StockExhaustedException::forVariant($fresh);
+        }
 
-            $locked->consumeStock($quantity);
-
-            // The cart row after the variant and before the first
-            // `cart_lines` write (#233): `product_variants`, then `carts`,
-            // then the line. The FK on `cart_lines` used to take the weaker
-            // share lock on this row first and `touchExpiry()` below had to
-            // raise it, which is the escalation two concurrent adds
-            // deadlocked on.
+        return DB::transaction(function () use ($cart, $fresh, $quantity): CartLine {
+            // Global order (#233, 0.24.2): carts, cart_lines, product_variants.
             $this->lockCart($cart->getKey());
 
             $line = CartLine::query()
                 ->where('cart_id', $cart->getKey())
                 ->where('kind', CartLineKind::Product)
-                ->where('ref_id', $locked->getKey())
+                ->where('ref_id', $fresh->getKey())
                 ->first();
 
             if ($line !== null) {
@@ -86,29 +84,33 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
                 $line = new CartLine([
                     'cart_id' => $cart->getKey(),
                     'kind' => CartLineKind::Product,
-                    'ref_id' => $locked->getKey(),
-                    'label' => $locked->label === null
-                        ? $locked->product->name
-                        : "{$locked->product->name} — {$locked->label}",
+                    'ref_id' => $fresh->getKey(),
+                    'label' => $fresh->label === null
+                        ? $fresh->product->name
+                        : "{$fresh->product->name} — {$fresh->label}",
                     'quantity' => $quantity,
-                    'unit_amount_net' => $locked->effectiveUnitAmountNet(),
-                    'tax_class' => $locked->product->tax_class,
+                    'unit_amount_net' => $fresh->effectiveUnitAmountNet(),
+                    'tax_class' => $fresh->product->tax_class,
                     'position' => $cart->lines()->count(),
                 ]);
                 $line->brand_id = $cart->brand_id;
                 $line->save();
             }
 
-            if ($locked->remaining() === 0) {
+            $cart->touchExpiry();
+
+            // Last: the variant row lock lives from here to the commit. A
+            // refusal throws and rolls the line back.
+            $remaining = $this->consumeVariantStockLast($fresh, $quantity);
+
+            if ($remaining === 0) {
                 event(new StockExhausted(
-                    variantId: $locked->getKey(),
-                    productId: $locked->product_id,
-                    brandId: $locked->brand_id,
+                    variantId: $fresh->getKey(),
+                    productId: $fresh->product_id,
+                    brandId: $fresh->brand_id,
                     exhaustedAt: now()->toIso8601String(),
                 ));
             }
-
-            $cart->touchExpiry();
 
             return $line;
         });

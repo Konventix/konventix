@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Offers;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Registration\Data\PublicOfferData;
@@ -48,24 +49,109 @@ final class PublicOffers
     }
 
     /**
+     * How long a cached rendering of these offers stays right: the seconds
+     * to the next sale START or END among them (an announced type goes on
+     * sale, an offered one goes off), capped at `$maxSeconds`, never below 1.
+     * The one sales-boundary TTL for every cached view of offers (0.24.2:
+     * the shop slot, the landing page, the `tickets-for-event` block).
+     *
+     * @param  iterable<RegistrationType>  $types
+     */
+    public static function ttlFor(iterable $types, int $maxSeconds = 600): int
+    {
+        $now = now();
+        $next = null;
+
+        foreach ($types as $type) {
+            foreach ([$type->sales_start, $type->sales_end] as $boundary) {
+                if ($boundary !== null && $boundary->greaterThan($now) && ($next === null || $boundary->lessThan($next))) {
+                    $next = $boundary;
+                }
+            }
+        }
+
+        if ($next === null) {
+            return max(1, $maxSeconds);
+        }
+
+        return (int) max(1, min($maxSeconds, ceil($now->diffInSeconds($next))));
+    }
+
+    /**
      * One event's offers, as the landing page and the block show them.
      *
      * @return list<PublicOfferData>
      */
     public static function forEvent(string $eventId): array
     {
-        /** @var list<RegistrationType> $types */
-        $types = array_values(self::query()->where('event_id', $eventId)->get()->all());
+        return self::dataFor(self::typesFor($eventId));
+    }
 
-        $endPrices = self::endPricesFor($types);
+    /**
+     * The landing page's offers as arrays, cached in the event's scope
+     * (0.24.2): bumped by `InvalidateShopOffers` on a type's write, and held
+     * no longer than the next sale start or end among them
+     * ({@see self::ttlFor()}, at most 60 s) so "announced" and "on sale"
+     * flip on time.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function cachedForEvent(string $brandId, string $eventId): array
+    {
+        /** @var array{ttl: int, offers: list<array<string, mixed>>} $entry */
+        $entry = app(BrandCache::class)->rememberIn(
+            $brandId,
+            'event:'.$eventId,
+            'offers',
+            static function () use ($eventId): array {
+                $types = self::typesFor($eventId);
 
+                // The lifetime travels inside the value: the TTL closure below
+                // receives the computed entry, nothing is captured by reference.
+                return [
+                    'ttl' => self::ttlFor($types, 60),
+                    'offers' => array_map(
+                        static fn (PublicOfferData $offer): array => $offer->toArray(),
+                        self::dataFor($types),
+                    ),
+                ];
+            },
+            static fn (array $entry): int => $entry['ttl'],
+        );
+
+        return $entry['offers'];
+    }
+
+    /**
+     * {@see self::ttlFor()} over an event's current offered types.
+     */
+    public static function ttlForEvent(string $eventId, int $maxSeconds = 600): int
+    {
+        return self::ttlFor(self::typesFor($eventId), $maxSeconds);
+    }
+
+    /**
+     * @return list<RegistrationType>
+     */
+    private static function typesFor(string $eventId): array
+    {
+        /** @var list<RegistrationType> */
+        return array_values(self::query()->where('event_id', $eventId)->get()->all());
+    }
+
+    /**
+     * @param  list<RegistrationType>  $types
+     * @return list<PublicOfferData>
+     */
+    private static function dataFor(array $types): array
+    {
         return array_map(
             fn (RegistrationType $type, ?EndPriceData $endPrice): PublicOfferData => PublicOfferData::ofType(
                 $type,
                 endPrice: $endPrice,
             ),
             $types,
-            $endPrices,
+            self::endPricesFor($types),
         );
     }
 

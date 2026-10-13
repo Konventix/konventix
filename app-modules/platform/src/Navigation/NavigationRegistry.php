@@ -8,9 +8,9 @@ use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleModuleActivation;
-use Laravel\Pennant\Feature;
 
 /**
  * Enforcement point 2 of 4 for per-brand module activation (ADR-0003), and
@@ -80,7 +80,7 @@ class NavigationRegistry
                 ? $item->operatorLevel || app(ConsoleModuleActivation::class)->isActive($item->module)
                 : $flags['module:'.$item->module] ?? $this->gate->isActive($item->module))
             ->filter(fn (NavigationItem $item): bool => $item->feature === null
-                || ($brand !== null && ($flags['feature:'.$item->feature] ?? Feature::for($brand)->active($item->feature))))
+                || ($brand !== null && ($flags['feature:'.$item->feature] ?? app(BrandFeatures::class)->active($brand, $item->feature))))
             // ADR-0080: last, because it is the only filter that may query —
             // everything cheaper has already narrowed the list.
             ->filter(fn (NavigationItem $item): bool => $item->isVisible())
@@ -130,7 +130,7 @@ class NavigationRegistry
             $flags['module:'.$item->module] ??= $this->gate->isActive($item->module);
 
             if ($item->feature !== null) {
-                $flags['feature:'.$item->feature] ??= $brand !== null && Feature::for($brand)->active($item->feature);
+                $flags['feature:'.$item->feature] ??= $brand !== null && app(BrandFeatures::class)->active($brand, $item->feature);
             }
         }
 

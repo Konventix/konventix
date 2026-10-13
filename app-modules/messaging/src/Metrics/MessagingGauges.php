@@ -6,13 +6,15 @@ namespace Konventix\Messaging\Metrics;
 
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
- * Scrape-time gauges (ADR-0059), evaluated outside any brand context.
+ * Snapshot gauges (ADR-0059, 0.24.2 E22), computed by `metrics:snapshot`
+ * outside any brand context.
  *
- * Every brand gets a row on every scrape, zero included — the registry
+ * Every brand gets a row in every snapshot, zero included — the registry
  * only ever *sets* the rows a closure returns, and a row emitted only
  * while something is counted would leave its last value standing after
  * the window rolled over (Commerce's `payments_pending` learned this the
@@ -24,43 +26,46 @@ final class MessagingGauges implements Collector
 {
     public function register(): void
     {
+        $snapshots = app(GaugeSnapshots::class);
+        $snapshots->define('messaging', fn (): array => $this->snapshot());
+
         Prometheus::addGauge('Mail quota used')
             ->name('mail_quota_used')
             ->label('brand')
             ->label('window')
             ->helpText('Mail sent in the current window (hour, day) against the brand\'s quota; brands on the default mailer share one count.')
-            ->value(fn (): array => $this->perBrandAndWindow(
-                fn (array $usage, int $perHour, int $perDay, string $window): int => $usage[$window],
-            ));
+            ->value($snapshots->reader('messaging', 'mail_quota_used'));
 
         Prometheus::addGauge('Mail quota limit')
             ->name('mail_quota_limit')
             ->label('brand')
             ->label('window')
             ->helpText('The brand\'s sending quota for the window (hour, day).')
-            ->value(fn (): array => $this->perBrandAndWindow(
-                fn (array $usage, int $perHour, int $perDay, string $window): int => $window === MailQuota::WINDOW_HOUR ? $perHour : $perDay,
-            ));
+            ->value($snapshots->reader('messaging', 'mail_quota_limit'));
     }
 
     /**
-     * @param  callable(array{hour: int, day: int}, int, int, string): int  $value
-     * @return list<array{int, list<string>}>
+     * Usage is read once per brand and serves both gauges.
+     *
+     * @return array<string, list<array{0: float|int, 1: list<string>}>>
      */
-    private function perBrandAndWindow(callable $value): array
+    private function snapshot(): array
     {
         $quota = app(MailQuota::class);
-        $rows = [];
+        $used = [];
+        $limit = [];
 
         foreach (Brand::query()->orderBy('slug')->get(['id', 'slug']) as $brand) {
             $scope = $quota->scopeFor((string) $brand->getKey());
             $usage = $quota->usage($scope);
 
             foreach ([MailQuota::WINDOW_HOUR, MailQuota::WINDOW_DAY] as $window) {
-                $rows[] = [$value($usage, $scope->perHour, $scope->perDay, $window), [(string) $brand->slug, $window]];
+                $labels = [(string) $brand->slug, $window];
+                $used[] = [$usage[$window], $labels];
+                $limit[] = [$window === MailQuota::WINDOW_HOUR ? $scope->perHour : $scope->perDay, $labels];
             }
         }
 
-        return $rows;
+        return ['mail_quota_used' => $used, 'mail_quota_limit' => $limit];
     }
 }

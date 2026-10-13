@@ -54,6 +54,28 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
         return $this->positionOf($brandId, $ticketId) ?? 1;
     }
 
+    public function snapshot(string $brandId, ?string $ticketId): WaitingRoomSnapshot
+    {
+        $queue = $this->queues[$brandId] ?? [];
+        $position = null;
+
+        if ($ticketId !== null && array_key_exists($ticketId, $queue)) {
+            asort($queue);
+            $rank = array_search($ticketId, array_keys($queue), true);
+            $position = $rank === false ? null : $rank + 1;
+        }
+
+        $ticket = $ticketId === null ? null : ($this->tickets[$brandId][$ticketId] ?? null);
+        $until = $ticket['admittedUntil'] ?? null;
+
+        return new WaitingRoomSnapshot(
+            position: $position,
+            admitted: $until !== null && $until->isFuture(),
+            intendedUrl: $ticket['url'] ?? null,
+            depth: count($this->queues[$brandId] ?? []),
+        );
+    }
+
     public function positionOf(string $brandId, string $ticketId): ?int
     {
         $queue = $this->queues[$brandId] ?? [];

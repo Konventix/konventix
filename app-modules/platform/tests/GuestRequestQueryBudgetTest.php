@@ -82,8 +82,10 @@ it('serves a warm guest home within its query budget', function (): void {
     // it, 2 once the operator's preferences and the shop entry's "any
     // published product?" check (ADR-0080) came from the cache too — the
     // brand by primary key before the controller (spec §4a's target) and
-    // the home page the controller reads. Lower is fine, higher fails.
-    expect(count($warm))->toBeLessThanOrEqual(2, implode("\n", $warm))
+    // the home page the controller reads; 1 once the brand row came from the
+    // cache too (0.24.2 B8) and only the home page read stays. Lower is fine,
+    // higher fails.
+    expect(count($warm))->toBeLessThanOrEqual(1, implode("\n", $warm))
         ->and(count($cold))->toBeGreaterThan(count($warm))
         ->and(implode("\n", $warm))->not->toContain('brand_menu_items')
         ->not->toContain('footer_links')
@@ -95,7 +97,9 @@ it('serves a warm guest home within its query budget', function (): void {
         ->not->toContain('theme_fonts')
         ->not->toContain('brand_storage_settings')
         ->not->toContain('admin_host')
+        ->not->toContain('api_host')
         ->not->toContain('"operators"')
+        ->not->toContain('from "brands"')
         ->not->toContain('"products"');
 });
 
@@ -124,9 +128,17 @@ it('reads each brand-cache version key once per warm request', function (): void
     // before the per-request version memo, 9 of them version keys (one per
     // cached read); with it 11, the global and the brand version once each;
     // 13 with the operator's preferences and the shop's nav visibility
-    // cached too. Lower is fine, higher fails.
+    // cached too; 14 with the brand row and the cached operator row (0.24.2
+    // B8: two more reads, one fewer for the operator's preferences, which now
+    // find the operator relation loaded, and the DB budget above falls by
+    // one); 15 with the cached `api-hosts` set (0.24.2 B13: RestrictApiHost's
+    // per-worker static memo is gone, so the warm request no longer depends on
+    // a wall-clock memo that sometimes cost a third query); 16 with the
+    // footer's block composition read (0.24.2 T18: one read replacing
+    // per-request block rendering). Lower is fine,
+    // higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(13);
+        ->and($cacheReads)->toBeLessThanOrEqual(16);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {

@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Konventix\Compliance\Database\Factories\PolicyFactory;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Concerns\MayBeOperatorWide;
+use Konventix\Compliance\Support\BrandPolicies;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -57,7 +58,7 @@ class Policy extends Model
 
     /**
      * The policy one brand reads under a slug: its own if it has one, else
-     * the operator's.
+     * the operator's — from the cached resolution (`BrandPolicies`).
      *
      * Resolution is structural, not publication-aware, on purpose. A brand
      * that created its own `terms` policy has taken ownership of that text;
@@ -71,9 +72,7 @@ class Policy extends Model
      */
     public static function resolveFor(string $brandId, string $slug): ?self
     {
-        return static::inheritedBy($brandId)
-            ->where('slug', $slug)
-            ->first();
+        return static::resolvedFor($brandId)->first(fn (self $policy): bool => $policy->slug === $slug);
     }
 
     /**
@@ -84,7 +83,27 @@ class Policy extends Model
      */
     public static function resolvedFor(string $brandId): Collection
     {
-        return static::inheritedBy($brandId)->get()->unique('slug')->values();
+        $model = static::query()->getModel();
+
+        return new Collection(array_map(
+            static fn (array $attributes): static => $model->newFromBuilder($attributes),
+            app(BrandPolicies::class)->rows($brandId),
+        ));
+    }
+
+    /**
+     * The rows `resolvedFor()` hydrates, as raw attributes: what
+     * `BrandPolicies` caches (plain arrays, never models).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function resolvedRows(string $brandId): array
+    {
+        return array_values(static::inheritedBy($brandId)
+            ->get()
+            ->unique('slug')
+            ->map(static fn (self $policy): array => $policy->getAttributes())
+            ->all());
     }
 
     /**
@@ -101,6 +120,8 @@ class Policy extends Model
             ->where('policy_id', $this->getKey())
             ->where('state', PolicyVersionState::Published)
             ->where('effective_at', '<=', now())
+            ->orderByDesc('effective_at')
+            ->orderByDesc('id')
             ->first();
     }
 

@@ -177,6 +177,60 @@ class SettlementAccount extends Model
             ->get();
     }
 
+    /**
+     * What a checkout page needs to list an account and nothing more
+     * (0.24.2 A5). Credentials, the provider account id and capabilities are
+     * deliberately absent: these columns are what goes into the shared cache.
+     *
+     * @var list<string>
+     */
+    public const array DISPLAY_COLUMNS = [
+        'id', 'brand_id', 'provider', 'label', 'checkout_label', 'statement_descriptor_suffix',
+        'details', 'connected_at', 'disconnected_at', 'created_at', 'updated_at',
+    ];
+
+    /**
+     * `liveAccountsFor()`'s rows and order, as raw attribute arrays of the
+     * display columns: plain scalars, safe for `BrandCache`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function displayRowsFor(string $brandId): array
+    {
+        $rows = self::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereNull('disconnected_at')
+            ->orderBy('connected_at')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(self::DISPLAY_COLUMNS)
+            ->map(static fn (self $account): array => $account->getAttributes())
+            ->all();
+
+        return array_values($rows);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    public static function fromDisplayRow(array $row): self
+    {
+        return (new self)->newFromBuilder($row);
+    }
+
+    /**
+     * The one live account with this id, fresh and complete: what a write
+     * path hands to an adapter. Never from the cache.
+     */
+    public static function liveAccountFor(string $brandId, string $id): ?static
+    {
+        return self::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereKey($id)
+            ->whereNull('disconnected_at')
+            ->first();
+    }
+
     public function isLive(): bool
     {
         return $this->disconnected_at === null;

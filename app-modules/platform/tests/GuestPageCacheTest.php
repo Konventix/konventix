@@ -107,7 +107,7 @@ it('serves the second guest request from the cache with a fresh nonce, correlati
         ->and($second->headers->get('X-Content-Type-Options'))->toBe('nosniff');
 });
 
-it('answers a hit before any session starts, with no query beyond resolving the brand', function (): void {
+it('answers a hit before any session starts, with no query at all', function (): void {
     $this->withBrand();
     ContentEntry::factory()->published()->create();
 
@@ -124,10 +124,9 @@ it('answers a hit before any session starts, with no query beyond resolving the 
     $hit->assertHeader('X-Page-Cache', 'hit');
     $queries = array_map(fn (array $query): string => $query['query'], DB::getQueryLog());
 
-    // ResolveBrand's own read of the brand by primary key (its host map is
-    // in the brand cache); nothing behind it ran — no session, no content.
-    expect($queries)->toHaveCount(1)
-        ->and($queries[0])->toContain('"brands"')
+    // The host map and the brand row both come from the brand cache
+    // (0.24.2 B8): no brand row, no session, no content.
+    expect($queries)->toBe([])
         ->and(request()->hasSession())->toBeFalse();
 });
 
@@ -703,7 +702,7 @@ it('does nothing when disabled', function (): void {
     $this->get('/news')->assertOk()->assertHeaderMissing('X-Page-Cache');
 });
 
-it('opts in the public pages and none of the forms, the shop, the cart or the account', function (): void {
+it('opts in the public pages and the shop, and none of the forms, the cart or the account', function (): void {
     $optedIn = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route): bool => in_array('guest-page-cache', array_map(
             fn (string $middleware): string => Str::before($middleware, ':'),
@@ -716,6 +715,8 @@ it('opts in the public pages and none of the forms, the shop, the cart or the ac
 
     expect($optedIn)->toBe([
         'agenda.programme',
+        'commerce.shop.index',
+        'commerce.shop.show',
         'community.profile.show',
         'competition.event.tournaments',
         'competition.match.page',

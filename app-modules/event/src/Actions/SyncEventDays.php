@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
+use Konventix\Platform\Caching\BrandCache;
 
 /**
  * Replaces an event's day set (decision log Round 6, D-ADM-04). Days are
@@ -38,6 +39,10 @@ final class SyncEventDays
 
             $keptDates = $byDate->pluck('date')->all();
             $this->daysOf($event)->whereNotIn('date', $keptDates)->delete();
+
+            // The wholesale delete fires no model event: removing the only
+            // day must still move the landing page's cached event parts.
+            app(BrandCache::class)->bumpScopeAfterCommit((string) $event->brand_id, 'event:'.$event->id);
 
             // Phase 1: move surviving rows out of the unique(sequence) range.
             $this->daysOf($event)->update(['sequence' => DB::raw('sequence + 10000')]);

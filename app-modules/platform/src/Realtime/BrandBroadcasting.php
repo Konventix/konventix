@@ -7,7 +7,9 @@ namespace Konventix\Platform\Realtime;
 use Illuminate\Broadcasting\Broadcasters\PusherBroadcaster;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Contracts\Config\Repository;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Brand;
+use Pusher\Pusher;
 
 /**
  * Points outbound broadcasting at the current brand's Reverb application
@@ -29,35 +31,27 @@ class BrandBroadcasting
 
     /**
      * Sign broadcasts with the brand's Reverb app credentials.
+     *
+     * Key and app id are applied eagerly; the secret is not read here. Under
+     * Octane config is reset to the boot values for every request, so any
+     * "already applied" shortcut never fires and an eager read would cost one
+     * `brands` query per request. The driver instead gets a Pusher client that
+     * fetches the secret on first use (`LazySecretPusher`): broadcasting auth,
+     * an immediate broadcast or a queued one. Requests that sign nothing never
+     * touch the column.
      */
     public function useBrand(Brand $brand): void
     {
-        if ($brand->reverb_app_key === null || $brand->reverb_app_secret === null) {
+        if ($brand->reverb_app_key === null) {
             return;
         }
 
-        $this->apply([
-            'key' => $brand->reverb_app_key,
-            'secret' => $brand->reverb_app_secret,
-            'app_id' => $brand->id,
-        ]);
-    }
-
-    /**
-     * @param  array<string, string>  $credentials
-     */
-    private function apply(array $credentials): void
-    {
         $connection = (array) $this->config->get('broadcasting.connections.reverb', []);
-
-        if (
-            ($connection['key'] ?? null) === $credentials['key']
-            && ($connection['app_id'] ?? null) === $credentials['app_id']
-        ) {
-            return;
-        }
-
-        $merged = [...$connection, ...$credentials];
+        $merged = [
+            ...$connection,
+            'key' => $brand->reverb_app_key,
+            'app_id' => (string) $brand->getKey(),
+        ];
 
         $this->config->set('broadcasting.connections.reverb', $merged);
 
@@ -71,8 +65,44 @@ class BrandBroadcasting
         // the registered channels are untouched.
         $broadcaster = $this->broadcastManager->driver('reverb');
 
-        if ($broadcaster instanceof PusherBroadcaster) {
-            $broadcaster->setPusher($this->broadcastManager->pusher($merged));
+        if (! $broadcaster instanceof PusherBroadcaster) {
+            return;
         }
+
+        $broadcaster->setPusher(new LazySecretPusher(
+            (string) $brand->reverb_app_key,
+            (string) $brand->getKey(),
+            (array) ($merged['options'] ?? []),
+            function () use ($brand, $merged): ?Pusher {
+                $secret = $this->secretOf($brand);
+
+                if ($secret === null) {
+                    return null;
+                }
+
+                return $this->broadcastManager->pusher([...$merged, 'secret' => $secret]);
+            },
+        ));
+    }
+
+    /**
+     * The secret is never part of the cached brand row (`CachedRows`, spec
+     * principle 6): a brand read from the database carries it, a brand
+     * rehydrated from the cache does not, and then this one column is read
+     * from the database on first use, memoised for the request only.
+     */
+    private function secretOf(Brand $brand): ?string
+    {
+        if (array_key_exists('reverb_app_secret', $brand->getAttributes())) {
+            return $brand->reverb_app_secret;
+        }
+
+        $id = (string) $brand->getKey();
+
+        /** @var string|null */
+        return app(RequestMemo::class)->remember(
+            "brand-secret:{$id}",
+            static fn (): ?string => Brand::query()->whereKey($id)->value('reverb_app_secret'),
+        );
     }
 }

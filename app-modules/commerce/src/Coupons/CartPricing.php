@@ -58,14 +58,18 @@ final class CartPricing
         private readonly ActionDispatcher $dispatcher,
     ) {}
 
-    public function price(Cart $cart, ?string $billingVatId = null, ?string $billingCountryCode = null): PricedCart
+    /**
+     * @param  Collection<int, CartLine>|null  $liveLines  the cart's live lines when the caller has them (A6)
+     * @param  Collection<string, ProductVariant>|null  $variants  the product lines' variants keyed by id; with `product` loaded they spare the variant and product reads
+     */
+    public function price(Cart $cart, ?string $billingVatId = null, ?string $billingCountryCode = null, ?Collection $liveLines = null, ?Collection $variants = null): PricedCart
     {
         $brandId = (string) $cart->brand_id;
         $smallBusiness = $this->operatorSettings->sellerForBrand($brandId)->smallBusinessScheme;
         $treatment = GermanVat::treatmentFor($smallBusiness, $billingVatId, $billingCountryCode);
 
-        $cartLines = $cart->lines()->get()->values();
-        $lines = $this->pricedLines($brandId, $cartLines, $treatment);
+        $cartLines = ($liveLines ?? $cart->lines()->get())->values();
+        $lines = $this->pricedLines($brandId, $cartLines, $treatment, $variants);
 
         $list = $this->taxCalculator->calculate($this->calculatorLines($cartLines, null), $smallBusiness, $billingVatId, $billingCountryCode);
 
@@ -112,24 +116,16 @@ final class CartPricing
 
     /**
      * @param  Collection<int, CartLine>  $cartLines
+     * @param  Collection<string, ProductVariant>|null  $suppliedVariants
      * @return list<PricedLine>
      */
-    private function pricedLines(string $brandId, Collection $cartLines, TaxTreatment $treatment): array
+    private function pricedLines(string $brandId, Collection $cartLines, TaxTreatment $treatment, ?Collection $suppliedVariants = null): array
     {
-        $variantIds = array_values($cartLines
-            ->where('kind', CartLineKind::Product)
-            ->map(static fn (CartLine $line): string => (string) $line->ref_id)
-            ->all());
+        $variants = $suppliedVariants ?? $this->variantsFor($brandId, $cartLines);
 
-        $variants = $variantIds === []
-            ? new Collection
-            : ProductVariant::withoutBrandScope()->forBrand($brandId)->whereKey($variantIds)->get()->keyBy('id');
-
-        $productIds = array_values(array_unique($variants->map(static fn (ProductVariant $variant): string => (string) $variant->product_id)->all()));
-
-        $products = $productIds === []
-            ? new Collection
-            : Product::withoutBrandScope()->forBrand($brandId)->whereKey($productIds)->get()->keyBy('id');
+        // Supplied variants that carry their product spare the second read;
+        // a bare variant (no `product` loaded) falls back to the query.
+        $products = $this->loadedProducts($variants) ?? $this->productsFor($brandId, $variants);
 
         return array_values($cartLines->map(fn (CartLine $line): PricedLine => new PricedLine(
             key: (string) $line->getKey(),
@@ -142,6 +138,59 @@ final class CartPricing
                 ? $this->productSubject($line, $variants, $products)
                 : $this->registrationSubject($line),
         ))->all());
+    }
+
+    /**
+     * @param  Collection<int, CartLine>  $cartLines
+     * @return Collection<string, ProductVariant>
+     */
+    private function variantsFor(string $brandId, Collection $cartLines): Collection
+    {
+        $variantIds = array_values($cartLines
+            ->where('kind', CartLineKind::Product)
+            ->map(static fn (CartLine $line): string => (string) $line->ref_id)
+            ->all());
+
+        return $variantIds === []
+            ? new Collection
+            : ProductVariant::withoutBrandScope()->forBrand($brandId)->whereKey($variantIds)->get()->keyBy('id');
+    }
+
+    /**
+     * The products the variants already carry, or null when any variant
+     * comes without its `product` (the caller then reads them).
+     *
+     * @param  Collection<string, ProductVariant>  $variants
+     * @return Collection<string, Product>|null
+     */
+    private function loadedProducts(Collection $variants): ?Collection
+    {
+        $products = new Collection;
+
+        foreach ($variants as $variant) {
+            if (! $variant->relationLoaded('product')) {
+                return null;
+            }
+
+            if ($variant->product !== null) {
+                $products->put((string) $variant->product->getKey(), $variant->product);
+            }
+        }
+
+        return $products;
+    }
+
+    /**
+     * @param  Collection<string, ProductVariant>  $variants
+     * @return Collection<string, Product>
+     */
+    private function productsFor(string $brandId, Collection $variants): Collection
+    {
+        $productIds = array_values(array_unique($variants->map(static fn (ProductVariant $variant): string => (string) $variant->product_id)->all()));
+
+        return $productIds === []
+            ? new Collection
+            : Product::withoutBrandScope()->forBrand($brandId)->whereKey($productIds)->get()->keyBy('id');
     }
 
     /**

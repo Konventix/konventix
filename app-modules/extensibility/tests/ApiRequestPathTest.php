@@ -115,15 +115,13 @@ it('keeps /up answering when the API host set cannot be loaded', function (): vo
     $this->get('http://localhost/up')->assertOk();
 });
 
-it('picks up a newly set api_host once the memo is flushed or expires', function (): void {
+it('picks up a newly set api_host on the next request, without waiting for a memo', function (): void {
     $operator = instanceOperator();
     $operator->forceFill(['api_host' => null])->save();
     $this->get('https://later.api.test/up')->assertOk();
 
     $operator->forceFill(['api_host' => 'later.api.test'])->save();
-    $this->get('https://later.api.test/up')->assertOk();
 
-    $this->travelTo(now()->addSeconds(11));
     $this->get('https://later.api.test/up')->assertNotFound();
 });
 

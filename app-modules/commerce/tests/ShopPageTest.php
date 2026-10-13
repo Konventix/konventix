@@ -17,6 +17,12 @@ use Konventix\Platform\Models\Operator;
  * Helper names prefixed `shop*` — Pest helpers are process-global
  * (.ai/rules/tests.md).
  */
+beforeEach(function (): void {
+    // Several tests here mutate stock between two GETs; the page cache is
+    // covered by ShopCacheTest.
+    config(['platform.page_cache.enabled' => false]);
+});
+
 function shopLandingSlot(AssertableInertia $page): ?array
 {
     return collect($page->toArray()['props']['slots'])

@@ -18,6 +18,7 @@ use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Commerce\Cart\InvalidateShopCatalogue;
 use Konventix\Commerce\Cart\InvalidateShopVisibility;
 use Konventix\Commerce\Console\BackfillOrderEvents;
 use Konventix\Commerce\Console\BrandsWithoutPayment;
@@ -94,11 +95,13 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
+use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
@@ -108,6 +111,7 @@ use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\PspTimeouts;
+use Konventix\Commerce\Settlement\SettlementAccountSnapshots;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -136,6 +140,7 @@ use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
@@ -371,6 +376,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // a product's publish-state change bumps the brand.
         Product::observe(InvalidateShopVisibility::class);
 
+        // The shop's product DTOs and slug map (0.24.2 A2), in the `shop` scope.
+        Product::observe(InvalidateShopCatalogue::class);
+        ProductVariant::observe(InvalidateShopCatalogue::class);
+
+        // Offerable settlement accounts per brand (0.24.2 A5), scope `settlement`.
+        SettlementAccount::observe(InvalidateSettlementSnapshots::class);
+
         Event::listen(RegistrationSettlementRequested::class, CreateOrderOnSettlementRequested::class);
 
         // D-REG-15: a confirmed registration bought fewer units, so the
@@ -477,6 +489,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $this->app->tag([CommerceImportSummary::class], 'konventix.import-summary');
 
+        // The cart badge count is memoised per request object (0.24.2 B10).
+        $this->app->scoped(CartSummary::class);
+
         $this->app->singleton(SettlementAdapterRegistry::class, function (): SettlementAdapterRegistry {
             $registry = new SettlementAdapterRegistry;
 
@@ -546,6 +561,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // requests, so a key rotated in the console is live for the next one —
         // see the class's own doc.
         $this->app->scoped(StripeCredentials::class);
+        $this->app->scoped(SettlementAccountSnapshots::class);
 
         // The one place the Stripe key is resolved (ADR-0058 point 2):
         // `StripeCredentials` answers row-before-environment, and every
@@ -695,7 +711,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // `withoutOverlapping()` (Task 9 review minor): a rush that
             // makes one run take longer than fifteen minutes must not stack
             // a second run on top of it.
-            $schedule->command('commerce:expire-carts')->everyFifteenMinutes()->withoutOverlapping();
+            // Offset from the other sweeps and from the minute and five-minute jobs (E23).
+            $schedule->command('commerce:expire-carts')->cron('3,18,33,48 * * * *')->withoutOverlapping();
 
             // The same question for an order that never had a cart (#131):
             // a direct registration order placed straight from the
@@ -703,7 +720,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // it, so an unpaid `instant` registration held its quota
             // forever. Same cadence and same window as the sweep above,
             // because it is the same deadline seen from the other side.
-            $schedule->command('commerce:expire-registration-orders')->everyFifteenMinutes()->withoutOverlapping();
+            // Offset from the other sweeps and from the minute and five-minute jobs (E23).
+            $schedule->command('commerce:expire-registration-orders')->cron('8,23,38,53 * * * *')->withoutOverlapping();
 
             // The waiting room's own heartbeat (ADR-0047 point 5, Task 13):
             // every minute, stagger up to twelve admission batches per busy
@@ -1745,50 +1763,64 @@ class CommerceServiceProvider extends ModuleServiceProvider
             module: 'commerce',
             component: 'commerce/ShopLandingCard',
             props: static function (array $context): array {
-                $products = Product::query()
-                    ->published()
-                    ->where('event_id', $context['eventId'])
-                    ->with('variants')
-                    ->orderBy('name')
-                    ->get();
+                // Cached in the brand's `shop` scope for thirty seconds: the
+                // sold-out flag is volatile, so a sale never bumps and the
+                // short TTL carries it; product and variant writes bump
+                // `shop` (`InvalidateShopCatalogue`). Nothing in it depends
+                // on the viewer.
+                return app(BrandCache::class)->rememberIn(
+                    (string) app(BrandContext::class)->id(),
+                    'shop',
+                    'landing-card:'.$context['eventId'],
+                    static function () use ($context): array {
+                        $products = Product::query()
+                            ->published()
+                            ->where('event_id', $context['eventId'])
+                            ->with('variants')
+                            ->orderBy('name')
+                            ->get();
 
-                $media = app(MediaLibrary::class);
-                $taxCalculator = app(TaxCalculator::class);
+                        $media = app(MediaLibrary::class);
+                        $imageUrls = $media->urlsFor(array_values(array_map(strval(...), $products->pluck('image_media_id')->filter()->unique()->all())), absolute: false);
+                        $taxCalculator = app(TaxCalculator::class);
 
-                // The PAngV end price is the server's to compute (#3), and
-                // the §19 election that decides it belongs to the brand's
-                // operator. Resolved once off the first product rather than
-                // per product: every row here is this brand's.
-                $first = $products->first();
-                $smallBusinessScheme = $first === null
-                    ? false
-                    : app(OperatorSettings::class)->sellerForBrand($first->brand_id)->smallBusinessScheme;
+                        // The PAngV end price is the server's to compute (#3), and
+                        // the §19 election that decides it belongs to the brand's
+                        // operator. Resolved once off the first product rather than
+                        // per product: every row here is this brand's.
+                        $first = $products->first();
+                        $smallBusinessScheme = $first === null
+                            ? false
+                            : app(OperatorSettings::class)->sellerForBrand($first->brand_id)->smallBusinessScheme;
 
-                return [
-                    // Whether the amounts below carry any VAT at all
-                    // (branch review NEW-4) now travels on each priced
-                    // product, as the treatment the calculation resolved
-                    // (`ShopProductData::$smallBusinessScheme`, #244) — the
-                    // election below only feeds that calculation, so the
-                    // card and `/shop` cannot label the same product
-                    // differently.
-                    //
-                    // In which currency (#234): the brand's own, read
-                    // off the same row, so no public card hardcodes a
-                    // symbol. Empty where there is nothing to price — the
-                    // card renders nothing at all then.
-                    'currency' => $first === null
-                        ? ''
-                        : app(OperatorSettings::class)->currencyForBrand($first->brand_id),
-                    'products' => $products
-                        ->map(fn (Product $product): array => ShopProductData::ofModel(
-                            $product,
-                            $product->image_media_id === null ? null : $media->urlFor($product->image_media_id),
-                            $taxCalculator,
-                            $smallBusinessScheme,
-                        )->toArray())
-                        ->all(),
-                ];
+                        return [
+                            // Whether the amounts below carry any VAT at all
+                            // (branch review NEW-4) now travels on each priced
+                            // product, as the treatment the calculation resolved
+                            // (`ShopProductData::$smallBusinessScheme`, #244) — the
+                            // election below only feeds that calculation, so the
+                            // card and `/shop` cannot label the same product
+                            // differently.
+                            //
+                            // In which currency (#234): the brand's own, read
+                            // off the same row, so no public card hardcodes a
+                            // symbol. Empty where there is nothing to price — the
+                            // card renders nothing at all then.
+                            'currency' => $first === null
+                                ? ''
+                                : app(OperatorSettings::class)->currencyForBrand($first->brand_id),
+                            'products' => $products
+                                ->map(fn (Product $product): array => ShopProductData::ofModel(
+                                    $product,
+                                    $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
+                                    $taxCalculator,
+                                    $smallBusinessScheme,
+                                )->toArray())
+                                ->all(),
+                        ];
+                    },
+                    30,
+                );
             },
             order: 20,
         );

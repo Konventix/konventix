@@ -6,6 +6,7 @@ namespace Konventix\Extensibility\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Operator;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -15,34 +16,32 @@ use Throwable;
  * the entrance API and web pages all 404 there. Global, so it runs before
  * route matching and covers unmatched paths too.
  *
- * It must never make /up depend on Postgres (image smoke job runs without a
- * database; liveness probes use /up). So the set of API hosts is a per-worker
- * memo with a 10 s TTL (one query per worker per 10 s, not request data, so
- * Octane-safe), and a failure to load it FAILS OPEN: the request passes
- * unchanged. A removed or added api_host takes effect within 10 s.
+ * It must never make /up depend on Postgres or Valkey (the image smoke job
+ * runs with neither; liveness probes use /up). The set of API hosts is cached
+ * under `BrandCache`'s global version (0.24.2 B13): a change of an operator's
+ * `api_host` bumps it (`InvalidateBrandCache`), so it takes effect on the next
+ * request. `BrandCache` fails open when the instance is unreachable, and any
+ * failure to load the set (the database included) FAILS OPEN too: the request
+ * passes unchanged. `/up` addressed by bare IP (kubelet probes) never reads the
+ * set at all, so a hanging Valkey cannot stall a probe.
  */
 final class RestrictApiHost
 {
-    private const int TTL_SECONDS = 10;
-
-    /** @var list<string>|null */
-    private static ?array $hosts = null;
-
-    private static int $loadedAt = 0;
+    private const int TTL_SECONDS = 600;
 
     /** Test seam: replaces the database lookup. */
     private static ?Closure $loader = null;
 
     public static function flush(?Closure $loader = null): void
     {
-        self::$hosts = null;
-        self::$loadedAt = 0;
         self::$loader = $loader;
+
+        app(BrandCache::class)->bumpGlobal();
     }
 
     /**
-     * Whether $host is an operator's API host, from the same memo; false when
-     * the set cannot be loaded (fail open, like the middleware itself).
+     * Whether $host is an operator's API host, from the same cached set;
+     * false when the set cannot be loaded (fail open, like the middleware).
      */
     public static function isApiHost(string $host): bool
     {
@@ -55,7 +54,7 @@ final class RestrictApiHost
     {
         $path = $request->path();
 
-        if ($path !== 'v1' && ! str_starts_with($path, 'v1/')) {
+        if ($path !== 'v1' && ! str_starts_with($path, 'v1/') && ! self::isProbeRequest($request, $path)) {
             abort_if(self::isApiHost($request->getHost()), 404);
         }
 
@@ -63,16 +62,22 @@ final class RestrictApiHost
     }
 
     /**
+     * A kubelet probe addresses the pod by IP, and an API host is a DNS name:
+     * `/up` on a bare IP can never be the API host, so it skips the set (and
+     * with it the Valkey read, whose connect and read timeouts, with retries,
+     * can exceed the 5 s probe timeout when Valkey hangs rather than refuses).
+     */
+    private static function isProbeRequest(Request $request, string $path): bool
+    {
+        return $path === 'up'
+            && filter_var(trim($request->getHost(), '[]'), FILTER_VALIDATE_IP) !== false;
+    }
+
+    /**
      * @return list<string>|null null when the set cannot be loaded (fail open)
      */
     private function apiHosts(): ?array
     {
-        $now = now()->getTimestamp();
-
-        if (self::$hosts !== null && $now - self::$loadedAt < self::TTL_SECONDS) {
-            return self::$hosts;
-        }
-
         try {
             $loader = self::$loader ?? static fn (): array => Operator::query()
                 ->whereNotNull('api_host')
@@ -80,15 +85,16 @@ final class RestrictApiHost
                 ->map(strval(...))
                 ->all();
 
-            /** @var list<string> $hosts */
-            $hosts = array_values($loader());
+            /** @var array{hosts: list<string>} $cached */
+            $cached = app(BrandCache::class)->rememberGlobal(
+                'api-hosts',
+                static fn (): array => ['hosts' => array_values($loader())],
+                self::TTL_SECONDS,
+            );
+
+            return $cached['hosts'];
         } catch (Throwable) {
             return null;
         }
-
-        self::$hosts = $hosts;
-        self::$loadedAt = $now;
-
-        return $hosts;
     }
 }

@@ -8,11 +8,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Agenda\Data\ProgrammeDayData;
 use Konventix\Agenda\Models\EventSummary;
 use Konventix\Agenda\Programme\ProgrammeBuilder;
 use Konventix\Agenda\Queries\ProgrammeEventsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Caching\BrandCache;
 
 /**
  * The public programme (design §6): one grid per event day, a day
@@ -71,14 +73,25 @@ final class ProgrammeController
             ],
             // Days with no items at all are not in here — `ProgrammeBuilder`
             // omits them rather than offering the switcher an empty grid.
-            'days' => $builder->forEvent(
-                eventId: $summary->event_id,
-                brandId: $summary->brand_id,
-                days: $summary->programmeDays(),
-                timezone: $timezone,
-                // A selected competition's block links to its page under
-                // this event's slug (§4.5).
-                eventSlug: $slug,
+            // Cached per event and locale (0.24.2), bumped by `Programme\InvalidateProgramme`;
+            // the 60 s TTL also covers the competition blocks' live-ish start.
+            'days' => app(BrandCache::class)->rememberIn(
+                $summary->brand_id,
+                'programme:'.$summary->event_id,
+                'days:'.app()->getLocale().':'.$slug,
+                static fn (): array => json_decode((string) json_encode(array_map(
+                    static fn (ProgrammeDayData $day): array => $day->toArray(),
+                    $builder->forEvent(
+                        eventId: $summary->event_id,
+                        brandId: $summary->brand_id,
+                        days: $summary->programmeDays(),
+                        timezone: $timezone,
+                        // A selected competition's block links to its page under
+                        // this event's slug (§4.5).
+                        eventSlug: $slug,
+                    ),
+                ), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR),
+                60,
             ),
         ]);
     }

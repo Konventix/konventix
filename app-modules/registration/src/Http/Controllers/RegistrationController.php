@@ -43,7 +43,7 @@ final class RegistrationController
         $this->guardReachable($event_ulid, $type, $invite);
 
         return Inertia::render('registration/Register', [
-            ...RegistrationFormData::fromModel($type)->toArray(),
+            ...RegistrationFormData::pageProps($type),
             'inviteToken' => $invite,
             // ADR-0066 §6.2, §7.1: this page's own extension point. The
             // slot is declared here — a page owns the places other modules

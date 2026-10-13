@@ -7,7 +7,7 @@ namespace Konventix\Platform\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Konventix\Platform\Brands\BrandContext;
-use Laravel\Pennant\Feature;
+use Konventix\Platform\Modules\BrandFeatures;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -27,7 +27,7 @@ class EnsureFeatureIsActive
     {
         $brand = $this->context->current();
 
-        abort_unless($brand !== null && Feature::for($brand)->active($feature), 404);
+        abort_unless($brand !== null && app(BrandFeatures::class)->active($brand, $feature), 404);
 
         return $next($request);
     }

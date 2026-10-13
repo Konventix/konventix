@@ -178,7 +178,8 @@ it('leaves a bound text out of the login and route gates, and an unbound one in'
         ->and($outstanding->forSubject($user->getKey()))->toHaveCount(0);
 
     // No special case for `terms`: unbound, it is asked at signup again.
-    $bound->policy->bindings()->delete();
+    // Per model: the cache is invalidated by Eloquent events (0.24.2 B9).
+    $bound->policy->bindings()->get()->each->delete();
 
     expect($outstanding->subjectHasOutstanding($user->getKey()))->toBeTrue()
         ->and($outstanding->subjectHasOutstandingContract($user->getKey()))->toBeTrue()

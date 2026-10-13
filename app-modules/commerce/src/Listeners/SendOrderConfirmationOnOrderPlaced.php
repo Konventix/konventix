@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Coupons\LineDiscounts;
@@ -17,11 +19,13 @@ use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Messaging\Actions\MessageAlreadyLogged;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
+use Throwable;
 
 /**
  * ADR-0048 point 3: the module that owns an event owns its mail — a cart
@@ -41,9 +45,22 @@ use RuntimeException;
  * resolvable address in the recipient read model) is caught the same way
  * `PromoteFromWaitlist::notify()` catches one — the order stands either
  * way.
+ *
+ * Queued after commit (0.24.2 A4b): the checkout request no longer waits for
+ * the order-confirmation log row; the order, the stock and the checked-out
+ * cart are committed when the worker reads them.
  */
-final class SendOrderConfirmationOnOrderPlaced
+final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
 {
+    use InteractsWithQueue;
+
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
     public function __construct(
         private readonly SendMessage $sendMessage,
         private readonly PayerUrls $payerUrls,
@@ -93,8 +110,24 @@ final class SendOrderConfirmationOnOrderPlaced
         }
     }
 
+    public function failed(OrderPlaced $event, Throwable $exception): void
+    {
+        Log::error('commerce.order-confirmation mail lost after its retries.', [
+            'order_id' => $event->orderId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
+    }
+
     private function send(OrderPlaced $event, Order $order): void
     {
+        // A retry after a throw past SendMessage's log row must not send twice.
+        $correlationKey = "order:{$event->orderId}:confirmation";
+
+        if (app(MessageAlreadyLogged::class)->handle($event->brandId, $correlationKey, 'commerce.order-confirmation')) {
+            return;
+        }
+
         // #131, whole-branch review finding 2: one answer for "how long is
         // this payable", shared with the pay pages, the payment-failed mail
         // and the sweep that acts on it — a cart order's checked-out cart
@@ -145,6 +178,7 @@ final class SendOrderConfirmationOnOrderPlaced
                 ),
             ),
             brandId: $event->brandId,
+            correlationKey: $correlationKey,
         ));
     }
 

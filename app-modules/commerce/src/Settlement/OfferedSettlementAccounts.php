@@ -33,7 +33,7 @@ final class OfferedSettlementAccounts
 {
     private const string SETTLES_CART = 'cart';
 
-    public function __construct(private readonly SettlementAdapterRegistry $registry) {}
+    public function __construct(private readonly SettlementAdapterRegistry $registry, private readonly SettlementAccountSnapshots $snapshots) {}
 
     public function isPayerSelectable(SettlementAccount $account): bool
     {
@@ -54,6 +54,30 @@ final class OfferedSettlementAccounts
         return SettlementAccount::liveAccountsFor($brandId)
             ->filter(fn (SettlementAccount $account): bool => $this->isPayerSelectable($account))
             ->values();
+    }
+
+    /**
+     * `forBrand()` for pages that only list and compare accounts, from the
+     * cache. The accounts carry no credentials: never hand one to an adapter
+     * (`PlaceOrderFromCart` reloads the chosen row).
+     * `isPayerSelectable()`, and so `isOffered()`, runs now, not at cache time.
+     *
+     * @return Collection<int, SettlementAccount>
+     */
+    public function displayForBrand(string $brandId): Collection
+    {
+        return $this->snapshots->liveFor($brandId)
+            ->filter(fn (SettlementAccount $account): bool => $this->isPayerSelectable($account))
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, CartLine>|null  $liveLines  the cart's lines when the caller has them
+     * @return Collection<int, SettlementAccount>
+     */
+    public function displayForCart(Cart $cart, ?Collection $liveLines = null): Collection
+    {
+        return $this->withoutOnSiteIf($this->cartIsProductsOnly($cart, $liveLines), $this->displayForBrand($cart->brand_id));
     }
 
     /**
@@ -90,13 +114,25 @@ final class OfferedSettlementAccounts
             ->values();
     }
 
-    public function fitsCart(SettlementAccount $account, Cart $cart): bool
+    /**
+     * @param  Collection<int, CartLine>|null  $liveLines
+     */
+    public function fitsCart(SettlementAccount $account, Cart $cart, ?Collection $liveLines = null): bool
     {
-        return $account->provider !== SettlementAccount::PROVIDER_ON_SITE || ! $this->cartIsProductsOnly($cart);
+        return $account->provider !== SettlementAccount::PROVIDER_ON_SITE || ! $this->cartIsProductsOnly($cart, $liveLines);
     }
 
-    private function cartIsProductsOnly(Cart $cart): bool
+    /**
+     * @param  Collection<int, CartLine>|null  $liveLines
+     */
+    private function cartIsProductsOnly(Cart $cart, ?Collection $liveLines = null): bool
     {
+        if ($liveLines !== null) {
+            $live = $liveLines->whereNull('removed_at');
+
+            return $live->isNotEmpty() && $live->every(static fn (CartLine $line): bool => $line->kind === CartLineKind::Product);
+        }
+
         $live = CartLine::withoutBrandScope()->where('cart_id', $cart->getKey())->whereNull('removed_at');
 
         return (clone $live)->exists()

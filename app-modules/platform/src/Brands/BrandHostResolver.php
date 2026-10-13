@@ -6,6 +6,7 @@ namespace Konventix\Platform\Brands;
 
 use Closure;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\CachedRows;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -16,8 +17,8 @@ use Konventix\Platform\Models\Operator;
  * the router before `ResolveBrand` gets a chance to run (#338, #325).
  *
  * Which id a host belongs to is cached under `BrandCache`'s global version
- * (0.24.0 §4a), so a warm request pays one primary-key read for the model
- * and nothing for the miss on the other side. A brand-domain, brand or
+ * (0.24.0 §4a), so a warm request pays no database read: the model rows
+ * come from `CachedRows` too. A brand-domain, brand or
  * operator `admin_host` write bumps that version (`InvalidateBrandCache`).
  * The cached value is `['id' => ?string]` — never the model, and never a
  * bare `null`, which the cache would not keep.
@@ -34,13 +35,16 @@ final class BrandHostResolver
 
     private const int HIT_TTL_SECONDS = 600;
 
-    public function __construct(private readonly BrandCache $cache) {}
+    public function __construct(
+        private readonly BrandCache $cache,
+        private readonly CachedRows $rows,
+    ) {}
 
     public function operatorForHost(string $host): ?Operator
     {
         $id = $this->idFor("host:operator:{$host}", fn (): ?string => Operator::query()->where('admin_host', $host)->value('id'));
 
-        return $id === null ? null : Operator::query()->find($id);
+        return $id === null ? null : $this->rows->operator($id);
     }
 
     public function operatorForApiHost(string $host): ?Operator
@@ -54,7 +58,7 @@ final class BrandHostResolver
             ->whereHas('domains', fn ($query) => $query->where('host', $host))
             ->value('id'));
 
-        return $id === null ? null : Brand::query()->find($id);
+        return $id === null ? null : $this->rows->brand($id);
     }
 
     /**

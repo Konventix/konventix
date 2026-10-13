@@ -9,6 +9,7 @@ use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Events\RegistrationTypeEntryConditionsChanged;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\RegistrationFormCache;
 
 /**
  * Which declarations a type demands, and in which order (ADR-0066,
@@ -72,6 +73,9 @@ trait SyncsTypeEntryConditions
         if ($current === $ids) {
             return;
         }
+
+        // sync() fires no model event: the form cache is moved by hand.
+        RegistrationFormCache::forgetEvent((string) $type->brand_id, (string) $type->event_id);
 
         $type->unsetRelation('entryConditions');
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Konventix\Community\Broadcasting\RoomChannel;
@@ -141,4 +142,81 @@ it('keeps signing brand-host subscriptions with the brand\'s own app', function 
         'channel_name' => 'private-'.BoardChannel::nameFor((string) Str::ulid()),
         'socket_id' => '123.456',
     ])->assertForbidden();
+});
+
+/**
+ * Octane hands every request the boot-time config, so "this connection
+ * already signs as the brand" never holds on a real worker. These tests
+ * restore the boot config before each request to reproduce that.
+ *
+ * @return array<int, string> SQL of every query run while $callback executes
+ */
+function reverbSecretQueriesDuring(Closure $callback): array
+{
+    $sql = [];
+
+    DB::listen(function ($query) use (&$sql): void {
+        $sql[] = $query->sql;
+    });
+
+    $callback();
+
+    return array_values(array_filter($sql, static fn (string $s): bool => str_contains($s, 'reverb_app_secret')));
+}
+
+it('reads no reverb secret on a brand-host request that signs nothing, even with fresh config', function (): void {
+    $brand = Brand::factory()->withDomain('lazy-secret.test')->create();
+    $boot = config('broadcasting');
+
+    // Warm the brand row cache: from here on the brand is rehydrated without the secret.
+    $this->get('http://lazy-secret.test/broadcast-probe')->assertOk();
+
+    config(['broadcasting' => $boot]);
+
+    $queries = reverbSecretQueriesDuring(function (): void {
+        $this->get('http://lazy-secret.test/broadcast-probe')->assertOk();
+    });
+
+    expect($queries)->toBe([]);
+});
+
+it('signs broadcasting auth on a brand host with that brand\'s own secret under fresh config', function (): void {
+    config(['broadcasting.default' => 'reverb']);
+    require base_path('routes/channels.php');
+
+    $brand = Brand::factory()->withDomain('lazy-auth.test')->create();
+    $user = User::factory()->create();
+    $boot = config('broadcasting');
+    $channel = 'private-Konventix.Identity.Models.User.'.$user->getKey();
+
+    $this->get('http://lazy-auth.test/broadcast-probe')->assertOk();
+    config(['broadcasting' => $boot]);
+
+    $response = $this->actingAs($user)->postJson('http://lazy-auth.test/broadcasting/auth', [
+        'channel_name' => $channel,
+        'socket_id' => '123.456',
+    ]);
+    $auth = $response->assertOk()->json('auth');
+
+    $secret = (string) Brand::query()->whereKey($brand->getKey())->value('reverb_app_secret');
+
+    expect($auth)->toBe($brand->reverb_app_key.':'.hash_hmac('sha256', '123.456:'.$channel, $secret));
+});
+
+it('signs a queued broadcast restore for brand B with B\'s secret, not A\'s', function (): void {
+    $a = Brand::factory()->create();
+    $b = Brand::factory()->create();
+
+    // The worker rehydrates the brand from the cache: no secret attribute.
+    $cached = Brand::query()->whereKey($b->getKey())->first();
+    $cached->offsetUnset('reverb_app_secret');
+
+    app(BrandBroadcasting::class)->useBrand($a);
+    app(BrandBroadcasting::class)->useBrand($cached);
+
+    $pusher = Broadcast::connection('reverb')->getPusher();
+    $secret = (string) Brand::query()->whereKey($b->getKey())->value('reverb_app_secret');
+
+    expect($pusher->authorizeChannel('private-x', '1.2'))
+        ->toBe(json_encode(['auth' => $b->reverb_app_key.':'.hash_hmac('sha256', '1.2:private-x', $secret)], JSON_UNESCAPED_SLASHES));
 });

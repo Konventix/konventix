@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Resources\Data\PlanAvailabilityData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\PlaceState;
@@ -30,49 +31,82 @@ use Konventix\Resources\Models\ResourceClaim;
  */
 final class ComputePlanAvailability
 {
+    /** Display only; the exclusion constraint decides every booking (.ai/rules/seating.md). */
+    public const int SHARED_TTL_SECONDS = 3;
+
     public function handle(ResourceClaim $claim): PlanAvailabilityData
     {
-        $planIds = Plan::query()
-            ->where('event_id', $claim->event_id)
-            ->pluck('id');
+        /** @var array<string, array{0: string, 1: string|null, 2: string|null}> $shared */
+        $shared = app(BrandCache::class)->rememberIn(
+            $claim->brand_id,
+            'seating:'.$claim->event_id,
+            'availability',
+            fn (): array => $this->sharedMap($claim->brand_id, $claim->event_id),
+            self::SHARED_TTL_SECONDS,
+        );
 
-        $places = Resource::query()
-            ->whereIn('plan_id', $planIds)
-            ->get(['id', 'is_published', 'blocked']);
+        // The viewer's own seats are always live.
+        $own = array_flip(array_map(strval(...), ResourceBooking::withoutBrandScope()
+            ->where('brand_id', $claim->brand_id)
+            ->where('registration_id', $claim->registration_id)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->pluck('resource_id')
+            ->all()));
 
         /** @var array<string, PlaceState> $states */
         $states = [];
 
-        foreach ($places as $place) {
-            $states[$place->getKey()] = ($place->is_published && ! $place->blocked)
-                ? PlaceState::Free
-                : PlaceState::Unavailable;
+        foreach ($shared as $placeId => [$base, $occupied, $occupant]) {
+            $placeId = (string) $placeId;
+            $states[$placeId] = match (true) {
+                isset($own[$placeId]) => PlaceState::Mine,
+                $occupied !== null && $occupant !== $claim->registration_id => PlaceState::from($occupied),
+                default => PlaceState::from($base),
+            };
         }
-
-        ResourceBooking::query()
-            ->whereIn('resource_id', $places->modelKeys())
-            ->whereIn('state', BookingState::occupyingValues())
-            ->get(['resource_id', 'registration_id', 'state'])
-            ->each(function (ResourceBooking $booking) use (&$states, $claim): void {
-                if ($booking->registration_id === $claim->registration_id) {
-                    $states[$booking->resource_id] = PlaceState::Mine;
-
-                    return;
-                }
-
-                if (($states[$booking->resource_id] ?? null) === PlaceState::Mine) {
-                    return;
-                }
-
-                $states[$booking->resource_id] = $booking->state === BookingState::Held
-                    ? PlaceState::Held
-                    : PlaceState::Booked;
-            });
 
         return new PlanAvailabilityData(
             eventId: $claim->event_id,
             generatedAt: now()->toIso8601String(),
             places: $states,
         );
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string|null, 2: string|null}> place id => [base, occupant state, occupant registration]
+     */
+    private function sharedMap(string $brandId, string $eventId): array
+    {
+        $planIds = Plan::withoutBrandScope()->where('brand_id', $brandId)->where('event_id', $eventId)->pluck('id');
+
+        $places = Resource::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('plan_id', $planIds)
+            ->get(['id', 'is_published', 'blocked']);
+
+        $map = [];
+
+        foreach ($places as $place) {
+            $map[(string) $place->getKey()] = [
+                ($place->is_published && ! $place->blocked) ? PlaceState::Free->value : PlaceState::Unavailable->value,
+                null,
+                null,
+            ];
+        }
+
+        ResourceBooking::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('resource_id', $places->modelKeys())
+            ->whereIn('state', BookingState::occupyingValues())
+            ->get(['resource_id', 'registration_id', 'state'])
+            ->each(function (ResourceBooking $booking) use (&$map): void {
+                $map[$booking->resource_id] = [
+                    $map[$booking->resource_id][0],
+                    $booking->state === BookingState::Held ? PlaceState::Held->value : PlaceState::Booked->value,
+                    $booking->registration_id,
+                ];
+            });
+
+        return $map;
     }
 }

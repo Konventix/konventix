@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Platform\Brands\BrandContext;
+use WeakMap;
 
 /**
  * The shared `cart.count` Inertia prop's own doorway (ADR-0047, Task 11):
@@ -31,9 +32,22 @@ use Konventix\Platform\Brands\BrandContext;
  * request's brand into an Octane worker for good. Resolving inside the
  * method that needs it is the pattern `BlockRegistry::resolveActive()`
  * established first.
+ *
+ * Bound scoped (CommerceServiceProvider); the count is memoised in a WeakMap
+ * keyed by the request object, so the memo cannot outlive its request, not
+ * even in a test's shared container (0.24.2 B10). The count is volatile and
+ * is never cached across requests.
  */
 final class CartSummary
 {
+    /** @var WeakMap<Request, array<string, int>> counted once per request object, gone with it */
+    private WeakMap $counts;
+
+    public function __construct()
+    {
+        $this->counts = new WeakMap;
+    }
+
     /**
      * How long a cart holds what is in it (ADR-0047), for the hint shown
      * before something is added (#182). Shared with every page so the
@@ -58,16 +72,28 @@ final class CartSummary
             return 0;
         }
 
-        // One query rather than the cart and then its lines: every signed-in
-        // brand-host request asks twice, for the badge and for the nav entry
-        // (0.24.0 §4d). The person's one open cart, as `first()` read it.
-        return CartLine::query()
+        $userId = (string) $user->getAuthIdentifier();
+        $key = $brand->getKey().':'.$userId;
+        $known = $this->counts[$request] ?? [];
+
+        if (isset($known[$key])) {
+            return $known[$key];
+        }
+
+        // One query rather than the cart and then its lines (0.24.0 §4d), and
+        // asked once per request: the badge and the nav entry share it.
+        $count = CartLine::query()
             ->whereNull('removed_at')
             ->whereIn('cart_id', Cart::query()
                 ->open()
-                ->where('payer_user_id', (string) $user->getAuthIdentifier())
+                ->where('payer_user_id', $userId)
                 ->limit(1)
                 ->select('id'))
             ->count();
+
+        $known[$key] = $count;
+        $this->counts[$request] = $known;
+
+        return $count;
     }
 }

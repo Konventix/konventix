@@ -53,8 +53,10 @@ use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
 use Konventix\Identity\Locales\UsersTableLocaleLookup;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -124,6 +126,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->configureFortifyActions();
+        BrandMembership::observe(ForgetAvatarUrl::class);
         $this->configureFortifyResponses();
         $this->configureFortifyViews();
         $this->configurePasskeys();

@@ -41,6 +41,8 @@ function commerceMetricsRendered(): string
 
 function commerceMetricsScrape(): string
 {
+    refreshGaugeSnapshots();
+
     config()->set('health.endpoint_secret', 'metrics-test-secret');
 
     return test()->withHeader('Authorization', 'Bearer metrics-test-secret')->get('/metrics')->assertOk()->getContent();

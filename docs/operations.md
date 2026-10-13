@@ -136,12 +136,12 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other fourteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other fifteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
 KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
-KonventixMailQuotaExhausted and KonventixMigrateJobFailed — are not triggered
+KonventixMailQuotaExhausted, KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
@@ -2115,7 +2115,19 @@ under `admin/horizon` lets you retry once the cause is fixed.
 The oldest pending job on a queue has waited over a minute for ten
 minutes. Either workers are down (see Horizon processes per queue) or a
 job is slow. `messaging` backlog during a sale is mail volume and can
-wait; `waiting-room` backlog means visitors are not being admitted.
+wait; `waiting-room` backlog means visitors are not being admitted. The
+`low` queue (invoice and credit-note PDFs) is excluded here and has its own
+`KonventixLowQueueBacklog`.
+
+### KonventixLowQueueBacklog
+
+The oldest pending job on the `low` queue has waited over fifteen minutes
+for fifteen minutes. `low` renders invoice and credit-note PDFs on a niced
+supervisor (timeout 60 s, two processes in production): nothing waits for
+them, so a backlog during a sale is expected and harmless, but one that
+does not drain afterwards means the `low` supervisor is down or a render is
+failing (see `KonventixQueueJobsFailing` and Horizon). Orders and payments
+are not affected; only the PDF attachment is late.
 
 ### KonventixWaitingRoomStuck
 

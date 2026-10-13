@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
@@ -252,4 +253,127 @@ it('loads a brand once per request when asked for its modules repeatedly', funct
     }
 
     expect($queries)->toBe(1);
+});
+
+/**
+ * A page asks for the same slot from its controller and again for a shared
+ * prop; the closure is the expensive half, so within one request it runs once
+ * per (slot, context, brand, viewer).
+ */
+function countingSlot(SlotRegistry $slots, string $slot, int &$runs): void
+{
+    $slots->add(
+        slot: $slot,
+        module: 'content',
+        component: 'LatestNews',
+        props: static function (array $context) use (&$runs): array {
+            $runs++;
+
+            return ['viewer' => auth()->id(), 'eventId' => $context['eventId'] ?? null];
+        },
+    );
+}
+
+it('resolves a slot contribution once per request for the same arguments', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.once', $runs);
+
+    $first = $slots->for('test.memo.once', ['eventId' => 'evt-1'])->all();
+    $second = $slots->for('test.memo.once', ['eventId' => 'evt-1'])->all();
+
+    expect($runs)->toBe(1)->and($second)->toBe($first);
+});
+
+it('resolves a slot contribution separately for different arguments', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.args', $runs);
+
+    $one = $slots->for('test.memo.args', ['eventId' => 'evt-1'])->first();
+    $two = $slots->for('test.memo.args', ['eventId' => 'evt-2'])->first();
+    $none = $slots->for('test.memo.args')->first();
+
+    expect($runs)->toBe(3)
+        ->and($one['props']['eventId'])->toBe('evt-1')
+        ->and($two['props']['eventId'])->toBe('evt-2')
+        ->and($none['props']['eventId'])->toBeNull();
+});
+
+it('resolves a slot contribution again in the next request', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.next', $runs);
+
+    $slots->for('test.memo.next', ['eventId' => 'evt-1'])->all();
+    app()->forgetScopedInstances();
+    app(BrandContext::class)->set(Brand::query()->first());
+    $slots->for('test.memo.next', ['eventId' => 'evt-1'])->all();
+
+    expect($runs)->toBe(2);
+});
+
+it('keeps the viewer and the brand in the memo key', function (): void {
+    $brand = Brand::factory()->create();
+    app(BrandContext::class)->set($brand);
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.viewer', $runs);
+
+    $anna = User::factory()->create();
+    $ben = User::factory()->create();
+
+    $this->actingAs($anna);
+    $forAnna = $slots->for('test.memo.viewer')->first()['props']['viewer'];
+    $this->actingAs($ben);
+    $forBen = $slots->for('test.memo.viewer')->first()['props']['viewer'];
+
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $slots->for('test.memo.viewer')->all();
+
+    expect($forAnna)->toBe($anna->getAuthIdentifier())
+        ->and($forBen)->toBe($ben->getAuthIdentifier())
+        ->and($runs)->toBe(3);
+});
+
+it('does not memoise a context it cannot key', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.object', $runs);
+
+    $slots->for('test.memo.object', ['user' => new stdClass])->all();
+    $slots->for('test.memo.object', ['user' => new stdClass])->all();
+
+    expect($runs)->toBe(2);
+});
+
+it('resolves a context that cannot be encoded without memoising it', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.badutf8', $runs);
+
+    $slots->for('test.memo.badutf8', ['eventId' => "bad\xB1utf8"])->all();
+    $slots->for('test.memo.badutf8', ['eventId' => "bad\xB1utf8"])->all();
+
+    expect($runs)->toBe(2);
+});
+
+it('keeps the locale in the memo key', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.locale', $runs);
+
+    $original = app()->getLocale();
+    $slots->for('test.memo.locale', ['eventId' => 'evt-1'])->all();
+    app()->setLocale($original === 'de' ? 'en' : 'de');
+    $slots->for('test.memo.locale', ['eventId' => 'evt-1'])->all();
+    app()->setLocale($original);
+
+    expect($runs)->toBe(2);
 });

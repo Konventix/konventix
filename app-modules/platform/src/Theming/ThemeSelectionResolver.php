@@ -27,8 +27,9 @@ use Konventix\Platform\Models\UserThemeChoice;
  * `themes:backfill` — gets no selection and renders the platform look.
  *
  * The brand's option list and default are cached per brand in `BrandCache`
- * (0.24.0 §4a) as plain arrays; the signed-in member's choice is read on
- * every request, outside the cache.
+ * (0.24.0 §4a) as plain arrays; the signed-in member's choice is cached per
+ * user for five minutes and forgotten by `ChooseTheme`; a brand reset bumps the
+ * brand.
  *
  * Bound scoped (PlatformServiceProvider) because it holds the scoped
  * BrandContext; it memoises nothing in-process — HandleInertiaRequests asks once per
@@ -37,6 +38,13 @@ use Konventix\Platform\Models\UserThemeChoice;
  */
 final class ThemeSelectionResolver
 {
+    private const int CHOICE_TTL_SECONDS = 300;
+
+    public static function choiceKey(string $userId): string
+    {
+        return "theme-choice:{$userId}";
+    }
+
     public function __construct(
         private readonly BrandContext $brands,
         private readonly BrandCache $cache,
@@ -180,11 +188,21 @@ final class ThemeSelectionResolver
 
     private function choiceOf(Brand $brand, string $userId): ?ThemeChoiceData
     {
-        $choice = UserThemeChoice::withoutBrandScope()
-            ->forBrand((string) $brand->getKey())
-            ->where('user_id', $userId)
-            ->first();
+        /** @var array{themeId: string|null, generation: int|null} $cached */
+        $cached = $this->cache->remember($brand->getKey(), self::choiceKey($userId), function () use ($brand, $userId): array {
+            $choice = UserThemeChoice::withoutBrandScope()
+                ->forBrand((string) $brand->getKey())
+                ->where('user_id', $userId)
+                ->first();
 
-        return $choice === null ? null : new ThemeChoiceData(themeId: (string) $choice->theme_id, generation: $choice->generation);
+            return [
+                'themeId' => $choice === null ? null : (string) $choice->theme_id,
+                'generation' => $choice?->generation,
+            ];
+        }, self::CHOICE_TTL_SECONDS);
+
+        return $cached['themeId'] === null
+            ? null
+            : new ThemeChoiceData(themeId: $cached['themeId'], generation: (int) $cached['generation']);
     }
 }

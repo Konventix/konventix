@@ -11,6 +11,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionPrize;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Data\SponsorChoiceData;
 use Konventix\Platform\Data\SponsorUsageLineData;
 use Konventix\Platform\Media\MediaAccess;
@@ -180,12 +181,17 @@ it('refuses a protected or gallery picture of the brand, but keeps one a prize a
 
     MediaItem::withoutBrandScope()->whereKey($proof)->update(['access' => MediaAccess::Protected->value]);
 
+    app(RequestMemo::class)->forgetPrefix('media-item:');
+
     expect(fn () => $save->handle($competition, competitionPrizes(['imageMediaId' => $proof])))
         ->toThrow(fn (ValidationException $e) => expect($e->errors()['prizes.0.imageMediaId'][0])->toBe('A prize picture must be an image from the media library.'));
 
     MediaItem::withoutBrandScope()->whereKey($proof)->update(['access' => MediaAccess::Library->value]);
+
+    app(RequestMemo::class)->forgetPrefix('media-item:');
     $save->handle($competition, competitionPrizes(['imageMediaId' => $proof]));
     MediaItem::withoutBrandScope()->whereKey($proof)->update(['access' => MediaAccess::Protected->value]);
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     // Already worn: a later save of the same list still passes.
     $save->handle($competition, competitionPrizes(['imageMediaId' => $proof, 'prize' => 'Edited']));

@@ -71,6 +71,9 @@ final class PublishPolicyVersion implements AuthorizingAction, DryRunSafe
                 throw new PolicyVersionSupersededException('A superseded version cannot be published again; draft a new one.');
             }
 
+            // Bulk update, no model events: version state is read live
+            // (BrandPolicies caches structure only), and the save() below
+            // bumps the policies scope of this policy's brand(s).
             PolicyVersion::withoutBrandScope()
                 ->where('policy_id', $version->policy_id)
                 ->where('id', '!=', $version->id)

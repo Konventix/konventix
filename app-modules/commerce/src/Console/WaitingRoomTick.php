@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 use Konventix\Commerce\Jobs\AdmitWaitingRoomBatch;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
 use Konventix\Platform\Models\Brand;
-use Laravel\Pennant\Feature;
+use Konventix\Platform\Modules\BrandFeatures;
 
 /**
  * The waiting room's own heartbeat (ADR-0047 point 5, Task 13). Scheduled
@@ -39,7 +39,7 @@ final class WaitingRoomTick extends Command
         $dispatched = 0;
 
         foreach (Brand::query()->get() as $brand) {
-            if (! Feature::for($brand)->active('commerce:waiting-room')) {
+            if (! app(BrandFeatures::class)->active($brand, 'commerce:waiting-room')) {
                 continue;
             }
 

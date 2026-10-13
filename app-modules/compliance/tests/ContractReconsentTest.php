@@ -13,6 +13,7 @@ use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -156,6 +157,9 @@ it('puts the consent screen on the checkout slot when a contract text is outstan
     expect($props()['outstandingUrl'])->toBe(route('policies.required', absolute: false));
 
     Consent::factory()->for($version, 'policyVersion')->create(['subject_id' => $user->getKey()]);
+    // The slot's props are remembered for the rest of the request; the consent
+    // was recorded after the first read, so drop what that read remembered.
+    app(RequestMemo::class)->forgetPrefix('slots:');
 
     expect($props()['outstandingUrl'])->toBeNull();
 });

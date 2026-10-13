@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Http\Controllers;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Commerce\Cart\ShopProductCache;
 use Konventix\Commerce\Data\ShopProductData;
 use Konventix\Commerce\Http\Controllers\Concerns\ReadsAsViewer;
 use Konventix\Commerce\Models\Product;
@@ -41,12 +42,51 @@ final class ShopController
         private readonly TaxCalculator $taxCalculator,
         private readonly OperatorSettings $operatorSettings,
         private readonly SlotRegistry $slots,
+        private readonly ShopProductCache $cache,
     ) {}
 
     public function index(Request $request, ActionDispatcher $dispatcher, BrandContext $brandContext): Response
     {
         $brandId = $this->brandId($brandContext);
 
+        $products = $this->cache->withLiveStock(
+            $this->cache->index($brandId, fn (): array => $this->indexSnapshot($request, $dispatcher, $brandContext, $brandId)),
+        );
+
+        return Inertia::render('shop/Index', [
+            // The brand's own (#234): a public page prints no hardcoded
+            // currency symbol, here or in a contributed offer's end price.
+            'currency' => $this->operatorSettings->currencyForBrand($brandId),
+            'products' => $products,
+            // What else this brand offers, from modules Commerce knows
+            // nothing about (GitLab #240): Registration hangs its own types
+            // here, exactly the way Commerce hangs `ShopLandingCard` off
+            // Event's landing page, and the slot applies the per-brand
+            // activation gate on the way out (ADR-0003 point 3). Commerce
+            // never queries a registration table (ADR-0004).
+            //
+            // The props pass through untouched since #234: a contributor
+            // asks Platform's `Pricing\EndPriceCalculator` for its own end
+            // price, so this slot has no payload rule left to enforce.
+            'slots' => $this->slots->for('shop.index')
+                ->map(fn (array $entry): array => [
+                    'module' => $entry['module'],
+                    'component' => $entry['component'],
+                    'props' => $entry['props'],
+                ])
+                ->all(),
+        ]);
+    }
+
+    /**
+     * What the cache stores: the products as the shop shows them, read
+     * through the dispatcher on a miss only (ADR-0015). Stock is overwritten
+     * by `ShopProductCache::withLiveStock()` for every response.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function indexSnapshot(Request $request, ActionDispatcher $dispatcher, BrandContext $brandContext, string $brandId): array
+    {
         $products = $this->reader($request, $dispatcher)
             ->query(PublishedProductsQuery::class, $brandId)
             ->orderBy('name')
@@ -59,42 +99,16 @@ final class ShopController
         $imageUrls = $this->media->urlsFor(array_values(array_unique(array_filter(
             $products->pluck('image_media_id')->all(),
             fn (?string $id): bool => $id !== null,
-        ))));
+        ))), absolute: false);
 
-        return Inertia::render('shop/Index', [
-            // The brand's own (#234): a public page prints no hardcoded
-            // currency symbol, here or in a contributed offer's end price.
-            'currency' => $this->operatorSettings->currencyForBrand($brandId),
-            'products' => $products
-                ->map(fn (Product $product): array => ShopProductData::ofModel(
-                    $product,
-                    $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
-                    $this->taxCalculator,
-                    $smallBusinessScheme,
-                )->toArray())
-                ->all(),
-            // What else this brand offers, from modules Commerce knows
-            // nothing about (GitLab #240): Registration hangs its own types
-            // here, exactly the way Commerce hangs `ShopLandingCard` off
-            // Event's landing page, and the slot applies the per-brand
-            // activation gate on the way out (ADR-0003 point 3). Commerce
-            // never queries a registration table (ADR-0004).
-            //
-            // The props pass through untouched since #234: this controller
-            // used to fill `unitAmountGross` into every contributed offer on
-            // its way out, which is why `/shop` was the one public surface
-            // with an end price on it. A contributor now asks Platform's
-            // `Pricing\\EndPriceCalculator` for its own — the same Commerce
-            // arithmetic, reachable from a landing page and a static page
-            // too — and this slot has no payload rule left to enforce.
-            'slots' => $this->slots->for('shop.index')
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
-        ]);
+        return array_values($products
+            ->map(fn (Product $product): array => ShopProductData::ofModel(
+                $product,
+                $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
+                $this->taxCalculator,
+                $smallBusinessScheme,
+            )->toArray())
+            ->all());
     }
 
     /**
@@ -107,24 +121,26 @@ final class ShopController
     {
         $brandId = $this->brandId($brandContext);
 
-        /** @var Product|null $product */
-        $product = $this->reader($request, $dispatcher)
-            ->query(PublishedProductsQuery::class, $brandId)
-            ->where('slug', $slug)
-            ->first();
+        $cached = $this->cache->product($brandId, $slug, function () use ($request, $dispatcher, $brandContext, $brandId, $slug): ?array {
+            /** @var Product|null $product */
+            $product = $this->reader($request, $dispatcher)
+                ->query(PublishedProductsQuery::class, $brandId)
+                ->where('slug', $slug)
+                ->first();
 
-        abort_if($product === null, 404);
-
-        $smallBusinessScheme = $this->smallBusinessScheme($brandContext);
-
-        return Inertia::render('shop/Show', [
-            'currency' => $this->operatorSettings->currencyForBrand($brandId),
-            'product' => ShopProductData::ofModel(
+            return $product === null ? null : ShopProductData::ofModel(
                 $product,
                 $this->imageUrl($product),
                 $this->taxCalculator,
-                $smallBusinessScheme,
-            )->toArray(),
+                $this->smallBusinessScheme($brandContext),
+            )->toArray();
+        });
+
+        abort_if($cached === null, 404);
+
+        return Inertia::render('shop/Show', [
+            'currency' => $this->operatorSettings->currencyForBrand($brandId),
+            'product' => $this->cache->withLiveStock([$cached])[0],
         ]);
     }
 
@@ -163,6 +179,6 @@ final class ShopController
 
     private function imageUrl(Product $product): ?string
     {
-        return $product->image_media_id === null ? null : $this->media->urlFor($product->image_media_id);
+        return $product->image_media_id === null ? null : $this->media->urlFor($product->image_media_id, absolute: false);
     }
 }

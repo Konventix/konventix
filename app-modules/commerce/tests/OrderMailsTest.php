@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -67,7 +68,7 @@ it('sends the order confirmation when a cart order is placed, with lines and the
     // ADR-0080 point 3: only a brand with a hosted checkout has a window.
     cartCheckoutAccount();
     $payer = orderMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create([
         'settles_type' => 'cart',
@@ -160,7 +161,7 @@ it('greets by name when one is known, and plainly when it is not', function (): 
 it('honours the payer\'s own locale instead of hard-coding German', function (): void {
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id, 'en');
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create([
         'settles_type' => 'cart',
@@ -191,7 +192,7 @@ it('honours the payer\'s own locale instead of hard-coding German', function ():
 it('sends no order confirmation for a direct registration order', function (): void {
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'registration', 'payer_user_id' => $payer->id]);
 
@@ -212,7 +213,7 @@ it('sends no order confirmation for a direct registration order', function (): v
 it('sends the payment-failed mail to the order payer with a mapped reason and a retry link', function (): void {
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => $payer->id]);
 
@@ -242,7 +243,7 @@ it('sends the payment-failed mail to the order payer with a mapped reason and a 
 it('honours the payer\'s own locale for the payment-failed mail instead of hard-coding German', function (): void {
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id, 'en');
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => $payer->id]);
 
@@ -267,7 +268,7 @@ it('honours the payer\'s own locale for the payment-failed mail instead of hard-
 it('picks the registration checkout as the retry link for a registration-settled order', function (): void {
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'registration', 'payer_user_id' => $payer->id]);
 
@@ -300,7 +301,7 @@ it('names the payment deadline in the payment-failed mail for a registration ord
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id);
     SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'registration', 'payer_user_id' => $payer->id]);
 
@@ -322,7 +323,7 @@ it('names the payment deadline in the payment-failed mail for a registration ord
 it('names no deadline for a bank-transfer brand, which has none (#131)', function (): void {
     $brand = $this->withBrand();
     $payer = orderMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'registration', 'payer_user_id' => $payer->id]);
     // ADR-0081: an order waiting for a booking has no deadline — its own
@@ -358,7 +359,7 @@ it('names the payment deadline in the brand\'s own timezone, not the application
         timezone: 'Europe/Berlin',
     ));
     SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_MOLLIE)->create();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     // 10:00 UTC is 11:00 CET (Europe/Berlin, UTC+1 in January) — the
     // deadline sixty minutes later is 12:00 Berlin, not 11:00.
@@ -381,7 +382,7 @@ it('names the payment deadline in the brand\'s own timezone, not the application
 
 it('logs a warning and sends nothing when a failed payment has no payer', function (): void {
     $brand = $this->withBrand();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     Log::spy();
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
@@ -417,7 +418,7 @@ it('reaches exactly the permission holders with a stock-exhausted operations not
     // `commerce.manage-products`, so must not receive the notice.
     orderMailsOperator($brand->id, ['commerce.view-orders'], 'Viewer');
 
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     event(new StockExhausted(
         variantId: $variant->id,
@@ -452,7 +453,7 @@ it('reaches exactly the permission holders with a stock-exhausted operations not
 it('reaches the permission holders with a payment-failed operations notice', function (): void {
     $brand = $this->withBrand();
     $holder = orderMailsOperator($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
 
@@ -484,7 +485,7 @@ it('links the operations notice absolutely even when the operator has no admin h
     // back to `config('app.url')` instead.
     $brand = $this->withBrand();
     orderMailsOperator($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
 
@@ -512,7 +513,7 @@ it('links the operations notice absolutely even when the operator has no admin h
 it('honours an operator\'s own locale for the operations notice instead of hard-coding German', function (): void {
     $brand = $this->withBrand();
     $holder = orderMailsOperator($brand->id, locale: 'en');
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
 

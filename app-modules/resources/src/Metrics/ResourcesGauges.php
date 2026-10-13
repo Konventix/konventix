@@ -6,6 +6,7 @@ namespace Konventix\Resources\Metrics;
 
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Konventix\Resources\Actions\ExpireResourceHolds;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\ResourceClaim;
@@ -14,8 +15,8 @@ use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
- * Scrape-time gauges (ADR-0059). Each closure runs when /metrics is
- * rendered, outside any brand context, so the claim query drops the brand
+ * Snapshot gauges (ADR-0059, 0.24.2 E22). The unplaced-claims closure runs in
+ * `metrics:snapshot`, outside any brand context, so the claim query drops the brand
  * scope and groups by brand itself.
  *
  * The unplaced-claims gauge is the number the operator watches instead of
@@ -41,29 +42,17 @@ final class ResourcesGauges implements Collector
 {
     public function register(): void
     {
+        $snapshots = app(GaugeSnapshots::class);
+        $snapshots->define('resources', fn (): array => [
+            'resource_seat_claims_unplaced' => $this->unplacedClaims(),
+        ]);
+
         Prometheus::addGauge('Seat claims unplaced')
             ->name('resource_seat_claims_unplaced')
             ->label('brand')
             ->label('event')
             ->helpText('Seat claims whose registrant has not picked a place yet, by event.')
-            ->value(function (): array {
-                $slugs = Brand::query()->pluck('slug', 'id');
-                $eventSlugs = ResourceEventWindow::withoutBrandScope()->pluck('slug', 'event_id');
-
-                return ResourceClaim::withoutBrandScope()
-                    ->where('state', ClaimState::Unplaced)
-                    ->selectRaw('brand_id, event_id, count(*) as unplaced')
-                    ->groupBy('brand_id', 'event_id')
-                    ->get()
-                    ->map(fn (ResourceClaim $row): array => [
-                        (int) $row->getAttribute('unplaced'),
-                        [
-                            (string) ($slugs[$row->brand_id] ?? BrandSlugs::UNKNOWN),
-                            (string) ($eventSlugs[$row->event_id] ?? BrandSlugs::UNKNOWN),
-                        ],
-                    ])
-                    ->all();
-            });
+            ->value($snapshots->reader('resources', 'resource_seat_claims_unplaced'));
 
         Prometheus::addGauge('Hold sweep heartbeat')
             ->name('resource_hold_sweep_last_run_timestamp_seconds')
@@ -73,5 +62,32 @@ final class ResourcesGauges implements Collector
 
                 return $at === null ? [] : [[(float) $at->getTimestamp(), []]];
             });
+    }
+
+    /**
+     * @return list<array{0: int, 1: list<string>}>
+     */
+    private function unplacedClaims(): array
+    {
+        $slugs = Brand::query()->pluck('slug', 'id');
+        $eventSlugs = ResourceEventWindow::withoutBrandScope()->pluck('slug', 'event_id');
+
+        $rows = [];
+
+        foreach (ResourceClaim::withoutBrandScope()
+            ->where('state', ClaimState::Unplaced)
+            ->selectRaw('brand_id, event_id, count(*) as unplaced')
+            ->groupBy('brand_id', 'event_id')
+            ->get() as $row) {
+            $rows[] = [
+                (int) $row->getAttribute('unplaced'),
+                [
+                    (string) ($slugs[$row->brand_id] ?? BrandSlugs::UNKNOWN),
+                    (string) ($eventSlugs[$row->event_id] ?? BrandSlugs::UNKNOWN),
+                ],
+            ];
+        }
+
+        return $rows;
     }
 }

@@ -41,6 +41,8 @@ beforeEach(function (): void {
  */
 function gameOpsMetricsScrape(object $test): string
 {
+    refreshGaugeSnapshots();
+
     config()->set('health.endpoint_secret', 'game-ops-metrics-secret');
 
     return $test->withHeader('Authorization', 'Bearer game-ops-metrics-secret')

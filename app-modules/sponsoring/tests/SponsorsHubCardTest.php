@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Media\MediaLibrary;
@@ -114,16 +115,19 @@ it('leaves out a sponsor whose light logo is gone, drops only the dark logo when
     $this->travelTo(CarbonImmutable::parse('2026-11-21 12:00:00', 'UTC'));
 
     MediaItem::withoutBrandScope()->whereKey($lightGone)->delete();
+    app(RequestMemo::class)->forgetPrefix('media-item:');
     $card = $payload();
 
     expect(array_map(fn (PublicSponsorData $s): string => $s->name, $card->sponsors))->toBe(['Keeper'])
         ->and($card->sponsors[0]->logoDarkUrl)->not->toBeNull();
 
     MediaItem::withoutBrandScope()->whereKey($darkGone)->delete();
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     expect($payload()->sponsors[0]->logoDarkUrl)->toBeNull();
 
     MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->delete();
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     expect($payload())->toBeNull();
 });

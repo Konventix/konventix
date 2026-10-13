@@ -8,8 +8,8 @@ use Illuminate\Http\Request;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
-use Laravel\Pennant\Feature;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -43,11 +43,18 @@ final class CommerceWaitingRoomGate implements WaitingRoomGate
 {
     public function __construct(private readonly IssueWaitingRoomTicket $issueTicket) {}
 
+    public function admitsEveryone(Request $request): bool
+    {
+        $brand = app(BrandContext::class)->current();
+
+        return $brand === null || ! app(BrandFeatures::class)->active($brand, 'commerce:waiting-room');
+    }
+
     public function guard(Request $request): ?Response
     {
         $brand = app(BrandContext::class)->current();
 
-        if ($brand === null || ! Feature::for($brand)->active('commerce:waiting-room')) {
+        if ($brand === null || ! app(BrandFeatures::class)->active($brand, 'commerce:waiting-room')) {
             return null;
         }
 

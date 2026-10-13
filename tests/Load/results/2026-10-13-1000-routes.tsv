@@ -1,0 +1,11 @@
+4995	other
+2595	commerce.waiting-room.status
+1999	commerce.shop.show
+1000	commerce.waiting-room.show
+1000	event.show
+1000	home
+999	login
+999	commerce.cart.show
+999	commerce.cart.checkout
+999	registration.store
+1	commerce.shop.index

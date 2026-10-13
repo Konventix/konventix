@@ -175,3 +175,22 @@ it('leaves the selection alone on a JSON request to an event-addressed route', f
 
     expect(session(ConsoleSelection::SESSION_EVENT))->toBeNull();
 });
+
+it('shows a brand user the running events of all the operator\'s brands in the header pill', function (): void {
+    [$operator] = operatorWithAdmin();
+    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pill-a']);
+    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pill-b']);
+    $foreign = Brand::factory()->create(['slug' => 'pill-foreign']);
+    $user = brandConsoleUser($a);
+
+    app(ConsoleEventSources::class)->addRunning(fn (?string $brandId): array => [
+        ['id' => 'ea', 'name' => 'A', 'brandId' => $a->getKey(), 'slug' => 'a'],
+        ['id' => 'eb', 'name' => 'B', 'brandId' => $b->getKey(), 'slug' => 'b'],
+        ['id' => 'ex', 'name' => 'X', 'brandId' => $foreign->getKey(), 'slug' => 'x'],
+    ]);
+
+    $this->actingAs($user)
+        ->get('http://admin.op.test/admin')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('admin.selection.running', fn ($running): bool => collect($running)->pluck('id')->sort()->values()->all() === ['ea', 'eb']));
+});

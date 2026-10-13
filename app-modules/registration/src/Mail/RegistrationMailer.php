@@ -51,7 +51,7 @@ final class RegistrationMailer
     /**
      * @param  DataCollection<int, AttachmentData>|null  $attachments
      */
-    public function send(Registration $registration, string $templateKey, Data $payload, ?DataCollection $attachments = null): void
+    public function send(Registration $registration, string $templateKey, Data $payload, ?DataCollection $attachments = null, ?string $correlationKey = null): void
     {
         $hero = $this->heroFor($registration);
 
@@ -64,6 +64,7 @@ final class RegistrationMailer
                 attachments: $attachments,
                 heroImageUrl: $hero['url'] ?? null,
                 heroImageAlt: $hero['altText'] ?? null,
+                correlationKey: $correlationKey,
             ));
         } catch (RuntimeException $exception) {
             Log::warning('Registration lifecycle mail could not be sent.', [

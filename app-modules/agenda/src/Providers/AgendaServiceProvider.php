@@ -15,6 +15,13 @@ use Konventix\Agenda\Listeners\Metrics\RecordAgendaMetrics;
 use Konventix\Agenda\Listeners\ProjectEventSummary;
 use Konventix\Agenda\Listeners\ProjectProgrammeCompetition;
 use Konventix\Agenda\Metrics\AgendaMetrics;
+use Konventix\Agenda\Models\AgendaItem;
+use Konventix\Agenda\Models\CompetitionEntry;
+use Konventix\Agenda\Models\EventSummary;
+use Konventix\Agenda\Models\Location;
+use Konventix\Agenda\Models\ProgrammeCompetition;
+use Konventix\Agenda\Models\Track;
+use Konventix\Agenda\Programme\InvalidateProgramme;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionDetailsChanged;
@@ -119,6 +126,11 @@ class AgendaServiceProvider extends ModuleServiceProvider
      */
     protected function registerListeners(): void
     {
+        // The cached public programme (0.24.2) follows every row it is built from.
+        foreach ([AgendaItem::class, Track::class, Location::class, CompetitionEntry::class, ProgrammeCompetition::class, EventSummary::class] as $model) {
+            $model::observe(InvalidateProgramme::class);
+        }
+
         Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
         Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
