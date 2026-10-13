@@ -193,7 +193,7 @@ final class CartController
                 $totalTax,
                 $totalGross,
                 $currency,
-                array_values($this->offeredAccounts($brand->id, $cart)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
+                array_values($this->offeredAccounts($brand->id, $cart, $lines)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
                     $account,
                     $this->registry->forProvider($account->provider),
                 ))->all()),
@@ -411,7 +411,7 @@ final class CartController
 
         $lines = $cart->lines()->get();
         $noPayment = $this->choseNoPayment($request, $cart);
-        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart);
+        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart, $lines);
 
         // No provider on record (a direct link, a cleared session), an empty
         // cart, or "no payment needed" for a cart that costs money again (a
@@ -485,8 +485,9 @@ final class CartController
         // against (ADR-0066 §6.3 point 3). Without one there is nothing this
         // POST could be a declaration about, and the payer goes back to the
         // cart to choose.
+        $lines = $cart->lines()->get();
         $noPayment = $this->choseNoPayment($request, $cart);
-        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart);
+        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart, $lines);
         $provider = $account === null ? self::NO_PAYMENT : $account->provider;
 
         // Nothing usable on record: refused the way any other rejected form
@@ -497,7 +498,6 @@ final class CartController
             ]);
         }
 
-        $lines = $cart->lines()->get();
         $context = $this->bindingContextForCart($cart, $lines, $provider);
         $consentSlots = $this->consentSlots->contributions($context);
 
@@ -655,8 +655,10 @@ final class CartController
      * record, or an account that is no longer offered (one disconnected
      * between the two steps). Null sends the payer back to the cart rather
      * than resolving a list against a provider they did not pick.
+     *
+     * @param  Collection<int, CartLine>|null  $lines
      */
-    private function confirmedAccountFor(Request $request, Cart $cart): ?SettlementAccount
+    private function confirmedAccountFor(Request $request, Cart $cart, ?Collection $lines = null): ?SettlementAccount
     {
         $chosen = $this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey());
 
@@ -664,7 +666,7 @@ final class CartController
             return null;
         }
 
-        return $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $chosen);
+        return $this->offeredAccounts($cart->brand_id, $cart, $lines)->firstWhere('id', $chosen);
     }
 
     /**
@@ -819,15 +821,17 @@ final class CartController
     }
 
     /**
-     * Every account the payer may choose from (ADR-0046, ADR-0071), same
+     * Every account the payer may choose from (ADR-0046, ADR-0071) as a display
+     * list from the cache, no credentials (0.24.2 A5), same
      * predicate as `CheckoutController::offeredAccounts()`. With a cart in
      * hand, `on_site` drops out when every live line is a shop product
      * (spec §2.3); without one (an empty cart page) the brand's full list.
      *
+     * @param  Collection<int, CartLine>|null  $lines
      * @return Collection<int, SettlementAccount>
      */
-    private function offeredAccounts(string $brandId, ?Cart $cart = null): Collection
+    private function offeredAccounts(string $brandId, ?Cart $cart = null, ?Collection $lines = null): Collection
     {
-        return $cart === null ? $this->offered->forBrand($brandId) : $this->offered->forCart($cart);
+        return $cart === null ? $this->offered->displayForBrand($brandId) : $this->offered->displayForCart($cart, $lines);
     }
 }

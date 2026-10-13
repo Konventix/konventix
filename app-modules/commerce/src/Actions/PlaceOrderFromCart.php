@@ -209,7 +209,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         // is nothing to pay, when no account is consulted at all.
         $offered = self::isFree($priced->calculation->totalGross)
             ? null
-            : $this->guardAccountOffered($cart, $this->requireAccount($account));
+            : $this->guardAccountOffered($cart, $this->requireAccount($account), $lines);
 
         $order = DB::transaction(fn (): Order => $this->placeOrder(
             $cart,
@@ -438,9 +438,13 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         ));
     }
 
-    private function guardAccountOffered(Cart $cart, SettlementAccount $account): SettlementAccount
+    /**
+     * @param  Collection<int, CartLine>|null  $liveLines
+     */
+    private function guardAccountOffered(Cart $cart, SettlementAccount $account, ?Collection $liveLines = null): SettlementAccount
     {
-        $offered = SettlementAccount::liveAccountsFor($cart->brand_id)->firstWhere('id', $account->id);
+        // The one fresh, complete row: it goes on to the adapter, so never the cache.
+        $offered = SettlementAccount::liveAccountFor($cart->brand_id, (string) $account->id);
 
         if ($offered === null || ! $offered->isOffered()) {
             throw CartCheckoutRefusedException::accountNotOffered($account->id, $cart->brand_id);
@@ -451,7 +455,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         }
 
         // Spec §2.3: nothing to collect at an entrance for merchandise.
-        if (! $this->offered->fitsCart($offered, $cart)) {
+        if (! $this->offered->fitsCart($offered, $cart, $liveLines)) {
             throw CartCheckoutRefusedException::accountNotOffered($account->id, $cart->brand_id);
         }
 

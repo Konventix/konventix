@@ -101,6 +101,7 @@ use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
+use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
@@ -110,6 +111,7 @@ use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\NullSettlementAdapter;
 use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\PspTimeouts;
+use Konventix\Commerce\Settlement\SettlementAccountSnapshots;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
@@ -377,6 +379,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Product::observe(InvalidateShopCatalogue::class);
         ProductVariant::observe(InvalidateShopCatalogue::class);
 
+        // Offerable settlement accounts per brand (0.24.2 A5), scope `settlement`.
+        SettlementAccount::observe(InvalidateSettlementSnapshots::class);
+
         Event::listen(RegistrationSettlementRequested::class, CreateOrderOnSettlementRequested::class);
 
         // D-REG-15: a confirmed registration bought fewer units, so the
@@ -555,6 +560,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // requests, so a key rotated in the console is live for the next one —
         // see the class's own doc.
         $this->app->scoped(StripeCredentials::class);
+        $this->app->scoped(SettlementAccountSnapshots::class);
 
         // The one place the Stripe key is resolved (ADR-0058 point 2):
         // `StripeCredentials` answers row-before-environment, and every
