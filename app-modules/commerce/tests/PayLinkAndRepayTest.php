@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -158,7 +159,7 @@ it("puts the order's own pay page on the confirmation of an unpaid cart order", 
     $brand = payLinkBrand();
     $payer = orderMailsRecipient($brand->getKey());
     [$order, $cart] = payLinkCheckedOutCartOrder($brand, $payer);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     payLinkPlaceOrder($brand, $cart);
 
@@ -170,7 +171,7 @@ it('keeps that link once the reservation is gone, because the page is what expla
     $brand = payLinkBrand();
     $payer = orderMailsRecipient($brand->getKey());
     [$order, $cart] = payLinkCheckedOutCartOrder($brand, $payer, held: false);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     payLinkPlaceOrder($brand, $cart);
 
@@ -186,7 +187,7 @@ it('leaves the pay link off the confirmation of an order that is already paid', 
     $payer = orderMailsRecipient($brand->getKey());
     [$order, $cart] = payLinkCheckedOutCartOrder($brand, $payer);
     $order->forceFill(['status' => OrderStatus::Paid])->save();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     payLinkPlaceOrder($brand, $cart);
 
@@ -197,7 +198,7 @@ it('renders the pay link in the confirmation mail body', function (): void {
     $brand = payLinkBrand();
     $payer = orderMailsRecipient($brand->getKey());
     [$order, $cart] = payLinkCheckedOutCartOrder($brand, $payer);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     payLinkPlaceOrder($brand, $cart);
 
@@ -210,7 +211,7 @@ it("points a failed cart payment back at the order's own pay page", function ():
     $brand = payLinkBrand();
     $payer = orderMailsRecipient($brand->getKey());
     [$order] = payLinkCheckedOutCartOrder($brand, $payer);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     event(new PaymentFailed(
         paymentId: (string) Str::ulid(),

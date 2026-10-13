@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Listeners;
 
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
 use Konventix\Messaging\Data\AttachmentData;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Data\RegistrationMailData;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -29,12 +32,37 @@ use Spatie\LaravelData\DataCollection;
  * hold's deadline on the row — `ConfirmRegistration` requests the
  * settlement before it announces the confirmation for exactly this reason.
  * On every other path both fields are null and the mail reads as before.
+ *
+ * Queued, after commit (0.24.2 A4b): the cart-hold stamp written by
+ * `RecordCartHoldOnLinePlaced` in the same transaction is committed when the
+ * worker runs, so `cartFields()` reads the final value. `$imported`
+ * re-enters `ImportContext` so imported history stays `suppressed_import`.
  */
-final class MailOnRegistrationConfirmed
+final class MailOnRegistrationConfirmed implements ShouldQueue
 {
+    use InteractsWithQueue;
+
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
     public function __construct(private readonly RegistrationMailer $mailer) {}
 
     public function handle(RegistrationConfirmed $event): void
+    {
+        if ($event->imported) {
+            app(ImportContext::class)->run(fn () => $this->deliver($event));
+
+            return;
+        }
+
+        $this->deliver($event);
+    }
+
+    private function deliver(RegistrationConfirmed $event): void
     {
         /** @var Registration|null $registration */
         $registration = Registration::withoutBrandScope()

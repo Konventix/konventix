@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Imports\BatchItemResult;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Actions\Concerns\ConsumesQuotas;
 use Konventix\Registration\Actions\ConfirmRegistration;
@@ -116,6 +117,7 @@ final class ImportRegistration implements AuthorizingAction, DryRunSafe
             settlement: $type->settlement->value,
             confirmationGate: $type->confirmation_gate->value,
             submittedAt: $registration->submitted_at->toIso8601String(),
+            imported: app(ImportContext::class)->active(),
         ));
 
         return (string) app(ConfirmRegistration::class)->handle($registration)->id;

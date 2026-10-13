@@ -7,6 +7,7 @@ namespace Konventix\Registration\Actions;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ConsumesQuotas;
 use Konventix\Registration\Consent\RegistrationConsentSlots;
@@ -148,6 +149,7 @@ final class SubmitRegistration
                 settlement: $registrationType->settlement->value,
                 confirmationGate: $registrationType->confirmation_gate->value,
                 submittedAt: $registration->submitted_at->toIso8601String(),
+                imported: app(ImportContext::class)->active(),
             ));
 
             // The evidence, inside the same transaction as the act it

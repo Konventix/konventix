@@ -5,6 +5,7 @@ declare(strict_types=1);
 use horstoeko\zugferd\ZugferdDocumentPdfReader;
 use horstoeko\zugferd\ZugferdDocumentReader;
 use horstoeko\zugferd\ZugferdXsdValidator;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
@@ -230,7 +231,7 @@ it('prints the list amount and one discount row per code on the invoice PDF', fu
 
 it('carries a credited line\'s share of the allowance onto the credit note, in the XML and on the PDF', function (): void {
     $this->withBrand();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     [$order, $ticket] = couponDocumentsOrder();
     couponDocumentsInvoice($order);
 
@@ -262,7 +263,7 @@ it('carries a credited line\'s share of the allowance onto the credit note, in t
 
 it('labels a credited allowance plain "Rabatt" when no code is mapped to the line, in the XML and on the PDF', function (): void {
     $this->withBrand();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     [$order, $ticket] = couponDocumentsOrder();
     couponDocumentsInvoice($order);
     OrderLineDiscount::query()->where('order_line_id', $ticket->getKey())->delete();
@@ -286,7 +287,7 @@ it('labels a credited allowance plain "Rabatt" when no code is mapped to the lin
 
 it('mails the list price per line, the subtotal, one row per code and the total', function (): void {
     $brand = $this->withBrand();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     $payer = orderMailsRecipient($brand->getKey());
     [$order] = couponDocumentsOrder($payer);
     $order->forceFill(['status' => OrderStatus::Pending, 'paid_at' => null])->save();

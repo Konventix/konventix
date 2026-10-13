@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Coupons\LineDiscounts;
@@ -41,9 +43,22 @@ use RuntimeException;
  * resolvable address in the recipient read model) is caught the same way
  * `PromoteFromWaitlist::notify()` catches one — the order stands either
  * way.
+ *
+ * Queued after commit (0.24.2 A4b): the checkout request no longer waits for
+ * the order-confirmation log row; the order, the stock and the checked-out
+ * cart are committed when the worker reads them.
  */
-final class SendOrderConfirmationOnOrderPlaced
+final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
 {
+    use InteractsWithQueue;
+
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
     public function __construct(
         private readonly SendMessage $sendMessage,
         private readonly PayerUrls $payerUrls,

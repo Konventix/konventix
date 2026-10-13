@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -144,7 +145,7 @@ function regMailsNotPushed(string $templateKey): void
 it('sends only registration.confirmed, not registration.submitted, when a free type auto-confirms at submission', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()->create();
 
@@ -177,7 +178,7 @@ it('sends only registration.confirmed, not registration.submitted, when a free t
 it('attaches the event calendar file to the confirmation mail, named for the event', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $eventId = registrationTypeEvent($brand);
     $type = RegistrationType::factory()->create(['event_id' => $eventId]);
@@ -201,7 +202,7 @@ it('attaches the event calendar file to the confirmation mail, named for the eve
 it('sends registration.submitted with nextStep=approval for a type requiring approval', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()->requiringApproval()->create();
 
@@ -219,7 +220,7 @@ it('sends registration.submitted with nextStep=pay for an instant on_payment typ
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = regMailsInstantOnPaymentType();
 
@@ -234,7 +235,7 @@ it('sends registration.submitted with nextStep=invoice for an invoice-settled ty
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = regMailsInvoiceNoApprovalType();
 
@@ -249,7 +250,7 @@ it('sends registration.approved with nextStep=invoice, then registration.confirm
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()->invoiceSettled()->create();
 
@@ -270,7 +271,7 @@ it('sends registration.approved with nextStep=invoice, then registration.confirm
 it('sends registration.rejected with the raw reasonCode as reason', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()->requiringApproval()->create();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsFreeSubmission());
@@ -287,7 +288,7 @@ it('sends registration.cancelled with cancelReason=cart_expired when a cart line
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = regMailsInstantOnPaymentType();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
@@ -309,7 +310,7 @@ it('sends registration.cancelled with cancelReason=cart_line_removed when the bu
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = regMailsInstantOnPaymentType();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
@@ -326,7 +327,7 @@ it('sends registration.cancelled with cancelReason=cart_line_removed when the bu
 it('sends registration.cancelled with cancelReason=registrant when the registrant cancels themselves', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()->create();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsFreeSubmission());
@@ -341,7 +342,7 @@ it('sends registration.cancelled with cancelReason=registrant when the registran
 it('sends registration.cancelled with cancelReason=operator and wasPaid=true when an organizer cancels a paid registration', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()->create();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsFreeSubmission());
@@ -358,7 +359,7 @@ it('sends registration.cancelled with cancelReason=operator and wasPaid=true whe
 
 it('logs a warning and still confirms the registration when the registrant has no resolvable address', function (): void {
     $this->withBrand();
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     Log::spy();
 
     $type = RegistrationType::factory()->create();
@@ -512,7 +513,7 @@ it('renders the registrant-vs-operator cancellation phrasing and the refund sent
 it('names the cart and its hold deadline in registration.confirmed when the settlement went to the cart', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = RegistrationType::factory()
         ->settlement(RegistrationSettlement::Instant)
@@ -543,7 +544,7 @@ it('leaves the confirmed mail free of any cart wording on the invoice and shop-o
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     // Shop off: `CreateOrderOnSettlementRequested` places an order, and the
     // pay link on the registration page is the way to it.
@@ -572,7 +573,7 @@ it('says nothing about a cart in the confirmation mail once the cart has been pa
     // paid — the mail has to read the payment, not the clock.
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $type = regMailsInstantOnPaymentType();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
@@ -620,7 +621,7 @@ it('renders a confirmation mail enqueued before the cart fields existed', functi
 it('heads the confirmation mail with the event banner, and sends without one when it is missing or gone', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
 
     $eventId = registrationTypeEvent($brand);
     $type = RegistrationType::factory()->create(['event_id' => $eventId]);
@@ -635,7 +636,7 @@ it('heads the confirmation mail with the event banner, and sends without one whe
         ->and($message->heroImageAlt)->toBe('The hall');
 
     // Gone: the summary still names it, the library no longer knows it.
-    Queue::fake();
+    Queue::fake()->except(CallQueuedListener::class);
     EventSummary::withoutBrandScope()->where('event_id', $eventId)->update(['banner_media_id' => (string) Str::ulid()]);
     $again = regMailsRecipient($brand->id);
 

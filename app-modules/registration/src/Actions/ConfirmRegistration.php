@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\BuildsGrantPayload;
 use Konventix\Registration\Actions\Concerns\LoadsRegistrationType;
@@ -110,6 +111,7 @@ final class ConfirmRegistration
                 // #329: the attendee list's ticket type label. A scalar, so
                 // Admission never reads a RegistrationType (ADR-0004).
                 registrationTypeName: $registrationType->name,
+                imported: app(ImportContext::class)->active(),
             ));
 
             return $registration->refresh();
