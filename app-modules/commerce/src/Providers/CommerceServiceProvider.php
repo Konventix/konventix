@@ -18,6 +18,7 @@ use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
 use Konventix\Commerce\Cart\BrandShopCatalogue;
 use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Commerce\Cart\InvalidateShopCatalogue;
 use Konventix\Commerce\Cart\InvalidateShopVisibility;
 use Konventix\Commerce\Console\BackfillOrderEvents;
 use Konventix\Commerce\Console\BrandsWithoutPayment;
@@ -94,6 +95,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
@@ -370,6 +372,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // `BrandShopCatalogue`'s answer is cached per brand (0.24.0 §4a);
         // a product's publish-state change bumps the brand.
         Product::observe(InvalidateShopVisibility::class);
+
+        // The shop's product DTOs and slug map (0.24.2 A2), in the `shop` scope.
+        Product::observe(InvalidateShopCatalogue::class);
+        ProductVariant::observe(InvalidateShopCatalogue::class);
 
         Event::listen(RegistrationSettlementRequested::class, CreateOrderOnSettlementRequested::class);
 

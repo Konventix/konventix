@@ -21,4 +21,12 @@ use Symfony\Component\HttpFoundation\Response;
 interface WaitingRoomGate
 {
     public function guard(Request $request): ?Response;
+
+    /**
+     * Whether this request's gate would pass any visitor: no brand, or a
+     * brand whose waiting room is off. The guest page cache asks before it
+     * serves or stores a page behind the door, because a cache hit runs no
+     * route middleware (0.24.2 A2).
+     */
+    public function admitsEveryone(Request $request): bool;
 }

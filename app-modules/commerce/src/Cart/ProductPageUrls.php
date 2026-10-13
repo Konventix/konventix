@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Cart;
 
 use Illuminate\Support\Collection;
-use Konventix\Commerce\Models\Product;
-use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -44,16 +42,11 @@ final class ProductPageUrls
             return [];
         }
 
-        $productIdByVariantId = ProductVariant::query()->whereIn('id', $ids)->pluck('product_id', 'id');
+        $slugByVariantId = app(ShopProductCache::class)->slugMap((string) $brand->getKey());
 
-        $slugByProductId = Product::query()
-            ->published()
-            ->whereIn('id', $productIdByVariantId->unique()->values())
-            ->pluck('slug', 'id');
-
-        return $productIdByVariantId
-            ->filter(fn (string $productId): bool => $slugByProductId->has($productId))
-            ->map(fn (string $productId): string => route('commerce.shop.show', ['slug' => $slugByProductId[$productId]], absolute: false))
+        return $ids
+            ->filter(fn (string $id): bool => isset($slugByVariantId[$id]))
+            ->mapWithKeys(fn (string $id): array => [$id => route('commerce.shop.show', ['slug' => $slugByVariantId[$id]], absolute: false)])
             ->all();
     }
 }

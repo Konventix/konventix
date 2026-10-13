@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Vite;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\GuestPageCache;
+use Konventix\Platform\WaitingRoom\WaitingRoomGate;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
@@ -43,6 +44,11 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
  * fetches a session before its first write, so a footer dialog posted from a
  * cached page does not answer 419.
  *
+ * `scope=shop` adds that BrandCache scope's version to the page key, for a
+ * page built from a scope's cached data.
+ * `door` marks a route behind `ensure-waiting-room`: the cache then works
+ * only while the gate would admit anyone.
+ *
  * The global SecurityHeaders and AssignCorrelationId wrap this middleware,
  * so a hit still leaves with this request's CSP header and `X-Request-ID`;
  * the body gets the same nonce and id through the placeholders.
@@ -58,16 +64,22 @@ final class ServeGuestPageCache
     {
         $seconds = null;
         $allowedQuery = [];
+        $behindDoor = false;
+        $scope = null;
 
         foreach ($parameters as $parameter) {
-            if (ctype_digit($parameter)) {
+            if ($parameter === 'door') {
+                $behindDoor = true;
+            } elseif (str_starts_with($parameter, 'scope=')) {
+                $scope = substr($parameter, 6);
+            } elseif (ctype_digit($parameter)) {
                 $seconds = (int) $parameter;
             } elseif ($parameter !== '') {
                 $allowedQuery[] = $parameter;
             }
         }
 
-        $key = $this->keyFor($request, $allowedQuery);
+        $key = $this->keyFor($request, $allowedQuery, $behindDoor, $scope);
 
         if ($key === null) {
             return $next($request);
@@ -155,7 +167,7 @@ final class ServeGuestPageCache
      *
      * @param  list<string>  $allowedQuery
      */
-    private function keyFor(Request $request, array $allowedQuery): ?string
+    private function keyFor(Request $request, array $allowedQuery, bool $behindDoor, ?string $scope): ?string
     {
         if (! (bool) config('platform.page_cache.enabled', true) || ! $request->isMethodCacheable()) {
             return null;
@@ -165,6 +177,10 @@ final class ServeGuestPageCache
         $brand = $this->brands->current();
 
         if ($brand === null) {
+            return null;
+        }
+
+        if ($behindDoor && ! $this->doorIsOpen($request)) {
             return null;
         }
 
@@ -187,7 +203,17 @@ final class ServeGuestPageCache
             return null;
         }
 
-        return $this->pages->key($request, (string) $brand->getKey(), $allowedQuery);
+        return $this->pages->key($request, (string) $brand->getKey(), $allowedQuery, $scope);
+    }
+
+    /**
+     * A hit runs no route middleware, so the gate is asked here. No gate
+     * bound means `ensure-waiting-room` passes everything through as well.
+     */
+    private function doorIsOpen(Request $request): bool
+    {
+        return ! app()->bound(WaitingRoomGate::class)
+            || app(WaitingRoomGate::class)->admitsEveryone($request);
     }
 
     /**

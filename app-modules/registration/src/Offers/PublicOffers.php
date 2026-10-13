@@ -48,6 +48,35 @@ final class PublicOffers
     }
 
     /**
+     * How long a cached rendering of these offers stays right: the seconds
+     * to the next sale START or END among them (an announced type goes on
+     * sale, an offered one goes off), capped at `$maxSeconds`, never below 1.
+     * The one sales-boundary TTL for every cached view of offers (0.24.2:
+     * the shop slot, the landing page, the `tickets-for-event` block).
+     *
+     * @param  iterable<RegistrationType>  $types
+     */
+    public static function ttlFor(iterable $types, int $maxSeconds = 600): int
+    {
+        $now = now();
+        $next = null;
+
+        foreach ($types as $type) {
+            foreach ([$type->sales_start, $type->sales_end] as $boundary) {
+                if ($boundary !== null && $boundary->greaterThan($now) && ($next === null || $boundary->lessThan($next))) {
+                    $next = $boundary;
+                }
+            }
+        }
+
+        if ($next === null) {
+            return max(1, $maxSeconds);
+        }
+
+        return (int) max(1, min($maxSeconds, ceil($now->diffInSeconds($next))));
+    }
+
+    /**
      * One event's offers, as the landing page and the block show them.
      *
      * @return list<PublicOfferData>

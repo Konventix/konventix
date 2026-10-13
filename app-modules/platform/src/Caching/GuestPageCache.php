@@ -145,7 +145,7 @@ final class GuestPageCache
     /**
      * @param  list<string>  $allowedQuery  the query parameters this route reads
      */
-    public function key(Request $request, string $brandId, array $allowedQuery = []): ?string
+    public function key(Request $request, string $brandId, array $allowedQuery = [], ?string $scope = null): ?string
     {
         // `input()` reads a JSON body before the query string, so a GET with
         // one could choose the page its controller renders while the key
@@ -183,10 +183,15 @@ final class GuestPageCache
             return null;
         }
 
+        // A page built from a scope's cached data (`shop`) also names that
+        // scope's version, so a bump of the scope shows on the next request.
+        $scopeVersion = $scope === null ? 0 : $this->brands->scopeVersion($brandId, $scope);
+
         return sprintf(
-            'page:%s:%d:%s:%s:%s',
+            'page:%s:%d%s:%s:%s:%s',
             $brandId,
             $brandVersion,
+            $scope === null ? '' : '.'.$scopeVersion,
             $release,
             $assetVersion,
             sha1(implode('|', $parts)),

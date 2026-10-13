@@ -702,7 +702,7 @@ it('does nothing when disabled', function (): void {
     $this->get('/news')->assertOk()->assertHeaderMissing('X-Page-Cache');
 });
 
-it('opts in the public pages and none of the forms, the shop, the cart or the account', function (): void {
+it('opts in the public pages and the shop, and none of the forms, the cart or the account', function (): void {
     $optedIn = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route): bool => in_array('guest-page-cache', array_map(
             fn (string $middleware): string => Str::before($middleware, ':'),
@@ -715,6 +715,8 @@ it('opts in the public pages and none of the forms, the shop, the cart or the ac
 
     expect($optedIn)->toBe([
         'agenda.programme',
+        'commerce.shop.index',
+        'commerce.shop.show',
         'community.profile.show',
         'competition.event.tournaments',
         'competition.match.page',

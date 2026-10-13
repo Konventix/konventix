@@ -47,6 +47,7 @@ use WeakMap;
  * | BrandDomain                    | the global host map                           |
  * | Operator (any column)          | the global version: host map, operator row, api hosts |
  * | Operator (locale, date/time format) | every brand of the operator              |
+ * | Operator (small_business_scheme)    | every brand of the operator (shop and registration end prices) |
  * | Commerce's Product (publish state) | the product's brand (shop nav visibility; Commerce's own observer) |
  * | BrandMenuItem, StaticPage      | the item's brand (menu)                       |
  * | FooterLink, FooterColumn       | the row's brand, or every brand of its operator for an operator-wide row |
@@ -142,7 +143,7 @@ final class InvalidateBrandCache
             $this->bumpAfterCommit([], global: true);
         }
 
-        if ($isNewOrGone || $operator->wasChanged(['locale', 'date_format', 'time_format'])) {
+        if ($isNewOrGone || $operator->wasChanged(['locale', 'date_format', 'time_format', 'small_business_scheme'])) {
             $this->bumpAfterCommit($this->operatorBrandIds((string) $operator->getKey()));
         }
     }

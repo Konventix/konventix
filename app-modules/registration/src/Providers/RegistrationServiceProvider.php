@@ -40,6 +40,8 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -98,6 +100,7 @@ use Konventix\Registration\Listeners\RecordReversalOnPaymentReversed;
 use Konventix\Registration\Metrics\RegistrationMetrics;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\InvalidateShopOffers;
 use Konventix\Registration\Offers\PublicOffers;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
@@ -173,6 +176,10 @@ class RegistrationServiceProvider extends ModuleServiceProvider
      */
     protected function registerListeners(): void
     {
+        // The `shop.index` slot's cached offers (0.24.2 A2), in the `shop` scope.
+        RegistrationType::observe(InvalidateShopOffers::class);
+        EventSummary::observe(InvalidateShopOffers::class);
+
         Event::listen(OrderPaid::class, RecordPaymentOnOrderPaid::class);
 
         // ADR-0047 point 4 (Task 11): the counterpart for a cart order,
@@ -898,57 +905,78 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             module: 'registration',
             component: 'registration/ShopOffers',
             props: static function (array $context): array {
-                // One bounded read of the projection, and the *positive*
-                // form of the filter (review finding 2): a subquery over
-                // the summaries that are public and unarchived, rather than
-                // a full-table read inlined as a growing literal
-                // `NOT IN (…)`. It is also the only shape that can express
-                // finding 1 — an event this module cannot name, or cannot
-                // confirm is public, is exactly the one `/shop` must not
-                // advertise.
-                //
-                // Blocker 2: a listing surface owes
-                // `Event::scopeListedPublicly()`, not `isVisibleOnLanding()`
-                // — an `Unlisted` event is reachable by its own link and
-                // never enumerated. The rule is `EventSummary::scopeListedPublicly()`,
-                // shared with the `tickets-for-event` block.
-                $listable = EventSummary::query()->listedPublicly();
+                $brandId = app(BrandContext::class)->id();
 
-                // Name and slug together (Task 17c): the card links the
-                // event's name to its page.
-                $summaries = (clone $listable)->get(['event_id', 'name', 'slug'])->keyBy('event_id');
+                if ($brandId === null) {
+                    return ['offers' => []];
+                }
 
-                /** @var list<RegistrationType> $types */
-                $types = array_values(PublicOffers::query()
-                    ->whereIn('event_id', (clone $listable)->select('event_id'))
-                    ->get()
-                    ->all());
+                // Cached in the brand's `shop` scope (0.24.2 A2), bumped by
+                // `InvalidateShopOffers`; the TTL ends at the next sales
+                // boundary so "announced" and "on sale" flip on time.
+                /** @var array{offers: list<array<string, mixed>>, ttl: int} $entry */
+                $entry = app(BrandCache::class)->rememberIn(
+                    $brandId,
+                    'shop',
+                    'registration-offers:'.app()->getLocale(),
+                    static function (): array {
+                        // One bounded read of the projection, and the *positive*
+                        // form of the filter (review finding 2): a subquery over
+                        // the summaries that are public and unarchived, rather than
+                        // a full-table read inlined as a growing literal
+                        // `NOT IN (…)`. It is also the only shape that can express
+                        // finding 1 — an event this module cannot name, or cannot
+                        // confirm is public, is exactly the one `/shop` must not
+                        // advertise.
+                        //
+                        // Blocker 2: a listing surface owes
+                        // `Event::scopeListedPublicly()`, not `isVisibleOnLanding()`
+                        // — an `Unlisted` event is reachable by its own link and
+                        // never enumerated. The rule is `EventSummary::scopeListedPublicly()`,
+                        // shared with the `tickets-for-event` block.
+                        $listable = EventSummary::query()->listedPublicly();
 
-                // What the offers actually cost (#234, D-COM-20). `/shop`
-                // used to get its end prices from `ShopController`, which
-                // filled `unitAmountGross` into this payload on the way out
-                // — the reason it was the only public surface with one.
-                // They are computed here now, through Platform's contract,
-                // once for the whole list; the landing page and the
-                // `tickets-for-event` block get theirs the same way, from
-                // `PublicOffers::forEvent()`.
-                $endPrices = PublicOffers::endPricesFor($types);
+                        // Name and slug together (Task 17c): the card links the
+                        // event's name to its page.
+                        $summaries = (clone $listable)->get(['event_id', 'name', 'slug'])->keyBy('event_id');
 
-                return [
-                    'offers' => array_map(
-                        fn (RegistrationType $type, ?EndPriceData $endPrice): array => PublicOfferData::ofType(
-                            $type,
-                            // Never null here: the subquery above already
-                            // dropped every type whose event has no listable
-                            // summary (review finding 3).
-                            (string) $summaries->get($type->event_id)?->name,
-                            $summaries->get($type->event_id)?->slug,
-                            $endPrice,
-                        )->toArray(),
-                        $types,
-                        $endPrices,
-                    ),
-                ];
+                        /** @var list<RegistrationType> $types */
+                        $types = array_values(PublicOffers::query()
+                            ->whereIn('event_id', (clone $listable)->select('event_id'))
+                            ->get()
+                            ->all());
+
+                        // What the offers actually cost (#234, D-COM-20). `/shop`
+                        // used to get its end prices from `ShopController`, which
+                        // filled `unitAmountGross` into this payload on the way out
+                        // — the reason it was the only public surface with one.
+                        // They are computed here now, through Platform's contract,
+                        // once for the whole list; the landing page and the
+                        // `tickets-for-event` block get theirs the same way, from
+                        // `PublicOffers::forEvent()`.
+                        $endPrices = PublicOffers::endPricesFor($types);
+
+                        return [
+                            'ttl' => PublicOffers::ttlFor($types),
+                            'offers' => array_map(
+                                fn (RegistrationType $type, ?EndPriceData $endPrice): array => PublicOfferData::ofType(
+                                    $type,
+                                    // Never null here: the subquery above already
+                                    // dropped every type whose event has no listable
+                                    // summary (review finding 3).
+                                    (string) $summaries->get($type->event_id)?->name,
+                                    $summaries->get($type->event_id)?->slug,
+                                    $endPrice,
+                                )->toArray(),
+                                $types,
+                                $endPrices,
+                            ),
+                        ];
+                    },
+                    static fn (array $entry): int => $entry['ttl'],
+                );
+
+                return ['offers' => $entry['offers']];
             },
             order: 10,
         );

@@ -14,6 +14,7 @@ use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Registration\Models\EventSummary;
 
 /**
@@ -187,6 +188,8 @@ final class ProjectEventSummary
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
             ->update(['archived_at' => $event->archivedAt]);
+
+        $this->bumpShopAfterCommit($event->brandId);
     }
 
     /**
@@ -201,15 +204,30 @@ final class ProjectEventSummary
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
             ->update(['attendee_list_visibility' => $event->attendeeListVisibility]);
+
+        app(BrandCache::class)->bumpScopeAfterCommit($event->brandId, 'event:'.$event->eventId);
     }
 
     private function markPublic(string $eventId, string $brandId, string $since): void
     {
-        EventSummary::withoutBrandScope()
+        $rows = EventSummary::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
             ->whereNull('public_since')
             ->update(['public_since' => $since]);
+
+        if ($rows > 0) {
+            $this->bumpShopAfterCommit($brandId);
+        }
+    }
+
+    /**
+     * A query-builder update fires no model event, so the `shop.index`
+     * offers (listed only once public and unarchived) are bumped by hand.
+     */
+    private function bumpShopAfterCommit(string $brandId): void
+    {
+        app(BrandCache::class)->bumpScopeAfterCommit($brandId, 'shop');
     }
 
     /**

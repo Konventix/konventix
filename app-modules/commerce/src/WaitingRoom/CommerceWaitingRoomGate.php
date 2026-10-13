@@ -43,6 +43,13 @@ final class CommerceWaitingRoomGate implements WaitingRoomGate
 {
     public function __construct(private readonly IssueWaitingRoomTicket $issueTicket) {}
 
+    public function admitsEveryone(Request $request): bool
+    {
+        $brand = app(BrandContext::class)->current();
+
+        return $brand === null || ! app(BrandFeatures::class)->active($brand, 'commerce:waiting-room');
+    }
+
     public function guard(Request $request): ?Response
     {
         $brand = app(BrandContext::class)->current();
