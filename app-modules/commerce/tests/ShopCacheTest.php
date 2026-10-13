@@ -185,3 +185,21 @@ it('answers product page links from a cached slug map and drops a product once u
 
     expect(app(ProductPageUrls::class)->forVariantIds([$variant->getKey()]))->toBe([]);
 });
+
+it('lists a newly created product and a variant added to a cached product on the next request', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $product = Product::factory()->published()->create(['name' => 'First']);
+    ProductVariant::factory()->for($product, 'product')->withCapacity(2)->create();
+
+    $this->actingAs($user)->get('/shop')->assertInertia(fn (AssertableInertia $page) => $page->has('products', 1)->has('products.0.variants', 1));
+
+    $second = Product::factory()->published()->create(['name' => 'Second', 'slug' => 'second-new']);
+    $newVariant = ProductVariant::factory()->for($second, 'product')->withCapacity(1)->create();
+    ProductVariant::factory()->for($product, 'product')->withCapacity(3)->create();
+    shopCacheNextRequest();
+    $this->withBrand();
+
+    $this->actingAs($user)->get('/shop')->assertInertia(fn (AssertableInertia $page) => $page->has('products', 2)->has('products.0.variants', 2));
+    expect(app(ProductPageUrls::class)->forVariantIds([$newVariant->getKey()]))->toBe([$newVariant->getKey() => '/shop/second-new']);
+});

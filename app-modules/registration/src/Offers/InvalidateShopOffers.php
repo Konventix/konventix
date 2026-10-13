@@ -22,6 +22,12 @@ use Konventix\Registration\Models\RegistrationType;
  */
 final class InvalidateShopOffers
 {
+    /** An insert never syncs changes, and `wasRecentlyCreated` outlives it: creation is its own event. */
+    public function created(RegistrationType|EventSummary $model): void
+    {
+        $this->bump((string) $model->brand_id);
+    }
+
     public function saved(RegistrationType|EventSummary $model): void
     {
         if (! $model->wasChanged()) {

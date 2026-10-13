@@ -81,3 +81,21 @@ it('caps the offers TTL at the next sale start or end', function (): void {
         ->and(PublicOffers::ttlFor([$plain, $starts, $ends]))->toBe(30)
         ->and(PublicOffers::ttlFor([$starts], 20))->toBe(20);
 });
+
+it('shows a newly created registration type and event summary on the next request', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    $event = Event::factory()->published()->create();
+
+    $this->actingAs($user)->get('/shop')->assertInertia(fn (AssertableInertia $page) => expect(shopOffersNames($page))->toBe([]));
+
+    RegistrationType::factory()->forEvent($event->getKey())->create(['name' => 'Early Ticket']);
+    EventSummary::query()->create([
+        'event_id' => $event->getKey(), 'name' => 'Wintercon', 'slug' => 'wintercon',
+        'visibility' => EventSummary::VISIBILITY_PUBLIC, 'public_since' => Carbon::now()->subWeek(),
+    ]);
+    app()->forgetScopedInstances();
+    Feature::flushCache();
+
+    $this->actingAs($user)->get('/shop')->assertInertia(fn (AssertableInertia $page) => expect(shopOffersNames($page))->toBe(['Early Ticket']));
+});

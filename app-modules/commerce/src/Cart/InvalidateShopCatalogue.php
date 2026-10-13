@@ -20,6 +20,16 @@ final class InvalidateShopCatalogue
     /** Columns the shop reads live, so a write touching only these keeps the cache. */
     private const array LIVE_ONLY = ['stock_capacity', 'stock_consumed', 'updated_at'];
 
+    /**
+     * An insert never syncs changes (`getChanges()` stays empty in `saved`)
+     * and `wasRecentlyCreated` stays true on the instance for every later
+     * save, so creation is its own event.
+     */
+    public function created(Product|ProductVariant $model): void
+    {
+        ShopProductCache::bumpAfterCommit((string) $model->brand_id);
+    }
+
     public function saved(Product|ProductVariant $model): void
     {
         $changes = $model->getChanges();
