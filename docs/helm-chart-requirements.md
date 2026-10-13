@@ -193,6 +193,15 @@ TMT2, so no extended-timeout connection is needed and the largest timeout
 the chart sizes `terminationGracePeriodSeconds` from is unchanged
 (`messaging`'s 75).
 
+**Low queue (0.24.2):** a `low` supervisor for invoice and credit-note PDF
+rendering (`GenerateInvoiceDocument`): timeout 60 s, `maxProcesses` 2 in
+production (1 locally), `nice` 10 so a rush's `waiting-room` and `messaging`
+work is never starved by it, and roughly 256 MB of extra memory on the
+Horizon pod for the two PDF renderers. Its backlog does not page through
+`KonventixQueueBacklog` (`queue!="low"`); `KonventixLowQueueBacklog` fires
+at 15 minutes instead. The largest timeout the chart sizes
+`terminationGracePeriodSeconds` from is unchanged.
+
 ### B6 — Redis topology: three logical databases (decision D2)
 
 Sessions/queue use DB 0, cache DB 1, the waiting room DB 2
@@ -416,8 +425,10 @@ All roles: `terminationGracePeriodSeconds` ≥ the longest queue timeout
 Octane handle SIGTERM. Scheduled work (every minute: `commerce:waiting-room-tick`,
 `messaging:flush-held`, `health:schedule-check-heartbeat`, `game-ops:tick`,
 `game-ops:reconcile`; every 5/15 minutes:
-`horizon:snapshot`, `health:check`, `commerce:expire-carts`,
-`registration:expire-waitlist-offers`, `game-ops:resync`; daily: dunning, retention, backups)
+`horizon:snapshot`, `health:check`, `game-ops:resync`; the 15-minute sweeps
+are offset so they never share a minute: `commerce:expire-carts` at
+3/18/33/48, `commerce:expire-registration-orders` at 8/23/38/53,
+`registration:expire-waitlist-offers` at 13/28/43/58; daily: dunning, retention, backups)
 runs only in `scheduler`.
 
 ### Network
