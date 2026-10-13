@@ -108,12 +108,17 @@ window.** `render.sh` only prints YAML; `kubectl apply` is the go.
    the pods; check with
    `$K get cm konventix -o jsonpath='{.data.WAITING_ROOM_IP_CAP}'`.
 
-## Each tier: 1000 → 2500 → 5000 → 10000
+## Each tier: 1000 → 2500
+
+Since 2026-10-13 (round 3, #454) the runs stop at 2500: 1000 and 2500
+buyers are the scale the optimisation work targets, and 2500 already sells
+out quota and stock (2000 each). 5000 and 10000 stay possible with the same
+steps but are no longer part of a round.
 
 Stop at the first tier that fails its criteria.
 
 ```sh
-TIER=1000   # then 2500, 5000, 10000
+TIER=1000   # then 2500
 # 1. Reset (deletes the load-test users' orders, invoices, payments, carts,
 #    registrations and waitlist entries in the loadtest brand, sets quota and
 #    stock, forgets the brand's waiting room incl. the per-IP counters).
