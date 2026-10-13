@@ -112,3 +112,23 @@ it('caches a host-independent avatar URL so another host of the brand gets a val
     expect($first)->toStartWith('/')
         ->and($second)->toBe($first);
 });
+
+it('forgets both users when a membership moves to another account', function (): void {
+    $brand = $this->withBrand();
+    [$old, $membership] = avatarCacheMember($brand);
+    $new = User::factory()->create();
+    $resolve = function (User $user) use ($brand): ?string {
+        app()->forgetScopedInstances();
+        $this->withBrand($brand);
+
+        return app(AvatarUrlResolver::class)->forUser((string) $user->getKey());
+    };
+
+    expect($resolve($old))->not->toBeNull()
+        ->and($resolve($new))->toBeNull();
+
+    $membership->update(['user_id' => $new->getKey()]);
+
+    expect($resolve($old))->toBeNull()
+        ->and($resolve($new))->not->toBeNull();
+});
