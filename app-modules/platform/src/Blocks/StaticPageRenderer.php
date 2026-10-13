@@ -31,7 +31,7 @@ class StaticPageRenderer
      */
     public function render(StaticPage $page): array
     {
-        return $this->blocks->render($page->blocks?->toArray() ?? []);
+        return $this->blocks->renderCached($page->brand_id, $page->blocks?->toArray() ?? []);
     }
 
     /**

@@ -118,6 +118,14 @@ final class PublicOffers
     }
 
     /**
+     * {@see self::ttlFor()} over an event's current offered types.
+     */
+    public static function ttlForEvent(string $eventId, int $maxSeconds = 600): int
+    {
+        return self::ttlFor(self::typesFor($eventId), $maxSeconds);
+    }
+
+    /**
      * @return list<RegistrationType>
      */
     private static function typesFor(string $eventId): array

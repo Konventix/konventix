@@ -6,6 +6,7 @@ namespace Konventix\Registration\Blocks;
 
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
+use Konventix\Platform\Blocks\LimitsCacheTtl;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
 use Konventix\Registration\Data\TicketsForEventBlockData;
 use Konventix\Registration\Data\TicketsForEventResolvedData;
@@ -31,7 +32,7 @@ use Konventix\Registration\Offers\PublicOffers;
  * (`EventSummary::scopeListedPublicly()` — announced or published, public
  * rather than unlisted, not archived), and answers `found: false` otherwise.
  */
-final class TicketsForEventBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class TicketsForEventBlock implements BlockType, HasBlockEditor, LimitsCacheTtl, ResolvesBlockProps
 {
     public function key(): string
     {
@@ -78,6 +79,17 @@ final class TicketsForEventBlock implements BlockType, HasBlockEditor, ResolvesB
             $payload->heading,
             PublicOffers::forEvent($summary->event_id),
         )->toArray();
+    }
+
+    /**
+     * Not past the next sale start or end of the event's offers, so
+     * "announced" and "on sale" flip on time (0.24.2).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function cacheTtlFor(array $data, int $maxSeconds): int
+    {
+        return PublicOffers::ttlForEvent(TicketsForEventBlockData::from($data)->eventId, $maxSeconds);
     }
 
     public function label(): string

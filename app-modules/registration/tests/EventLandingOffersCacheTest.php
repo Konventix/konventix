@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Inertia\Testing\AssertableInertia;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Registration\Blocks\TicketsForEventBlock;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\PublicOffers;
 
@@ -57,4 +58,14 @@ it('serves the same cached offers to two signed-in visitors without leaking eith
     expect($offers($second))->toBe($offers($first))
         ->and(json_encode($second))->not->toContain($ada->email)
         ->and(json_encode($first))->not->toContain($bob->email);
+});
+
+it('limits a cached tickets block to the next sale start of its event', function (): void {
+    $this->withBrand();
+    $event = Event::factory()->published()->create();
+    RegistrationType::factory()->forEvent($event->getKey())->create(['sales_start' => now()->addSeconds(20)]);
+    $block = new TicketsForEventBlock;
+
+    expect($block->cacheTtlFor(['eventId' => $event->getKey(), 'heading' => null], 60))->toBeLessThanOrEqual(20)
+        ->and($block->cacheTtlFor(['eventId' => '01K00000000000000000000009', 'heading' => null], 60))->toBe(60);
 });
