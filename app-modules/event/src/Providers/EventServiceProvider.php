@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Event\Providers;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Konventix\Event\Blocks\CountdownBlock;
 use Konventix\Event\Blocks\EventHeroBlock;
 use Konventix\Event\Console\ReplayEventDetailsCommand;
@@ -12,8 +14,12 @@ use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Metrics\EventMetrics;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Models\EventDay;
+use Konventix\Event\Models\EventVenue;
+use Konventix\Event\Models\Venue;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -61,6 +67,64 @@ class EventServiceProvider extends ModuleServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([ReplayEventDetailsCommand::class]);
         }
+    }
+
+    /**
+     * The landing page's event-wide parts live in the `event:{id}` cache
+     * scope (0.24.2). Every write to a row they read moves that scope after
+     * commit: the event, its days, a venue (for each event it is assigned
+     * to) and the event↔venue pivot. Closures, not observer objects: the
+     * container resolves observers. A creation is its own hook (`saved`
+     * sees no changes on an insert) and a save that changed nothing bumps
+     * nothing.
+     */
+    protected function registerListeners(): void
+    {
+        $bump = static function (string $brandId, array $eventIds): void {
+            $cache = app(BrandCache::class);
+
+            foreach (array_unique($eventIds) as $eventId) {
+                $cache->bumpScopeAfterCommit($brandId, 'event:'.$eventId);
+            }
+        };
+
+        foreach ([Event::class => 'id', EventDay::class => 'event_id'] as $model => $column) {
+            $ids = static fn (Model $row): array => [(string) ($column === 'id' ? $row->getKey() : $row->getAttribute($column))];
+
+            $model::created(static fn (Model $row) => $bump((string) $row->getAttribute('brand_id'), $ids($row)));
+            $model::saved(static function (Model $row) use ($bump, $ids): void {
+                if ($row->wasChanged()) {
+                    $bump((string) $row->getAttribute('brand_id'), $ids($row));
+                }
+            });
+            $model::deleted(static fn (Model $row) => $bump((string) $row->getAttribute('brand_id'), $ids($row)));
+        }
+
+        $venueEvents = static fn (Model $venue): array => DB::table('event_venues')
+            ->where('venue_id', $venue->getKey())
+            ->pluck('event_id')
+            ->map(strval(...))
+            ->all();
+
+        Venue::saved(static function (Model $venue) use ($bump, $venueEvents): void {
+            if ($venue->wasChanged()) {
+                $bump((string) $venue->getAttribute('brand_id'), $venueEvents($venue));
+            }
+        });
+        // Deleting a venue cascades its pivot rows before `deleted` fires.
+        Venue::deleting(static fn (Model $venue) => $bump((string) $venue->getAttribute('brand_id'), $venueEvents($venue)));
+
+        $pivot = static function (Model $row) use ($bump): void {
+            $bump((string) $row->getAttribute('brand_id'), [(string) $row->getAttribute('event_id')]);
+        };
+
+        EventVenue::created($pivot);
+        EventVenue::saved(static function (Model $row) use ($pivot): void {
+            if ($row->wasChanged()) {
+                $pivot($row);
+            }
+        });
+        EventVenue::deleted($pivot);
     }
 
     /**

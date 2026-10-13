@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Attendees;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registrant;
@@ -42,6 +43,15 @@ final class PublicAttendees
     public static function count(string $eventId): int
     {
         return self::confirmed($eventId)->distinct()->count('registrant_user_id');
+    }
+
+    /**
+     * `count()` in the event's cache scope for thirty seconds: a volatile
+     * number, so it never moves the scope — the short TTL is its freshness.
+     */
+    public static function cachedCount(string $brandId, string $eventId): int
+    {
+        return app(BrandCache::class)->rememberIn($brandId, 'event:'.$eventId, 'attendee-count', static fn (): int => self::count($eventId), 30);
     }
 
     /**

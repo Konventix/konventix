@@ -140,6 +140,7 @@ use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
@@ -1760,50 +1761,64 @@ class CommerceServiceProvider extends ModuleServiceProvider
             module: 'commerce',
             component: 'commerce/ShopLandingCard',
             props: static function (array $context): array {
-                $products = Product::query()
-                    ->published()
-                    ->where('event_id', $context['eventId'])
-                    ->with('variants')
-                    ->orderBy('name')
-                    ->get();
+                // Cached in the brand's `shop` scope for thirty seconds: the
+                // sold-out flag is volatile, so a sale never bumps and the
+                // short TTL carries it; product and variant writes bump
+                // `shop` (`InvalidateShopCatalogue`). Nothing in it depends
+                // on the viewer.
+                return app(BrandCache::class)->rememberIn(
+                    (string) app(BrandContext::class)->id(),
+                    'shop',
+                    'landing-card:'.$context['eventId'],
+                    static function () use ($context): array {
+                        $products = Product::query()
+                            ->published()
+                            ->where('event_id', $context['eventId'])
+                            ->with('variants')
+                            ->orderBy('name')
+                            ->get();
 
-                $media = app(MediaLibrary::class);
-                $taxCalculator = app(TaxCalculator::class);
+                        $media = app(MediaLibrary::class);
+                        $imageUrls = $media->urlsFor(array_values(array_map(strval(...), $products->pluck('image_media_id')->filter()->unique()->all())));
+                        $taxCalculator = app(TaxCalculator::class);
 
-                // The PAngV end price is the server's to compute (#3), and
-                // the §19 election that decides it belongs to the brand's
-                // operator. Resolved once off the first product rather than
-                // per product: every row here is this brand's.
-                $first = $products->first();
-                $smallBusinessScheme = $first === null
-                    ? false
-                    : app(OperatorSettings::class)->sellerForBrand($first->brand_id)->smallBusinessScheme;
+                        // The PAngV end price is the server's to compute (#3), and
+                        // the §19 election that decides it belongs to the brand's
+                        // operator. Resolved once off the first product rather than
+                        // per product: every row here is this brand's.
+                        $first = $products->first();
+                        $smallBusinessScheme = $first === null
+                            ? false
+                            : app(OperatorSettings::class)->sellerForBrand($first->brand_id)->smallBusinessScheme;
 
-                return [
-                    // Whether the amounts below carry any VAT at all
-                    // (branch review NEW-4) now travels on each priced
-                    // product, as the treatment the calculation resolved
-                    // (`ShopProductData::$smallBusinessScheme`, #244) — the
-                    // election below only feeds that calculation, so the
-                    // card and `/shop` cannot label the same product
-                    // differently.
-                    //
-                    // In which currency (#234): the brand's own, read
-                    // off the same row, so no public card hardcodes a
-                    // symbol. Empty where there is nothing to price — the
-                    // card renders nothing at all then.
-                    'currency' => $first === null
-                        ? ''
-                        : app(OperatorSettings::class)->currencyForBrand($first->brand_id),
-                    'products' => $products
-                        ->map(fn (Product $product): array => ShopProductData::ofModel(
-                            $product,
-                            $product->image_media_id === null ? null : $media->urlFor($product->image_media_id),
-                            $taxCalculator,
-                            $smallBusinessScheme,
-                        )->toArray())
-                        ->all(),
-                ];
+                        return [
+                            // Whether the amounts below carry any VAT at all
+                            // (branch review NEW-4) now travels on each priced
+                            // product, as the treatment the calculation resolved
+                            // (`ShopProductData::$smallBusinessScheme`, #244) — the
+                            // election below only feeds that calculation, so the
+                            // card and `/shop` cannot label the same product
+                            // differently.
+                            //
+                            // In which currency (#234): the brand's own, read
+                            // off the same row, so no public card hardcodes a
+                            // symbol. Empty where there is nothing to price — the
+                            // card renders nothing at all then.
+                            'currency' => $first === null
+                                ? ''
+                                : app(OperatorSettings::class)->currencyForBrand($first->brand_id),
+                            'products' => $products
+                                ->map(fn (Product $product): array => ShopProductData::ofModel(
+                                    $product,
+                                    $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
+                                    $taxCalculator,
+                                    $smallBusinessScheme,
+                                )->toArray())
+                                ->all(),
+                        ];
+                    },
+                    30,
+                );
             },
             order: 20,
         );

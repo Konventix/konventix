@@ -22,11 +22,11 @@ it('serves an event landing page within its query budget', function (): void {
     queryBudgetQueries(fn () => $this->get('/events/'.$event->slug)->assertOk());
     $queries = queryBudgetQueries(fn () => $this->get('/events/'.$event->slug)->assertOk());
 
-    // measured 2026-10-12; lower is fine, higher fails (13 before Task 6; 8 with the brand and operator rows from the cache, 0.24.2 B8, 7 measured).
+    // measured 2026-10-12; lower is fine, higher fails (13 before Task 6; 8 with the brand and operator rows from the cache, 0.24.2 B8, 7 measured; 2 measured with the event-wide parts in the event scope, 0.24.2 Task 17).
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
+    expect(count($queries))->toBeLessThanOrEqual(3, implode("\n", $queries))
         ->and(implode("\n", $queries))->not->toContain('"features"');
 });
 
@@ -48,5 +48,5 @@ it('reads the pictures of every venue of an event page in one media query', func
     $mediaReads = count(array_filter($queries, fn (string $sql): bool => str_contains($sql, '"media_items"')));
     // Banner (1) + the four venue pictures in one batch (1). Four separate
     // `referenceFor()` finds before 0.24.2.
-    expect($mediaReads)->toBeLessThanOrEqual(2, implode("\n", $queries));
+    expect($mediaReads)->toBeLessThanOrEqual(0, implode("\n", $queries));
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Sponsoring\Providers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Events\CompetitionAnnounced;
@@ -19,6 +20,8 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -38,6 +41,9 @@ use Konventix\Sponsoring\Listeners\ProjectCompetitionSummary;
 use Konventix\Sponsoring\Listeners\ProjectEventSummary;
 use Konventix\Sponsoring\Models\CompetitionSponsor;
 use Konventix\Sponsoring\Models\CompetitionSummary;
+use Konventix\Sponsoring\Models\EventSponsor;
+use Konventix\Sponsoring\Models\EventSummary;
+use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\PublicSponsors;
 use Konventix\Sponsoring\Support\SponsoringSponsorDisplay;
@@ -131,6 +137,49 @@ class SponsoringServiceProvider extends ModuleServiceProvider
         Event::listen(CompetitionStarted::class, [ProjectCompetitionSummary::class, 'handleStarted']);
         Event::listen(CompetitionFinished::class, [ProjectCompetitionSummary::class, 'handleFinished']);
         Event::listen(CompetitionCancelled::class, [ProjectCompetitionSummary::class, 'handleCancelled']);
+
+        $this->registerLandingCacheBumps();
+    }
+
+    /**
+     * The event page's sponsor wall lives in the `event:{id}` cache scope.
+     * Moved after commit by the rows it reads: the event's selection, a
+     * sponsor (for each event that selected it) and the event's window
+     * (which decides whether inactive sponsors show). A creation is its own
+     * hook, since `saved` sees no changes on an insert; a no-op save bumps
+     * nothing. Closures, never observer objects with a constructor closure.
+     */
+    private function registerLandingCacheBumps(): void
+    {
+        $bump = static function (string $brandId, array $eventIds): void {
+            foreach (array_unique($eventIds) as $eventId) {
+                app(BrandCache::class)->bumpScopeAfterCommit($brandId, 'event:'.$eventId);
+            }
+        };
+        $own = static fn (Model $row): array => [(string) $row->getAttribute('event_id')];
+        $selectedBy = static fn (Model $sponsor): array => EventSponsor::withoutBrandScope()
+            ->where('sponsor_id', $sponsor->getKey())
+            ->pluck('event_id')
+            ->map(strval(...))
+            ->all();
+
+        foreach ([EventSponsor::class, EventSummary::class] as $model) {
+            $model::created(static fn (Model $row) => $bump((string) $row->getAttribute('brand_id'), $own($row)));
+            $model::saved(static function (Model $row) use ($bump, $own): void {
+                if ($row->wasChanged()) {
+                    $bump((string) $row->getAttribute('brand_id'), $own($row));
+                }
+            });
+            $model::deleted(static fn (Model $row) => $bump((string) $row->getAttribute('brand_id'), $own($row)));
+        }
+
+        Sponsor::saved(static function (Model $sponsor) use ($bump, $selectedBy): void {
+            if ($sponsor->wasChanged()) {
+                $bump((string) $sponsor->getAttribute('brand_id'), $selectedBy($sponsor));
+            }
+        });
+        // The selection rows cascade away with the sponsor, before `deleted`.
+        Sponsor::deleting(static fn (Model $sponsor) => $bump((string) $sponsor->getAttribute('brand_id'), $selectedBy($sponsor)));
     }
 
     /**
@@ -171,10 +220,18 @@ class SponsoringServiceProvider extends ModuleServiceProvider
             slot: 'event.landing.after',
             module: 'sponsoring',
             component: 'sponsoring/EventSponsorsSection',
+            // Cached per event (60 s) and bumped by the observers in
+            // `registerListeners()`; nothing in it depends on the viewer.
             props: static fn (array $context): array => [
-                'sponsors' => array_map(
-                    static fn (PublicSponsorData $sponsor): array => $sponsor->toArray(),
-                    app(PublicSponsors::class)->of(app(VisibleSponsors::class)->forEvent((string) $context['eventId'], now())),
+                'sponsors' => app(BrandCache::class)->rememberIn(
+                    (string) app(BrandContext::class)->id(),
+                    'event:'.$context['eventId'],
+                    'sponsors',
+                    static fn (): array => array_map(
+                        static fn (PublicSponsorData $sponsor): array => $sponsor->toArray(),
+                        app(PublicSponsors::class)->of(app(VisibleSponsors::class)->forEvent((string) $context['eventId'], now())),
+                    ),
+                    60,
                 ),
             ],
             order: 90,

@@ -15,6 +15,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Brands\BrandUrl;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Calendar\CalendarFile;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
@@ -114,57 +115,24 @@ final class EventLandingController
         return redirect()->to($target, 301);
     }
 
-    public function show(Event $event, MediaLibrary $media): Response
+    public function show(Event $event, MediaLibrary $media, BrandCache $cache): Response
     {
         abort_unless($event->isVisibleOnLanding(), 404);
 
-        // The banner (#292): resolved through the library, which answers null
-        // for a picture that has since been deleted — the page then simply
-        // has no hero rather than a broken image.
-        $banner = $event->banner_media_id === null ? null : $media->referenceFor($event->banner_media_id);
-
-        $pictures = $media->referencesFor(array_values($event->venues
-            ->pluck('primary_media_id')
-            ->filter()
-            ->map(strval(...))
-            ->all()));
+        // Visibility stays live above. The brand- and event-wide payload
+        // (nothing here depends on the viewer) is cached in the event's
+        // scope for a minute and moved by Event, EventDay, Venue and
+        // event_venues writes; the slots below stay live.
+        $public = $cache->rememberIn(
+            $event->brand_id,
+            'event:'.$event->getKey(),
+            'landing',
+            fn (): array => $this->publicParts($event, $media),
+            60,
+        );
 
         return Inertia::render('event/Landing', [
-            'event' => [
-                'name' => $event->name,
-                'description' => $event->description,
-                'bannerUrl' => $banner['url'] ?? null,
-                'bannerAlt' => $banner['altText'] ?? null,
-                'state' => $event->state->value,
-                'startsAt' => $event->starts_at->format('Y-m-d H:i'),
-                'endsAt' => $event->ends_at->format('Y-m-d H:i'),
-                'timezone' => $event->timezone,
-            ],
-            'days' => $event->days->map(fn (EventDay $day): array => [
-                'date' => $day->date->toDateString(),
-                'sequence' => $day->sequence,
-                'label' => $day->label,
-            ])->all(),
-            // Each venue links to its own public page and wears its primary
-            // picture (Task 18). The link always resolves from here: a venue
-            // is publicly reachable exactly while an event of this kind is,
-            // and this one is, or the page would have 404'd above.
-            'venues' => $event->venues->map(function (Venue $venue) use ($pictures): array {
-                $picture = $venue->primary_media_id === null
-                    ? null
-                    : ($pictures[$venue->primary_media_id] ?? null);
-
-                return [
-                    'slug' => $venue->slug,
-                    'name' => $venue->name,
-                    'addressLine1' => $venue->address_line1,
-                    'postalCode' => $venue->postal_code,
-                    'city' => $venue->city,
-                    'isPrimary' => (bool) $venue->pivot?->getAttribute('is_primary'),
-                    'imageUrl' => $picture['url'] ?? null,
-                    'imageAlt' => $picture['altText'] ?? null,
-                ];
-            })->all(),
+            ...$public,
             // What a visitor can actually *do* here. Event owns none of it
             // and knows none of it: Registration contributes the offers
             // through the `event.landing` slot, and the slot applies the
@@ -179,6 +147,61 @@ final class EventLandingController
             // of them without Event knowing the module.
             'slotsAfter' => $this->slotEntries('event.landing.after', $event),
         ]);
+    }
+
+    /**
+     * @return array{event: array<string, mixed>, days: list<array<string, mixed>>, venues: list<array<string, mixed>>}
+     */
+    private function publicParts(Event $event, MediaLibrary $media): array
+    {
+        // The banner (#292): resolved through the library, which answers null
+        // for a picture that has since been deleted — the page then simply
+        // has no hero rather than a broken image.
+        $banner = $event->banner_media_id === null ? null : $media->referenceFor($event->banner_media_id);
+
+        $pictures = $media->referencesFor(array_values($event->venues
+            ->pluck('primary_media_id')
+            ->filter()
+            ->map(strval(...))
+            ->all()));
+
+        return [
+            'event' => [
+                'name' => $event->name,
+                'description' => $event->description,
+                'bannerUrl' => $banner['url'] ?? null,
+                'bannerAlt' => $banner['altText'] ?? null,
+                'state' => $event->state->value,
+                'startsAt' => $event->starts_at->format('Y-m-d H:i'),
+                'endsAt' => $event->ends_at->format('Y-m-d H:i'),
+                'timezone' => $event->timezone,
+            ],
+            'days' => array_values($event->days->map(fn (EventDay $day): array => [
+                'date' => $day->date->toDateString(),
+                'sequence' => $day->sequence,
+                'label' => $day->label,
+            ])->all()),
+            // Each venue links to its own public page and wears its primary
+            // picture (Task 18). The link always resolves from here: a venue
+            // is publicly reachable exactly while an event of this kind is,
+            // and this one is, or the page would have 404'd above.
+            'venues' => array_values($event->venues->map(function (Venue $venue) use ($pictures): array {
+                $picture = $venue->primary_media_id === null
+                    ? null
+                    : ($pictures[$venue->primary_media_id] ?? null);
+
+                return [
+                    'slug' => $venue->slug,
+                    'name' => $venue->name,
+                    'addressLine1' => $venue->address_line1,
+                    'postalCode' => $venue->postal_code,
+                    'city' => $venue->city,
+                    'isPrimary' => (bool) $venue->pivot?->getAttribute('is_primary'),
+                    'imageUrl' => $picture['url'] ?? null,
+                    'imageAlt' => $picture['altText'] ?? null,
+                ];
+            })->all()),
+        ];
     }
 
     /**

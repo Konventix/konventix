@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Models\EventSponsor;
@@ -73,6 +74,10 @@ final class SyncEventSponsors implements AuthorizesRows, AuthorizingAction
                 ->forBrand($summary->brand_id)
                 ->where('event_id', $summary->event_id)
                 ->delete();
+
+            // The wholesale delete fires no model event: an emptied
+            // selection must still move the event page's cached wall.
+            app(BrandCache::class)->bumpScopeAfterCommit($summary->brand_id, 'event:'.$summary->event_id);
 
             $position = 0;
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Offers;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Registration\Data\PublicOfferData;
@@ -83,18 +84,61 @@ final class PublicOffers
      */
     public static function forEvent(string $eventId): array
     {
-        /** @var list<RegistrationType> $types */
-        $types = array_values(self::query()->where('event_id', $eventId)->get()->all());
+        return self::dataFor(self::typesFor($eventId));
+    }
 
-        $endPrices = self::endPricesFor($types);
+    /**
+     * The landing page's offers as arrays, cached in the event's scope
+     * (0.24.2): bumped by `InvalidateShopOffers` on a type's write, and held
+     * no longer than the next sale start or end among them
+     * ({@see self::ttlFor()}, at most 60 s) so "announced" and "on sale"
+     * flip on time.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function cachedForEvent(string $brandId, string $eventId): array
+    {
+        $types = [];
 
+        /** @var list<array<string, mixed>> */
+        return app(BrandCache::class)->rememberIn(
+            $brandId,
+            'event:'.$eventId,
+            'offers',
+            static function () use ($eventId, &$types): array {
+                $types = self::typesFor($eventId);
+
+                return array_map(
+                    static fn (PublicOfferData $offer): array => $offer->toArray(),
+                    self::dataFor($types),
+                );
+            },
+            static fn (): int => self::ttlFor($types, 60),
+        );
+    }
+
+    /**
+     * @return list<RegistrationType>
+     */
+    private static function typesFor(string $eventId): array
+    {
+        /** @var list<RegistrationType> */
+        return array_values(self::query()->where('event_id', $eventId)->get()->all());
+    }
+
+    /**
+     * @param  list<RegistrationType>  $types
+     * @return list<PublicOfferData>
+     */
+    private static function dataFor(array $types): array
+    {
         return array_map(
             fn (RegistrationType $type, ?EndPriceData $endPrice): PublicOfferData => PublicOfferData::ofType(
                 $type,
                 endPrice: $endPrice,
             ),
             $types,
-            $endPrices,
+            self::endPricesFor($types),
         );
     }
 

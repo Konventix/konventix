@@ -51,6 +51,7 @@ use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Konventix\Registration\Attendees\PublicAttendees;
 use Konventix\Registration\Audience\ConfirmedRegistrantsAudience;
 use Konventix\Registration\Audience\RegistrationEventAudience;
 use Konventix\Registration\Audience\RegistrationRegistrantAudience;
@@ -849,11 +850,10 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             // The rule itself — `Public` types only (D-COM-02), sale not
             // over (#218), by name — lives in `PublicOffers`, shared with
             // the `tickets-for-event` block so the two cannot drift.
+            // Cached per event (60 s, ending at the next sales boundary);
+            // nothing in it depends on the viewer.
             props: static fn (array $context): array => [
-                'offers' => array_map(
-                    fn (PublicOfferData $offer): array => $offer->toArray(),
-                    PublicOffers::forEvent($context['eventId']),
-                ),
+                'offers' => PublicOffers::cachedForEvent((string) app(BrandContext::class)->id(), (string) $context['eventId']),
             ],
             order: 10,
         );
@@ -875,7 +875,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 }
 
                 return [
-                    'listing' => EventAttendeesData::ofSummary($summary, viewerSignedIn: auth()->check())->toArray(),
+                    'listing' => EventAttendeesData::ofSummary(
+                        $summary,
+                        viewerSignedIn: auth()->check(),
+                        count: PublicAttendees::cachedCount($summary->brand_id, $summary->event_id),
+                    )->toArray(),
                 ];
             },
             order: 15,

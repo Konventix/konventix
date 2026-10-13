@@ -144,6 +144,7 @@ it('drops a registrant the moment their registration is cancelled', function ():
 
     app(CancelRegistration::class)->handle($registration, null, 'registrant-withdrew');
     app()->forgetScopedInstances();
+    $this->travel(31)->seconds();
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page): void {
@@ -309,4 +310,47 @@ it('links a name to the community profile only where Community is active', funct
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBe('/u/ada'));
+});
+
+it('keeps the count for thirty seconds but names a new registrant at once', function (): void {
+    $brand = $this->withBrand();
+    [$event, $type] = publicAttendeesEvent();
+    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    $this->get('/events/'.$event->slug)
+        ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['count'])->toBe(1));
+
+    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'bob'))->confirmed()->create();
+    app()->forgetScopedInstances();
+
+    $this->get('/events/'.$event->slug)->assertInertia(function (AssertableInertia $page): void {
+        $card = publicAttendeesCard($page);
+        expect($card['count'])->toBe(1)->and($card['namedCount'])->toBe(2);
+    });
+
+    app()->forgetScopedInstances();
+    $this->travel(31)->seconds();
+
+    $this->get('/events/'.$event->slug)
+        ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['count'])->toBe(2));
+});
+
+it('never lets a signed-in visitor\'s members-only names reach the next guest through the cached count', function (): void {
+    $brand = $this->withBrand();
+    [$event, $type] = publicAttendeesEvent('members');
+    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    $member = User::factory()->create();
+    $namesOf = fn (AssertableInertia $page): array => array_column(publicAttendeesCard($page)['attendees'], 'username');
+
+    $this->actingAs($member)->get('/events/'.$event->slug)
+        ->assertInertia(fn (AssertableInertia $page) => expect($namesOf($page))->toBe(['ada']));
+
+    app()->forgetScopedInstances();
+    auth()->forgetGuards();
+    $this->app['auth']->guard('web')->logout();
+
+    $this->get('/events/'.$event->slug)->assertInertia(function (AssertableInertia $page) use ($namesOf): void {
+        expect($namesOf($page))->toBe([])
+            ->and(publicAttendeesCard($page)['namesVisible'])->toBeFalse()
+            ->and(publicAttendeesCard($page)['count'])->toBe(1);
+    });
 });
