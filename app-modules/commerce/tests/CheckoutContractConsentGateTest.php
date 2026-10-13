@@ -330,6 +330,7 @@ it('lets a payer who just agreed at the consent screen straight through the chec
     test()->actingAs($user)
         ->post('/consents', ['versionIds' => [$terms->getKey()]])
         ->assertRedirect(route('commerce.cart.show', absolute: false));
+    app()->forgetScopedInstances();
 
     test()->actingAs($user)->get('/cart')->assertOk();
 

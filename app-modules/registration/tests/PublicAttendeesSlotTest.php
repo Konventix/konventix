@@ -143,6 +143,7 @@ it('drops a registrant the moment their registration is cancelled', function ():
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['count'])->toBe(1));
 
     app(CancelRegistration::class)->handle($registration, null, 'registrant-withdrew');
+    app()->forgetScopedInstances();
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page): void {
@@ -304,6 +305,7 @@ it('links a name to the community profile only where Community is active', funct
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBeNull());
 
     $this->activateModule('community', $brand);
+    app()->forgetScopedInstances();
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBe('/u/ada'));

@@ -734,6 +734,7 @@ it('drops offers off the shop when the event is made unlisted, and brings them b
         name: 'Wintercon',
         visibility: 'public',
     ));
+    app()->forgetScopedInstances();
 
     $this->get('/shop')
         ->assertInertia(fn (AssertableInertia $page) => expect(shopIndexOffers($page))->toHaveCount(1));
