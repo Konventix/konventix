@@ -26,6 +26,7 @@ use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
@@ -260,6 +261,7 @@ it('leaves an image whose rekey failed behind the target\'s epoch for the next r
     $to = Gallery::factory()->published()->visibility(GalleryVisibility::Members)->create(['storage_epoch' => 3]);
     $image = galleryReadyImage($from);
     MediaItem::withoutBrandScope()->whereKey($image->media_item_id)->update(['disk' => 'no-such-disk']);
+    app(RequestMemo::class)->forgetPrefix('media-item:');
     Queue::fake();
 
     app(MoveGalleryImages::class)->handle($from, $to, [$image->id]);

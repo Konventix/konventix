@@ -8,6 +8,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Competition\Actions\SaveCompetitionPrizes;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Models\Competition;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Data\SponsorChoiceData;
 use Konventix\Platform\Data\SponsorDisplayData;
 use Konventix\Platform\Media\MediaAccess;
@@ -114,7 +115,9 @@ it('drops a picture the library no longer serves', function (): void {
         ['placement' => 'C', 'imageMediaId' => $protected],
     ));
     MediaItem::withoutBrandScope()->whereKey($gone)->delete();
+    app(RequestMemo::class)->forgetPrefix('media-item:');
     MediaItem::withoutBrandScope()->whereKey($protected)->update(['access' => MediaAccess::Protected->value]);
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     $this->get("/events/{$slug}/tournaments/main-cup")
         ->assertOk()

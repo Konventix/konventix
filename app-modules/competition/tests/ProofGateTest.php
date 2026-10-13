@@ -17,6 +17,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\MediaItem;
@@ -102,6 +103,7 @@ it('refuses somebody else\'s proof, a gallery item, a library item and an alread
     // A public item (a gallery's published image) of the same uploader.
     $public = (string) MediaItem::factory()->create(['uploaded_by_user_id' => $user])->getKey();
     MediaItem::withoutBrandScope()->whereKey($public)->update(['access' => MediaAccess::Public->value]);
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     // The user's own proof, filed once for the user's own side with a score that differs from the rival's, so the match stays disputed and open for further reports.
     $mine = competitionStoredProof($brandId, $user);

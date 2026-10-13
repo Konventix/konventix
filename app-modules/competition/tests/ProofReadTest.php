@@ -13,6 +13,7 @@ use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
@@ -207,6 +208,8 @@ it('answers 404 on both routes for a proof whose stored type is not an image', f
     $this->actingAs($desk)->get(proofReadDeskUrl($competition, $proof))->assertOk();
 
     MediaItem::withoutBrandScope()->whereKey($proof)->update(['mime_type' => 'text/html']);
+
+    app(RequestMemo::class)->forgetPrefix('media-item:');
 
     $this->actingAs($reader)->get(proofReadUrl($competition, $proof))->assertNotFound();
     $this->actingAs($desk)->get(proofReadDeskUrl($competition, $proof))->assertNotFound();
