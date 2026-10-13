@@ -477,6 +477,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $this->app->tag([CommerceImportSummary::class], 'konventix.import-summary');
 
+        // The cart badge count is memoised per request object (0.24.2 B10).
+        $this->app->scoped(CartSummary::class);
+
         $this->app->singleton(SettlementAdapterRegistry::class, function (): SettlementAdapterRegistry {
             $registry = new SettlementAdapterRegistry;
 

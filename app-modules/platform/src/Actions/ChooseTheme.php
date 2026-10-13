@@ -7,6 +7,7 @@ namespace Konventix\Platform\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\UserThemeChoice;
@@ -26,6 +27,11 @@ final class ChooseTheme
     public function handle(Brand $brand, string $userId, ?string $themeId): void
     {
         DB::transaction(function () use ($brand, $userId, $themeId): void {
+            // After the outermost commit; dropped on rollback.
+            DB::afterCommit(static function () use ($brand, $userId): void {
+                app(BrandCache::class)->forget($brand->getKey(), ThemeSelectionResolver::choiceKey($userId));
+            });
+
             $generation = (int) Brand::query()->whereKey($brand->getKey())->sharedLock()->value('theme_generation');
 
             if ($themeId === null) {

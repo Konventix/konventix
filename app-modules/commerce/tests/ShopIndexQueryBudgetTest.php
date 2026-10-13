@@ -2,16 +2,10 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Facades\Storage;
-use Konventix\Commerce\Actions\AddProductToCart;
-use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Models\Product;
-use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
 use Konventix\Commerce\WaitingRoom\TicketCookie;
-use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\MediaItem;
 
 /**
  * Query budgets for Commerce's hot public paths (0.24.0 spec §4d, §7): the
@@ -21,20 +15,6 @@ use Konventix\Platform\Models\MediaItem;
  *
  * Helper names prefixed `shopBudget*` — Pest helpers are process-global.
  */
-function shopBudgetProducts(Brand $brand, int $count): void
-{
-    Storage::fake('media');
-
-    for ($i = 0; $i < $count; $i++) {
-        $image = MediaItem::factory()->make();
-        $image->brand_id = $brand->getKey();
-        $image->save();
-
-        $product = Product::factory()->published()->create(['image_media_id' => $image->getKey()]);
-        ProductVariant::factory()->for($product, 'product')->withCapacity(10)->create();
-    }
-}
-
 /**
  * @param  list<string>  $queries
  */
@@ -73,24 +53,6 @@ it('serves the shop index within its query budget', function (): void {
         ->and(implode("\n", $queries))->not->toContain('"features"');
 });
 
-/**
- * A cart of `$lines` product lines, each a product of its own with a
- * picture, for a fresh member.
- */
-function shopBudgetCart(Brand $brand, int $lines): User
-{
-    $user = User::factory()->create();
-    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
-    $before = ProductVariant::query()->pluck('id')->all();
-    shopBudgetProducts($brand, $lines);
-
-    foreach (ProductVariant::query()->whereKeyNot($before)->get() as $variant) {
-        app(AddProductToCart::class)->handle($cart, $variant, 1);
-    }
-
-    return $user;
-}
-
 it('serves the cart within its query budget, whatever the number of lines', function (): void {
     $brand = $this->withBrand();
     $one = shopBudgetCart($brand, 1);
@@ -101,11 +63,11 @@ it('serves the cart within its query budget, whatever the number of lines', func
     $oneLine = queryBudgetQueries(fn () => $this->actingAs($one)->get('/cart')->assertOk());
     $fiveLines = queryBudgetQueries(fn () => $this->actingAs($five)->get('/cart')->assertOk());
 
-    // measured 2026-10-12; lower is fine, higher fails (30 before Task 6; 22 once the brand and operator rows came from the cache, 0.24.2 B8, 21 measured).
+    // measured 2026-10-12; lower is fine, higher fails (30 before Task 6; 22 once the brand and operator rows came from the cache, 0.24.2 B8, 21 measured; 18 once the cart badge, avatar URL and theme choice were counted or cached once per request, 0.24.2 B10-B12, 17 measured).
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($fiveLines))->toBeLessThanOrEqual(22, implode("\n", $fiveLines))
+    expect(count($fiveLines))->toBeLessThanOrEqual(18, implode("\n", $fiveLines))
         ->and(count($fiveLines))->toBe(count($oneLine));
 });
 

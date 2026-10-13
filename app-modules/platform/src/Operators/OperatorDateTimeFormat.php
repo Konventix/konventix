@@ -6,8 +6,11 @@ namespace Konventix\Platform\Operators;
 
 use Carbon\CarbonInterface;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Enums\DateFormat;
 use Konventix\Platform\Enums\TimeFormat;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
 /**
@@ -28,14 +31,11 @@ use Konventix\Platform\Models\Operator;
  * shifting a day by an offset is how a deadline lands on the wrong date.
  *
  * Deliberately not a singleton: under Octane a cached operator row would
- * outlive the change that edited it. Memoised per instance instead, which is
- * one query per mail rather than one per line of it.
+ * outlive the change that edited it. Memoised per request in `RequestMemo`, under the cache
+ * versions; the instance holds nothing, so it may be injected anywhere.
  */
 final class OperatorDateTimeFormat
 {
-    /** @var array{date_format: string|null, time_format: string|null}|null */
-    private ?array $chosen = null;
-
     public function date(CarbonInterface $at, ?string $zone = null): string
     {
         return $this->on($at, $zone)->format($this->dateFormat()->phpFormat());
@@ -92,43 +92,50 @@ final class OperatorDateTimeFormat
      */
     private function settings(): array
     {
-        if ($this->chosen !== null) {
-            return $this->chosen;
-        }
-
         $operator = app(OperatorContext::class)->current();
 
         if ($operator instanceof Operator) {
-            return $this->chosen = [
+            return [
                 'date_format' => $operator->date_format,
                 'time_format' => $operator->time_format,
             ];
         }
 
+        $brand = app(BrandContext::class)->current();
+        $cache = app(BrandCache::class);
+
+        // The versions are in the key, so an operator edit in this request
+        // (its brands and the global version are bumped) is seen by it.
+        $memoKey = 'operator-format:'.($brand?->getKey() ?? 'none').':'.$cache->globalVersion().':'.($brand === null ? 0 : $cache->version($brand->getKey()));
+
+        /** @var array{date_format: string|null, time_format: string|null} */
+        return app(RequestMemo::class)->remember($memoKey, fn (): array => $this->resolve($brand));
+    }
+
+    /**
+     * @return array{date_format: string|null, time_format: string|null}
+     */
+    private function resolve(?Brand $brand): array
+    {
         // A brand host: the brand's operator, from the per-brand cache
         // rather than the operator row (0.24.0 §4a).
-        $brand = app(BrandContext::class)->current();
-
         if ($brand !== null && $brand->operator_id !== null) {
             $preferences = app(BrandOperatorPreferences::class)->forBrand($brand);
 
             // Both null only when the operator row is gone: fall through to
             // the instance's operator, as before.
             if ($preferences['date_format'] !== null || $preferences['time_format'] !== null) {
-                return $this->chosen = [
-                    'date_format' => $preferences['date_format'],
-                    'time_format' => $preferences['time_format'],
-                ];
+                return ['date_format' => $preferences['date_format'], 'time_format' => $preferences['time_format']];
             }
         }
 
-        // Both columns in one row read, not one query per column: a mail that
-        // prints three dates used to cost six (review finding 6).
-        $row = Operator::query()->orderBy('created_at')->first(['date_format', 'time_format']);
+        // Both columns in one row, cached under the global version (any
+        // operator change bumps it, `InvalidateBrandCache`).
+        /** @var array{date_format: string|null, time_format: string|null} */
+        return app(BrandCache::class)->rememberGlobal('operator-format-first', static function (): array {
+            $row = Operator::query()->orderBy('created_at')->first(['date_format', 'time_format']);
 
-        return $this->chosen = [
-            'date_format' => $row?->date_format,
-            'time_format' => $row?->time_format,
-        ];
+            return ['date_format' => $row?->date_format, 'time_format' => $row?->time_format];
+        });
     }
 }
