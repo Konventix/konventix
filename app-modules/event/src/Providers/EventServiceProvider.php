@@ -25,6 +25,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\BumpsConsoleShellOnWrite;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -87,6 +88,8 @@ class EventServiceProvider extends ModuleServiceProvider
                 $cache->bumpScopeAfterCommit($brandId, 'event:'.$eventId);
             }
         };
+
+        Event::observe(BumpsConsoleShellOnWrite::class);
 
         foreach ([Event::class => 'id', EventDay::class => 'event_id'] as $model => $column) {
             $ids = static fn (Model $row): array => [(string) ($column === 'id' ? $row->getKey() : $row->getAttribute($column))];

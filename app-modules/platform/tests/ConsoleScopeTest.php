@@ -269,3 +269,21 @@ it('reaches nothing before it was ever resolved', function (): void {
         ->and($scope->brandOptions())->toBe([])
         ->and($scope->heldBrandOptions())->toBe([]);
 });
+
+it('reads the operator\'s brands once for ids, names and options', function (): void {
+    $operator = Operator::factory()->create();
+    Brand::factory()->for($operator)->count(3)->create();
+    $scope = app(ConsoleScope::class);
+    $queries = [];
+    DB::listen(function ($query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $scope->resolve($operator, null);
+    $scope->brands();
+    $scope->brandOptions();
+    $scope->brandNames();
+    $scope->heldBrandOptions();
+
+    expect(count(array_filter($queries, fn (string $q): bool => str_contains($q, 'from "brands"'))))->toBe(1);
+});

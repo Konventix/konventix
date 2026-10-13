@@ -9,6 +9,8 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\OperatorContext;
 
 /**
  * Event contributes the console's event selector from its own provider
@@ -87,4 +89,21 @@ it('never lists another operator\'s running event', function (): void {
         ->get('http://admin.eventsadmin.test/admin')
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('admin.selection.running', []));
+});
+
+it('shows a new event in the cached console list at once', function (): void {
+    [$operator] = eventsAdminOperator();
+    $brand = Brand::factory()->for($operator)->create();
+    app(BrandContext::class)->set($brand);
+    app(OperatorContext::class)->set($operator);
+    app(ConsoleScope::class)->resolve($operator, null);
+    Event::factory()->create(['name' => 'First']);
+    $sources = app(ConsoleEventSources::class);
+    expect(array_column($sources->eventsFor(null), 'name'))->toBe(['First']);
+
+    Event::factory()->create(['name' => 'Second']);
+    expect(array_column($sources->eventsFor(null), 'name'))->toContain('Second');
+
+    Event::withoutBrandScope()->where('name', 'First')->first()->update(['state' => EventLifecycleState::Running]);
+    expect(array_column($sources->runningFor(null), 'name'))->toBe(['First']);
 });

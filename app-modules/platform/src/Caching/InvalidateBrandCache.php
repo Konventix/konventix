@@ -18,6 +18,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Operators\ConsoleShellCache;
 use Laravel\Pennant\Events\AllFeaturesPurged;
 use Laravel\Pennant\Events\FeatureDeleted;
 use Laravel\Pennant\Events\FeaturesPurged;
@@ -55,6 +56,7 @@ use WeakMap;
  * | ThemeFont                      | every brand (heading font samples)            |
  * | BrandStorageSetting            | the brand (identity media URLs, CSP origins)  |
  * | MediaItem                      | every brand wearing it as a logo or favicon — captured while `deleting`, because the logo FKs null on delete |
+ * | Brand, Operator, BrandStorageSetting | also the operator's console shell lists (ConsoleShellCache) |
  * | Pennant feature write          | the scoped brand; every brand for a global one |
  */
 final class InvalidateBrandCache
@@ -111,6 +113,15 @@ final class InvalidateBrandCache
 
     private function invalidate(Model $model): void
     {
+        $shell = app(ConsoleShellCache::class);
+
+        match (true) {
+            $model instanceof Brand => $shell->bumpOperators([$model->operator_id, $model->getOriginal('operator_id')]),
+            $model instanceof Operator => $shell->bumpOperators([(string) $model->getKey()]),
+            $model instanceof BrandStorageSetting => $shell->bumpForBrand((string) $model->brand_id),
+            default => null,
+        };
+
         match (true) {
             $model instanceof Brand => $this->bumpAfterCommit([(string) $model->getKey()], global: true),
             $model instanceof BrandDomain => $this->bumpAfterCommit([], global: true),

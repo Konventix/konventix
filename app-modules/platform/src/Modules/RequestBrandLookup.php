@@ -40,4 +40,20 @@ final class RequestBrandLookup
         // same request (a test, an import) must not read as missing.
         return $this->brands[$brandId] ??= $this->rows->brand($brandId);
     }
+
+    /**
+     * Warms the memo for a list of brands before a loop asks `find()` for
+     * each. Goes through the cached row reader, never a raw brand query, so
+     * the lookup keeps the operator relation and no secret columns.
+     *
+     * @param  list<string>  $brandIds
+     */
+    public function preload(array $brandIds): void
+    {
+        foreach ($brandIds as $brandId) {
+            if (! isset($this->brands[$brandId])) {
+                $this->find($brandId);
+            }
+        }
+    }
 }

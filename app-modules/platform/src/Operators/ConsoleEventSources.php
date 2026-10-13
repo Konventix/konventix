@@ -57,13 +57,7 @@ final class ConsoleEventSources
      */
     public function eventsFor(?string $brandId): array
     {
-        $events = [];
-
-        foreach ($this->sources as $source) {
-            $events = [...$events, ...$source($brandId)];
-        }
-
-        return $events;
+        return $this->cached('events', $brandId, $this->sources);
     }
 
     /**
@@ -76,12 +70,42 @@ final class ConsoleEventSources
      */
     public function runningFor(?string $brandId): array
     {
-        $events = [];
+        return $this->cached('running', $brandId, $this->runningSources);
+    }
 
-        foreach ($this->runningSources as $source) {
-            $events = [...$events, ...$source($brandId)];
+    /**
+     * Lists are cached per operator (display data only); which of them the
+     * user may see is decided live, after the cache, from the console scope.
+     * Without an operator or a resolved scope (CLI, brand host) nothing is
+     * cached.
+     *
+     * @template T of array{brandId: string}
+     *
+     * @param  list<Closure(?string): list<T>>  $sources
+     * @return list<T>
+     */
+    private function cached(string $kind, ?string $brandId, array $sources): array
+    {
+        $compute = static function () use ($sources, $brandId): array {
+            $events = [];
+
+            foreach ($sources as $source) {
+                $events = [...$events, ...$source($brandId)];
+            }
+
+            return $events;
+        };
+
+        $operatorId = app(OperatorContext::class)->id();
+        $scope = app(ConsoleScope::class);
+
+        if ($operatorId === null || $scope->operatorId() !== $operatorId) {
+            return $compute();
         }
 
-        return $events;
+        $events = app(ConsoleShellCache::class)->remember($operatorId, $kind.':'.($brandId ?? 'all'), $compute);
+        $reach = $scope->brandIds();
+
+        return array_values(array_filter($events, static fn (array $event): bool => in_array($event['brandId'], $reach, true)));
     }
 }

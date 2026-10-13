@@ -43,6 +43,9 @@ final class ConsoleScope
     /** @var list<string> Every brand of the operator, by name. */
     private array $operatorBrandIds = [];
 
+    /** @var array<string, string> Every brand of the operator, id => name, by name. */
+    private array $operatorBrandNames = [];
+
     /** @var list<string> A brand user's brands with a role, by name. */
     private array $heldBrandIds = [];
 
@@ -67,10 +70,15 @@ final class ConsoleScope
         $this->activeBrandId = null;
         $this->guest = $user === null;
 
-        $this->operatorBrandIds = array_values(array_map(
-            strval(...),
-            Brand::query()->where('operator_id', $operator->getKey())->orderBy('name')->pluck('id')->all(),
-        ));
+        // One read of id and name: the picker, the name map and the options
+        // all derive from it.
+        $this->operatorBrandNames = [];
+        $this->operatorBrandIds = [];
+
+        foreach (Brand::query()->where('operator_id', $operator->getKey())->orderBy('name')->get(['id', 'name']) as $brand) {
+            $this->operatorBrandNames[(string) $brand->getKey()] = (string) $brand->name;
+            $this->operatorBrandIds[] = (string) $brand->getKey();
+        }
 
         if ($user === null) {
             // A guest on the admin host (login page): nothing to classify,
@@ -188,12 +196,15 @@ final class ConsoleScope
             return [];
         }
 
-        return array_values(Brand::query()
-            ->whereIn('id', $this->enterableBrandIds)
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Brand $brand): array => ['id' => (string) $brand->getKey(), 'name' => $brand->name])
-            ->all());
+        $options = [];
+
+        foreach ($this->operatorBrandIds as $id) {
+            if (in_array($id, $this->enterableBrandIds, true)) {
+                $options[] = ['id' => $id, 'name' => $this->operatorBrandNames[$id]];
+            }
+        }
+
+        return $options;
     }
 
     public function isResolved(): bool
@@ -237,6 +248,12 @@ final class ConsoleScope
         return ($this->kind === self::KIND_OPERATOR || $this->guest) ? $this->operatorBrandIds : [];
     }
 
+    /** @return list<string> Every brand of the operator, whatever the user's reach. */
+    public function operatorBrandIds(): array
+    {
+        return $this->operatorBrandIds;
+    }
+
     public function allows(string $brandId): bool
     {
         return in_array($brandId, $this->brandIds(), true);
@@ -265,7 +282,10 @@ final class ConsoleScope
 
         // Memoised: a console page asks for the picker, the name map and the
         // options in one request; resolve() and activate() reset it.
-        return $this->brands ??= Brand::query()->whereIn('id', $this->brandIds())->orderBy('name')->get(['id', 'name']);
+        return $this->brands ??= new Collection(array_values(array_map(
+            fn (string $id): Brand => (new Brand)->newFromBuilder(['id' => $id, 'name' => $this->operatorBrandNames[$id]]),
+            array_filter($this->operatorBrandIds, fn (string $id): bool => in_array($id, $this->brandIds(), true)),
+        )));
     }
 
     /**
