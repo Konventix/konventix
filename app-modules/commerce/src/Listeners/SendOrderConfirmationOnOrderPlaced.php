@@ -19,11 +19,13 @@ use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Messaging\Actions\MessageAlreadyLogged;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
+use Throwable;
 
 /**
  * ADR-0048 point 3: the module that owns an event owns its mail — a cart
@@ -108,8 +110,24 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
         }
     }
 
+    public function failed(OrderPlaced $event, Throwable $exception): void
+    {
+        Log::error('commerce.order-confirmation mail lost after its retries.', [
+            'order_id' => $event->orderId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
+    }
+
     private function send(OrderPlaced $event, Order $order): void
     {
+        // A retry after a throw past SendMessage's log row must not send twice.
+        $correlationKey = "order:{$event->orderId}:confirmation";
+
+        if (app(MessageAlreadyLogged::class)->handle($event->brandId, $correlationKey, 'commerce.order-confirmation')) {
+            return;
+        }
+
         // #131, whole-branch review finding 2: one answer for "how long is
         // this payable", shared with the pay pages, the payment-failed mail
         // and the sweep that acts on it — a cart order's checked-out cart
@@ -160,6 +178,7 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
                 ),
             ),
             brandId: $event->brandId,
+            correlationKey: $correlationKey,
         ));
     }
 

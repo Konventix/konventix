@@ -6,6 +6,8 @@ namespace Konventix\Registration\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
+use Konventix\Messaging\Actions\MessageAlreadyLogged;
 use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
@@ -14,6 +16,7 @@ use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Mail\RegistrationMailer;
 use Konventix\Registration\Models\Registration;
 use Spatie\LaravelData\DataCollection;
+use Throwable;
 
 /**
  * ADR-0048 point 3: Registration owns `RegistrationConfirmed` — the one
@@ -62,8 +65,24 @@ final class MailOnRegistrationConfirmed implements ShouldQueue
         $this->deliver($event);
     }
 
+    public function failed(RegistrationConfirmed $event, Throwable $exception): void
+    {
+        Log::error('registration.confirmed mail lost after its retries.', [
+            'registration_id' => $event->registrationId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
+    }
+
     private function deliver(RegistrationConfirmed $event): void
     {
+        // A retry after a throw past SendMessage's log row must not send twice.
+        $correlationKey = "registration:{$event->registrationId}:confirmed";
+
+        if (app(MessageAlreadyLogged::class)->handle($event->brandId, $correlationKey, 'registration.confirmed')) {
+            return;
+        }
+
         /** @var Registration|null $registration */
         $registration = Registration::withoutBrandScope()
             // BrandScope hardens to 1=0 on the admin host (`.ai/rules/app-modules-src.md`):
@@ -88,6 +107,7 @@ final class MailOnRegistrationConfirmed implements ShouldQueue
                 cartHoldExpiresAt: $cart['cartHoldExpiresAt'],
             ),
             attachments: $calendarAttachment === null ? null : new DataCollection(AttachmentData::class, [$calendarAttachment]),
+            correlationKey: $correlationKey,
         );
     }
 }

@@ -6,6 +6,8 @@ namespace Konventix\Registration\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
+use Konventix\Messaging\Actions\MessageAlreadyLogged;
 use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Data\RegistrationMailData;
@@ -13,6 +15,7 @@ use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Listeners\Concerns\ComputesNextStepCode;
 use Konventix\Registration\Mail\RegistrationMailer;
 use Konventix\Registration\Models\Registration;
+use Throwable;
 
 /**
  * ADR-0048 point 3: Registration owns `RegistrationSubmitted`, so
@@ -53,8 +56,24 @@ final class MailOnRegistrationSubmitted implements ShouldQueue
         $this->deliver($event);
     }
 
+    public function failed(RegistrationSubmitted $event, Throwable $exception): void
+    {
+        Log::error('registration.submitted mail lost after its retries.', [
+            'registration_id' => $event->registrationId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
+    }
+
     private function deliver(RegistrationSubmitted $event): void
     {
+        // A retry after a throw past SendMessage's log row must not send twice.
+        $correlationKey = "registration:{$event->registrationId}:submitted";
+
+        if (app(MessageAlreadyLogged::class)->handle($event->brandId, $correlationKey, 'registration.submitted')) {
+            return;
+        }
+
         /** @var Registration|null $registration */
         $registration = Registration::withoutBrandScope()
             // BrandScope hardens to 1=0 on the admin host (`.ai/rules/app-modules-src.md`):
@@ -82,6 +101,6 @@ final class MailOnRegistrationSubmitted implements ShouldQueue
         $this->mailer->send($registration, 'registration.submitted', new RegistrationMailData(
             ...$this->mailer->commonFields($registration),
             nextStep: $nextStep,
-        ));
+        ), correlationKey: $correlationKey);
     }
 }
