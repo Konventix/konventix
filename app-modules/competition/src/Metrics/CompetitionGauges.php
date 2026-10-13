@@ -36,7 +36,8 @@ use Spatie\Prometheus\Facades\Prometheus;
  * `competition:board-tick` writes every five minutes under its own cache
  * key — never the board cache itself, which `RefreshBoard` forgets on every
  * result, pause and reschedule (ruling P2, Task 24). An event with no
- * snapshot yet (or whose snapshot expired) contributes no row at all: a
+ * snapshot yet contributes no row (an expired one leaves the registry's last
+ * values frozen; the scheduler heartbeat is the detector): a
  * scrape never builds a projection (`.ai/rules/observability.md`), so there
  * is nothing to answer with.
  */

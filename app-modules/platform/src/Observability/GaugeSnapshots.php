@@ -12,9 +12,15 @@ use Throwable;
 /**
  * Domain gauges are computed by `metrics:snapshot` and only read at scrape
  * time (spec 0.24.2 E22): a scrape runs no domain query. One group per
- * module, stored on the persistent cache store under its own key, expiring
- * three minutes after the last run. No snapshot means no rows. Holds only
- * boot-time registrations, so a singleton is safe under Octane.
+ * module, stored on the persistent cache store under its own key with a
+ * three-minute TTL. A group that never ran contributes no rows. An expired
+ * snapshot does NOT make the rows disappear from `/metrics`: the Redis
+ * registry the scrape writes into keeps the last values it was given, so they
+ * freeze at the last good reading while the reader returns nothing. The
+ * detector for a stalled `metrics:snapshot` is the scheduler heartbeat
+ * (`konventix_schedule_last_heartbeat_timestamp_seconds`, alert
+ * `KonventixScheduleStale`), not an absent series. Holds only boot-time
+ * registrations, so a singleton is safe under Octane.
  */
 final class GaugeSnapshots
 {
