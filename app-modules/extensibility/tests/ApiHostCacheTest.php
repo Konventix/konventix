@@ -58,3 +58,16 @@ it('keeps /up answering when neither the cache nor the database can answer', fun
 
     $this->get('http://localhost/up')->assertOk();
 });
+
+it('answers a probe addressed by IP without reading the api host set', function (): void {
+    $loaded = false;
+    RestrictApiHost::flush(function () use (&$loaded): array {
+        $loaded = true;
+
+        return [];
+    });
+
+    $this->get('http://10.1.2.3/up')->assertOk();
+
+    expect($loaded)->toBeFalse();
+});

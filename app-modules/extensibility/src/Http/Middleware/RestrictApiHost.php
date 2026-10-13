@@ -22,7 +22,8 @@ use Throwable;
  * `api_host` bumps it (`InvalidateBrandCache`), so it takes effect on the next
  * request. `BrandCache` fails open when the instance is unreachable, and any
  * failure to load the set (the database included) FAILS OPEN too: the request
- * passes unchanged.
+ * passes unchanged. `/up` addressed by bare IP (kubelet probes) never reads the
+ * set at all, so a hanging Valkey cannot stall a probe.
  */
 final class RestrictApiHost
 {
@@ -53,11 +54,23 @@ final class RestrictApiHost
     {
         $path = $request->path();
 
-        if ($path !== 'v1' && ! str_starts_with($path, 'v1/')) {
+        if ($path !== 'v1' && ! str_starts_with($path, 'v1/') && ! self::isProbeRequest($request, $path)) {
             abort_if(self::isApiHost($request->getHost()), 404);
         }
 
         return $next($request);
+    }
+
+    /**
+     * A kubelet probe addresses the pod by IP, and an API host is a DNS name:
+     * `/up` on a bare IP can never be the API host, so it skips the set (and
+     * with it the Valkey read, whose connect and read timeouts, with retries,
+     * can exceed the 5 s probe timeout when Valkey hangs rather than refuses).
+     */
+    private static function isProbeRequest(Request $request, string $path): bool
+    {
+        return $path === 'up'
+            && filter_var(trim($request->getHost(), '[]'), FILTER_VALIDATE_IP) !== false;
     }
 
     /**
