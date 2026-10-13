@@ -133,10 +133,12 @@ it('reads each brand-cache version key once per warm request', function (): void
     // find the operator relation loaded, and the DB budget above falls by
     // one); 15 with the cached `api-hosts` set (0.24.2 B13: RestrictApiHost's
     // per-worker static memo is gone, so the warm request no longer depends on
-    // a wall-clock memo that sometimes cost a third query). Lower is fine,
+    // a wall-clock memo that sometimes cost a third query); 16 with the
+    // footer's block composition read (0.24.2 T18: one read replacing
+    // per-request block rendering). Lower is fine,
     // higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(15);
+        ->and($cacheReads)->toBeLessThanOrEqual(16);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {

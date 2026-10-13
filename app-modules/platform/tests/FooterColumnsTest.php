@@ -102,7 +102,7 @@ it('renders the operator\'s and the brand\'s columns through the block pipeline'
     });
 });
 
-it('keeps a guest\'s rendered columns only as long as the guest page cache keeps a page', function (): void {
+it('keeps the footer composition only as long as the guest page cache keeps a page', function (): void {
     config(['platform.page_cache.ttl' => 45]);
     $brand = $this->withBrand();
     $operator = Operator::factory()->create();
@@ -116,7 +116,8 @@ it('keeps a guest\'s rendered columns only as long as the guest page cache keeps
 
     $this->get('/')->assertOk();
 
-    $guestRender = collect($written)->filter(fn (?int $seconds, string $key): bool => str_contains($key, ':footer-columns:guest:'));
+    // One composition written under the shared renderer key (0.24.2), not a guest-only key.
+    $guestRender = collect($written)->filter(fn (?int $seconds, string $key): bool => str_contains($key, ':blocks:'));
     expect($guestRender)->toHaveCount(1)
         ->and($guestRender->first())->toBe(45);
 });
