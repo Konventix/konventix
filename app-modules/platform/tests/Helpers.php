@@ -27,6 +27,7 @@ use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\UserThemeChoice;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Konventix\Platform\Rooms\RoomSubjectDescription;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Konventix\Platform\Rooms\RoomSubjectType;
@@ -566,4 +567,10 @@ function queryBudgetQueries(Closure $request): array
     }
 
     return array_map(fn (array $query): string => $query['query'], DB::getQueryLog());
+}
+
+/** Writes every module's gauge snapshot now, as `metrics:snapshot` does on the scheduler. */
+function refreshGaugeSnapshots(): void
+{
+    app(GaugeSnapshots::class)->refreshAll();
 }

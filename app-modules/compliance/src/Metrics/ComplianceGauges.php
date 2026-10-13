@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Metrics;
 
+use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
 
@@ -17,7 +19,7 @@ use Spatie\Prometheus\Facades\Prometheus;
  * Compliance's scrape-time gauge (ADR-0059, ADR-0066 spec §10): how many
  * people still owe agreement to a contract text.
  *
- * The closure runs when `/metrics` is rendered, outside any brand context,
+ * The closure runs in `metrics:snapshot` (`GaugeSnapshots`), not at scrape time, outside any brand context,
  * so every query drops the brand scope and groups by brand itself — and an
  * operator-wide policy carries no `brand_id` at all, which the scoped query
  * could never see anyway (ADR-0010, #76).
@@ -40,11 +42,16 @@ final class ComplianceGauges implements Collector
 {
     public function register(): void
     {
+        $snapshots = app(GaugeSnapshots::class);
+        $snapshots->define('compliance', fn (): array => [
+            'outstanding_contract_subjects' => $this->outstandingPerBrand(),
+        ]);
+
         Prometheus::addGauge('Outstanding contract subjects')
             ->name('outstanding_contract_subjects')
             ->label('brand')
             ->helpText('Subjects of the brand who still owe agreement to a published contract text.')
-            ->value(fn (): array => $this->outstandingPerBrand());
+            ->value($snapshots->reader('compliance', 'outstanding_contract_subjects'));
     }
 
     /**
@@ -106,29 +113,24 @@ final class ComplianceGauges implements Collector
         $subjects = Consent::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->distinct()
-            ->pluck('subject_id');
+            ->count('subject_id');
 
-        if ($subjects->isEmpty()) {
+        if ($subjects === 0) {
             return 0;
         }
 
-        $satisfied = Consent::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->whereNull('withdrawn_at')
-            ->whereIn('policy_version_id', $requiredVersionIds)
-            ->selectRaw('subject_id, count(distinct policy_version_id) as held')
-            ->groupBy('subject_id')
-            ->pluck('held', 'subject_id');
+        $satisfied = DB::query()->fromSub(
+            Consent::withoutBrandScope()
+                ->toBase()
+                ->where('brand_id', $brandId)
+                ->whereNull('withdrawn_at')
+                ->whereIn('policy_version_id', $requiredVersionIds)
+                ->select('subject_id')
+                ->groupBy('subject_id')
+                ->havingRaw('count(distinct policy_version_id) >= ?', [count($requiredVersionIds)]),
+            'satisfied',
+        )->count();
 
-        $needed = count($requiredVersionIds);
-        $outstanding = 0;
-
-        foreach ($subjects as $subjectId) {
-            if ((int) ($satisfied[$subjectId] ?? 0) < $needed) {
-                $outstanding++;
-            }
-        }
-
-        return $outstanding;
+        return max(0, $subjects - $satisfied);
     }
 }

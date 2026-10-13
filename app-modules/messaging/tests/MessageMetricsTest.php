@@ -34,6 +34,8 @@ it('counts delivered, failed, retried and suppressed messages per channel', func
 
 function messagingMetricsScrape(): string
 {
+    refreshGaugeSnapshots();
+
     config()->set('health.endpoint_secret', 'metrics-test-secret');
 
     return test()->withHeader('Authorization', 'Bearer metrics-test-secret')->get('/metrics')->assertOk()->getContent();

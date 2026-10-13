@@ -32,6 +32,7 @@ use Konventix\Admission\Health\AdmissionTokenPepperCheck;
 use Konventix\Commerce\Health\WaitingRoomCheck;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Observability\MetricDefinition;
 use Konventix\Platform\Observability\MetricKind;
@@ -136,6 +137,7 @@ class ObservabilityServiceProvider extends ServiceProvider
     private function bindMetricsRegistry(): void
     {
         $this->app->singleton(MetricCatalog::class);
+        $this->app->singleton(GaugeSnapshots::class);
         $this->app->singleton(Metrics::class, fn (): Metrics => new Metrics(
             $this->app->make(MetricCatalog::class),
             fn (): CollectorRegistry => $this->app->make(CollectorRegistry::class),
@@ -742,6 +744,9 @@ class ObservabilityServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('horizon:snapshot')->everyFiveMinutes();
+
+            // Every module gauge, computed once off the scrape path.
+            $schedule->command('metrics:snapshot')->everyThirtySeconds()->onOneServer()->withoutOverlapping(5);
 
             // Pulse trims itself: `ingest.trim.lottery` runs a chance of it
             // on every ingest, and `storage.trim.keep` bounds what survives.

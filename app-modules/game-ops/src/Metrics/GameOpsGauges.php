@@ -10,12 +10,13 @@ use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
- * Scrape-time gauges (ADR-0059, spec §12). Each closure runs when
- * `/metrics` is rendered, outside any brand context: every query escapes
+ * Gauges (ADR-0059, spec §12, 0.24.2 E22). The session gauges run in
+ * `metrics:snapshot` (`GaugeSnapshots`), the webhook one at scrape time, outside any brand context: every query escapes
  * `BrandScope` and groups by brand itself.
  *
  * **Every brand gets a row, zero included** — the lesson `CommerceGauges`
@@ -34,55 +35,23 @@ final class GameOpsGauges implements Collector
 {
     public function register(): void
     {
+        $snapshots = app(GaugeSnapshots::class);
+        $snapshots->define('game-ops', fn (): array => [
+            'game_ops_sessions' => $this->sessionRows(),
+            'game_ops_sessions_unhealthy' => $this->unhealthyRows(),
+        ]);
+
         Prometheus::addGauge('GameOps sessions')
             ->name('game_ops_sessions')
             ->labels(['brand', 'state'])
             ->helpText('Match sessions by state, non-terminal states only, every brand.')
-            ->value(function (): array {
-                $counts = [];
-
-                foreach (MatchSession::withoutBrandScope()
-                    ->toBase()
-                    ->whereIn('state', GameOpsMetrics::GAUGE_STATES)
-                    ->selectRaw('brand_id, state, count(*) as aggregate')
-                    ->groupBy('brand_id', 'state')
-                    ->get() as $row) {
-                    $counts[$row->brand_id.'|'.$row->state] = (int) $row->aggregate;
-                }
-
-                $rows = [];
-
-                foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
-                    foreach (GameOpsMetrics::GAUGE_STATES as $state) {
-                        $rows[] = [(float) ($counts[$brandId.'|'.$state] ?? 0), [(string) $slug, $state]];
-                    }
-                }
-
-                return $rows;
-            });
+            ->value($snapshots->reader('game-ops', 'game_ops_sessions'));
 
         Prometheus::addGauge('GameOps sessions unhealthy')
             ->name('game_ops_sessions_unhealthy')
             ->label('brand')
             ->helpText('Live match sessions TMT2 has not been heard from for longer than the threshold (D-GOP-03).')
-            ->value(function (): array {
-                $counts = MatchSession::withoutBrandScope()
-                    ->toBase()
-                    ->where('state', MatchSessionState::Live->value)
-                    ->whereNotNull('unhealthy_since')
-                    ->selectRaw('brand_id, count(*) as aggregate')
-                    ->groupBy('brand_id')
-                    ->pluck('aggregate', 'brand_id')
-                    ->all();
-
-                $rows = [];
-
-                foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
-                    $rows[] = [(float) ($counts[$brandId] ?? 0), [(string) $slug]];
-                }
-
-                return $rows;
-            });
+            ->value($snapshots->reader('game-ops', 'game_ops_sessions_unhealthy'));
 
         Prometheus::addGauge('GameOps webhook last received')
             ->name('game_ops_webhook_last_received_timestamp_seconds')
@@ -104,6 +73,56 @@ final class GameOpsGauges implements Collector
 
                 return [[(float) ($store->get(GameOpsMetrics::SPAWNPOINT_WEBHOOK_RECEIVED_KEY) ?? $seededAt), ['spawnpoint']]];
             });
+    }
+
+    /**
+     * @return list<array{0: float, 1: list<string>}>
+     */
+    private function sessionRows(): array
+    {
+        $counts = [];
+
+        foreach (MatchSession::withoutBrandScope()
+            ->toBase()
+            ->whereIn('state', GameOpsMetrics::GAUGE_STATES)
+            ->selectRaw('brand_id, state, count(*) as aggregate')
+            ->groupBy('brand_id', 'state')
+            ->get() as $row) {
+            $counts[$row->brand_id.'|'.$row->state] = (int) $row->aggregate;
+        }
+
+        $rows = [];
+
+        foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
+            foreach (GameOpsMetrics::GAUGE_STATES as $state) {
+                $rows[] = [(float) ($counts[$brandId.'|'.$state] ?? 0), [(string) $slug, $state]];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<array{0: float, 1: list<string>}>
+     */
+    private function unhealthyRows(): array
+    {
+        $counts = MatchSession::withoutBrandScope()
+            ->toBase()
+            ->where('state', MatchSessionState::Live->value)
+            ->whereNotNull('unhealthy_since')
+            ->selectRaw('brand_id, count(*) as aggregate')
+            ->groupBy('brand_id')
+            ->pluck('aggregate', 'brand_id')
+            ->all();
+
+        $rows = [];
+
+        foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
+            $rows[] = [(float) ($counts[$brandId] ?? 0), [(string) $slug]];
+        }
+
+        return $rows;
     }
 
     private function spawnpointWebhookConfigured(): bool

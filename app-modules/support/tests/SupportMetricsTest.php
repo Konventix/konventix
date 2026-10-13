@@ -30,6 +30,8 @@ function supportMetricsRendered(): string
 
 function supportMetricsScrape(object $test): string
 {
+    refreshGaugeSnapshots();
+
     config()->set('health.endpoint_secret', 'support-metrics-secret');
 
     return $test->withHeader('Authorization', 'Bearer support-metrics-secret')

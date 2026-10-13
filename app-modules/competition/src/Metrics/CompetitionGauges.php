@@ -13,12 +13,13 @@ use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Observability\GaugeSnapshots;
 use Spatie\Prometheus\Collectors\Collector;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
- * Scrape-time gauges (ADR-0059, design §13). Each closure runs when
- * `/metrics` is rendered, outside any brand context, so every query escapes
+ * Snapshot gauges (ADR-0059, design §13, 0.24.2 E22). The closures run in
+ * `metrics:snapshot` (`GaugeSnapshots`), not when `/metrics` is rendered, outside any brand context, so every query escapes
  * `BrandScope` (subqueries included) and groups by brand itself
  * (`.ai/rules/observability.md`).
  *
@@ -43,11 +44,56 @@ final class CompetitionGauges implements Collector
 {
     public function register(): void
     {
+        $snapshots = app(GaugeSnapshots::class);
+        $snapshots->define('competition', fn (): array => $this->snapshot());
+
         Prometheus::addGauge('Competition disputes open')
             ->name('competition_disputes_open')
             ->label('brand')
             ->helpText('Disputed tournament matches the desk has not decided, in running competitions.')
-            ->value(fn (): array => $this->perBrand(
+            ->value($snapshots->reader('competition', 'competition_disputes_open'));
+
+        Prometheus::addGauge('Competition score entries unverified')
+            ->name('competition_score_entries_unverified')
+            ->label('brand')
+            ->helpText('Leaderboard score entries nobody has verified or rejected, in competitions that are not over.')
+            ->value($snapshots->reader('competition', 'competition_score_entries_unverified'));
+
+        // Board design §9.5 (ruling P2 of the board plan): read from the
+        // tick's gauge snapshot — a scrape never builds a projection. The
+        // competition label is the slug: bounded by the event's programme,
+        // never an id (.ai/rules/observability.md).
+        Prometheus::addGauge('Competition slack minutes')
+            ->name('competition_slack_minutes')
+            ->labels(['brand', 'competition'])
+            ->helpText('Minutes between a running competition\'s projected end and its deadline, from the cached competition board. Negative is late.')
+            ->value($snapshots->reader('competition', 'competition_slack_minutes'));
+
+        Prometheus::addGauge('Competition stages stalled')
+            ->name('competition_stages_stalled')
+            ->label('brand')
+            ->helpText('Board blocks with open matches and no result for 1.5 turnarounds, outside pauses, in running events.')
+            ->value($snapshots->reader('competition', 'competition_stages_stalled'));
+    }
+
+    /**
+     * @return array<string, list<array{0: float|int, 1: list<string>}>>
+     */
+    private function snapshot(): array
+    {
+        $stalled = [];
+        $slack = [];
+
+        foreach ($this->cachedSnapshots() as [$snapshot, $brandSlug]) {
+            $stalled[$brandSlug] = ($stalled[$brandSlug] ?? 0) + $snapshot['stalled_stages'];
+
+            foreach ($snapshot['slack_minutes'] as $slug => $minutes) {
+                $slack[] = [(float) $minutes, [$brandSlug, (string) $slug]];
+            }
+        }
+
+        return [
+            'competition_disputes_open' => $this->perBrand(
                 CompetitionMatch::withoutBrandScope()
                     ->whereNotNull('disputed_at')
                     ->whereNull('dispute_resolved_at')
@@ -58,13 +104,8 @@ final class CompetitionGauges implements Collector
                     ->groupBy('brand_id')
                     ->pluck('aggregate', 'brand_id')
                     ->all(),
-            ));
-
-        Prometheus::addGauge('Competition score entries unverified')
-            ->name('competition_score_entries_unverified')
-            ->label('brand')
-            ->helpText('Leaderboard score entries nobody has verified or rejected, in competitions that are not over.')
-            ->value(fn (): array => $this->perBrand(
+            ),
+            'competition_score_entries_unverified' => $this->perBrand(
                 ScoreEntry::withoutBrandScope()
                     ->whereNull('verified_at')
                     ->whereNull('rejected_at')
@@ -77,43 +118,14 @@ final class CompetitionGauges implements Collector
                     ->groupBy('brand_id')
                     ->pluck('aggregate', 'brand_id')
                     ->all(),
-            ));
-
-        // Board design §9.5 (ruling P2 of the board plan): read from the
-        // tick's gauge snapshot — a scrape never builds a projection. The
-        // competition label is the slug: bounded by the event's programme,
-        // never an id (.ai/rules/observability.md).
-        Prometheus::addGauge('Competition slack minutes')
-            ->name('competition_slack_minutes')
-            ->labels(['brand', 'competition'])
-            ->helpText('Minutes between a running competition\'s projected end and its deadline, from the cached competition board. Negative is late.')
-            ->value(fn (): array => $this->fromSnapshots(static function (array $snapshot, string $brandSlug): array {
-                $rows = [];
-
-                foreach ($snapshot['slack_minutes'] as $slug => $minutes) {
-                    $rows[] = [(float) $minutes, [$brandSlug, (string) $slug]];
-                }
-
-                return $rows;
-            }));
-
-        Prometheus::addGauge('Competition stages stalled')
-            ->name('competition_stages_stalled')
-            ->label('brand')
-            ->helpText('Board blocks with open matches and no result for 1.5 turnarounds, outside pauses, in running events.')
-            ->value(function (): array {
-                $stalled = [];
-
-                foreach ($this->cachedSnapshots() as [$snapshot, $brandSlug]) {
-                    $stalled[$brandSlug] = ($stalled[$brandSlug] ?? 0) + $snapshot['stalled_stages'];
-                }
-
-                return array_map(
-                    fn (string $slug, int $count): array => [(float) $count, [$slug]],
-                    array_keys($stalled),
-                    $stalled,
-                );
-            });
+            ),
+            'competition_slack_minutes' => $slack,
+            'competition_stages_stalled' => array_map(
+                static fn (string $slug, int $count): array => [(float) $count, [$slug]],
+                array_keys($stalled),
+                $stalled,
+            ),
+        ];
     }
 
     /**
@@ -155,20 +167,5 @@ final class CompetitionGauges implements Collector
         }
 
         return $snapshots;
-    }
-
-    /**
-     * @param  callable(array<string, mixed>, string): list<array{0: float, 1: list<string>}>  $rows
-     * @return list<array{0: float, 1: list<string>}>
-     */
-    private function fromSnapshots(callable $rows): array
-    {
-        $all = [];
-
-        foreach ($this->cachedSnapshots() as [$snapshot, $slug]) {
-            array_push($all, ...$rows($snapshot, $slug));
-        }
-
-        return $all;
     }
 }
