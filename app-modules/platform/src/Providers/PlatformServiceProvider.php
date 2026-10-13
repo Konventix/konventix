@@ -8,6 +8,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Translation\Loader;
+use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
@@ -48,6 +49,7 @@ use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
+use Konventix\Platform\Frontend\MemoizedVite;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
 use Konventix\Platform\Http\Controllers\MediaFileController;
@@ -330,6 +332,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
     protected function registerBindings(): void
     {
+        // 0.24.2: the root view's `@vite` tags are rendered once per worker
+        // and entrypoint list, not on every request. The Blade directive and
+        // the facade both resolve `Illuminate\Foundation\Vite`.
+        $this->app->singleton(Vite::class, MemoizedVite::class);
+
         // Scoped, not singleton: these hold request-derived state, and under
         // Octane a singleton would leak one request's context into the next
         // request served by the same long-lived worker.
