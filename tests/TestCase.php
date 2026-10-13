@@ -7,11 +7,16 @@ namespace Tests;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Konventix\Compliance\Support\BrandPolicies;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\CachedRows;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Fortify\Features;
 use Laravel\Pennant\Feature;
+use Symfony\Component\HttpFoundation\Response;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -91,6 +96,31 @@ abstract class TestCase extends BaseTestCase
         if (! Features::enabled($feature)) {
             $this->markTestSkipped($message ?? "Fortify feature [{$feature}] is not enabled.");
         }
+    }
+
+    /**
+     * Every production request gets fresh scoped instances, but the test
+     * client sends several requests through one application. Drop the
+     * request-local memo (and the scoped readers that captured it in their
+     * constructor) before each request — and only those: forgetting every
+     * scoped instance would also drop the BrandContext the test set up.
+     *
+     * @param  string  $method
+     * @param  string  $uri
+     * @param  array<string, mixed>  $parameters
+     * @param  array<string, mixed>  $cookies
+     * @param  array<string, mixed>  $files
+     * @param  array<string, mixed>  $server
+     * @param  string|null  $content
+     * @return TestResponse<Response>
+     */
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
+    {
+        foreach ([RequestMemo::class, CachedRows::class, BrandPolicies::class] as $abstract) {
+            $this->app->forgetInstance($abstract);
+        }
+
+        return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
     }
 
     protected function tearDown(): void
