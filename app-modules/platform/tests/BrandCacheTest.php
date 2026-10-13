@@ -185,3 +185,157 @@ it('bumps past an evicted version key on redis in one step', function (): void {
         $store->forget('brand-cache:v:b1');
     }
 });
+
+it('remembers inside a scope and recomputes only that scope after bumpScope', function (): void {
+    $cache = app(BrandCache::class);
+    $calls = ['a' => 0, 'b' => 0];
+    $read = function (string $scope) use ($cache, &$calls): string {
+        return $cache->rememberIn('b1', $scope, 'k', function () use (&$calls, $scope): string {
+            $calls[$scope]++;
+
+            return $scope;
+        });
+    };
+
+    $read('a');
+    $read('a');
+    $read('b');
+    expect($calls)->toBe(['a' => 1, 'b' => 1]);
+
+    $cache->bumpScope('b1', 'a');
+    $read('a');
+    $read('b');
+    expect($calls)->toBe(['a' => 2, 'b' => 1]);
+});
+
+it('invalidates scoped values on a brand bump and keeps scoped and unscoped keys apart', function (): void {
+    $cache = app(BrandCache::class);
+    $calls = 0;
+    $read = function () use ($cache, &$calls): string {
+        return $cache->rememberIn('b1', 'shop', 'k', function () use (&$calls): string {
+            $calls++;
+
+            return 'scoped';
+        });
+    };
+
+    expect($cache->remember('b1', 'k', fn (): string => 'plain'))->toBe('plain')
+        ->and($read())->toBe('scoped');
+    $read();
+    expect($calls)->toBe(1);
+
+    $cache->bump('b1');
+    $read();
+    expect($calls)->toBe(2)
+        ->and($cache->remember('b1', 'k', fn (): string => 'plain'))->toBe('plain');
+
+    $cache->bumpScope('b1', 'shop');
+    expect($cache->remember('b1', 'k', fn (): string => 'recomputed'))->toBe('plain');
+});
+
+it('keeps a scope bump away from other brands', function (): void {
+    $cache = app(BrandCache::class);
+    $cache->rememberIn('b2', 'shop', 'k', fn (): string => 'two');
+
+    $cache->bumpScope('b1', 'shop');
+
+    expect($cache->rememberIn('b2', 'shop', 'k', fn (): string => 'recomputed'))->toBe('two');
+});
+
+it('reads each scope version once per request, sees its own bump and another process on the next request', function (): void {
+    $cache = app(BrandCache::class);
+    $before = $cache->scopeVersion('b1', 'policies');
+
+    $reads = 0;
+    Event::listen(CacheHit::class, function (CacheHit $event) use (&$reads): void {
+        if (str_starts_with($event->key, 'brand-cache:sv:')) {
+            $reads++;
+        }
+    });
+
+    $cache->rememberIn('b1', 'policies', 'a', fn (): array => ['x']);
+    $cache->rememberIn('b1', 'policies', 'b', fn (): array => ['y']);
+    expect($reads)->toBe(0);
+
+    (new BrandCache)->bumpScope('b1', 'policies');
+    expect($cache->scopeVersion('b1', 'policies'))->toBe($before);
+
+    app()->forgetScopedInstances();
+    expect(app(BrandCache::class)->scopeVersion('b1', 'policies'))->toBe($before + 1);
+
+    $fresh = app(BrandCache::class);
+    $fresh->bumpScope('b1', 'policies');
+    expect($fresh->scopeVersion('b1', 'policies'))->toBe($before + 2);
+});
+
+it('starts a fresh scope version when the scope version key was evicted', function (): void {
+    $calls = 0;
+    $read = function () use (&$calls): void {
+        app()->forgetScopedInstances();
+        app(BrandCache::class)->rememberIn('b1', 'policies', 'k', function () use (&$calls): array {
+            $calls++;
+
+            return ['x'];
+        });
+    };
+
+    $read();
+    $before = app(BrandCache::class)->scopeVersion('b1', 'policies');
+    Cache::store(config('cache.brand_store'))->forget('brand-cache:sv:b1:policies');
+    $read();
+
+    expect($calls)->toBe(2)
+        ->and(app(BrandCache::class)->scopeVersion('b1', 'policies'))->toBeGreaterThan(0)->not->toBe($before);
+});
+
+it('lets the ttl closure pick the ttl of a scoped value', function (): void {
+    $cache = app(BrandCache::class);
+    $cache->rememberIn('b1', 'shop', 'k', fn (): array => ['id' => null], static fn (array $v): int => $v['id'] === null ? 30 : 600);
+
+    expect($cache->rememberIn('b1', 'shop', 'k', fn (): array => ['id' => 'x']))->toBe(['id' => null]);
+});
+
+it('forgets one key at the current version and leaves the others', function (): void {
+    $cache = app(BrandCache::class);
+    $cache->remember('b1', 'avatar:u1', fn (): array => ['url' => 'a']);
+    $cache->remember('b1', 'avatar:u2', fn (): array => ['url' => 'b']);
+
+    $cache->forget('b1', 'avatar:u1');
+
+    expect($cache->remember('b1', 'avatar:u1', fn (): array => ['url' => 'new']))->toBe(['url' => 'new'])
+        ->and($cache->remember('b1', 'avatar:u2', fn (): array => ['url' => 'x']))->toBe(['url' => 'b']);
+});
+
+it('moves the global version with bumpGlobal', function (): void {
+    $cache = app(BrandCache::class);
+    $before = $cache->globalVersion();
+
+    $cache->bumpGlobal();
+
+    expect($cache->globalVersion())->toBe($before + 1);
+});
+
+it('bumps a scope past an evicted version key on redis in one step', function (): void {
+    $prefix = 'brand-cache-scope-probe-'.bin2hex(random_bytes(4)).':';
+    config([
+        'cache.stores.brand-redis-probe' => ['driver' => 'redis', 'connection' => 'cache', 'lock_connection' => 'cache', 'prefix' => $prefix],
+        'cache.brand_store' => 'brand-redis-probe',
+    ]);
+    $store = Cache::store('brand-redis-probe');
+
+    try {
+        $cache = app(BrandCache::class);
+        $first = $cache->scopeVersion('b1', 'policies');
+        $cache->bumpScope('b1', 'policies');
+        expect($cache->scopeVersion('b1', 'policies'))->toBe($first + 1);
+
+        $store->forget('brand-cache:sv:b1:policies');
+        app()->forgetScopedInstances();
+        app(BrandCache::class)->bumpScope('b1', 'policies');
+
+        expect((int) $store->get('brand-cache:sv:b1:policies'))->toBeGreaterThan($first + 1)
+            ->and(Redis::connection('cache')->ttl($prefix.'brand-cache:sv:b1:policies'))->toBeGreaterThan(0);
+    } finally {
+        $store->forget('brand-cache:sv:b1:policies');
+    }
+});

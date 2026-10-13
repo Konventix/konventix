@@ -124,3 +124,25 @@ it('hands out no fill lock while the cache instance is down', function (): void 
         ->and(CacheOutage::isDown())->toBeTrue()
         ->and($pages->fillLock('page:probe'))->toBeNull();
 });
+
+it('computes scoped values directly and skips scope bumps and forgets while the cache instance is down', function (): void {
+    $cache = app(BrandCache::class);
+    $calls = 0;
+    $read = function () use ($cache, &$calls): array {
+        return $cache->rememberIn('b1', 'policies', 'k', function () use (&$calls): array {
+            $calls++;
+
+            return ['x'];
+        });
+    };
+
+    expect($read())->toBe(['x'])
+        ->and($read())->toBe(['x'])
+        ->and($calls)->toBe(2)
+        ->and(CacheOutage::isDown())->toBeTrue();
+
+    $cache->bumpScope('b1', 'policies');
+    $cache->forget('b1', 'k');
+    expect($cache->scopeVersion('b1', 'policies'))->toBe(0)
+        ->and($cache->globalVersion())->toBe(0);
+});

@@ -35,6 +35,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Caching\InvalidateBrandCache;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
@@ -337,6 +338,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.
         $this->app->scoped(BrandCache::class);
+        $this->app->scoped(RequestMemo::class);
         $this->app->scoped(BrandOperatorPreferences::class);
 
         // #285: one merge's collector. Scoped, so a merge never reads the

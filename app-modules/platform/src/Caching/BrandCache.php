@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Cache;
  * of `null` is never stored (`remember()` treats it as a miss), so a reader
  * whose answer may be "nothing" wraps it.
  *
+ * A scope (`rememberIn`/`bumpScope`) is a second version inside the brand. A
+ * bump of the scope moves only its values; a brand bump still moves everything.
+ *
  * Bound scoped (PlatformServiceProvider), so the one piece of state it keeps
  * — each brand's version, memoised for the rest of the request — never
  * outlives the request on an Octane worker. A warm request reads each
@@ -62,7 +65,7 @@ final class BrandCache
         return redis.call('incr', KEYS[1])
         LUA;
 
-    /** @var array<string, int> this request's versions, by brand id */
+    /** @var array<string, int> this request's versions: a brand id, or "{brand}|{scope}" for a scope */
     private array $versions = [];
 
     /**
@@ -74,11 +77,42 @@ final class BrandCache
      */
     public function remember(int|string $brandId, string $key, Closure $callback, int|Closure $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
     {
+        $brandId = (string) $brandId;
+
+        return $this->resolve(fn (): string => $this->key($brandId, $key), $callback, $ttlSeconds);
+    }
+
+    /**
+     * `remember()` inside a scope of the brand (`event:{id}`, `shop`,
+     * `policies`, ...): the key carries the brand version AND the scope
+     * version, so `bumpScope()` evicts the scope alone and `bump()` evicts it
+     * together with everything else of the brand.
+     *
+     * @template TValue
+     *
+     * @param  Closure(): TValue  $callback
+     * @param  int|Closure(TValue): int  $ttlSeconds
+     * @return TValue
+     */
+    public function rememberIn(int|string $brandId, string $scope, string $key, Closure $callback, int|Closure $ttlSeconds = self::DEFAULT_TTL_SECONDS): mixed
+    {
+        $brandId = (string) $brandId;
+
+        return $this->resolve(fn (): string => $this->scopedKey($brandId, $scope, $key), $callback, $ttlSeconds);
+    }
+
+    /**
+     * @param  Closure(): string  $makeKey  built inside the guarded read: it reads the version keys
+     * @param  Closure(): mixed  $callback
+     * @param  int|Closure(mixed): int  $ttlSeconds
+     */
+    private function resolve(Closure $makeKey, Closure $callback, int|Closure $ttlSeconds): mixed
+    {
         $store = $this->store();
         $cacheKey = null;
 
-        $value = CacheOutage::attempt('brand-cache.get', function () use ($store, $brandId, $key, &$cacheKey): mixed {
-            $cacheKey = $this->key((string) $brandId, $key);
+        $value = CacheOutage::attempt('brand-cache.get', function () use ($store, $makeKey, &$cacheKey): mixed {
+            $cacheKey = $makeKey();
 
             return $store->get($cacheKey);
         }, static fn (): mixed => null);
@@ -95,6 +129,18 @@ final class BrandCache
         }
 
         return $value;
+    }
+
+    /**
+     * Drops one key at the brand's current version, for a value that is
+     * cheap to rebuild and changes for one owner (an avatar URL, a member's
+     * theme choice) — not worth a scope of its own.
+     */
+    public function forget(int|string $brandId, string $key): void
+    {
+        $brandId = (string) $brandId;
+
+        CacheOutage::attempt('brand-cache.forget', fn (): bool => $this->store()->forget($this->key($brandId, $key)), static fn (): bool => false);
     }
 
     /**
@@ -116,17 +162,28 @@ final class BrandCache
     {
         $brandId = (string) $brandId;
 
-        CacheOutage::attempt('brand-cache.bump', function () use ($brandId): void {
-            $this->bumpVersion($brandId);
-        }, function () use ($brandId): void {
-            unset($this->versions[$brandId]);
+        $this->bumpKey($brandId, $this->versionKey($brandId), 'brand-cache.bump');
+    }
+
+    public function bumpScope(int|string $brandId, string $scope): void
+    {
+        $brandId = (string) $brandId;
+
+        $this->bumpKey($this->scopeMemoKey($brandId, $scope), $this->scopeVersionKey($brandId, $scope), 'brand-cache.bump-scope');
+    }
+
+    private function bumpKey(string $memoKey, string $versionKey, string $operation): void
+    {
+        CacheOutage::attempt($operation, function () use ($memoKey, $versionKey): void {
+            $this->incrementVersion($memoKey, $versionKey);
+        }, function () use ($memoKey): void {
+            unset($this->versions[$memoKey]);
         });
     }
 
-    private function bumpVersion(string $brandId): void
+    private function incrementVersion(string $memoKey, string $versionKey): void
     {
         $store = $this->store();
-        $versionKey = $this->versionKey($brandId);
         $backend = $store->getStore();
 
         if ($backend instanceof RedisStore) {
@@ -142,21 +199,26 @@ final class BrandCache
         } else {
             // Stores without scripting (the suite's array store) cannot lose
             // a key to eviction between the two calls.
-            unset($this->versions[$brandId]);
-            $this->storedVersion($brandId);
+            unset($this->versions[$memoKey]);
+            $this->readVersion($memoKey, $versionKey);
             $version = $store->increment($versionKey);
         }
 
         if (is_numeric($version)) {
-            $this->versions[$brandId] = (int) $version;
+            $this->versions[$memoKey] = (int) $version;
         } else {
-            unset($this->versions[$brandId]);
+            unset($this->versions[$memoKey]);
         }
     }
 
     public function bumpGlobal(): void
     {
         $this->bump(self::GLOBAL);
+    }
+
+    public function globalVersion(): int
+    {
+        return $this->version(self::GLOBAL);
     }
 
     /**
@@ -177,17 +239,33 @@ final class BrandCache
             return $this->versions[$brandId];
         }
 
-        return CacheOutage::attempt('brand-cache.version', fn (): int => $this->storedVersion($brandId), static fn (): int => 0);
+        return CacheOutage::attempt('brand-cache.version', fn (): int => $this->readVersion($brandId, $this->versionKey($brandId)), static fn (): int => 0);
     }
 
-    private function storedVersion(string $brandId): int
+    /**
+     * The scope's current version, with the same rules as `version()`: a
+     * missing key starts a fresh generation from the clock, never from 0.
+     */
+    public function scopeVersion(int|string $brandId, string $scope): int
     {
-        if (isset($this->versions[$brandId])) {
-            return $this->versions[$brandId];
+        $brandId = (string) $brandId;
+        $memoKey = $this->scopeMemoKey($brandId, $scope);
+
+        if (isset($this->versions[$memoKey])) {
+            return $this->versions[$memoKey];
+        }
+
+        return CacheOutage::attempt('brand-cache.scope-version', fn (): int => $this->readVersion($memoKey, $this->scopeVersionKey($brandId, $scope)), static fn (): int => 0);
+    }
+
+    /** The old `storedVersion()`, now for any version key. */
+    private function readVersion(string $memoKey, string $versionKey): int
+    {
+        if (isset($this->versions[$memoKey])) {
+            return $this->versions[$memoKey];
         }
 
         $store = $this->store();
-        $versionKey = $this->versionKey($brandId);
         $version = $store->get($versionKey);
 
         if ($version === null) {
@@ -196,12 +274,7 @@ final class BrandCache
             $version = $store->get($versionKey) ?? $candidate;
         }
 
-        return $this->versions[$brandId] = (int) $version;
-    }
-
-    private function freshGeneration(): int
-    {
-        return (int) floor(microtime(true) * 1_000_000);
+        return $this->versions[$memoKey] = (int) $version;
     }
 
     /**
@@ -211,8 +284,33 @@ final class BrandCache
     private function key(string $brandId, string $key): string
     {
         $release = (string) (config('app.version') ?: 'dev');
+        $version = $this->readVersion($brandId, $this->versionKey($brandId));
 
-        return "brand-cache:{$brandId}:v{$this->storedVersion($brandId)}:{$release}:{$key}";
+        return "brand-cache:{$brandId}:v{$version}:{$release}:{$key}";
+    }
+
+    private function scopedKey(string $brandId, string $scope, string $key): string
+    {
+        $release = (string) (config('app.version') ?: 'dev');
+        $version = $this->readVersion($brandId, $this->versionKey($brandId));
+        $scopeVersion = $this->readVersion($this->scopeMemoKey($brandId, $scope), $this->scopeVersionKey($brandId, $scope));
+
+        return "brand-cache:{$brandId}:v{$version}:{$release}:s:{$scope}:{$scopeVersion}:{$key}";
+    }
+
+    private function scopeMemoKey(string $brandId, string $scope): string
+    {
+        return "{$brandId}|{$scope}";
+    }
+
+    private function scopeVersionKey(string $brandId, string $scope): string
+    {
+        return "brand-cache:sv:{$brandId}:{$scope}";
+    }
+
+    private function freshGeneration(): int
+    {
+        return (int) floor(microtime(true) * 1_000_000);
     }
 
     private function versionKey(string $brandId): string
