@@ -9,6 +9,7 @@ use Illuminate\Cache\RedisStore;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Per-brand cache for the data every request needs (spec 0.24.0 §4a): host
@@ -170,6 +171,19 @@ final class BrandCache
         $brandId = (string) $brandId;
 
         $this->bumpKey($this->scopeMemoKey($brandId, $scope), $this->scopeVersionKey($brandId, $scope), 'brand-cache.bump-scope');
+    }
+
+    /**
+     * Bumps one scope once the outermost transaction commits (immediately
+     * when none is open), so a reader can never cache the pre-commit row
+     * under the new scope version. Resolved inside the callback: it may run
+     * after this request's scoped instances are gone (a queued job's commit).
+     */
+    public function bumpScopeAfterCommit(int|string $brandId, string $scope): void
+    {
+        DB::afterCommit(static function () use ($brandId, $scope): void {
+            app(BrandCache::class)->bumpScope($brandId, $scope);
+        });
     }
 
     private function bumpKey(string $memoKey, string $versionKey, string $operation): void

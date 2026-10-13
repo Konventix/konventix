@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Redis;
 use Konventix\Platform\Caching\BrandCache;
@@ -338,4 +339,33 @@ it('bumps a scope past an evicted version key on redis in one step', function ()
     } finally {
         $store->forget('brand-cache:sv:b1:policies');
     }
+});
+
+it('bumps a scope only after the surrounding transaction commits', function (): void {
+    $cache = app(BrandCache::class);
+    $before = $cache->scopeVersion('b1', 'shop');
+
+    DB::transaction(function () use ($cache, $before): void {
+        $cache->bumpScopeAfterCommit('b1', 'shop');
+
+        expect($cache->scopeVersion('b1', 'shop'))->toBe($before);
+    });
+
+    expect($cache->scopeVersion('b1', 'shop'))->not->toBe($before);
+});
+
+it('does not bump a scope when the transaction rolls back', function (): void {
+    $cache = app(BrandCache::class);
+    $before = $cache->scopeVersion('b1', 'shop');
+
+    try {
+        DB::transaction(function () use ($cache): void {
+            $cache->bumpScopeAfterCommit('b1', 'shop');
+
+            throw new RuntimeException('rollback');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect($cache->scopeVersion('b1', 'shop'))->toBe($before);
 });
