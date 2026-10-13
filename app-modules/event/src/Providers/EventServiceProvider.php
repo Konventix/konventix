@@ -226,10 +226,21 @@ class EventServiceProvider extends ModuleServiceProvider
     {
         $sources = $this->app->make(ConsoleEventSources::class);
 
+        // Under an operator (the admin host) the list is bounded to that
+        // operator's brands, as the running source below is: the console
+        // shell caches it per operator, and no other tenant's rows may sit
+        // in that entry.
         $sources->add(
             static fn (?string $brandId): array => array_values(
                 Event::withoutBrandScope()
                     ->whereNull('archived_at')
+                    ->when(
+                        app(OperatorContext::class)->current() !== null,
+                        fn (Builder $query) => $query->whereIn(
+                            'brand_id',
+                            Brand::query()->where('operator_id', app(OperatorContext::class)->id())->select('id'),
+                        ),
+                    )
                     ->when($brandId !== null, fn (Builder $query) => $query->forBrand($brandId))
                     ->orderByDesc('starts_at')
                     ->get(['id', 'name', 'brand_id'])

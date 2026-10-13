@@ -10,6 +10,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleShellCache;
 use Konventix\Platform\Operators\OperatorContext;
 
 /**
@@ -106,4 +107,27 @@ it('shows a new event in the cached console list at once', function (): void {
 
     Event::withoutBrandScope()->where('name', 'First')->first()->update(['state' => EventLifecycleState::Running]);
     expect(array_column($sources->runningFor(null), 'name'))->toBe(['First']);
+});
+
+it('never puts another operator\'s event into an operator\'s cached all-events list', function (): void {
+    [$operator] = eventsAdminOperator();
+    $brand = Brand::factory()->for($operator)->create();
+    $strangerBrand = Brand::factory()->for(Operator::factory()->create())->create();
+
+    app(BrandContext::class)->set($strangerBrand);
+    Event::factory()->create(['name' => 'Stranger LAN']);
+    app(BrandContext::class)->set($brand);
+    Event::factory()->create(['name' => 'Mine']);
+
+    app(OperatorContext::class)->set($operator);
+    app(ConsoleScope::class)->resolve($operator, null);
+
+    $names = array_column(app(ConsoleEventSources::class)->eventsFor(null), 'name');
+
+    // The entry itself, not the list filtered after it: the stored rows are
+    // this operator's alone.
+    $stored = app(ConsoleShellCache::class)->remember((string) $operator->getKey(), 'events:all', static fn (): array => []);
+
+    expect($names)->toBe(['Mine'])
+        ->and(array_column($stored, 'name'))->toBe(['Mine']);
 });
