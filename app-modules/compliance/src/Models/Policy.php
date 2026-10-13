@@ -121,6 +121,7 @@ class Policy extends Model
             ->where('state', PolicyVersionState::Published)
             ->where('effective_at', '<=', now())
             ->orderByDesc('effective_at')
+            ->orderByDesc('id')
             ->first();
     }
 

@@ -278,7 +278,8 @@ final class PolicyResolver
             ->whereIn('policy_id', $policyIds)
             ->where('state', PolicyVersionState::Published)
             ->where('effective_at', '<=', now())
-            ->orderBy('effective_at');
+            ->orderBy('effective_at')
+            ->orderBy('id');
 
         if ($contractOnly) {
             $query->where('lawful_basis', LawfulBasis::Contract)->where('requires_consent', true);
