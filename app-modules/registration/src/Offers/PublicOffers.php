@@ -98,23 +98,28 @@ final class PublicOffers
      */
     public static function cachedForEvent(string $brandId, string $eventId): array
     {
-        $types = [];
-
-        /** @var list<array<string, mixed>> */
-        return app(BrandCache::class)->rememberIn(
+        /** @var array{ttl: int, offers: list<array<string, mixed>>} $entry */
+        $entry = app(BrandCache::class)->rememberIn(
             $brandId,
             'event:'.$eventId,
             'offers',
-            static function () use ($eventId, &$types): array {
+            static function () use ($eventId): array {
                 $types = self::typesFor($eventId);
 
-                return array_map(
-                    static fn (PublicOfferData $offer): array => $offer->toArray(),
-                    self::dataFor($types),
-                );
+                // The lifetime travels inside the value: the TTL closure below
+                // receives the computed entry, nothing is captured by reference.
+                return [
+                    'ttl' => self::ttlFor($types, 60),
+                    'offers' => array_map(
+                        static fn (PublicOfferData $offer): array => $offer->toArray(),
+                        self::dataFor($types),
+                    ),
+                ];
             },
-            static fn (): int => self::ttlFor($types, 60),
+            static fn (array $entry): int => $entry['ttl'],
         );
+
+        return $entry['offers'];
     }
 
     /**

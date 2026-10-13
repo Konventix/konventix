@@ -78,11 +78,11 @@ class BlockCompositionRenderer
     {
         $blocks = is_array($blocks) ? $blocks : iterator_to_array($blocks, false);
         $key = 'blocks:'.sha1((string) json_encode($blocks)).':'.app()->getLocale().'@'.url('/');
-        $window = $ttl;
 
-        /** @var list<array{live: false, rendered: array{key: string, component: string, props: array<string, mixed>}}|array{live: true, type: string, data: array<string, mixed>}> $template */
-        $template = $this->cache->remember($brandId, $key, function () use ($blocks, $ttl, &$window): array {
+        /** @var array{ttl: int, template: list<array{live: false, rendered: array{key: string, component: string, props: array<string, mixed>}}|array{live: true, type: string, data: array<string, mixed>}>} $entry */
+        $entry = $this->cache->remember($brandId, $key, function () use ($blocks, $ttl): array {
             $template = [];
+            $window = $ttl;
 
             foreach ($blocks as $block) {
                 $type = $this->registry->resolveActive((string) ($block['type'] ?? ''));
@@ -109,8 +109,12 @@ class BlockCompositionRenderer
 
             // Through JSON: resolved props may hold Data objects or dates, and only
             // plain arrays survive the cache's unserialize allowlist.
-            return json_decode((string) json_encode($template, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
-        }, static fn (): int => $window);
+            $plain = json_decode((string) json_encode($template, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+            // The lifetime travels inside the value (no by-reference capture).
+            return ['ttl' => $window, 'template' => $plain];
+        }, static fn (array $entry): int => $entry['ttl']);
+        $template = $entry['template'];
 
         $rendered = [];
 

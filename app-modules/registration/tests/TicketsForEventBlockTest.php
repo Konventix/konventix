@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
@@ -18,6 +19,7 @@ use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Enums\TaxClass;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\PublicOffers;
 
 /**
  * Registration's `tickets-for-event` static-page block (bugfix round
@@ -222,4 +224,36 @@ it('carries the Commerce-computed end price through the static-page pipeline', f
             ->where('blocks.0.props.offers.0.endPrice.unitAmountGross', '22.61')
             ->where('blocks.0.props.offers.0.endPrice.currency', 'EUR')
             ->where('blocks.0.props.offers.0.endPrice.smallBusinessScheme', false));
+});
+
+it('flips a cached tickets block and the cached event offers to on sale once the sale starts', function (): void {
+    $brand = $this->withBrand();
+    $summary = ticketsBlockSummary();
+    RegistrationType::factory()->forEvent($summary->event_id)->create(['sales_start' => now()->addSeconds(20)]);
+    $renderer = app(BlockCompositionRenderer::class);
+    $blocks = [['type' => 'tickets-for-event', 'data' => ['eventId' => $summary->event_id, 'heading' => null]]];
+    $blockOnSale = fn (): bool => $renderer->renderCached($brand->getKey(), $blocks)[0]['props']['offers'][0]['onSale'];
+    $offerOnSale = fn (): bool => PublicOffers::cachedForEvent((string) $brand->getKey(), $summary->event_id)[0]['onSale'];
+
+    expect($blockOnSale())->toBeFalse()->and($offerOnSale())->toBeFalse();
+
+    $this->travel(25)->seconds();
+
+    expect($blockOnSale())->toBeTrue()->and($offerOnSale())->toBeTrue();
+});
+
+it('drops a sale-over type from the cached tickets block and the cached event offers once the sale ends', function (): void {
+    $brand = $this->withBrand();
+    $summary = ticketsBlockSummary();
+    RegistrationType::factory()->forEvent($summary->event_id)->create(['sales_start' => now()->subHour(), 'sales_end' => now()->addSeconds(20)]);
+    $renderer = app(BlockCompositionRenderer::class);
+    $blocks = [['type' => 'tickets-for-event', 'data' => ['eventId' => $summary->event_id, 'heading' => null]]];
+    $blockCount = fn (): int => count($renderer->renderCached($brand->getKey(), $blocks)[0]['props']['offers']);
+    $offerCount = fn (): int => count(PublicOffers::cachedForEvent((string) $brand->getKey(), $summary->event_id));
+
+    expect($blockCount())->toBe(1)->and($offerCount())->toBe(1);
+
+    $this->travel(25)->seconds();
+
+    expect($blockCount())->toBe(0)->and($offerCount())->toBe(0);
 });
