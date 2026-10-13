@@ -123,6 +123,12 @@ final class EventLandingController
         // has no hero rather than a broken image.
         $banner = $event->banner_media_id === null ? null : $media->referenceFor($event->banner_media_id);
 
+        $pictures = $media->referencesFor(array_values($event->venues
+            ->pluck('primary_media_id')
+            ->filter()
+            ->map(strval(...))
+            ->all()));
+
         return Inertia::render('event/Landing', [
             'event' => [
                 'name' => $event->name,
@@ -143,10 +149,10 @@ final class EventLandingController
             // picture (Task 18). The link always resolves from here: a venue
             // is publicly reachable exactly while an event of this kind is,
             // and this one is, or the page would have 404'd above.
-            'venues' => $event->venues->map(function (Venue $venue) use ($media): array {
+            'venues' => $event->venues->map(function (Venue $venue) use ($pictures): array {
                 $picture = $venue->primary_media_id === null
                     ? null
-                    : $media->referenceFor($venue->primary_media_id);
+                    : ($pictures[$venue->primary_media_id] ?? null);
 
                 return [
                     'slug' => $venue->slug,

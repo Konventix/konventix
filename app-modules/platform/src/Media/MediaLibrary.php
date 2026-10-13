@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Media;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Data\MediaItemData;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
@@ -57,7 +58,7 @@ class MediaLibrary
      */
     public function referenceFor(string $mediaId, ?string $variant = null): ?array
     {
-        $item = MediaItem::withoutBrandScope()->find($mediaId);
+        $item = $this->item($mediaId);
 
         if ($item === null || $item->access === MediaAccess::Protected) {
             return null;
@@ -76,6 +77,70 @@ class MediaLibrary
     }
 
     /**
+     * `referenceFor()` for many items: one query for the ids this request has
+     * not read yet. For a page that loops over pictures (venues, galleries).
+     *
+     * @param  list<string>  $mediaIds
+     * @return array<string, array{url: string, altText: string|null}|null>
+     */
+    public function referencesFor(array $mediaIds, ?string $variant = null): array
+    {
+        $this->preload($mediaIds);
+        $references = [];
+
+        foreach ($mediaIds as $id) {
+            $references[$id] = $this->referenceFor($id, $variant);
+        }
+
+        return $references;
+    }
+
+    /**
+     * Reads the given items in one query and remembers them for the rest of
+     * the request. Unknown ids are remembered as unknown.
+     *
+     * @param  list<string>  $mediaIds
+     */
+    public function preload(array $mediaIds): void
+    {
+        $memo = app(RequestMemo::class);
+        $missing = array_values(array_filter(
+            array_unique($mediaIds),
+            static fn (string $id): bool => ! $memo->has(self::memoKey($id)),
+        ));
+
+        if ($missing === []) {
+            return;
+        }
+
+        $items = MediaItem::withoutBrandScope()->whereKey($missing)->get()->keyBy('id');
+
+        foreach ($missing as $id) {
+            $item = $items->get($id) ?? false;
+            $memo->remember(self::memoKey($id), static fn (): MediaItem|false => $item);
+        }
+    }
+
+    /**
+     * One find per item per request (0.24.2). `MediaItem` forgets its entry
+     * on save and delete, so a change made in this request is seen.
+     */
+    private function item(string $mediaId): ?MediaItem
+    {
+        $item = app(RequestMemo::class)->remember(
+            self::memoKey($mediaId),
+            static fn (): MediaItem|false => MediaItem::withoutBrandScope()->find($mediaId) ?? false,
+        );
+
+        return $item === false ? null : $item;
+    }
+
+    public static function memoKey(string $mediaId): string
+    {
+        return "media-item:{$mediaId}";
+    }
+
+    /**
      * `urlFor()` for many items in one query. Ids that are unknown, protected
      * (or, with `$only`, of another access) or lack the variant map to null.
      *
@@ -88,11 +153,11 @@ class MediaLibrary
             return [];
         }
 
-        $items = MediaItem::withoutBrandScope()->whereKey($mediaIds)->get()->keyBy('id');
+        $this->preload($mediaIds);
         $urls = [];
 
         foreach ($mediaIds as $id) {
-            $item = $items->get($id);
+            $item = $this->item($id);
             $path = $item === null || $item->access === MediaAccess::Protected || ($only !== null && $item->access !== $only) ? null : $this->pathFor($item, $variant);
             $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant);
         }

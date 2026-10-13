@@ -76,8 +76,11 @@ final class VenueLandingController
     {
         $images = [];
 
-        foreach ($venue->orderedImageMediaIds() as $mediaId) {
-            $reference = $media->referenceFor($mediaId);
+        $mediaIds = $venue->orderedImageMediaIds();
+        $references = $media->referencesFor($mediaIds);
+
+        foreach ($mediaIds as $mediaId) {
+            $reference = $references[$mediaId] ?? null;
 
             if ($reference === null) {
                 continue;

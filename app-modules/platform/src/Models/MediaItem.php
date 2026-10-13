@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Database\Factories\MediaItemFactory;
 use Konventix\Platform\Media\MediaAccess;
+use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -52,6 +54,18 @@ class MediaItem extends Model
         'variants',
         'uploaded_by_user_id',
     ];
+
+    protected static function booted(): void
+    {
+        // The request memo of `MediaLibrary` must not serve a stale or
+        // missing row after this request wrote it.
+        $forget = static function (self $item): void {
+            app(RequestMemo::class)->forget(MediaLibrary::memoKey((string) $item->getKey()));
+        };
+
+        static::saved($forget);
+        static::deleted($forget);
+    }
 
     /**
      * @return HasMany<MediaUsage, $this>

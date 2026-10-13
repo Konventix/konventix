@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Models\Venue;
 use Konventix\Platform\Models\MediaItem;
 
 /**
@@ -27,4 +28,25 @@ it('serves an event landing page within its query budget', function (): void {
     // a failure lists the queries.
     expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
         ->and(implode("\n", $queries))->not->toContain('"features"');
+});
+
+it('reads the pictures of every venue of an event page in one media query', function (): void {
+    Storage::fake('media');
+    $brand = $this->withBrand();
+    $banner = MediaItem::factory()->create(['brand_id' => $brand->id]);
+    $event = Event::factory()->published()->create(['banner_media_id' => $banner->id]);
+
+    foreach (range(1, 4) as $i) {
+        $picture = MediaItem::factory()->create(['brand_id' => $brand->id]);
+        $venue = Venue::factory()->create(['primary_media_id' => $picture->id, 'image_media_ids' => [$picture->id]]);
+        $event->venues()->attach($venue->getKey(), ['is_primary' => $i === 1, 'brand_id' => $brand->id]);
+    }
+
+    queryBudgetQueries(fn () => $this->get('/events/'.$event->slug)->assertOk());
+    $queries = queryBudgetQueries(fn () => $this->get('/events/'.$event->slug)->assertOk());
+
+    $mediaReads = count(array_filter($queries, fn (string $sql): bool => str_contains($sql, '"media_items"')));
+    // Banner (1) + the four venue pictures in one batch (1). Four separate
+    // `referenceFor()` finds before 0.24.2.
+    expect($mediaReads)->toBeLessThanOrEqual(2, implode("\n", $queries));
 });
