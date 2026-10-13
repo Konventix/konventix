@@ -98,6 +98,7 @@ use Konventix\Registration\Listeners\RecordPaymentOnOrderPaid;
 use Konventix\Registration\Listeners\RecordReversalOnOrderLineReversed;
 use Konventix\Registration\Listeners\RecordReversalOnPaymentReversed;
 use Konventix\Registration\Metrics\RegistrationMetrics;
+use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvalidateShopOffers;
@@ -179,6 +180,8 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // The `shop.index` slot's cached offers (0.24.2 A2), in the `shop` scope.
         RegistrationType::observe(InvalidateShopOffers::class);
         EventSummary::observe(InvalidateShopOffers::class);
+        // The registration form (0.24.2 A4), in the `event:{id}` scope.
+        EntryCondition::observe(InvalidateShopOffers::class);
 
         Event::listen(OrderPaid::class, RecordPaymentOnOrderPaid::class);
 

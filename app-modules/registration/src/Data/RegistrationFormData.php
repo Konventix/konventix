@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Data;
 
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Offers\RegistrationFormCache;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -108,6 +110,28 @@ final class RegistrationFormData extends Data
             alternativeRegistrationTypeId: $alternative?->getKey(),
             alternativeRegistrationTypeName: $alternative?->name,
         );
+    }
+
+    /**
+     * The form's Inertia props: everything static from `fromModel()`, cached
+     * per type in the event's scope; `maxQuantity` is recomputed on every
+     * call because it follows the quotas.
+     *
+     * @return array<string, mixed>
+     */
+    public static function pageProps(RegistrationType $registrationType): array
+    {
+        /** @var array<string, mixed> $props */
+        $props = app(BrandCache::class)->rememberIn(
+            (string) $registrationType->brand_id,
+            RegistrationFormCache::scopeFor((string) $registrationType->event_id),
+            'form:'.$registrationType->getKey().':'.app()->getLocale(),
+            fn (): array => self::fromModel($registrationType)->toArray(),
+        );
+
+        $props['maxQuantity'] = self::maxQuantityFor($registrationType);
+
+        return $props;
     }
 
     /**
