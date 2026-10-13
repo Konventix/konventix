@@ -124,6 +124,36 @@ final class PolicyResolver
      */
     private function resolve(BindingContext $context, bool $contractOnly): array
     {
+        $assembled = $this->assemble($context, $contractOnly);
+        $this->countMatches($context->brandId, $assembled['kinds']);
+
+        return $assembled['texts'];
+    }
+
+    /**
+     * The brand-wide assembly without the metric, for `ConsentContribution`'s
+     * cache; the caller records the matches itself on hit and miss alike.
+     *
+     * @return array{texts: list<ResolvedLegalText>, kinds: list<string>}
+     */
+    public function assembleForCache(BindingContext $context): array
+    {
+        return $this->assemble($context, contractOnly: false);
+    }
+
+    /**
+     * @param  list<string>  $kinds  one entry per binding that matched
+     */
+    public function recordMatches(array $kinds, string $brandId): void
+    {
+        $this->countMatches($brandId, $kinds);
+    }
+
+    /**
+     * @return array{texts: list<ResolvedLegalText>, kinds: list<string>}
+     */
+    private function assemble(BindingContext $context, bool $contractOnly): array
+    {
         // `Policy::resolvedFor()` already carries the operator-wide
         // shadowing rule (#76): one row per slug, the brand's own where it
         // has one, the operator's everywhere else. Bindings never change
@@ -132,7 +162,7 @@ final class PolicyResolver
         $policies = Policy::resolvedFor($context->brandId);
 
         if ($policies->isEmpty()) {
-            return [];
+            return ['texts' => [], 'kinds' => []];
         }
 
         $policyIds = array_values(array_map(strval(...), $policies->modelKeys()));
@@ -184,9 +214,7 @@ final class PolicyResolver
             );
         }
 
-        $this->countMatches($context->brandId, $matchedKinds);
-
-        return $this->ordered($texts);
+        return ['texts' => $this->ordered($texts), 'kinds' => $matchedKinds];
     }
 
     /**

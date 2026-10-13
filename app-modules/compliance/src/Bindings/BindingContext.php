@@ -102,6 +102,20 @@ final readonly class BindingContext
     }
 
     /**
+     * Stable key over what decides which texts match — the brand is the
+     * cache's own argument, and registration/order ids only label evidence.
+     */
+    public function cacheKey(): string
+    {
+        $types = $this->registrationTypeIds;
+        $conditions = $this->entryConditionIds;
+        sort($types);
+        sort($conditions);
+
+        return sha1(json_encode([$this->eventId, $types, $conditions, $this->settlementProvider], JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * The context values a policy bound on this kind would have to match —
      * empty when the context knows nothing of that kind, which is what makes
      * such a binding unmatchable (D-CPL-03).

@@ -7,6 +7,7 @@ namespace Konventix\Compliance\Support;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Caching\BrandCache;
 
 /**
  * The legal texts a public purchase path has to put in front of a payer
@@ -63,6 +64,23 @@ final class CheckoutLegalTexts
      * @return list<array{slug: string, name: string, url: string, versionId: string, version: string, scope: string}>
      */
     public function forBrand(string $brandId): array
+    {
+        /** @var array{texts: list<array{slug: string, name: string, url: string, versionId: string, version: string, scope: string}>, ttl: int} $entry */
+        $entry = app(BrandCache::class)->rememberIn(
+            $brandId,
+            'policies',
+            'checkout-legal-texts',
+            fn (): array => ['texts' => $this->assemble($brandId), 'ttl' => PolicyCacheTtl::untilNextEffective($brandId)],
+            static fn (array $entry): int => $entry['ttl'],
+        );
+
+        return $entry['texts'];
+    }
+
+    /**
+     * @return list<array{slug: string, name: string, url: string, versionId: string, version: string, scope: string}>
+     */
+    private function assemble(string $brandId): array
     {
         $texts = [];
 
