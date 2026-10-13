@@ -26,19 +26,24 @@ final class InvalidatePolicyCache
 {
     public function saved(Model $model): void
     {
-        $this->invalidate($model);
+        $this->invalidate($model, isDelete: false);
     }
 
     public function deleted(Model $model): void
     {
-        $this->invalidate($model);
+        $this->invalidate($model, isDelete: true);
     }
 
-    private function invalidate(Model $model): void
+    private function invalidate(Model $model, bool $isDelete): void
     {
         app(RequestMemo::class)->forgetPrefix('compliance.');
 
         if ($model instanceof Consent) {
+            return;
+        }
+
+        // A no-op save changed nothing structural: no bump.
+        if (! $isDelete && ! $model->wasRecentlyCreated && ! $model->wasChanged()) {
             return;
         }
 

@@ -9,6 +9,7 @@ use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -156,4 +157,22 @@ it('does not answer for a request without a brand', function (): void {
     app(BrandContext::class)->forget();
 
     expect(app(OutstandingConsents::class)->subjectHasOutstanding('s1'))->toBeFalse();
+});
+
+it('bumps the policies scope on a real change but not on a no-op save', function (): void {
+    $brand = $this->withBrand();
+    $id = (string) $brand->getKey();
+    $policy = Policy::factory()->create(['slug' => 'terms', 'name' => 'Terms']);
+    $binding = PolicyBinding::factory()->create(['policy_id' => $policy->getKey(), 'kind' => PolicyBindingKind::Event, 'target_key' => 'e1']);
+    $cache = app(BrandCache::class);
+    $version = fn (): int => $cache->scopeVersion($id, 'policies');
+    $before = $version();
+
+    // Fresh instances: a just-created model keeps wasRecentlyCreated.
+    Policy::resolvedFor($id)->first()->save();
+    PolicyBinding::query()->findOrFail($binding->getKey())->save();
+    expect($version())->toBe($before);
+
+    $policy->update(['name' => 'Terms v2']);
+    expect($version())->toBeGreaterThan($before);
 });

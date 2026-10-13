@@ -9,6 +9,7 @@ use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Caching\RequestMemo;
 
 /**
  * #285 (spec B8): consent records follow the person to the surviving
@@ -41,5 +42,9 @@ final class MoveComplianceDataOnAccountsMerged
         $report->record(self::MODULE, 'Consent records', Consent::withoutBrandScope()
             ->where('subject_id', $event->mergedUserId)
             ->update(['subject_id' => $event->survivingUserId]));
+
+        // The bulk update fires no Consent events: drop the request's memoised
+        // outstanding-consent answers so a same-request re-check is not stale.
+        app(RequestMemo::class)->forgetPrefix('compliance.');
     }
 }
