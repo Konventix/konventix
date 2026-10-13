@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Storage\DiskResolver;
@@ -131,6 +132,7 @@ final class ProtectedMedia
     public function restrict(array $mediaIds): void
     {
         MediaItem::withoutBrandScope()->whereKey($mediaIds)->update(['access' => MediaAccess::Protected->value]);
+        $this->forgetMemo($mediaIds);
     }
 
     /**
@@ -139,6 +141,7 @@ final class ProtectedMedia
     public function release(array $mediaIds): void
     {
         MediaItem::withoutBrandScope()->whereKey($mediaIds)->update(['access' => MediaAccess::Public->value]);
+        $this->forgetMemo($mediaIds);
     }
 
     /**
@@ -201,6 +204,23 @@ final class ProtectedMedia
     private function markLegacyKeysChecked(string $mediaId): void
     {
         MediaItem::withoutBrandScope()->whereKey($mediaId)->update(['legacy_keys_checked_at' => now()]);
+        $this->forgetMemo([$mediaId]);
+    }
+
+    /**
+     * Bulk updates fire no model events, so the request's media memo
+     * (`MediaLibrary`) must be dropped by hand or a just-restricted item
+     * would still be served with its old access.
+     *
+     * @param  list<string>  $mediaIds
+     */
+    private function forgetMemo(array $mediaIds): void
+    {
+        $memo = app(RequestMemo::class);
+
+        foreach ($mediaIds as $id) {
+            $memo->forget(MediaLibrary::memoKey($id));
+        }
     }
 
     /**

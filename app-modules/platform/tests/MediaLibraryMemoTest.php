@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Models\MediaItem;
 
 beforeEach(function (): void {
@@ -88,4 +89,19 @@ it('starts empty on the next request', function (): void {
     $queries = queryBudgetQueries(fn () => app(MediaLibrary::class)->referenceFor($id));
 
     expect(mediaMemoReads($queries))->toBe(1);
+});
+
+it('drops the memo when access is changed in bulk', function (): void {
+    $id = (string) mediaMemoItem($this->brandId, ['variants' => ['thumb' => 'x/thumb.webp']])->getKey();
+    $media = app(MediaLibrary::class);
+    $protected = app(ProtectedMedia::class);
+
+    expect($media->urlFor($id, 'thumb'))->not->toBeNull();
+
+    $protected->restrict([$id]);
+    expect($media->referenceFor($id, 'thumb'))->toBeNull()
+        ->and($media->urlFor($id, 'thumb'))->toBeNull();
+
+    $protected->release([$id]);
+    expect($media->urlFor($id, 'thumb'))->not->toBeNull();
 });
