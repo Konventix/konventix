@@ -45,7 +45,6 @@ Route::middleware(['ensure-brand', 'ensure-waiting-room'])->group(function (): v
 // visitor, and the ticket travels in a signed cookie, not a session.
 Route::middleware(['ensure-feature:commerce:waiting-room'])->group(function (): void {
     Route::get('/waiting-room', [WaitingRoomController::class, 'show'])->name('commerce.waiting-room.show');
-    Route::get('/waiting-room/status', [WaitingRoomController::class, 'status'])->name('commerce.waiting-room.status');
 });
 
 // The person-owned cart and its checkout (ADR-0047, Task 11, ADR-0080): on

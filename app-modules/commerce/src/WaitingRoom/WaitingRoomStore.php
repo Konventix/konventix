@@ -75,6 +75,14 @@ interface WaitingRoomStore
     public function intendedUrl(string $brandId, string $ticketId): ?string;
 
     /**
+     * Rank, admission state, intended URL and queue depth in one round trip
+     * (0.24.2 A1) — what `/waiting-room/status` answers every five seconds
+     * per queued visitor. `$ticketId` null reads depth only. Same meaning as
+     * `positionOf()`, `isAdmitted()`, `intendedUrl()` and `depth()`.
+     */
+    public function snapshot(string $brandId, ?string $ticketId): WaitingRoomSnapshot;
+
+    /**
      * The ticket id already issued to this signed-in user, if the store
      * still remembers one — so a second visit reuses it instead of
      * queueing twice.

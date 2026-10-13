@@ -62,6 +62,51 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         return $this->positionOf($brandId, $ticketId) ?? 1;
     }
 
+    /**
+     * ZRANK + ZCARD + HMGET in one script: one round trip per poll. Missing
+     * values come back as -1 / ''. The expiry comparison stays in PHP
+     * because the hash stores ISO-8601 strings.
+     */
+    private const SNAPSHOT_SCRIPT = <<<'LUA'
+        local rank = redis.call('ZRANK', KEYS[1], ARGV[1])
+        local depth = redis.call('ZCARD', KEYS[1])
+        local fields = redis.call('HMGET', KEYS[2], 'expires_at', 'url')
+        if not rank then rank = -1 end
+        return { rank, depth, fields[1] or '', fields[2] or '' }
+        LUA;
+
+    public function snapshot(string $brandId, ?string $ticketId): WaitingRoomSnapshot
+    {
+        $ticketId ??= '';
+        $connection = $this->connection();
+
+        // Laravel's phpredis wrapper takes (script, key count, ...keys, ...args).
+        if (! $connection instanceof PhpRedisConnection) {
+            throw new RuntimeException('The waiting-room store needs the phpredis client (REDIS_CLIENT=phpredis).');
+        }
+
+        $result = $connection->eval(
+            self::SNAPSHOT_SCRIPT,
+            2,
+            $this->queueKey($brandId),
+            $this->ticketKey($brandId, $ticketId),
+            $ticketId,
+        );
+
+        if (! is_array($result) || count($result) < 4) {
+            throw new RuntimeException('The waiting-room status script returned an unexpected answer.');
+        }
+
+        [$rank, $depth, $expiresAt, $url] = $result;
+
+        return new WaitingRoomSnapshot(
+            position: (int) $rank >= 0 ? (int) $rank + 1 : null,
+            admitted: is_string($expiresAt) && $expiresAt !== '' && CarbonImmutable::parse($expiresAt)->isFuture(),
+            intendedUrl: is_string($url) && $url !== '' ? $url : null,
+            depth: (int) $depth,
+        );
+    }
+
     public function positionOf(string $brandId, string $ticketId): ?int
     {
         $rank = $this->connection()->zrank($this->queueKey($brandId), $ticketId);

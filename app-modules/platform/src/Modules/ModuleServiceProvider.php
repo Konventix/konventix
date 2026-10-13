@@ -173,6 +173,17 @@ abstract class ModuleServiceProvider extends ServiceProvider
     {
         $this->registerRouteDirectory('routes/web', $this->routeMiddleware());
 
+        // `routes/lean/` (0.24.2): brand-resolved, stateless polls — the
+        // `lean` group (bootstrap/app.php) instead of `web`, plus the module
+        // gate so a switched-off module still 404s.
+        $lean = ['lean'];
+
+        if ($this->gateable) {
+            $lean[] = 'ensure-module:'.static::moduleName();
+        }
+
+        $this->registerRouteDirectory('routes/lean', $lean);
+
         $this->registerRouteDirectory('routes/admin', [
             'web',
             EnsureOperatorHost::class,

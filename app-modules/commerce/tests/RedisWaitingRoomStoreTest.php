@@ -169,3 +169,40 @@ it('forgets one brand entirely on the real Redis store and leaves the others alo
         $store->forgetBrand($otherBrandId);
     }
 });
+
+it('answers rank, depth, admission and url from one Lua call on the real Redis store', function (): void {
+    if (! redisWaitingRoomReachable()) {
+        $this->markTestSkipped('waiting-room Redis unreachable');
+    }
+
+    $brandId = 'test-'.Str::ulid();
+    $store = new RedisWaitingRoomStore;
+    $first = (string) Str::ulid();
+    $second = (string) Str::ulid();
+    $keys = ["waiting-room:{$brandId}:queue", "waiting-room:{$brandId}:ticket:{$first}", "waiting-room:{$brandId}:ticket:{$second}", "waiting-room:{$brandId}:ticket:"];
+
+    try {
+        $store->enqueue($brandId, $first, 'https://example.test/shop', null);
+        $store->enqueue($brandId, $second, 'https://example.test/cart', null);
+
+        $queued = $store->snapshot($brandId, $second);
+        expect($queued->position)->toBe(2)->and($queued->admitted)->toBeFalse()->and($queued->depth)->toBe(2);
+
+        $store->admitNext($brandId, 1);
+        $store->markAdmitted($brandId, $first, CarbonImmutable::now(), CarbonImmutable::now()->addMinutes(30));
+
+        $admitted = $store->snapshot($brandId, $first);
+        expect($admitted->position)->toBeNull()->and($admitted->admitted)->toBeTrue()
+            ->and($admitted->intendedUrl)->toBe('https://example.test/shop')->and($admitted->depth)->toBe(1);
+
+        $store->markAdmitted($brandId, $first, CarbonImmutable::now()->subHour(), CarbonImmutable::now()->subMinute());
+        expect($store->snapshot($brandId, $first)->admitted)->toBeFalse();
+
+        $unknown = $store->snapshot($brandId, (string) Str::ulid());
+        expect($unknown->position)->toBeNull()->and($unknown->admitted)->toBeFalse()->and($unknown->intendedUrl)->toBeNull();
+
+        expect($store->snapshot($brandId, null)->depth)->toBe(1);
+    } finally {
+        redisWaitingRoomCleanup($keys);
+    }
+});

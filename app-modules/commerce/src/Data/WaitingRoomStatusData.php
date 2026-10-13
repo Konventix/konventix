@@ -34,26 +34,13 @@ final class WaitingRoomStatusData extends Data
      */
     public static function ofStore(WaitingRoomStore $store, string $brandId, ?string $ticketId): self
     {
-        $depth = $store->depth($brandId);
-
-        if ($ticketId === null) {
-            return new self(
-                position: null,
-                admitted: false,
-                redirectTo: null,
-                depth: $depth,
-            );
-        }
-
-        $admitted = $store->isAdmitted($brandId, $ticketId);
+        $snapshot = $store->snapshot($brandId, $ticketId);
 
         return new self(
-            position: $store->positionOf($brandId, $ticketId),
-            admitted: $admitted,
-            redirectTo: $admitted
-                ? ($store->intendedUrl($brandId, $ticketId) ?? route('commerce.shop.index'))
-                : null,
-            depth: $depth,
+            position: $snapshot->position,
+            admitted: $snapshot->admitted,
+            redirectTo: $snapshot->admitted ? ($snapshot->intendedUrl ?? route('commerce.shop.index')) : null,
+            depth: $snapshot->depth,
         );
     }
 }

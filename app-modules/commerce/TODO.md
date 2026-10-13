@@ -6,6 +6,16 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] 0.24.2 A1 — the waiting-room status poll has a lean path. The
+      `/waiting-room/status` route moved to `routes/lean/commerce.php`, in
+      Platform's new `lean` middleware group (`EncryptCookies`,
+      `ResolveBrandLean`, `NoStoreResponses`): no session, CSRF, Inertia,
+      locale or appearance, so a poll sets no cookie and reads no user,
+      policy, media or menu row. `WaitingRoomStore::snapshot()` answers
+      rank, depth, admission and intended URL in one round trip (one Lua
+      script on Redis). Deliberately no separate depth cache: the depth is
+      the `ZCARD` inside that same script, O(1) and no second call.
+
 - [x] #244 — the §19 UStG note on the buyer's side, not just on the
       invoice. `taxNote()` (`resources/js/lib/purchaseTexts.ts`) takes the
       operator's small-business election and prints "no VAT charged

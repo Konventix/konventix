@@ -30,6 +30,7 @@ use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
+use Konventix\Platform\Http\Middleware\ResolveBrandLean;
 use Konventix\Platform\Http\Middleware\ServeGuestPageCache;
 use Konventix\Platform\Http\Middleware\SetRequestLocale;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -130,6 +131,16 @@ return Application::configure(basePath: dirname(__DIR__))
             // Competition board). The HTML still preloads every chunk.
             AddLinkHeadersForPreloadedAssets::using(100),
             AssignRequestContext::class,
+        ]);
+
+        // The lean group (0.24.2 A1): cookies are decrypted (the waiting-room
+        // ticket is an encrypted cookie) but no session, CSRF, Inertia,
+        // locale or appearance runs. Modules put stateless JSON polls under
+        // `routes/lean/` (ModuleServiceProvider); every answer is no-store.
+        $middleware->group('lean', [
+            EncryptCookies::class,
+            ResolveBrandLean::class,
+            NoStoreResponses::class,
         ]);
 
         // Admin routes 404 on brand hosts BEFORE auth gets to redirect —
