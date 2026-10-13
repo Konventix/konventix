@@ -68,7 +68,8 @@ it('serves the shop index within its query budget', function (): void {
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(9, implode("\n", $queries));
+    expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
+        ->and(implode("\n", $queries))->not->toContain('"features"');
 });
 
 /**
@@ -103,7 +104,7 @@ it('serves the cart within its query budget, whatever the number of lines', func
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($fiveLines))->toBeLessThanOrEqual(25, implode("\n", $fiveLines))
+    expect(count($fiveLines))->toBeLessThanOrEqual(24, implode("\n", $fiveLines))
         ->and(count($fiveLines))->toBe(count($oneLine));
 });
 
@@ -125,5 +126,6 @@ it('lets an admitted ticket through the waiting room within its query budget', f
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(9, implode("\n", $queries));
+    expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
+        ->and(implode("\n", $queries))->not->toContain('"features"');
 });

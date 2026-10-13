@@ -88,6 +88,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Modules\RequestBrandLookup;
@@ -364,6 +365,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
         $this->app->scoped(RequestBrandLookup::class);
+        $this->app->scoped(BrandFeatures::class);
         $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);

@@ -7,7 +7,6 @@ namespace Konventix\Platform\Modules;
 use Illuminate\Support\Collection;
 use InterNACHI\Modular\Support\ModuleRegistry;
 use Konventix\Platform\Brands\BrandContext;
-use Laravel\Pennant\Feature;
 
 /**
  * The single answer to "is module X active for the current brand?" (ADR-0003).
@@ -51,7 +50,7 @@ class ModuleGate
             return false;
         }
 
-        return Feature::for($brand)->active($this->featureName($module));
+        return app(BrandFeatures::class)->active($brand, $this->featureName($module));
     }
 
     /**
@@ -79,7 +78,7 @@ class ModuleGate
             return false;
         }
 
-        return Feature::for($brand)->active($this->featureName($module));
+        return app(BrandFeatures::class)->active($brand, $this->featureName($module));
     }
 
     /**

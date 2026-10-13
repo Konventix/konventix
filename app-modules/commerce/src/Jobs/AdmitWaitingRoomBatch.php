@@ -13,8 +13,8 @@ use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Observability\Metrics;
-use Laravel\Pennant\Feature;
 use Laravel\Pulse\Facades\Pulse;
 
 /**
@@ -64,7 +64,7 @@ final class AdmitWaitingRoomBatch implements ShouldBeUnique, ShouldQueue
     {
         $brand = Brand::query()->find($this->brandId);
 
-        if ($brand === null || ! Feature::for($brand)->active('commerce:waiting-room')) {
+        if ($brand === null || ! app(BrandFeatures::class)->active($brand, 'commerce:waiting-room')) {
             return;
         }
 

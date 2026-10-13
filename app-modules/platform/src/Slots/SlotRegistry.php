@@ -7,8 +7,8 @@ namespace Konventix\Platform\Slots;
 use Closure;
 use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Modules\ModuleGate;
-use Laravel\Pennant\Feature;
 
 /**
  * Enforcement point 3 of 4 for per-brand module activation (ADR-0003).
@@ -94,7 +94,7 @@ class SlotRegistry
         return Collection::make($this->slots[$slot] ?? [])
             ->filter(fn (array $entry): bool => $this->gate->isActive($entry['module']))
             ->filter(fn (array $entry): bool => $entry['feature'] === null
-                || ($brand !== null && Feature::for($brand)->active($entry['feature'])))
+                || ($brand !== null && app(BrandFeatures::class)->active($brand, $entry['feature'])))
             ->sortBy('order')
             ->map(fn (array $entry): array => [
                 'module' => $entry['module'],

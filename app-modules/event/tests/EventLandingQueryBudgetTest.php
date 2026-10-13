@@ -25,5 +25,6 @@ it('serves an event landing page within its query budget', function (): void {
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(12, implode("\n", $queries));
+    expect(count($queries))->toBeLessThanOrEqual(9, implode("\n", $queries))
+        ->and(implode("\n", $queries))->not->toContain('"features"');
 });
