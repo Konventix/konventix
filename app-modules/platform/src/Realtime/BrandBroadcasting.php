@@ -9,6 +9,7 @@ use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Contracts\Config\Repository;
 use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Brand;
+use Pusher\Pusher;
 
 /**
  * Points outbound broadcasting at the current brand's Reverb application
@@ -30,6 +31,14 @@ class BrandBroadcasting
 
     /**
      * Sign broadcasts with the brand's Reverb app credentials.
+     *
+     * Key and app id are applied eagerly; the secret is not read here. Under
+     * Octane config is reset to the boot values for every request, so any
+     * "already applied" shortcut never fires and an eager read would cost one
+     * `brands` query per request. The driver instead gets a Pusher client that
+     * fetches the secret on first use (`LazySecretPusher`): broadcasting auth,
+     * an immediate broadcast or a queued one. Requests that sign nothing never
+     * touch the column.
      */
     public function useBrand(Brand $brand): void
     {
@@ -37,30 +46,50 @@ class BrandBroadcasting
             return;
         }
 
-        // The connection already signs as this brand (an Octane worker that
-        // served it last): nothing to read, nothing to rebuild.
-        if ($this->alreadyUses((string) $brand->reverb_app_key, (string) $brand->getKey())) {
-            return;
-        }
-
-        $secret = $this->secretOf($brand);
-
-        if ($secret === null) {
-            return;
-        }
-
-        $this->apply([
+        $connection = (array) $this->config->get('broadcasting.connections.reverb', []);
+        $merged = [
+            ...$connection,
             'key' => $brand->reverb_app_key,
-            'secret' => $secret,
-            'app_id' => $brand->id,
-        ]);
+            'app_id' => (string) $brand->getKey(),
+        ];
+
+        $this->config->set('broadcasting.connections.reverb', $merged);
+
+        // The manager caches the constructed driver per connection, so the
+        // first brand's credentials would otherwise sign every later
+        // broadcast on this worker. purge('reverb') used to force a rebuild,
+        // but that discards the PusherBroadcaster instance together with the
+        // channel registrations routes/channels.php put on it, and every
+        // later /broadcasting/auth on any channel then fails to match
+        // (#346). Swap the Pusher client on the existing driver instead —
+        // the registered channels are untouched.
+        $broadcaster = $this->broadcastManager->driver('reverb');
+
+        if (! $broadcaster instanceof PusherBroadcaster) {
+            return;
+        }
+
+        $broadcaster->setPusher(new LazySecretPusher(
+            (string) $brand->reverb_app_key,
+            (string) $brand->getKey(),
+            (array) ($merged['options'] ?? []),
+            function () use ($brand, $merged): ?Pusher {
+                $secret = $this->secretOf($brand);
+
+                if ($secret === null) {
+                    return null;
+                }
+
+                return $this->broadcastManager->pusher([...$merged, 'secret' => $secret]);
+            },
+        ));
     }
 
     /**
      * The secret is never part of the cached brand row (`CachedRows`, spec
      * principle 6): a brand read from the database carries it, a brand
      * rehydrated from the cache does not, and then this one column is read
-     * from the database, once per request.
+     * from the database on first use, memoised for the request only.
      */
     private function secretOf(Brand $brand): ?string
     {
@@ -75,45 +104,5 @@ class BrandBroadcasting
             "brand-secret:{$id}",
             static fn (): ?string => Brand::query()->whereKey($id)->value('reverb_app_secret'),
         );
-    }
-
-    private function alreadyUses(string $key, string $appId): bool
-    {
-        $connection = (array) $this->config->get('broadcasting.connections.reverb', []);
-
-        return ($connection['key'] ?? null) === $key && ($connection['app_id'] ?? null) === $appId;
-    }
-
-    /**
-     * @param  array<string, string>  $credentials
-     */
-    private function apply(array $credentials): void
-    {
-        $connection = (array) $this->config->get('broadcasting.connections.reverb', []);
-
-        if (
-            ($connection['key'] ?? null) === $credentials['key']
-            && ($connection['app_id'] ?? null) === $credentials['app_id']
-        ) {
-            return;
-        }
-
-        $merged = [...$connection, ...$credentials];
-
-        $this->config->set('broadcasting.connections.reverb', $merged);
-
-        // The manager caches the constructed driver per connection, so the
-        // first brand's credentials would otherwise sign every later
-        // broadcast on this worker. purge('reverb') used to force a rebuild,
-        // but that discards the PusherBroadcaster instance together with the
-        // channel registrations routes/channels.php put on it, and every
-        // later /broadcasting/auth on any channel then fails to match
-        // (#346). Swap the Pusher client on the existing driver instead —
-        // the registered channels are untouched.
-        $broadcaster = $this->broadcastManager->driver('reverb');
-
-        if ($broadcaster instanceof PusherBroadcaster) {
-            $broadcaster->setPusher($this->broadcastManager->pusher($merged));
-        }
     }
 }

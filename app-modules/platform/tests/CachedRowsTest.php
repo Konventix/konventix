@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
@@ -64,7 +65,9 @@ it('still gives broadcasting the right secret from a cache-hydrated brand', func
 
     app(BrandBroadcasting::class)->useBrand($hydrated);
 
-    expect(config('broadcasting.connections.reverb.secret'))->toBe($brand->fresh()->reverb_app_secret)
+    $signed = Broadcast::connection('reverb')->getPusher()->authorizeChannel('private-x', '1.2');
+
+    expect($signed)->toBe(json_encode(['auth' => $brand->reverb_app_key.':'.hash_hmac('sha256', '1.2:private-x', (string) $brand->fresh()->reverb_app_secret)], JSON_UNESCAPED_SLASHES))
         ->and(config('broadcasting.connections.reverb.key'))->toBe($brand->reverb_app_key)
         ->and(config('broadcasting.connections.reverb.app_id'))->toBe($id);
 });
