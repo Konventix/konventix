@@ -1039,3 +1039,28 @@ function seatingVenue(Brand $brand, string $eventId, string $name = 'Mensa', boo
 
     return $venueId;
 }
+
+/**
+ * @return array{user: User, registrationId: string, eventId: string, type: ResourceType, claim: ResourceClaim, plan: Plan, places: list<BookableResource>, window: ResourceEventWindow}
+ */
+function seatPickScene(Brand $brand, int $places = 3, int $quantity = 1, SeatingMode $seatingMode = SeatingMode::Pick): array
+{
+    $eventId = (string) Str::ulid();
+    $window = seatingWindow($eventId, $brand->getKey());
+    $type = seatingCategory($eventId);
+    ['plan' => $plan, 'places' => $rows] = seatingPublishedPlan($eventId, $type, $places);
+    $user = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) $user->getKey(), [$type->getKey()], $quantity, seatingMode: $seatingMode);
+
+    return [
+        'user' => $user,
+        'registrationId' => $registrationId,
+        'eventId' => $eventId,
+        'type' => $type,
+        'claim' => $claim,
+        'plan' => $plan,
+        'places' => $rows,
+        'window' => $window,
+    ];
+}

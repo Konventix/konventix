@@ -13,15 +13,10 @@ use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\PlaceState;
 use Konventix\Resources\Enums\SeatingMode;
 use Konventix\Resources\Events\ResourceBookingReleased;
-use Konventix\Resources\Models\Plan;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (tests/Helpers.php's own header comment explains the same trap).
-use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
-use Konventix\Resources\Models\ResourceClaim;
-use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Models\ResourceType;
 
 /**
  * The seat picker (design §7.4): a page only the claim's registrant can
@@ -29,36 +24,8 @@ use Konventix\Resources\Models\ResourceType;
  * a post that goes through `AssignPlacesToRegistration` so the exclusion
  * constraint, not the page, decides a race.
  *
- * `seatPickScene()` is file-local because only this file builds a whole
- * scene; the row builders it calls live in tests/Helpers.php because the
- * slot test in Registration needs them too.
+ * `seatPickScene()` and the row builders it calls live in tests/Helpers.php.
  */
-
-/**
- * @return array{user: User, registrationId: string, eventId: string, type: ResourceType, claim: ResourceClaim, plan: Plan, places: list<BookableResource>, window: ResourceEventWindow}
- */
-function seatPickScene(Brand $brand, int $places = 3, int $quantity = 1, SeatingMode $seatingMode = SeatingMode::Pick): array
-{
-    $eventId = (string) Str::ulid();
-    $window = seatingWindow($eventId, $brand->getKey());
-    $type = seatingCategory($eventId);
-    ['plan' => $plan, 'places' => $rows] = seatingPublishedPlan($eventId, $type, $places);
-    $user = User::factory()->create();
-    $registrationId = (string) Str::ulid();
-    $claim = seatingClaim($eventId, $registrationId, (string) $user->getKey(), [$type->getKey()], $quantity, seatingMode: $seatingMode);
-
-    return [
-        'user' => $user,
-        'registrationId' => $registrationId,
-        'eventId' => $eventId,
-        'type' => $type,
-        'claim' => $claim,
-        'plan' => $plan,
-        'places' => $rows,
-        'window' => $window,
-    ];
-}
-
 it('marks every published, unblocked place free when nothing is booked', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources', $brand);
