@@ -21,10 +21,10 @@ it('serves an event landing page within its query budget', function (): void {
     queryBudgetQueries(fn () => $this->get('/events/'.$event->slug)->assertOk());
     $queries = queryBudgetQueries(fn () => $this->get('/events/'.$event->slug)->assertOk());
 
-    // measured 2026-10-12; lower is fine, higher fails (13 before Task 6).
+    // measured 2026-10-12; lower is fine, higher fails (13 before Task 6; 8 with the brand and operator rows from the cache, 0.24.2 B8, 7 measured).
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(9, implode("\n", $queries))
+    expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
         ->and(implode("\n", $queries))->not->toContain('"features"');
 });

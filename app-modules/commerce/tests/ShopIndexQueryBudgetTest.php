@@ -64,11 +64,12 @@ it('serves the shop index within its query budget', function (): void {
 
     // measured 2026-10-12; lower is fine, higher fails. 21 before Task 6:
     // ten image lookups, the brand read three times, the operator twice and
-    // the nav's product check.
+    // the nav's product check. 6 once the brand and operator rows came from
+    // the cache (0.24.2 B8; 5 measured).
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
+    expect(count($queries))->toBeLessThanOrEqual(6, implode("\n", $queries))
         ->and(implode("\n", $queries))->not->toContain('"features"');
 });
 
@@ -100,11 +101,11 @@ it('serves the cart within its query budget, whatever the number of lines', func
     $oneLine = queryBudgetQueries(fn () => $this->actingAs($one)->get('/cart')->assertOk());
     $fiveLines = queryBudgetQueries(fn () => $this->actingAs($five)->get('/cart')->assertOk());
 
-    // measured 2026-10-12; lower is fine, higher fails (30 before Task 6).
+    // measured 2026-10-12; lower is fine, higher fails (30 before Task 6; 22 once the brand and operator rows came from the cache, 0.24.2 B8, 21 measured).
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($fiveLines))->toBeLessThanOrEqual(24, implode("\n", $fiveLines))
+    expect(count($fiveLines))->toBeLessThanOrEqual(22, implode("\n", $fiveLines))
         ->and(count($fiveLines))->toBe(count($oneLine));
 });
 
@@ -120,12 +121,12 @@ it('lets an admitted ticket through the waiting room within its query budget', f
     queryBudgetQueries($pass);
     $queries = queryBudgetQueries($pass);
 
-    // measured 2026-10-12; lower is fine, higher fails (21 before Task 6).
+    // measured 2026-10-12; lower is fine, higher fails (21 before Task 6; 6 once the brand and operator rows came from the cache, 0.24.2 B8, 5 measured).
     // The gate itself reads Redis, not the database: the count is the shop
     // index's.
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($queries))->toBeLessThanOrEqual(8, implode("\n", $queries))
+    expect(count($queries))->toBeLessThanOrEqual(6, implode("\n", $queries))
         ->and(implode("\n", $queries))->not->toContain('"features"');
 });

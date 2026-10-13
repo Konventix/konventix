@@ -34,6 +34,7 @@ use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Caching\CachedRows;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Cookies\CookieDeclaration;
@@ -340,6 +341,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // scoped all the same, so nothing it ever holds can outlive a request.
         $this->app->scoped(BrandCache::class);
         $this->app->scoped(RequestMemo::class);
+        $this->app->scoped(CachedRows::class);
         $this->app->scoped(BrandOperatorPreferences::class);
 
         // #285: one merge's collector. Scoped, so a merge never reads the

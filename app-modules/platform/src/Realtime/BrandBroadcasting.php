@@ -7,6 +7,7 @@ namespace Konventix\Platform\Realtime;
 use Illuminate\Broadcasting\Broadcasters\PusherBroadcaster;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Contracts\Config\Repository;
+use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -32,15 +33,55 @@ class BrandBroadcasting
      */
     public function useBrand(Brand $brand): void
     {
-        if ($brand->reverb_app_key === null || $brand->reverb_app_secret === null) {
+        if ($brand->reverb_app_key === null) {
+            return;
+        }
+
+        // The connection already signs as this brand (an Octane worker that
+        // served it last): nothing to read, nothing to rebuild.
+        if ($this->alreadyUses((string) $brand->reverb_app_key, (string) $brand->getKey())) {
+            return;
+        }
+
+        $secret = $this->secretOf($brand);
+
+        if ($secret === null) {
             return;
         }
 
         $this->apply([
             'key' => $brand->reverb_app_key,
-            'secret' => $brand->reverb_app_secret,
+            'secret' => $secret,
             'app_id' => $brand->id,
         ]);
+    }
+
+    /**
+     * The secret is never part of the cached brand row (`CachedRows`, spec
+     * principle 6): a brand read from the database carries it, a brand
+     * rehydrated from the cache does not, and then this one column is read
+     * from the database, once per request.
+     */
+    private function secretOf(Brand $brand): ?string
+    {
+        if (array_key_exists('reverb_app_secret', $brand->getAttributes())) {
+            return $brand->reverb_app_secret;
+        }
+
+        $id = (string) $brand->getKey();
+
+        /** @var string|null */
+        return app(RequestMemo::class)->remember(
+            "brand-secret:{$id}",
+            static fn (): ?string => Brand::query()->whereKey($id)->value('reverb_app_secret'),
+        );
+    }
+
+    private function alreadyUses(string $key, string $appId): bool
+    {
+        $connection = (array) $this->config->get('broadcasting.connections.reverb', []);
+
+        return ($connection['key'] ?? null) === $key && ($connection['app_id'] ?? null) === $appId;
     }
 
     /**

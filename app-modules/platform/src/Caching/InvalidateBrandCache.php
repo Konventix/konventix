@@ -45,7 +45,7 @@ use WeakMap;
  * |--------------------------------|-----------------------------------------------|
  * | Brand                          | the brand, and the global host map            |
  * | BrandDomain                    | the global host map                           |
- * | Operator (`admin_host`)        | the global host map                           |
+ * | Operator (any column)          | the global version: host map, operator row, api hosts |
  * | Operator (locale, date/time format) | every brand of the operator              |
  * | Commerce's Product (publish state) | the product's brand (shop nav visibility; Commerce's own observer) |
  * | BrandMenuItem, StaticPage      | the item's brand (menu)                       |
@@ -127,16 +127,18 @@ final class InvalidateBrandCache
     }
 
     /**
-     * The admin host is in the global host map; the language and the date
-     * and time conventions are in each of the operator's brands
-     * (`BrandOperatorPreferences`). A rename touches nothing `BrandCache`
-     * holds.
+     * The admin host is in the global host map and the whole row is cached
+     * (`CachedRows`) under the global version; the language and the date and
+     * time conventions are also in each of the operator's brands
+     * (`BrandOperatorPreferences`).
      */
     private function operatorChanged(Operator $operator): void
     {
         $isNewOrGone = ! $operator->exists || $operator->wasRecentlyCreated;
 
-        if ($isNewOrGone || $operator->wasChanged('admin_host')) {
+        // The global version carries the host map, the cached operator row
+        // (`CachedRows`) and the API host list: any column change moves it.
+        if ($isNewOrGone || $operator->wasChanged()) {
             $this->bumpAfterCommit([], global: true);
         }
 
