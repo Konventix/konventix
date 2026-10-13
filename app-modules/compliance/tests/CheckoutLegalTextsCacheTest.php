@@ -131,3 +131,26 @@ it('never caches who has consented', function (): void {
         ->and($forUser['policies'])->toBe($anonymous['policies'])
         ->and($forUser)->toHaveKey('outstandingUrl');
 });
+
+it('takes the cache lifetime before it assembles, so a version going live in between only shortens it', function (): void {
+    $brand = $this->withBrand();
+    $policy = Policy::factory()->create(['slug' => 'terms']);
+    PolicyVersion::factory()->for($policy)->published()->create(['effective_at' => now()->subDay()]);
+
+    $queries = queryBudgetQueries(fn () => (new CheckoutLegalTexts)->forBrand((string) $brand->getKey()));
+    $policyQueries = array_values(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'policy_versions') || str_contains($sql, '"policies"')));
+
+    // The TTL probe (versions not yet effective: `effective_at" >`) is the first policy read.
+    expect($policyQueries[0])->toContain('"effective_at" >');
+});
+
+it('treats the latest effective published version as the current one', function (): void {
+    $brand = $this->withBrand();
+    $policy = Policy::factory()->create(['slug' => 'terms']);
+    PolicyVersion::factory()->for($policy)->published()->create(['version' => '2', 'effective_at' => now()->subDay()]);
+    PolicyVersion::factory()->for($policy)->published()->create(['version' => '1', 'effective_at' => now()->subWeek()]);
+    PolicyVersion::factory()->for($policy)->published()->create(['version' => '3', 'effective_at' => now()->subHour()]);
+
+    expect($policy->currentVersion()?->version)->toBe('3')
+        ->and((new CheckoutLegalTexts)->forBrand((string) $brand->getKey())[0]['version'])->toBe('3');
+});

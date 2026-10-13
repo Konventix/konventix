@@ -55,9 +55,11 @@ use Konventix\Platform\Observability\Metrics;
  * one would be claiming agreement to a document that does not exist. That is
  * `CheckoutLegalTexts`' rule too.
  *
- * Stateless — safe as a plain container resolution under Octane. Nothing is
- * cached: a rebinding has to take effect on the next request, and the whole
- * resolution is three queries.
+ * Stateless — safe as a plain container resolution under Octane. This class
+ * caches nothing itself: the checkout/registration assembly is cached one
+ * layer up (`ConsentContribution`) in scope `policies`, its lifetime capped at
+ * the next `effective_at` and the scope bumped on every policy write, so a
+ * rebinding takes effect on the next request.
  */
 final class PolicyResolver
 {
@@ -275,7 +277,8 @@ final class PolicyResolver
         $query = PolicyVersion::withoutBrandScope()
             ->whereIn('policy_id', $policyIds)
             ->where('state', PolicyVersionState::Published)
-            ->where('effective_at', '<=', now());
+            ->where('effective_at', '<=', now())
+            ->orderBy('effective_at');
 
         if ($contractOnly) {
             $query->where('lawful_basis', LawfulBasis::Contract)->where('requires_consent', true);

@@ -70,7 +70,13 @@ final class CheckoutLegalTexts
             $brandId,
             'policies',
             'checkout-legal-texts',
-            fn (): array => ['texts' => $this->assemble($brandId), 'ttl' => PolicyCacheTtl::untilNextEffective($brandId)],
+            function () use ($brandId): array {
+                // The lifetime first: a version that becomes effective between
+                // the two reads then only shortens it.
+                $ttl = PolicyCacheTtl::untilNextEffective($brandId);
+
+                return ['texts' => $this->assemble($brandId), 'ttl' => $ttl];
+            },
             static fn (array $entry): int => $entry['ttl'],
         );
 

@@ -88,12 +88,15 @@ final class ConsentContribution
                     'policies',
                     'checkout-parts:'.$context->cacheKey(),
                     function () use ($context): array {
+                        // The lifetime first: a version that becomes effective
+                        // between the two reads then only shortens it.
+                        $ttl = PolicyCacheTtl::untilNextEffective($context->brandId);
                         $assembled = $this->resolver->assembleForCache($context);
 
                         return [
                             'texts' => array_map(static fn (ResolvedLegalText $text): array => $text->toArray(), $assembled['texts']),
                             'kinds' => $assembled['kinds'],
-                            'ttl' => PolicyCacheTtl::untilNextEffective($context->brandId),
+                            'ttl' => $ttl,
                         ];
                     },
                     static fn (array $entry): int => $entry['ttl'],
