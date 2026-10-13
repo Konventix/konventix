@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
@@ -21,7 +22,8 @@ use LogicException;
 
 /**
  * Changes a product line's quantity, consuming or releasing the delta
- * against the variant's stock under lock (ADR-0047, Task 9).
+ * against the variant's stock by one conditional UPDATE as the last write
+ * (ADR-0047, Task 9; `AdjustsVariantStockLast`).
  *
  * Product lines only — a registration line's quantity is always one, fixed
  * by the registration itself, so this refuses with a `LogicException` a
@@ -29,6 +31,7 @@ use LogicException;
  */
 final class ChangeCartLineQuantity implements AuthorizesRows, AuthorizingAction
 {
+    use AdjustsVariantStockLast;
     use ChecksCartPayer;
     use LocksTheCartBeforeItsLines;
 
@@ -50,44 +53,39 @@ final class ChangeCartLineQuantity implements AuthorizesRows, AuthorizingAction
             throw new LogicException('Only a product cart line supports a quantity change.');
         }
 
-        return DB::transaction(function () use ($line, $quantity): CartLine {
-            $locked = ProductVariant::query()
-                ->whereKey($line->ref_id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        $variant = ProductVariant::query()->whereKey($line->ref_id)->firstOrFail();
 
-            // The cart row after the variant and before the line is
-            // written (#233): `product_variants`, then `carts`, then
-            // `cart_lines`. `$line->cart->touchExpiry()` below writes this
-            // same row, and the FK on the update below would otherwise take
-            // the weaker share lock on it first.
+        // Cheap pre-check for an increase: a sold-out change takes no lock.
+        if ($quantity > $line->quantity && ! $variant->hasStockFor($quantity - $line->quantity)) {
+            throw StockExhaustedException::forVariant($variant);
+        }
+
+        return DB::transaction(function () use ($line, $quantity, $variant): CartLine {
+            // Order: carts, cart_lines, product_variants (#233, 0.24.2).
             $this->lockCart($line->cart_id);
 
+            // The cart lock serialises this buyer's writes, so the delta is
+            // computed against the line as it is now.
+            $line->refresh();
             $delta = $quantity - $line->quantity;
-
-            if ($delta > 0) {
-                if (! $locked->hasStockFor($delta)) {
-                    throw StockExhaustedException::forVariant($locked);
-                }
-
-                $locked->consumeStock($delta);
-            } elseif ($delta < 0) {
-                $locked->releaseStock(abs($delta));
-            }
 
             $line->quantity = $quantity;
             $line->save();
 
-            if ($delta > 0 && $locked->remaining() === 0) {
-                event(new StockExhausted(
-                    variantId: $locked->getKey(),
-                    productId: $locked->product_id,
-                    brandId: $locked->brand_id,
-                    exhaustedAt: now()->toIso8601String(),
-                ));
-            }
-
             $line->cart->touchExpiry();
+
+            if ($delta > 0) {
+                if ($this->consumeVariantStockLast($variant, $delta) === 0) {
+                    event(new StockExhausted(
+                        variantId: $variant->getKey(),
+                        productId: $variant->product_id,
+                        brandId: $variant->brand_id,
+                        exhaustedAt: now()->toIso8601String(),
+                    ));
+                }
+            } elseif ($delta < 0) {
+                $this->releaseVariantStockLast((string) $variant->getKey(), abs($delta));
+            }
 
             return $line;
         });

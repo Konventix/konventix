@@ -26,6 +26,12 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * consumer Action emits `StockExhausted` the moment `remaining()` reaches
  * zero.
  *
+ * `AddProductToCart`, `ChangeCartLineQuantity` and `RemoveCartLine` no longer
+ * call `consumeStock()`/`releaseStock()`; they use `AdjustsVariantStockLast`
+ * (one conditional UPDATE as the last write, #454). The methods remain for
+ * `ExpireCarts`, `CancelUnpaidOrder` and `ReleaseOrderStock`, which hold the
+ * variant locked in id order.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $product_id

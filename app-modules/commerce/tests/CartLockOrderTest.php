@@ -11,6 +11,9 @@ use Konventix\Commerce\Actions\ChangeCartLineQuantity;
 use Konventix\Commerce\Actions\ExpireCarts;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
 use Konventix\Commerce\Actions\RemoveCartLine;
+use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
@@ -18,6 +21,8 @@ use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 
@@ -42,7 +47,7 @@ use Konventix\Commerce\Models\ProductVariant;
  * the machine is busy. The order itself is the whole fix, it is a property of
  * a single transaction, and the query log states it exactly: the `carts` row
  * is locked before the first byte is written to `cart_lines`, and the
- * variant is locked before the cart. That is the assertion that would have
+ * cart is locked first and the variant is only UPDATEd last (0.24.2). That is the assertion that would have
  * caught this bug at the time the four Actions were written.
  */
 
@@ -135,9 +140,8 @@ it('locks the cart row before the first cart_lines write when a product is added
     expect($lock)->not->toBeNull()
         ->and($write)->not->toBeNull()
         ->and($lock)->toBeLessThan($write)
-        // The variant stays ahead of the cart: one order, `product_variants`
-        // then `carts`, across all three product paths.
-        ->and(variantLockPosition($statements))->toBeLessThan($lock);
+        // The variant is no longer locked; its UPDATE is the last write (StockConsumedLastTest).
+        ->and(variantLockPosition($statements))->toBeNull();
 });
 
 it('locks the cart row before the cart_lines update when a quantity changes', function (): void {
@@ -155,7 +159,7 @@ it('locks the cart row before the cart_lines update when a quantity changes', fu
     expect($lock)->not->toBeNull()
         ->and($write)->not->toBeNull()
         ->and($lock)->toBeLessThan($write)
-        ->and(variantLockPosition($statements))->toBeLessThan($lock)
+        ->and(variantLockPosition($statements))->toBeNull()
         // Unchanged behaviour: the delta still moves the variant's stock.
         ->and($variant->refresh()->stock_consumed)->toBe(5);
 });
@@ -175,7 +179,7 @@ it('locks the cart row before the cart_lines delete when a line is removed', fun
     expect($lock)->not->toBeNull()
         ->and($write)->not->toBeNull()
         ->and($lock)->toBeLessThan($write)
-        ->and(variantLockPosition($statements))->toBeLessThan($lock)
+        ->and(variantLockPosition($statements))->toBeNull()
         ->and($variant->refresh()->stock_consumed)->toBe(0)
         ->and(CartLine::query()->whereKey($line->getKey())->exists())->toBeFalse();
 });
@@ -244,6 +248,25 @@ it('reads an expiring cart\'s lines in position order and locks its variants in 
             && str_contains($sql, 'for update'),
     ));
 
+    $cartLock = cartLockPosition($statements);
+    $lineRead = null;
+
+    foreach ($statements as $index => $sql) {
+        if (str_starts_with($sql, 'select') && str_contains($sql, 'from "cart_lines"')) {
+            $lineRead = $index;
+
+            break;
+        }
+    }
+
+    $variantLock = variantLockPosition($statements);
+
+    // Global order (0.24.2): carts, cart_lines, product_variants.
+    expect($cartLock)->not->toBeNull()
+        ->and($variantLock)->toBeGreaterThan($cartLock)
+        ->and($lineRead)->toBeGreaterThan($cartLock)
+        ->and($variantLock)->toBeGreaterThan($lineRead);
+
     expect($lineReads)->not->toBeEmpty()
         // The sweep reads the lines with a raw query that bypasses
         // `Cart::lines()`; it declares the same `position` order itself.
@@ -256,4 +279,41 @@ it('reads an expiring cart\'s lines in position order and locks its variants in 
         // Unchanged behaviour: both holds are given back.
         ->and($early->refresh()->stock_consumed)->toBe(0)
         ->and($late->refresh()->stock_consumed)->toBe(0);
+});
+
+it('locks the cart before the lines are read and the variants when an unpaid order is cancelled', function (): void {
+    [, $admin] = commerceOperator();
+    $this->withBrand();
+    $variant = cartLockVariant(10);
+    $variant->forceFill(['stock_consumed' => 3])->save();
+    $cart = Cart::factory()->create(['status' => CartStatus::CheckedOut]);
+    CartLine::factory()->forCart($cart)->create([
+        'kind' => CartLineKind::Product,
+        'ref_id' => $variant->getKey(),
+        'quantity' => 3,
+        'position' => 1,
+    ]);
+    $order = Order::factory()->settles('cart', $cart->getKey())->create(['status' => OrderStatus::Pending]);
+    OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'product', 'settles_ref' => $variant->getKey()]);
+    $cart->forceFill(['checked_out_order_id' => $order->id])->save();
+    deferredPendingPayment($order);
+
+    $statements = cartLockQueryLog(fn () => $this->actingAs($admin)->post("http://admin.commerce.test/admin/orders/{$order->id}/cancel-unpaid")->assertRedirect());
+
+    $cartLock = cartLockPosition($statements);
+    $lineRead = null;
+
+    foreach ($statements as $index => $sql) {
+        if (str_starts_with($sql, 'select') && str_contains($sql, 'from "cart_lines"')) {
+            $lineRead = $index;
+
+            break;
+        }
+    }
+
+    // Global order (0.24.2): carts, cart_lines, product_variants.
+    expect($cartLock)->not->toBeNull()
+        ->and($lineRead)->toBeGreaterThan($cartLock)
+        ->and(variantLockPosition($statements))->toBeGreaterThan($lineRead)
+        ->and($variant->refresh()->stock_consumed)->toBe(0);
 });

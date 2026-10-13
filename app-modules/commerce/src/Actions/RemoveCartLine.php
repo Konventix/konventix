@@ -6,11 +6,11 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Models\CartLine;
-use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -52,13 +52,12 @@ use Konventix\Platform\Authorization\Capability;
  * released quota. No second sweep exists, because the one that already owns
  * this cart's clock can carry it.
  *
- * The lock order #233 settled is unchanged: `product_variants`, then
- * `carts`, then the `cart_lines` write — a soft removal is still a write to
- * `cart_lines` and still takes the foreign key's share lock on the parent
- * row that `touchExpiry()` then raises.
+ * The lock order (0.24.2): `carts`, then the `cart_lines` write, then the
+ * variant's stock UPDATE last (`AdjustsVariantStockLast`).
  */
 final class RemoveCartLine implements AuthorizesRows, AuthorizingAction
 {
+    use AdjustsVariantStockLast;
     use ChecksCartPayer;
     use LocksTheCartBeforeItsLines;
 
@@ -77,33 +76,24 @@ final class RemoveCartLine implements AuthorizesRows, AuthorizingAction
     public function handle(CartLine $line): void
     {
         DB::transaction(function () use ($line): void {
-            // The variant first, as the other product paths do, so the one
-            // order `product_variants` before `carts` holds everywhere in
-            // the shop (#233).
-            $locked = $line->kind === CartLineKind::Product
-                ? ProductVariant::query()->whereKey($line->ref_id)->lockForUpdate()->first()
-                : null;
-
-            // The cart row before `cart_lines` is written (#233): the write
-            // takes the FK's share lock on it and `touchExpiry()` below
-            // raises the same row, which is the escalation two concurrent
-            // removals deadlocked on.
+            // Order: carts, cart_lines, product_variants (#233, 0.24.2).
             $this->lockCart($line->cart_id);
 
             $cart = $line->cart;
 
             if ($line->kind === CartLineKind::Product) {
-                $locked?->releaseStock($line->quantity);
                 $line->delete();
             } else {
-                // #219: removed from the buyer's point of view, and from
-                // every reader that goes through `Cart::lines()` — but
-                // still holding what it held, so the undo has something to
-                // give back.
+                // #219: removed from the buyer's point of view, but still
+                // holding what it held, so the undo has something to give back.
                 $line->forceFill(['removed_at' => now()])->save();
             }
 
             $cart->touchExpiry();
+
+            if ($line->kind === CartLineKind::Product) {
+                $this->releaseVariantStockLast((string) $line->ref_id, $line->quantity);
+            }
         });
     }
 }

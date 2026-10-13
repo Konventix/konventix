@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Gdpr;
 
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
+use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Events\CartLineRemoved;
@@ -20,7 +21,6 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
-use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
@@ -75,6 +75,8 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  */
 final class CommerceGdprHandler implements GdprHandler
 {
+    use AdjustsVariantStockLast;
+
     public function module(): string
     {
         return 'commerce';
@@ -244,16 +246,17 @@ final class CommerceGdprHandler implements GdprHandler
 
         foreach ($openCarts as $cart) {
             DB::transaction(function () use ($cart): void {
+                // Cart first, then variants in id order (0.24.2 global order).
+                Cart::withoutBrandScope()->whereKey($cart->getKey())->lockForUpdate()->first();
+
                 $lines = CartLine::withoutBrandScope()->where('cart_id', $cart->getKey())->get();
+
+                /** @var array<string, int> $released */
+                $released = [];
 
                 foreach ($lines as $line) {
                     if ($line->kind === CartLineKind::Product) {
-                        $variant = ProductVariant::withoutBrandScope()
-                            ->whereKey($line->ref_id)
-                            ->lockForUpdate()
-                            ->first();
-
-                        $variant?->releaseStock($line->quantity);
+                        $released[$line->ref_id] = ($released[$line->ref_id] ?? 0) + $line->quantity;
 
                         continue;
                     }
@@ -270,6 +273,12 @@ final class CommerceGdprHandler implements GdprHandler
                         // the erasure got to it.
                         removedAt: ($line->removed_at ?? now())->toIso8601String(),
                     ));
+                }
+
+                ksort($released);
+
+                foreach ($released as $variantId => $quantity) {
+                    $this->releaseVariantStockLast((string) $variantId, $quantity);
                 }
 
                 // FK cascade removes the (already-processed) line rows.
