@@ -37,10 +37,17 @@ class MediaLibrary
      * Unknown ULIDs and unknown variants resolve to null — a stale
      * reference renders as a missing image, not an exception (mirrors the
      * block renderer's graceful-degradation stance).
+     *
+     * `$absolute` is true for anything that leaves the site (mails, API,
+     * calendar files, PDFs, OG tags). A payload that a cache stores for the
+     * browser passes false: the app-served route then comes back
+     * root-relative, so the entry does not pin the host of whichever request
+     * filled it (0.24.2). A `public_direct` disk's own URL is the same on
+     * every host either way.
      */
-    public function urlFor(string $mediaId, ?string $variant = null): ?string
+    public function urlFor(string $mediaId, ?string $variant = null, bool $absolute = true): ?string
     {
-        return $this->referenceFor($mediaId, $variant)['url'] ?? null;
+        return $this->referenceFor($mediaId, $variant, $absolute)['url'] ?? null;
     }
 
     /**
@@ -56,7 +63,7 @@ class MediaLibrary
      *
      * @return array{url: string, altText: string|null}|null
      */
-    public function referenceFor(string $mediaId, ?string $variant = null): ?array
+    public function referenceFor(string $mediaId, ?string $variant = null, bool $absolute = true): ?array
     {
         $item = $this->item($mediaId);
 
@@ -71,7 +78,7 @@ class MediaLibrary
         }
 
         return [
-            'url' => $this->deliveryUrl($item, $path, $variant),
+            'url' => $this->deliveryUrl($item, $path, $variant, $absolute),
             'altText' => $item->alt_text,
         ];
     }
@@ -83,13 +90,13 @@ class MediaLibrary
      * @param  list<string>  $mediaIds
      * @return array<string, array{url: string, altText: string|null}|null>
      */
-    public function referencesFor(array $mediaIds, ?string $variant = null): array
+    public function referencesFor(array $mediaIds, ?string $variant = null, bool $absolute = true): array
     {
         $this->preload($mediaIds);
         $references = [];
 
         foreach ($mediaIds as $id) {
-            $references[$id] = $this->referenceFor($id, $variant);
+            $references[$id] = $this->referenceFor($id, $variant, $absolute);
         }
 
         return $references;
@@ -147,7 +154,7 @@ class MediaLibrary
      * @param  list<string>  $mediaIds
      * @return array<string, string|null>
      */
-    public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null): array
+    public function urlsFor(array $mediaIds, ?string $variant = null, ?MediaAccess $only = null, bool $absolute = true): array
     {
         if ($mediaIds === []) {
             return [];
@@ -159,7 +166,7 @@ class MediaLibrary
         foreach ($mediaIds as $id) {
             $item = $this->item($id);
             $path = $item === null || $item->access === MediaAccess::Protected || ($only !== null && $item->access !== $only) ? null : $this->pathFor($item, $variant);
-            $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant);
+            $urls[$id] = $path === null ? null : $this->deliveryUrl($item, $path, $variant, $absolute);
         }
 
         return $urls;
@@ -270,7 +277,7 @@ class MediaLibrary
      * Resolution stays network-free either way — this builds a URL, it never
      * asks the store whether the object is there.
      */
-    private function deliveryUrl(MediaItem $item, string $path, ?string $variant): string
+    private function deliveryUrl(MediaItem $item, string $path, ?string $variant, bool $absolute = true): string
     {
         if ($this->disks->isPublicDirect($item->disk)) {
             return $this->disks->filesystem($item->disk)->url($path);
@@ -279,7 +286,7 @@ class MediaLibrary
         return route('platform.media.show', array_filter([
             'media' => $item->getKey(),
             'variant' => $variant,
-        ]));
+        ]), $absolute);
     }
 
     /**

@@ -157,13 +157,13 @@ final class EventLandingController
         // The banner (#292): resolved through the library, which answers null
         // for a picture that has since been deleted — the page then simply
         // has no hero rather than a broken image.
-        $banner = $event->banner_media_id === null ? null : $media->referenceFor($event->banner_media_id);
+        $banner = $event->banner_media_id === null ? null : $media->referenceFor($event->banner_media_id, absolute: false);
 
         $pictures = $media->referencesFor(array_values($event->venues
             ->pluck('primary_media_id')
             ->filter()
             ->map(strval(...))
-            ->all()));
+            ->all()), absolute: false);
 
         return [
             'event' => [

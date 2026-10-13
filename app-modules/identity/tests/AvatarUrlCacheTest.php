@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\AvatarUrlResolver;
@@ -92,4 +93,22 @@ it('keeps one member change away from another member', function (): void {
         app(AvatarUrlResolver::class)->forUser((string) $user->getKey());
     });
     expect($warm)->toBe([]);
+});
+
+it('caches a host-independent avatar URL so another host of the brand gets a valid one', function (): void {
+    config(['filesystems.disks.media.public_direct' => false]);
+    $brand = $this->withBrand();
+    [$user] = avatarCacheMember($brand);
+    $id = (string) $user->getKey();
+
+    URL::forceRootUrl('https://first.example');
+    $first = app(AvatarUrlResolver::class)->forUser($id);
+
+    URL::forceRootUrl('https://second.example');
+    app()->forgetScopedInstances();
+    $this->withBrand($brand);
+    $second = app(AvatarUrlResolver::class)->forUser($id);
+
+    expect($first)->toStartWith('/')
+        ->and($second)->toBe($first);
 });

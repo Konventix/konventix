@@ -99,7 +99,7 @@ final class ShopController
         $imageUrls = $this->media->urlsFor(array_values(array_unique(array_filter(
             $products->pluck('image_media_id')->all(),
             fn (?string $id): bool => $id !== null,
-        ))));
+        ))), absolute: false);
 
         return array_values($products
             ->map(fn (Product $product): array => ShopProductData::ofModel(
@@ -179,6 +179,6 @@ final class ShopController
 
     private function imageUrl(Product $product): ?string
     {
-        return $product->image_media_id === null ? null : $this->media->urlFor($product->image_media_id);
+        return $product->image_media_id === null ? null : $this->media->urlFor($product->image_media_id, absolute: false);
     }
 }

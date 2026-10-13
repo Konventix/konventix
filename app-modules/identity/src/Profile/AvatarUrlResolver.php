@@ -68,6 +68,6 @@ final class AvatarUrlResolver
             return null;
         }
 
-        return $this->media->urlFor($mediaId, 'thumb') ?? $this->media->urlFor($mediaId);
+        return $this->media->urlFor($mediaId, 'thumb', absolute: false) ?? $this->media->urlFor($mediaId, absolute: false);
     }
 }

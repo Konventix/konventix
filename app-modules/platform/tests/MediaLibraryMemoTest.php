@@ -105,3 +105,19 @@ it('drops the memo when access is changed in bulk', function (): void {
     $protected->release([$id]);
     expect($media->urlFor($id, 'thumb'))->not->toBeNull();
 });
+
+it('hands a cached web payload a root-relative media URL and a mail the absolute one', function (): void {
+    config(['filesystems.disks.media.public_direct' => false]);
+    $id = (string) mediaMemoItem($this->brandId)->getKey();
+    $media = app(MediaLibrary::class);
+
+    $relative = $media->urlFor($id, absolute: false);
+    $absolute = $media->urlFor($id);
+
+    expect($relative)->toStartWith('/')
+        ->and($absolute)->toStartWith('http')
+        ->and($absolute)->toEndWith($relative)
+        ->and($media->urlsFor([$id], absolute: false)[$id])->toBe($relative)
+        ->and($media->referenceFor($id, absolute: false)['url'])->toBe($relative)
+        ->and($media->referencesFor([$id], absolute: false)[$id]['url'])->toBe($relative);
+});

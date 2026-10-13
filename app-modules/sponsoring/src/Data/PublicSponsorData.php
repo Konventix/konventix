@@ -33,7 +33,7 @@ final class PublicSponsorData extends Data
      */
     public static function ofModel(Sponsor $sponsor, MediaLibrary $library): ?self
     {
-        $logoUrl = $library->urlFor($sponsor->logo_media_id);
+        $logoUrl = $library->urlFor($sponsor->logo_media_id, absolute: false);
 
         if ($logoUrl === null) {
             return null;
@@ -44,7 +44,7 @@ final class PublicSponsorData extends Data
             name: $sponsor->name,
             url: $sponsor->url,
             logoUrl: $logoUrl,
-            logoDarkUrl: $sponsor->logo_dark_media_id === null ? null : $library->urlFor($sponsor->logo_dark_media_id),
+            logoDarkUrl: $sponsor->logo_dark_media_id === null ? null : $library->urlFor($sponsor->logo_dark_media_id, absolute: false),
         );
     }
 }

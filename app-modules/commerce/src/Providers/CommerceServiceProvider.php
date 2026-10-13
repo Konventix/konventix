@@ -1781,7 +1781,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                             ->get();
 
                         $media = app(MediaLibrary::class);
-                        $imageUrls = $media->urlsFor(array_values(array_map(strval(...), $products->pluck('image_media_id')->filter()->unique()->all())));
+                        $imageUrls = $media->urlsFor(array_values(array_map(strval(...), $products->pluck('image_media_id')->filter()->unique()->all())), absolute: false);
                         $taxCalculator = app(TaxCalculator::class);
 
                         // The PAngV end price is the server's to compute (#3), and
