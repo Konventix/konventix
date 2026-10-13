@@ -202,7 +202,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         // The confirm page's arithmetic, once more and for real. A code that
         // went invalid since then refuses the checkout instead of silently
         // charging the buyer more (spec §6).
-        $priced = $this->cartPricing->price($cart);
+        $priced = $this->cartPricing->price($cart, liveLines: $lines);
         $this->guardNoCodeDropped($priced);
 
         // Vetted before the order exists (see class docblock) — unless there

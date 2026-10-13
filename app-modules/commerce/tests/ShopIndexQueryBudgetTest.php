@@ -79,11 +79,11 @@ it('serves the cart within its query budget, whatever the number of lines', func
     $oneLine = queryBudgetQueries(fn () => $this->actingAs($one)->get('/cart')->assertOk());
     $fiveLines = queryBudgetQueries(fn () => $this->actingAs($five)->get('/cart')->assertOk());
 
-    // measured 2026-10-12; lower is fine, higher fails (30 before Task 6; 22 once the brand and operator rows came from the cache, 0.24.2 B8, 21 measured; 18 once the cart badge, avatar URL and theme choice were counted or cached once per request, 0.24.2 B10-B12, 17 measured; 13 once the settlement accounts came from the per-brand cache and products-only from the loaded lines, 0.24.2 A5, 12 measured).
+    // measured 2026-10-12; lower is fine, higher fails (30 before Task 6; 22 once the brand and operator rows came from the cache, 0.24.2 B8, 21 measured; 18 once the cart badge, avatar URL and theme choice were counted or cached once per request, 0.24.2 B10-B12, 17 measured; 13 once the settlement accounts came from the per-brand cache and products-only from the loaded lines, 0.24.2 A5, 12 measured; 11 once the settlement budget and cart pricing reuse landed, 0.24.2 A6, 10 measured: cart_lines read three times — live lines, removed lines, badge).
     // +1 over the local count: the parallel CI suite counts one query more on
     // some runs (main pipelines 2684/2686, not pinned yet, see platform TODO);
     // a failure lists the queries.
-    expect(count($fiveLines))->toBeLessThanOrEqual(13, implode("\n", $fiveLines))
+    expect(count($fiveLines))->toBeLessThanOrEqual(11, implode("\n", $fiveLines))
         ->and(count($fiveLines))->toBe(count($oneLine));
 });
 

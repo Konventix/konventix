@@ -127,17 +127,19 @@ final class CartController
         // ADR-0079: the one pricing the confirm step and checkout also run —
         // the live lines, the codes still valid (one that went invalid is
         // dropped here, with its reason), the discounts, the tax.
-        $priced = $cart === null || $lines->isEmpty() ? null : $this->cartPricing->price($cart);
+        $variantsById = $this->dispatcher
+            ->query(CartVariantsQuery::class, $lines->where('kind', CartLineKind::Product)->pluck('ref_id')->all())
+            ->with('product')
+            ->get()
+            ->keyBy('id');
+
+        $priced = $cart === null || $lines->isEmpty() ? null : $this->cartPricing->price($cart, liveLines: $lines, variants: $variantsById);
         $calculation = $priced?->calculation;
         $totalNet = $calculation === null ? '0.00' : $calculation->totalNet;
         $totalTax = $calculation === null ? '0.00' : $calculation->totalTax;
         $totalGross = $calculation === null ? '0.00' : $calculation->totalGross;
         $currency = $this->operatorSettings->currencyForBrand($brand->id);
 
-        $variantsById = $this->dispatcher
-            ->query(CartVariantsQuery::class, $lines->where('kind', CartLineKind::Product)->pluck('ref_id')->all())
-            ->get()
-            ->keyBy('id');
         $productUrls = app(ProductPageUrls::class)->forVariantIds($variantsById->keys());
 
         $lineData = array_values($lines->values()->map(function (CartLine $line) use ($priced, $variantsById, $productUrls): CartLineData {
@@ -413,15 +415,21 @@ final class CartController
         $noPayment = $this->choseNoPayment($request, $cart);
         $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart, $lines);
 
-        // No provider on record (a direct link, a cleared session), an empty
-        // cart, or "no payment needed" for a cart that costs money again (a
-        // code dropped since step one): back to step one, which fixes all three.
-        if (($account === null && ! $noPayment) || $lines->isEmpty() || ($noPayment && ! $this->cartIsFree($cart))) {
+        // No provider on record (a direct link, a cleared session) or an
+        // empty cart: back to step one, which fixes both.
+        if (($account === null && ! $noPayment) || $lines->isEmpty()) {
             return redirect()->route('commerce.cart.show');
         }
 
-        $priced = $this->cartPricing->price($cart);
+        // Priced once, for the page and for the "is it really free" check.
+        $priced = $this->cartPricing->price($cart, liveLines: $lines);
         $calculation = $priced->calculation;
+
+        // "No payment needed" for a cart that costs money again (a code
+        // dropped since step one): back to step one.
+        if ($noPayment && bccomp($calculation->totalGross, '0', 2) > 0) {
+            return redirect()->route('commerce.cart.show');
+        }
 
         return Inertia::render('cart/Confirm', [
             'summary' => [
