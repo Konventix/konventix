@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Pages;
 
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Str;
@@ -56,6 +57,7 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Competition\Rooms\MatchRoomSubject;
+use Konventix\Platform\Caching\BrandCache;
 
 /**
  * The read side of the public and participant pages (design §10, D-CMP-22).
@@ -80,6 +82,9 @@ final class TournamentPages
 {
     /** §10 "Freshness": Inertia polling every 30 s while `Running`. */
     public const int POLL_SECONDS = 30;
+
+    /** 0.24.2: the public part of a polled page is shared by every viewer for this long. */
+    public const int PUBLIC_TTL_SECONDS = 15;
 
     /** Competition sponsors and prizes design §5: logos per overview card before "+N". */
     public const int CARD_SPONSORS = 3;
@@ -188,18 +193,78 @@ final class TournamentPages
         );
     }
 
-    public function competitionPage(EventSummary $event, Competition $competition, ?string $userId): CompetitionPageData
+    /**
+     * The tournaments index as plain props, cached for the poll window. Live
+     * competition state is volatile, so nothing bumps this scope: the short
+     * TTL is the mechanism.
+     *
+     * @return array<string, mixed>
+     */
+    public function indexProps(EventSummary $event): array
     {
-        $now = now();
-        $stage = $this->stageOf($competition);
+        return $this->publicPart($event->brand_id, $event->event_id, 'index', fn (): array => $this->index($event)->toArray());
+    }
 
-        /** @var Collection<int, Entrant> $entrants */
-        $entrants = Entrant::query()
+    /**
+     * The competition page as plain props: the public part from the cache
+     * (built for a guest), the viewer part computed live for a signed-in user.
+     *
+     * @return array<string, mixed>
+     */
+    public function competitionPageProps(EventSummary $event, Competition $competition, ?string $userId): array
+    {
+        $props = $this->publicPart(
+            $competition->brand_id,
+            $event->event_id,
+            'page:'.$competition->id,
+            fn (): array => $this->competitionPage($event, $competition, null)->toArray(),
+        );
+
+        if ($userId !== null) {
+            $props['viewer'] = $this->competitionViewer(
+                $competition,
+                $this->stageOf($competition),
+                $this->entrantsOf($competition),
+                $userId,
+            )->toArray();
+        }
+
+        return $props;
+    }
+
+    /**
+     * @param  Closure(): array<string, mixed>  $build
+     * @return array<string, mixed>
+     */
+    private function publicPart(string $brandId, string $eventId, string $key, Closure $build): array
+    {
+        /** @var array<string, mixed> */
+        return app(BrandCache::class)->rememberIn(
+            $brandId,
+            'tournaments:'.$eventId,
+            $key.':'.app()->getLocale(),
+            static fn (): array => json_decode((string) json_encode($build(), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR),
+            self::PUBLIC_TTL_SECONDS,
+        );
+    }
+
+    /** @return Collection<int, Entrant> */
+    private function entrantsOf(Competition $competition): Collection
+    {
+        return Entrant::query()
             ->where('competition_id', $competition->id)
             ->orderByRaw('seed IS NULL')
             ->orderBy('seed')
             ->orderBy('created_at')
             ->get();
+    }
+
+    public function competitionPage(EventSummary $event, Competition $competition, ?string $userId): CompetitionPageData
+    {
+        $now = now();
+        $stage = $this->stageOf($competition);
+
+        $entrants = $this->entrantsOf($competition);
 
         $teams = $this->teamsOf($entrants);
         $rosters = $this->rostersOf($teams->modelKeys());
@@ -414,8 +479,8 @@ final class TournamentPages
             slug: $competition->slug,
             name: $competition->name,
             status: $competition->status,
-            descriptionHtml: $this->markdown($competition->description),
-            rulesHtml: $this->markdown($competition->rules),
+            descriptionHtml: $this->markdown($competition->description, $competition->brand_id),
+            rulesHtml: $this->markdown($competition->rules, $competition->brand_id),
             disciplineName: $discipline->name ?? '—',
             teamSize: $discipline->team_size ?? 1,
             format: $stage?->format,
@@ -859,13 +924,19 @@ final class TournamentPages
      * are dropped — the configuration Compliance's `PolicyMarkdown` uses for
      * the same reason.
      */
-    private function markdown(?string $source): ?string
+    private function markdown(?string $source, string $brandId): ?string
     {
         if ($source === null || trim($source) === '') {
             return null;
         }
 
-        return Str::markdown($source, ['html_input' => 'strip', 'allow_unsafe_links' => false]);
+        // Keyed by content, so an edit needs no invalidation.
+        return app(BrandCache::class)->remember(
+            $brandId,
+            'markdown:'.hash('xxh128', $source),
+            static fn (): string => Str::markdown($source, ['html_input' => 'strip', 'allow_unsafe_links' => false]),
+            3600,
+        );
     }
 
     private function eventRef(EventSummary $event): EventRefData
