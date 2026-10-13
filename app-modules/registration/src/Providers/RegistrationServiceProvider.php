@@ -788,7 +788,8 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             // loser blocks on the quota lock only to release the same unit a
             // second time once the winner commits. Capacity is then invented
             // out of nothing and the queue over-promises it.
-            $schedule->command('registration:expire-waitlist-offers')->everyFifteenMinutes()->withoutOverlapping();
+            // Offset from the other sweeps and from the minute and five-minute jobs (E23).
+            $schedule->command('registration:expire-waitlist-offers')->cron('13,28,43,58 * * * *')->withoutOverlapping();
         });
     }
 

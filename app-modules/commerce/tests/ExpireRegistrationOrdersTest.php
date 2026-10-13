@@ -387,7 +387,7 @@ it('is registered in the scheduler on the cart sweep\'s cadence', function (): v
         ->filter(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'commerce:expire-registration-orders'));
 
     expect($entries)->toHaveCount(1)
-        ->and($entries->first()->expression)->toBe('*/15 * * * *');
+        ->and($entries->first()->expression)->toBe('8,23,38,53 * * * *');
 });
 
 it('leaves a bank-transfer brand\'s registration order alone, however old it is', function (): void {

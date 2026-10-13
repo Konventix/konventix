@@ -711,7 +711,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // `withoutOverlapping()` (Task 9 review minor): a rush that
             // makes one run take longer than fifteen minutes must not stack
             // a second run on top of it.
-            $schedule->command('commerce:expire-carts')->everyFifteenMinutes()->withoutOverlapping();
+            // Offset from the other sweeps and from the minute and five-minute jobs (E23).
+            $schedule->command('commerce:expire-carts')->cron('3,18,33,48 * * * *')->withoutOverlapping();
 
             // The same question for an order that never had a cart (#131):
             // a direct registration order placed straight from the
@@ -719,7 +720,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // it, so an unpaid `instant` registration held its quota
             // forever. Same cadence and same window as the sweep above,
             // because it is the same deadline seen from the other side.
-            $schedule->command('commerce:expire-registration-orders')->everyFifteenMinutes()->withoutOverlapping();
+            // Offset from the other sweeps and from the minute and five-minute jobs (E23).
+            $schedule->command('commerce:expire-registration-orders')->cron('8,23,38,53 * * * *')->withoutOverlapping();
 
             // The waiting room's own heartbeat (ADR-0047 point 5, Task 13):
             // every minute, stagger up to twelve admission batches per busy

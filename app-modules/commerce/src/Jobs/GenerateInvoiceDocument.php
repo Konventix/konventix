@@ -41,7 +41,10 @@ final class GenerateInvoiceDocument implements ShouldQueue
     public function __construct(
         public readonly string $invoiceId,
         public readonly string $brandId,
-    ) {}
+    ) {
+        // Rendering is CPU-bound and nobody waits for it: keep it off the admission and mail workers.
+        $this->onQueue('low');
+    }
 
     public function handle(InvoiceDocumentRenderer $renderer, ActionDispatcher $dispatcher): void
     {

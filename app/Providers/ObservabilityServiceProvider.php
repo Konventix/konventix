@@ -101,7 +101,7 @@ use Throwable;
 class ObservabilityServiceProvider extends ServiceProvider
 {
     /** The queues config/horizon.php gives a supervisor (HorizonQueueCoverageTest). */
-    public const array QUEUES = ['default', 'waiting-room', 'messaging', 'game-ops'];
+    public const array QUEUES = ['default', 'waiting-room', 'messaging', 'game-ops', 'low'];
 
     public function register(): void
     {

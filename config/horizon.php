@@ -265,6 +265,20 @@ return [
             'maxProcesses' => 1,
             'timeout' => 60,
         ],
+
+        // Document rendering (invoice and credit-note PDFs, ZUGFeRD): CPU-bound,
+        // nobody waits for it. A `nice`d supervisor of its own, so a rush's
+        // admission batches (`waiting-room`) and mail (`messaging`) are never
+        // starved by it. `timeout: 60` stays below the redis `retry_after` of 90.
+        'low' => [
+            'connection' => 'redis',
+            'queue' => ['low'],
+            'balance' => 'auto',
+            'maxProcesses' => 1,
+            'memory' => 128,
+            'timeout' => 60,
+            'nice' => 10,
+        ],
     ],
 
     'environments' => [
@@ -286,6 +300,10 @@ return [
             'game-ops' => [
                 'maxProcesses' => 2,
             ],
+
+            'low' => [
+                'maxProcesses' => 2,
+            ],
         ],
 
         'local' => [
@@ -302,6 +320,10 @@ return [
             ],
 
             'game-ops' => [
+                'maxProcesses' => 1,
+            ],
+
+            'low' => [
                 'maxProcesses' => 1,
             ],
         ],
@@ -328,6 +350,10 @@ return [
             ],
 
             'game-ops' => [
+                'maxProcesses' => 1,
+            ],
+
+            'low' => [
                 'maxProcesses' => 1,
             ],
         ],
