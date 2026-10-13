@@ -107,7 +107,7 @@ it('serves the second guest request from the cache with a fresh nonce, correlati
         ->and($second->headers->get('X-Content-Type-Options'))->toBe('nosniff');
 });
 
-it('answers a hit before any session starts, with no query beyond resolving the brand', function (): void {
+it('answers a hit before any session starts, with no query at all', function (): void {
     $this->withBrand();
     ContentEntry::factory()->published()->create();
 
@@ -124,10 +124,9 @@ it('answers a hit before any session starts, with no query beyond resolving the 
     $hit->assertHeader('X-Page-Cache', 'hit');
     $queries = array_map(fn (array $query): string => $query['query'], DB::getQueryLog());
 
-    // ResolveBrand's own read of the brand by primary key (its host map is
-    // in the brand cache); nothing behind it ran — no session, no content.
-    expect($queries)->toHaveCount(1)
-        ->and($queries[0])->toContain('"brands"')
+    // The host map and the brand row both come from the brand cache
+    // (0.24.2 B8): no brand row, no session, no content.
+    expect($queries)->toBe([])
         ->and(request()->hasSession())->toBeFalse();
 });
 
