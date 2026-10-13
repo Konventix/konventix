@@ -6,6 +6,7 @@ namespace Konventix\Platform\Slots;
 
 use Closure;
 use Illuminate\Support\Collection;
+use JsonException;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Modules\BrandFeatures;
@@ -136,14 +137,22 @@ class SlotRegistry
         $viewer = auth()->id();
         $scope = app(ConsoleScope::class);
 
-        $key = 'slots:'.$slot.':'.$index.':'.hash('xxh128', json_encode([
-            $context,
-            app(BrandContext::class)->id(),
-            $viewer === null ? null : (string) $viewer,
-            app(PermissionRegistrar::class)->getPermissionsTeamId(),
-            $scope->kind(),
-            $scope->activeBrandId(),
-        ], JSON_THROW_ON_ERROR));
+        try {
+            $fingerprint = json_encode([
+                $context,
+                app(BrandContext::class)->id(),
+                $viewer === null ? null : (string) $viewer,
+                app(PermissionRegistrar::class)->getPermissionsTeamId(),
+                $scope->kind(),
+                $scope->activeBrandId(),
+                app()->getLocale(),
+            ], JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            // Invalid UTF-8, NaN or INF in a context: it cannot be keyed.
+            return $props($context);
+        }
+
+        $key = 'slots:'.$slot.':'.$index.':'.hash('xxh128', $fingerprint);
 
         /** @var array<string, mixed> */
         return app(RequestMemo::class)->remember($key, fn (): array => $props($context));

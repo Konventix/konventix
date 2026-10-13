@@ -350,3 +350,30 @@ it('does not memoise a context it cannot key', function (): void {
 
     expect($runs)->toBe(2);
 });
+
+it('resolves a context that cannot be encoded without memoising it', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.badutf8', $runs);
+
+    $slots->for('test.memo.badutf8', ['eventId' => "bad\xB1utf8"])->all();
+    $slots->for('test.memo.badutf8', ['eventId' => "bad\xB1utf8"])->all();
+
+    expect($runs)->toBe(2);
+});
+
+it('keeps the locale in the memo key', function (): void {
+    app(BrandContext::class)->set(Brand::factory()->create());
+    $runs = 0;
+    $slots = app(SlotRegistry::class);
+    countingSlot($slots, 'test.memo.locale', $runs);
+
+    $original = app()->getLocale();
+    $slots->for('test.memo.locale', ['eventId' => 'evt-1'])->all();
+    app()->setLocale($original === 'de' ? 'en' : 'de');
+    $slots->for('test.memo.locale', ['eventId' => 'evt-1'])->all();
+    app()->setLocale($original);
+
+    expect($runs)->toBe(2);
+});
