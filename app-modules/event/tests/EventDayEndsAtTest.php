@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Event as EventBus;
 use Konventix\Event\Actions\SyncEventDays;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Caching\BrandCache;
 
 /**
  * D-HUB-01: an event day may end after midnight (`day_ends_at`, `HH:MM`),
@@ -39,4 +40,16 @@ it('rejects a day end that is not HH:MM', function (): void {
             'days' => [['date' => '2026-10-16', 'label' => null, 'day_ends_at' => '3 Uhr']],
         ])
         ->assertSessionHasErrors('days.0.day_ends_at');
+});
+
+it('moves the event scope when the only day is removed', function (): void {
+    $brand = $this->withBrand();
+    $event = Event::factory()->create();
+    $cache = app(BrandCache::class);
+    app(SyncEventDays::class)->handle($event, [['date' => '2026-10-16', 'label' => null]]);
+
+    $before = $cache->scopeVersion($brand->getKey(), 'event:'.$event->id);
+    app(SyncEventDays::class)->handle($event, []);
+
+    expect($cache->scopeVersion($brand->getKey(), 'event:'.$event->id))->toBeGreaterThan($before);
 });
