@@ -693,15 +693,24 @@ gitlab-advanced-sast:
     # way any dependency is bumped (registry.gitlab.com/security-products/
     # gitlab-advanced-sast tags).
     SAST_ANALYZER_IMAGE_TAG: "2.63.0"
-  # The analyzer's output goes to an artifact, the job log only shows its
-  # tail. Those parse errors filled the runner's 4 MB log limit, so every
+  # The analyzer's output goes to an artifact, the job log only shows a
+  # filtered tail. Its PartialParsing errors (the PHP parser still rejects
+  # `readonly` and typed class constants in 2.63.0) are single JSON lines of
+  # hundreds of kilobytes: they filled the runner's 4 MB log limit, so every
   # failure since 2026-10-11 ended in "no more output will be collected" and
-  # the actual reason was never recorded. Same exit code as before.
+  # the real reason was never recorded — even a `tail` of them overflowed.
+  # The readable log drops them; the full one is kept gzipped. A local run of
+  # the same image and commit finished cleanly (exit 0, 28 findings,
+  # 2026-10-14), so a CI failure is CI-specific. Same exit code as before.
   script:
     - |
       rc=0
-      /analyzer run > gitlab-advanced-sast.log 2>&1 || rc=$?
-      tail -n 200 gitlab-advanced-sast.log
+      /analyzer run > gitlab-advanced-sast.full.log 2>&1 || rc=$?
+      echo "PartialParsing lines: $(grep -c PartialParsing gitlab-advanced-sast.full.log || true)"
+      grep -v PartialParsing gitlab-advanced-sast.full.log | cut -c1-2000 > gitlab-advanced-sast.log || true
+      gzip -9 gitlab-advanced-sast.full.log
+      tail -n 80 gitlab-advanced-sast.log
+      echo "analyzer exit code: $rc"
       exit "$rc"
   # The template's artifacts plus the log, kept on failure too: a failed run
   # used to leave no `ts-cache.sqlite.gz`, so every next run reused the last
@@ -715,6 +724,7 @@ gitlab-advanced-sast:
       - gl-sast-report.json
       - ts-cache.sqlite.gz
       - gitlab-advanced-sast.log
+      - gitlab-advanced-sast.full.log.gz
     expire_in: 3 days
 
 semgrep-sast:
