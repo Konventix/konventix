@@ -418,7 +418,7 @@ const alwaysOnModuleNames = computed(() =>
                         <p class="text-sm text-text-muted">
                             {{
                                 $t(
-                                    'Per-brand features with no module behind them (ADR-0047) — switching one off hides its routes, navigation and UI contributions for this brand only, the data stays.',
+                                    'Per-brand features with no module behind them — switching one off hides its routes, navigation and UI contributions for this brand only, the data stays.',
                                 )
                             }}
                         </p>

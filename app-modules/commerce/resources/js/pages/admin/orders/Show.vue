@@ -1106,7 +1106,7 @@ const refundOpen = ref(false);
                 <p class="text-sm text-text-muted">
                     {{
                         $t(
-                            'Money that left again after it had settled (ADR-0057). The sale stands and the invoice is unchanged; a final reversal revives the receivable until the deadline below.',
+                            'Money that left again after it had settled. The sale stands and the invoice is unchanged; a final reversal revives the receivable until the deadline below.',
                         )
                     }}
                 </p>

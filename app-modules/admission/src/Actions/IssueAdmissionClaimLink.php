@@ -78,7 +78,7 @@ final class IssueAdmissionClaimLink
     {
         if ($admission->holder_user_id !== null) {
             throw new RuntimeException(sprintf(
-                'Admission [%s] already has a holder; claiming is for holder-less placeholders (ADR-0032). '
+                'Admission [%s] already has a holder; claiming is for holder-less placeholders. '
                 .'Reassignment is a different, capability-gated act.',
                 $admission->id,
             ));

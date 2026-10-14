@@ -187,7 +187,7 @@ final class MollieSettlementAdapter implements ProvidesHostedCheckout, Settlemen
         string $settlementMethod,
     ): Order {
         throw new LogicException(
-            'Mollie settlement is webhook-driven (ADR-0039); nothing may mark a Mollie order paid by hand through this adapter.',
+            'Mollie settlement is webhook-driven; nothing may mark a Mollie order paid by hand through this adapter.',
         );
     }
 

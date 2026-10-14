@@ -130,7 +130,7 @@ final class AmendRegistration
     {
         if ($grants === []) {
             throw new InvalidArgumentException(
-                'An amendment must add at least one grant (ADR-0036) — an empty delta is not an amendment.',
+                'An amendment must add at least one grant — an empty delta is not an amendment.',
             );
         }
 

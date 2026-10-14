@@ -20,8 +20,8 @@ final class CreditNoteRequiresInvoiceException extends RuntimeException
     public static function forOrder(string $orderId): self
     {
         return new self(sprintf(
-            'Order [%s] has no invoice, so there is nothing for a credit note to correct '
-            .'(ADR-0031). Refunding it is still possible; it simply produces no document.',
+            'Order [%s] has no invoice, so there is nothing for a credit note to correct. '
+            .'Refunding it is still possible; it simply produces no document.',
             $orderId,
         ));
     }

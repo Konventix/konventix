@@ -175,7 +175,7 @@
     "The legacy slug must differ from the slug.": "Der alte Slug muss sich vom Slug unterscheiden.",
     "The primary picture heads the venue's public page and is the one shown beside the venue on an event's page.": "Das Hauptbild steht oben auf der öffentlichen Seite des Veranstaltungsorts und erscheint neben dem Veranstaltungsort auf der Seite einer Veranstaltung.",
     "The venue's public address. Left empty, it is derived from the name.": "Die öffentliche Adresse des Veranstaltungsorts. Bleibt das Feld leer, wird sie aus dem Namen abgeleitet.",
-    "The zone the two clocks above are read in (ADR-0027) — an IANA name such as Europe/Berlin.": "Die Zeitzone, in der die beiden Uhrzeiten oben gelten (ADR-0027) — ein IANA-Name wie Europe/Berlin.",
+    "The zone the two clocks above are read in — an IANA name such as Europe/Berlin.": "Die Zeitzone, in der die beiden Uhrzeiten oben gelten — ein IANA-Name wie Europe/Berlin.",
     "This legacy slug is already the slug of another event of this brand.": "Dieser alte Slug ist bereits der Slug einer anderen Veranstaltung dieser Brand.",
     "This legacy slug is already used by another event of this brand.": "Dieser alte Slug wird bereits von einer anderen Veranstaltung dieser Brand verwendet.",
     "This slug is already the legacy slug of another event of this brand.": "Dieser Slug ist bereits der alte Slug einer anderen Veranstaltung dieser Brand.",
