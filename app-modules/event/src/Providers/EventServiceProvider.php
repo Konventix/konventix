@@ -56,8 +56,8 @@ class EventServiceProvider extends ModuleServiceProvider
     /**
      * Registered explicitly: modular discovers nothing under a module's
      * `src/Console`, and a replay command that silently failed to register
-     * would look like "nothing to backfill". Console only — a web worker
-     * never needs the command class loaded.
+     * would look like "nothing to backfill". Registered outside the console
+     * too: the token API's backfill route (RunBackfill) runs it from a web worker.
      */
     public function boot(): void
     {
@@ -65,9 +65,7 @@ class EventServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
-        if ($this->app->runningInConsole()) {
-            $this->commands([ReplayEventDetailsCommand::class]);
-        }
+        $this->commands([ReplayEventDetailsCommand::class]);
     }
 
     /**

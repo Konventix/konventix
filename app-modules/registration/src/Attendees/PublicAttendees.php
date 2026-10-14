@@ -48,10 +48,17 @@ final class PublicAttendees
     /**
      * `count()` in the event's cache scope for thirty seconds: a volatile
      * number, so it never moves the scope — the short TTL is its freshness.
+     *
+     * Cast on the way out: Laravel's Redis store keeps a number unserialized
+     * and hands it back as a numeric string, so a cache hit is `"30"`, not
+     * `30` — the strict return type turned every hit into a TypeError and
+     * took the event landing page down until the entry expired (production,
+     * 2026-10-14). The array store in tests keeps types, which is why only a
+     * Redis-backed instance ever saw it.
      */
     public static function cachedCount(string $brandId, string $eventId): int
     {
-        return app(BrandCache::class)->rememberIn($brandId, 'event:'.$eventId, 'attendee-count', static fn (): int => self::count($eventId), 30);
+        return (int) app(BrandCache::class)->rememberIn($brandId, 'event:'.$eventId, 'attendee-count', static fn (): int => self::count($eventId), 30);
     }
 
     /**

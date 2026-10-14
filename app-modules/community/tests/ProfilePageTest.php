@@ -222,6 +222,21 @@ it('resolves the username case-insensitively', function (): void {
             ->where('profile.username', 'ada-lovelace'));
 });
 
+it('resolves a username with capitals, underscores and dots', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    communityPageMakeSubject($brand->getKey(), 'Ada_Love.lace');
+    $viewer = communityPageMakeMember($brand->getKey());
+
+    $this->actingAs($viewer)
+        ->get('/u/ada_love.lace')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('community/Profile')
+            ->where('profile.username', 'Ada_Love.lace'));
+});
+
 it('omits empty optional fields', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);

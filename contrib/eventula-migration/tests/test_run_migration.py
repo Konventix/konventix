@@ -151,6 +151,33 @@ def test_a_check_line_mismatch_stops_before_the_backfills(stub, work):
     assert stub.calls("POST", "brands/sxlan/backfills/identity:replay-profiles") == []
 
 
+def test_an_expect_file_overrides_a_reference_value(stub, work, tmp_path):
+    happy_routes(stub)
+    expect = tmp_path / "dump.env"
+    expect.write_text("# a newer dump\n\nEXPECT_ADMINS=16\nEXPECT_GROSS='13299.30'\n")
+    result = run(stub, work, "--from", "2", "--to", "4", "--expect", str(expect))
+    assert f"reference values from {expect}" in result.stdout
+    assert result.returncode != 0
+    assert "check 'brand admins': expected '16', got '17'" in result.stderr
+
+
+def test_an_expect_file_with_an_unknown_name_stops_before_any_call(stub, work, tmp_path):
+    happy_routes(stub)
+    expect = tmp_path / "dump.env"
+    expect.write_text("EXPECT_ORDER=454\n")
+    result = run(stub, work, "--from", "2", "--to", "4", "--expect", str(expect))
+    assert result.returncode != 0
+    assert "unknown name EXPECT_ORDER" in result.stderr
+    assert stub.calls("GET", "operator") == []
+
+
+def test_the_shipped_expect_files_name_only_known_values(stub, work):
+    happy_routes(stub)
+    for expect in sorted((SCRIPT.parent / "expect").glob("*.env")):
+        result = run(stub, work, "--from", "2", "--to", "2", "--expect", str(expect))
+        assert result.returncode == 0, f"{expect.name}: {result.stderr}"
+
+
 def test_a_backfill_that_reports_another_count_stops_the_run(stub, work):
     happy_routes(stub)
     stub.route("POST", "brands/sxlan/backfills/identity:replay-profiles", (200, {"data": {"name": "x", "output": "Replayed 12 account profile(s)."}}))

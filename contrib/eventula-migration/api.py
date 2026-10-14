@@ -41,9 +41,22 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Iterator
 
-BATCH_LIMIT = 500
+BATCH_LIMIT = 500  # what the API accepts per batch
+# What the client sends per batch. An account costs the server about 140 ms (staging, 0.24.2), so
+# 500 per request ran into PHP's 30-second limit; 100 stays well below it.
+DEFAULT_BATCH_SIZE = 100
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 SOURCE = "eventula"
+
+
+def batch_size() -> int:
+    """KONVENTIX_BATCH_SIZE, 1 bis BATCH_LIMIT; ohne Angabe DEFAULT_BATCH_SIZE."""
+    raw = os.environ.get("KONVENTIX_BATCH_SIZE", "").strip()
+    if not raw:
+        return DEFAULT_BATCH_SIZE
+    if not raw.isdigit() or not 1 <= int(raw) <= BATCH_LIMIT:
+        raise ValueError(f"KONVENTIX_BATCH_SIZE must be a whole number from 1 to {BATCH_LIMIT}, got {raw!r}")
+    return int(raw)
 
 
 class ApiError(Exception):
@@ -234,14 +247,15 @@ class Client:
 
     def import_batches(self, path: str, items: list[dict], *, step: str, dry_run: bool = False,
                        epoch: int = 1, query: dict | None = None) -> dict:
-        """Sendet `items` in Batches zu hoechstens 500; stoppt beim ersten Batch mit einem `failed`-Eintrag."""
+        """Sendet `items` in Batches zu batch_size() Eintraegen; stoppt beim ersten Batch mit einem `failed`-Eintrag."""
         query = {"source": self.source, **(query or {})}
         totals = {"created": 0, "existing": 0, "failed": 0, "total": 0, "batches": 0, "replayed": 0}
         if not items:
             raise BatchFailed(f"{step}: no items to import (an empty payload is a mistake upstream, not a success)")
 
-        for index, start in enumerate(range(0, len(items), BATCH_LIMIT)):
-            batch = items[start:start + BATCH_LIMIT]
+        size = batch_size()
+        for index, start in enumerate(range(0, len(items), size)):
+            batch = items[start:start + size]
             payload = {"items": batch}
             digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
             key = f"{self.source}-e{epoch}-{step}-b{index}-{digest}"

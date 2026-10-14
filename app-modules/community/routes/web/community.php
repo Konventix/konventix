@@ -24,7 +24,7 @@ use Konventix\Community\Http\Controllers\RoomController;
 // must read as 404 rather than a login redirect — the gate itself is
 // `ProfileQuery` (through `ProfileAccess`), which ProfileController::show() runs.
 Route::get('/u/{username}', [ProfileController::class, 'show'])
-    ->where('username', '[A-Za-z0-9-]{1,64}')
+    ->where('username', '[A-Za-z0-9._-]{1,64}')
     ->middleware('guest-page-cache')
     ->name('community.profile.show');
 

@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 CONTAINER = os.environ.get("EVENTULA_CONTAINER", "eventula-mig")
@@ -97,6 +98,39 @@ def mysql(sql: str) -> list[list[str]]:
         input=sql, capture_output=True, text=True, check=True,
     ).stdout
     return [line.split("\t") for line in out.splitlines() if line]
+
+
+class _PlainText(HTMLParser):
+    BLOCKS = {"p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "blockquote"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag in self.BLOCKS:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self.BLOCKS:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def plain_text(html: str) -> str | None:
+    """Eventulas Kurzbeschreibung ist HTML aus einem Editor; Konventix zeigt die
+    Event-Beschreibung als reinen Text (Landing.vue, Textinterpolation). Ohne
+    Wandlung stuenden `<p>` und `style="…"` sichtbar auf der Event-Seite.
+    Bloecke werden Zeilen, Links ihr Linktext (sie zeigten auf die alte
+    Eventula-Seite desselben Events), geschuetzte Leerzeichen normale."""
+    parser = _PlainText()
+    parser.feed(html)
+    parser.close()
+    text = "".join(parser.parts).replace("\u00a0", " ")
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    return "\n".join(line for line in lines if line) or None
 
 
 def blank(value: str) -> str | None:
@@ -238,7 +272,7 @@ def main() -> None:
             "starts_at": start,
             "ends_at": end,
             "capacity": int(capacity),
-            "description": description or None,
+            "description": plain_text(description),
             # SX31 laeuft noch, alles andere ist vorbei. `concluded` und nicht
             # `archived`: die Teilnehmer sollen ihre Historie weiter sehen.
             "state": "published" if int(event_id) == LIVE_EVENT else "concluded",

@@ -1,0 +1,181 @@
+{
+  "tier": "1000",
+  "shards": [
+    {
+      "tier": "1000",
+      "targetVus": 1000,
+      "shard": 0,
+      "shards": 1,
+      "baseUrl": "https://loadtest.dev.konventix.de",
+      "accountProvider": "bank_transfer",
+      "generatedAt": "2026-10-13T14:35:40.990Z",
+      "testRunDurationMs": 1319039.102674,
+      "requests": {
+        "count": 18815,
+        "rate": 14.3
+      },
+      "httpReqFailedRate": 0,
+      "checksRate": 1,
+      "serverErrors": 0,
+      "admitted": 1000,
+      "waitingRoomRefused": 0,
+      "waitingRoomWaitMs": {
+        "p50": 35609,
+        "p95": 47401.4,
+        "max": 59468
+      },
+      "consentDetours": 0,
+      "ticketsWaitlisted": 0,
+      "stockSoldOut": 0,
+      "checkoutsStarted": 1000,
+      "journeysAbandoned": 0,
+      "pageCacheHits": 1990,
+      "steps": {
+        "landing": {
+          "count": 1000,
+          "p50": 478.6,
+          "p95": 3959,
+          "p99": 4425.3,
+          "max": 5183.9
+        },
+        "event_page": {
+          "count": 1000,
+          "p50": 646.5,
+          "p95": 4293.1,
+          "p99": 6349,
+          "max": 6597.4
+        },
+        "shop_gate": {
+          "count": 1000,
+          "p50": 782.2,
+          "p95": 5975.6,
+          "p99": 6704.8,
+          "max": 7487.3
+        },
+        "waiting_room_page": {
+          "count": 1000,
+          "p50": 933.3,
+          "p95": 6455.7,
+          "p99": 6952.2,
+          "max": 7920.3
+        },
+        "waiting_room_status": {
+          "count": 4815,
+          "p50": 1590.4,
+          "p95": 7024.4,
+          "p99": 9175.3,
+          "max": 10020
+        },
+        "shop_admitted": {
+          "count": 1000,
+          "p50": 1825.7,
+          "p95": 7284.8,
+          "p99": 9451.8,
+          "max": 10505.4
+        },
+        "login_page": {
+          "count": 1000,
+          "p50": 1733.9,
+          "p95": 7247.1,
+          "p99": 9472.3,
+          "max": 10285.9
+        },
+        "login": {
+          "count": 1000,
+          "p50": 2338,
+          "p95": 8041.3,
+          "p99": 9976,
+          "max": 10560.7
+        },
+        "ticket_form": {
+          "count": 1000,
+          "p50": 1704.8,
+          "p95": 7902.4,
+          "p99": 9807.5,
+          "max": 10329.3
+        },
+        "ticket_submit": {
+          "count": 1000,
+          "p50": 1641.6,
+          "p95": 7655.5,
+          "p99": 9917.7,
+          "max": 10697.1
+        },
+        "add_to_cart": {
+          "count": 1000,
+          "p50": 1396.7,
+          "p95": 7700.5,
+          "p99": 9651.8,
+          "max": 10485.8
+        },
+        "cart": {
+          "count": 1000,
+          "p50": 1379.7,
+          "p95": 7544.7,
+          "p99": 9877,
+          "max": 10374.3
+        },
+        "choose_payment": {
+          "count": 1000,
+          "p50": 1078.4,
+          "p95": 7703.5,
+          "p99": 9740.2,
+          "max": 10809.5
+        },
+        "confirm": {
+          "count": 1000,
+          "p50": 1140.4,
+          "p95": 7893.2,
+          "p99": 9923,
+          "max": 10427.1
+        },
+        "checkout_start": {
+          "count": 1000,
+          "p50": 1241.9,
+          "p95": 7896.2,
+          "p99": 10266.6,
+          "max": 10843.7
+        }
+      },
+      "thresholds": {
+        "checks rate>0.99": true,
+        "waiting_room_refused count==0": true,
+        "http_req_duration{step:landing} p(95)<300": false,
+        "server_errors count==0": true,
+        "http_req_duration{step:event_page} p(95)<300": false,
+        "http_req_duration{step:checkout_start} p(95)<2000": false,
+        "http_req_failed rate<0.01": true,
+        "http_req_failed rate<0.10": true
+      },
+      "passed": false
+    }
+  ],
+  "merged": {
+    "requests": 18815,
+    "httpReqFailedRate": 0,
+    "serverErrors": 0,
+    "admitted": 1000,
+    "checkoutsStarted": 1000,
+    "ticketsWaitlisted": 0,
+    "stockSoldOut": 0,
+    "journeysAbandoned": 0,
+    "p95MaxOfShards": {
+      "landing": 3959,
+      "event_page": 4293.1,
+      "shop_gate": 5975.6,
+      "waiting_room_page": 6455.7,
+      "waiting_room_status": 7024.4,
+      "shop_admitted": 7284.8,
+      "login_page": 7247.1,
+      "login": 8041.3,
+      "ticket_form": 7902.4,
+      "ticket_submit": 7655.5,
+      "add_to_cart": 7700.5,
+      "cart": 7544.7,
+      "choose_payment": 7703.5,
+      "confirm": 7893.2,
+      "checkout_start": 7896.2
+    },
+    "passed": false
+  }
+}

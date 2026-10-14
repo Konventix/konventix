@@ -116,7 +116,7 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     >
                         {{
                             $t(
-                                'Your public handle: lowercase letters, numbers and hyphens only, starting and ending with a letter or number.',
+                                'Your public handle: letters, numbers, hyphens, underscores and dots, starting and ending with a letter or number.',
                             )
                         }}
                     </p>

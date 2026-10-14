@@ -1,0 +1,61 @@
+calls_in_burst	exec_ms	statement
+41194	78	commit
+10041	758	select * from "brands" where "brands"."id" = $1 limit $2
+7996	17	BEGIN
+7996	17	COMMIT
+7204	103	select exists(select * from "policy_versions" where $7 = $8 and "state" = $1 and "requires_consent" = $2 and "effective_at" <= $3 and "lawful_basis" = $4 and "id" not in (select "policy_version_id" from "consents" where "subject_id" = $5 and "withdrawn_at" is null and "consents"."brand_id" = $6)) as "exists"
+7054	521	select * from "users" where "id" = $1 limit $2
+7043	995	select count(*) as "aggregate" from "cart_lines" where "removed_at" is null and "cart_id" in (select "id" from "carts" where "status" = $1 and "payer_user_id" = $2 and "carts"."brand_id" = $3 limit $5) and "cart_lines"."brand_id" = $4
+7008	1053	select "roles".*, "model_has_roles"."model_id" as "pivot_model_id", "model_has_roles"."role_id" as "pivot_role_id", "model_has_roles"."model_type" as "pivot_model_type", "model_has_roles"."brand_id" as "pivot_brand_id" from "roles" inner join "model_has_roles" on "roles"."id" = "model_has_roles"."role_id" where "model_has_roles"."brand_id" = $1 and ("roles"."brand_id" is null or "roles"."brand_id" = $2) and "model_has_roles"."model_id" in ($3) and "model_has_roles"."model_type" = $4
+7008	792	select "permissions".*, "model_has_permissions"."model_id" as "pivot_model_id", "model_has_permissions"."permission_id" as "pivot_permission_id", "model_has_permissions"."model_type" as "pivot_model_type", "model_has_permissions"."brand_id" as "pivot_brand_id" from "permissions" inner join "model_has_permissions" on "permissions"."id" = "model_has_permissions"."permission_id" where "model_has_permissions"."brand_id" = $1 and "model_has_permissions"."model_id" in ($2) and "model_has_permissions"."model_type" = $3
+4006	496	select * from "cart_lines" where "cart_lines"."cart_id" = $1 and "cart_lines"."cart_id" is not null and "removed_at" is null and "cart_lines"."brand_id" = $2 order by "position" asc
+4005	4242	select * from "invoices" where "order_id" = $1 and "brand_id" = $2 and "paid_at" is null and not exists (select $4 from "credit_notes" where "credit_notes"."invoice_id" = "invoices"."id" and "credit_notes"."reason_code" = $3) order by "issued_on" desc, "id" desc limit $5
+3006	349	select * from "payments" where "order_id" = $1 and "status" = $2 and "provider" in ($3 /*, ... */) order by "created_at" desc, "id" desc limit $4
+3005	176	select * from "cart_coupon_codes" where "cart_id" = $1 order by "position" asc
+3003	299	select * from "orders" where "orders"."id" = $1 limit $2
+3003	387	select * from "carts" where "carts"."id" = $1 limit $2 for update
+3002	175	select "locale" from "users" where "users"."id" = $1 limit $2
+3002	265	select "brand_id", "host" from "brand_domains" where "brand_id" in ($1) order by "is_primary" asc
+2101	36	select "timezone" from "messaging_brand_settings" where "brand_id" = $1 limit $2
+2099	44	select * from "messaging_brand_settings" where "brand_id" = $1 limit $2
+2005	143	select * from "operators" where "operators"."id" = $1 limit $2
+2004	143	select * from "carts" where "payer_user_id" = $1 and "status" = $2 and "carts"."brand_id" = $3 limit $4
+2003	140	select * from "products" where "products"."brand_id" = $1 and "products"."id" in ($2)
+2003	171	select * from "products" where "products"."id" in ($1) and "products"."brand_id" = $2
+2003	223	select * from "product_variants" where "product_variants"."brand_id" = $1 and "product_variants"."id" in ($2)
+2003	369	select * from "users" where "email" = $1 limit $2
+2002	210	select * from "coupon_codes" where "coupon_codes"."brand_id" = $1 and "coupon_codes"."owner_user_id" = $2 and "coupon_codes"."disabled_at" is null and "coupon_codes"."coupon_id" in (select "coupons"."id" from "coupons" where "coupons"."disabled_at" is null and "coupons"."archived_at" is null and "coupons"."starts_at" <= $3 and ("coupons"."ends_at" is null or "coupons"."ends_at" > $4)) order by "coupon_codes"."created_at" asc, "coupon_codes"."id" asc
+2002	255	select * from "carts" where "payer_user_id" = $1 and "status" in ($2 /*, ... */) and "carts"."brand_id" = $3 order by "updated_at" desc limit $4
+2002	343	select * from "orders" where "orders"."id" = $1 limit $2 for update
+2001	103	select exists(select * from "messaging_suppressions" where "brand_id" = $1 and "channel" = $2 and "lifted_at" is null and ("email" = $3 or "recipient_id" = $4)) as "exists"
+2001	124	select * from "carts" where "brand_id" = $1 and "payer_user_id" = $2 and "status" = $3 limit $4
+2001	1240	insert into "order_lines" ("binding_context", "stock_released", "discount_net", "position", "label", "settles_kind", "settles_ref", "quantity", "unit_amount_net", "tax_class", "tax_rate", "line_net", "line_tax", "line_gross", "order_id", "brand_id", "id", "updated_at", "created_at") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+2001	128	select count(*) as "aggregate" from "cart_lines" where "cart_lines"."cart_id" = $1 and "cart_lines"."cart_id" is not null and "removed_at" is null and "cart_lines"."brand_id" = $2
+2001	182	select * from "messaging_recipients" where "messaging_recipients"."id" = $1 limit $2
+2001	2439	insert into "messaging_messages" ("id", "recipient_id", "recipient_email", "recipient_locale", "channel", "template_key", "topic_key", "status", "status_reason", "payload", "attachments", "urgent", "bulk", "hold_until", "hold_reason", "correlation_key", "queued_at", "brand_id", "updated_at", "created_at") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+2001	7	SAVEPOINT $1
+2000	129	select * from "registration_types" where "id" = $1 and "registration_types"."brand_id" = $2 limit $3
+2000	19	select exists(select * from "policy_versions" where $6 = $7 and "state" = $1 and "requires_consent" = $2 and "effective_at" <= $3 and "id" not in (select "policy_version_id" from "consents" where "subject_id" = $4 and "withdrawn_at" is null and "consents"."brand_id" = $5)) as "exists"
+2000	313	select "registration_entry_conditions"."id" from "registration_entry_conditions" inner join "registration_type_entry_condition" on "registration_entry_conditions"."id" = "registration_type_entry_condition"."entry_condition_id" where "registration_type_entry_condition"."registration_type_id" = $1 order by "registration_type_entry_condition"."position" asc
+2000	474	select "quotas".*, "registration_type_quota"."registration_type_id" as "pivot_registration_type_id", "registration_type_quota"."quota_id" as "pivot_quota_id" from "quotas" inner join "registration_type_quota" on "quotas"."id" = "registration_type_quota"."quota_id" where "registration_type_quota"."registration_type_id" = $1 and "quotas"."brand_id" = $2 order by "quotas"."id" asc
+1119	74	select * from "features" where ("name" = $1 and "scope" = $2)
+1048	108	select * from "waiting_room_settings" where "brand_id" = $1 limit $2
+1040	352	update "carts" set "expires_at" = $1, "updated_at" = $2 where "id" = $3
+1006	116	select "id", "stock_capacity", "stock_consumed" from "product_variants" where "product_id" in ($1) and "product_variants"."brand_id" = $2
+1003	145	select "registration_entry_conditions".*, "registration_type_entry_condition"."registration_type_id" as "pivot_registration_type_id", "registration_type_entry_condition"."entry_condition_id" as "pivot_entry_condition_id", "registration_type_entry_condition"."position" as "pivot_position", "registration_type_entry_condition"."created_at" as "pivot_created_at", "registration_type_entry_condition"."updated_at" as "pivot_updated_at" from "registration_entry_conditions" inner join "registration_type_entry_condition" on "registration_entry_conditions"."id" = "registration_type_entry_condition"."entry_condition_id" where "registration_type_entry_condition"."registration_type_id" = $1 order by "registration_type_entry_condition"."position" asc
+1002	124	select "order_line_discounts"."order_line_id", "order_line_discounts"."coupon_redemption_id", "order_line_discounts"."discount_net", "order_line_discounts"."discount_gross", "coupon_codes"."code" from "order_line_discounts" inner join "coupon_redemptions" on "coupon_redemptions"."id" = "order_line_discounts"."coupon_redemption_id" inner join "coupon_codes" on "coupon_codes"."id" = "coupon_redemptions"."coupon_code_id" where "order_line_discounts"."brand_id" = $1 and "order_line_discounts"."order_line_id" in (select "id" from "order_lines" where "order_id" = $2) order by "order_line_discounts"."coupon_redemption_id" asc, "order_line_discounts"."order_line_id" asc
+1002	34	select exists(select * from "coupon_codes" where "coupon_codes"."brand_id" = $1 and "coupon_codes"."owner_user_id" is null and "coupon_codes"."disabled_at" is null and "coupon_codes"."coupon_id" in (select "coupons"."id" from "coupons" where "coupons"."disabled_at" is null and "coupons"."archived_at" is null and "coupons"."starts_at" <= $2 and ("coupons"."ends_at" is null or "coupons"."ends_at" > $3))) as "exists"
+1002	68	select * from "settlement_accounts" where "settlement_accounts"."id" = $1 and "brand_id" = $2 limit $3
+1002	91	select * from "cart_lines" where "cart_lines"."cart_id" = $1 and "cart_lines"."cart_id" is not null and "removed_at" is not null and "cart_lines"."brand_id" = $2 order by "position" asc
+1002	94	select * from "product_variants" where "id" in ($1) and "product_variants"."brand_id" = $2
+1002	97	select * from "brand_memberships" where ("user_id" = $1) and "brand_memberships"."brand_id" = $2 limit $3
+1001	107	select * from "order_lines" where "order_id" = $1 and "settles_kind" = $2 and "settles_ref" is not null order by "position" asc
+1001	112	select * from "product_variants" where "product_variants"."id" = $1 and "product_variants"."brand_id" = $2 limit $3
+1001	115	select "brand_id", "host" from "brand_domains" where "brand_id" in ($1 /*, ... */) order by "is_primary" asc
+1001	119	select * from "orders" where "orders"."id" = $1 and "brand_id" = $2 limit $3
+1001	131	select * from "product_variants" where "id" in ($1) and exists (select * from "products" where "product_variants"."product_id" = "products"."id" and "published_at" is not null and "published_at" <= $2 and "products"."brand_id" = $3) and "product_variants"."brand_id" = $4 limit $5
+1001	137	update "invoice_number_ranges" set "counter" = $1, "updated_at" = $2 where "id" = $3
+1001	174	select * from "brands" where "operator_id" = $1 order by "name" asc
+1001	181	select * from "invoices" where "brand_id" = $1 and "invoices"."id" = $2 limit $3
+1001	219	update "orders" set "settlement_confirmation_sent_at" = $1, "updated_at" = $2 where "orders"."id" = $3
+1001	222	update "orders" set "settlement_due_on" = $1, "updated_at" = $2 where "id" = $3

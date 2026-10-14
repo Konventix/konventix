@@ -117,8 +117,10 @@ test('registration explains the username shape and refuses reserved or taken han
         'password_confirmation' => 'password',
     ]);
 
-    $attempt('Ada Lovelace')->assertSessionHasErrors(['username' => 'Use 3-32 lowercase letters, digits and hyphens, starting and ending with a letter or digit.']);
+    $attempt('Ada Lovelace')->assertSessionHasErrors(['username' => 'Use 3-32 letters, digits, hyphens, underscores or dots, starting and ending with a letter or digit, never two of - _ . in a row.']);
     $attempt('admin')->assertSessionHasErrors(['username' => 'This username is reserved.']);
+    $attempt('Admin')->assertSessionHasErrors(['username' => 'This username is reserved.']);
     $attempt('ada-lovelace')->assertSessionHasErrors(['username' => 'This username is already taken.']);
+    $attempt('Ada-Lovelace')->assertSessionHasErrors(['username' => 'This username is already taken.']);
     $this->assertGuest();
 });

@@ -281,7 +281,7 @@ function submitBanner(event: Event): void {
                 <p :id="fields.username.hintId" class="text-sm text-text-muted">
                     {{
                         $t(
-                            'Lowercase letters, numbers and hyphens only — starts and ends with a letter or number.',
+                            'Letters, numbers, hyphens, underscores and dots — starts and ends with a letter or number.',
                         )
                     }}
                 </p>

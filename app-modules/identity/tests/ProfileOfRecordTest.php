@@ -58,12 +58,11 @@ it('refuses a taken username case-insensitively', function (): void {
     User::factory()->create(['username' => 'ada']);
     $user = User::factory()->create();
 
-    // Uppercase fails the lowercase-only format rule, not the taken check.
+    // Capitals are a valid format since 2026-10-14; `ADA` collides with `ada`.
     $this->actingAs($user)
         ->patch('/settings/profile', validProfilePayload($user, ['username' => 'ADA']))
-        ->assertInvalid(['username']);
+        ->assertInvalid(['username' => 'This username is already taken.']);
 
-    // Lowercase matches the format but collides case-insensitively.
     $this->actingAs($user)
         ->patch('/settings/profile', validProfilePayload($user, ['username' => 'ada']))
         ->assertInvalid(['username']);
