@@ -678,13 +678,14 @@ gitlab-advanced-sast:
     # the other jobs sharing the host.
     SAST_SCANNER_ALLOWED_CLI_OPTS: "--multi-core 6"
     MAX_UNVERIFIED_CORES: "6"
-    # Incremental scanning: the analyzer keeps its taint signatures in
-    # `ts-cache.sqlite.gz` (the template already lists it as an artifact) and
-    # looks back through previous commits for a successful pipeline that
-    # carries one, reusing the signatures of unchanged files. Consecutive
-    # pushes to main are usually close together, so this is what keeps a
-    # typical run well under the cold-cache number above.
-    GITLAB_ADV_SAST_INCR_SCAN: "true"
+    # Incremental scanning is OFF. It reused `ts-cache.sqlite.gz` from the
+    # last successful run — which since 2026-10-11 was the same stale one,
+    # because the incremental runs themselves failed and left none — and
+    # every one of them ended in script_failure after 40 min to 2.5 h. The
+    # same job with this set to false (pipeline 2877, job 21499) and a local
+    # run of the same image both finished cleanly in about 27 / 17 minutes.
+    # A full scan once per release commit on main is cheap enough.
+    GITLAB_ADV_SAST_INCR_SCAN: "false"
     # Pinned, not the template's floating `2`: the runners pull
     # `if-not-present`, so `2` stayed whatever image a runner first cached
     # (v2.55.0 in October 2026) and never moved. That analyzer could not parse
