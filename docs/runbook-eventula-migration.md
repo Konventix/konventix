@@ -610,7 +610,14 @@ kx exec $POD -c web -- php artisan registration:announce-ownership   # 486
 kx exec $POD -c web -- php artisan registration:announce-standing    # 486
 kx exec $POD -c web -- php artisan admission:announce-ownership      # 426
 kx exec $POD -c web -- php artisan event:replay-details --with-state # 6
+kx exec $POD -c web -- php artisan commerce:backfill-order-events    # 449
 ```
+
+`commerce:backfill-order-events` (seit 0.23.3, nach `announce-standing`)
+hängt die Bestellungen an ihr Event; ohne ihn fehlen die importierten
+Bestellungen in den Event-Ansichten (Bestellungen, Kasse, Gutschriften). Die
+API kennt ihn nicht als Backfill: auch beim Lauf über die API von Hand nach
+Schritt 9.
 
 Danach SX31 freigeben (2.5, die Punkte „nach Schritt 3") und den Sitzplan
 veröffentlichen — erst dann können die 24 SX31-Teilnehmer ihre Plätze wählen.
@@ -842,7 +849,14 @@ Optionen: `--from N` / `--to M` (Schritte 1 bis 11), `--work DIR` (für jede
 Wiederholung dasselbe), `--texts-dir`, `--texts-reviewed`, `--convert-texts`,
 `--texts-version`, `--texts-effective-at`, `--policy-scope brand|operator`,
 `--consent-gate-fixed`, `--setup-file`, `--setup-events`, `--setup-plan`,
-`--skip-setup`, `--keep-mysql`. `--help` nennt sie alle.
+`--skip-setup`, `--keep-mysql`, `--expect`. `--help` nennt sie alle.
+
+**Sollwerte je Dump.** Die eingebauten Sollwerte gelten für
+`2026-09-22-001.sql`. Ein neuerer Dump bringt seine Werte als Datei mit
+(`--expect contrib/eventula-migration/expect/<dump>.env`, Zeilen
+`EXPECT_NAME=Wert`). Abgeleitet werden sie aus den Auszügen des neuen Dumps
+und gegengeprüft, indem dieselbe Ableitung auf dem alten Dump die
+eingebauten Werte ergibt; ein Mensch nimmt die Datei ab, bevor sie läuft.
 
 **Nach jeder Prüfzeile hält der Wrapper an**, wenn der Wert nicht stimmt. Dazu
 kommen die harten Stopps des Clients: jede Antwort außerhalb 2xx, jeder
@@ -865,7 +879,7 @@ Ursache beheben und mit `--from <Schritt>` auf demselben `--work` weitermachen.
 | 6 | Event-Setup: Export aus Staging, Anlegen im Ziel, Export des Ziels | Abgleich Eingabe gegen Ziel: 0 Abweichungen |
 | 7 | Richtlinien anlegen, alle Texte als Entwurf; veröffentlicht werden hier nur Texte ohne Zustimmung (`privacy`, `imprint`, `withdrawal`) | nur mit `--texts-reviewed` |
 | 8 | Zuordnungen aus der API, Auszug der Verkäufe, Anmeldungen, dann Bestellungen | `449 Bestellungen mit 454 Tickets, 32 …`; 486 Anmeldungen (454 bezahlt, 32 ohne), 449 Bestellungen, 13167.30 €, 0 Rechnungen, `messages.queuedSince == 0`; brandweite Zahlen (Anmeldungen, Kontingent „Sitzplätze“ 24, Einlässe 426, unplatzierte Ansprüche 24) als Stand zu Laufbeginn plus Zuwachs |
-| 9 | Read-Models: `registration:announce-ownership`, `…-standing`, `admission:announce-ownership`, `event:replay-details` | die Zahl in der Ausgabe ist mindestens 486 / 486 / 426 / 6 |
+| 9 | Read-Models: `registration:announce-ownership`, `…-standing`, `admission:announce-ownership`, `event:replay-details`; danach von Hand `commerce:backfill-order-events` (3.5) | die Zahl in der Ausgabe ist mindestens 486 / 486 / 426 / 6 |
 | 10 | Pflichttexte veröffentlichen und ihre Zustimmungen schreiben | siehe unten |
 | 11 | Go-live-Liste ausdrucken, Wegwerf-MySQL entfernen | — |
 

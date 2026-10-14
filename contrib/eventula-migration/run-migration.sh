@@ -15,16 +15,18 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # --- Sollwerte (aus dem Runbook; stimmt eine nicht, ist der Schritt nicht fertig) ---------------
+# Die Vorgaben gelten fuer den Dump 2026-09-22-001.sql. Ein neuerer Dump bringt seine Werte mit
+# --expect FILE (Zeilen EXPECT_NAME=Wert, von einem Menschen gegen die Auszuege abgenommen).
 
-readonly EXPECT_TABLES=59 EXPECT_DUMP_USERS=932
-readonly EXPECT_USERS_LINE='253 Konten, 143 mit Steam, 14 ohne E-Mail, 17 Brand-Admins'
-readonly EXPECT_EVENTS_LINE='6 Events, 64 Ticketarten, 1 davon zur Unterscheidung umbenannt, 4 ausgelassen, 7 Crew/Freiticket angelegt, 1 Ort(e)'
-readonly EXPECT_SALES_LINE='449 Bestellungen mit 454 Tickets, 32 Tickets ohne Bestellung; ausgelassen: 1 Abendkasse unbezahlt, 60 widerrufen'
-readonly EXPECT_SALES_EVENTS_LINE='je Event: 2=104, 3=53, 4=110, 6=114, 7=81, 9=24'
-readonly EXPECT_ACCOUNTS=253 EXPECT_STEAM=143 EXPECT_PLACEHOLDERS=14 EXPECT_ADMINS=17 EXPECT_WITH_PASSWORD=158
-readonly EXPECT_EVENTS=6 EXPECT_CONCLUDED=5 EXPECT_PUBLISHED=1 EXPECT_TYPES=64 EXPECT_TYPES_WITHOUT_GRANT=6
-readonly EXPECT_REGISTRATIONS=486 EXPECT_PAID=454 EXPECT_NONE=32 EXPECT_ORDERS=449 EXPECT_GROSS='13167.30'
-readonly EXPECT_ADMISSIONS=426 EXPECT_UNPLACED=24 EXPECT_QUOTA_CONSUMED=24 EXPECT_BUYERS=201
+EXPECT_TABLES=59 EXPECT_DUMP_USERS=932
+EXPECT_USERS_LINE='253 Konten, 143 mit Steam, 14 ohne E-Mail, 17 Brand-Admins'
+EXPECT_EVENTS_LINE='6 Events, 64 Ticketarten, 1 davon zur Unterscheidung umbenannt, 4 ausgelassen, 7 Crew/Freiticket angelegt, 1 Ort(e)'
+EXPECT_SALES_LINE='449 Bestellungen mit 454 Tickets, 32 Tickets ohne Bestellung; ausgelassen: 1 Abendkasse unbezahlt, 60 widerrufen'
+EXPECT_SALES_EVENTS_LINE='je Event: 2=104, 3=53, 4=110, 6=114, 7=81, 9=24'
+EXPECT_ACCOUNTS=253 EXPECT_STEAM=143 EXPECT_PLACEHOLDERS=14 EXPECT_ADMINS=17 EXPECT_WITH_PASSWORD=158
+EXPECT_EVENTS=6 EXPECT_CONCLUDED=5 EXPECT_PUBLISHED=1 EXPECT_TYPES=64 EXPECT_TYPES_WITHOUT_GRANT=6
+EXPECT_REGISTRATIONS=486 EXPECT_PAID=454 EXPECT_NONE=32 EXPECT_ORDERS=449 EXPECT_GROSS='13167.30'
+EXPECT_ADMISSIONS=426 EXPECT_UNPLACED=24 EXPECT_QUOTA_CONSUMED=24 EXPECT_BUYERS=201
 readonly SEAT_QUOTA='Sitzplätze'
 
 readonly VENUE_SLUG_EXPECTED='mensa-hochschule-stralsund'
@@ -57,6 +59,7 @@ PYTHON=${PYTHON:-python3}
 CLEANUP_DONE=0
 BASELINE_FILE=
 ACCEPT_NO_BASELINE=0
+EXPECT_FILE=
 
 usage() {
     cat <<'EOF'
@@ -80,6 +83,7 @@ Usage: run-migration.sh [options] <dump.sql>
   --keep-mysql              do not remove the throwaway MySQL at the end
   --baseline-file FILE      the import summary taken before the first write (when this work directory has none)
   --accept-no-baseline      no baseline exists: compare brand-wide figures absolutely (only on a target that was empty)
+  --expect FILE             reference values of a newer dump (lines EXPECT_NAME=value; the defaults are dump 2026-09-22)
 
 Environment: KONVENTIX_API_URL, KONVENTIX_API_TOKEN (target); for step 6 also
 KONVENTIX_SOURCE_API_URL, KONVENTIX_SOURCE_API_TOKEN; KONVENTIX_BRAND (default sxlan);
@@ -733,6 +737,7 @@ parse_args() {
             --keep-mysql) KEEP_MYSQL=1 ;;
             --baseline-file) BASELINE_FILE=${2:?--baseline-file needs a file}; shift ;;
             --accept-no-baseline) ACCEPT_NO_BASELINE=1 ;;
+            --expect) EXPECT_FILE=${2:?--expect needs a file}; shift ;;
             -h | --help) usage; exit 0 ;;
             -*) usage >&2; die "unknown option $1" ;;
             *) [[ -z $DUMP ]] || die "only one dump file"; DUMP=$1 ;;
@@ -742,6 +747,34 @@ parse_args() {
     [[ $FROM =~ ^[0-9]+$ && $TO =~ ^[0-9]+$ ]] || die "--from and --to are step numbers"
     ((FROM >= 1 && TO <= 11 && FROM <= TO)) || die "steps run from 1 to 11"
     [[ $POLICY_SCOPE == brand || $POLICY_SCOPE == operator ]] || die "--policy-scope is brand or operator"
+    load_expectations
+}
+
+# load_expectations: --expect FILE overrides the reference values; only known EXPECT_ names, read as
+# plain values (the file is never sourced). Afterwards every reference value is read-only.
+load_expectations() {
+    local -a names=(EXPECT_TABLES EXPECT_DUMP_USERS EXPECT_USERS_LINE EXPECT_EVENTS_LINE EXPECT_SALES_LINE
+        EXPECT_SALES_EVENTS_LINE EXPECT_ACCOUNTS EXPECT_STEAM EXPECT_PLACEHOLDERS EXPECT_ADMINS EXPECT_WITH_PASSWORD
+        EXPECT_EVENTS EXPECT_CONCLUDED EXPECT_PUBLISHED EXPECT_TYPES EXPECT_TYPES_WITHOUT_GRANT EXPECT_REGISTRATIONS
+        EXPECT_PAID EXPECT_NONE EXPECT_ORDERS EXPECT_GROSS EXPECT_ADMISSIONS EXPECT_UNPLACED EXPECT_QUOTA_CONSUMED
+        EXPECT_BUYERS)
+    if [[ -n $EXPECT_FILE ]]; then
+        [[ -f $EXPECT_FILE ]] || die "expect file '$EXPECT_FILE' does not exist"
+        local line name value known n
+        while IFS= read -r line || [[ -n $line ]]; do
+            [[ -z ${line//[[:space:]]/} || $line == \#* ]] && continue
+            [[ $line =~ ^(EXPECT_[A-Z_]+)=(.*)$ ]] || die "expect file: not a NAME=value line: $line"
+            name=${BASH_REMATCH[1]}
+            value=${BASH_REMATCH[2]}
+            [[ $value =~ ^\'(.*)\'$ ]] && value=${BASH_REMATCH[1]}
+            known=0
+            for n in "${names[@]}"; do [[ $n == "$name" ]] && known=1; done
+            ((known)) || die "expect file: unknown name $name"
+            printf -v "$name" '%s' "$value"
+        done <"$EXPECT_FILE"
+        say "reference values from $EXPECT_FILE"
+    fi
+    readonly "${names[@]}"
 }
 
 convert_texts() {
