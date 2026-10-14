@@ -783,7 +783,7 @@ convert_texts() {
     for html in "$TEXTS_DIR"/*.html; do
         [[ -e $html ]] || die "no <slug>.html in $TEXTS_DIR"
         slug=$(basename "$html" .html)
-        pandoc -f html -t gfm -o "$TEXTS_DIR/$slug.md" "$html"
+        pandoc -f html -t gfm-raw_html --wrap=none -o "$TEXTS_DIR/$slug.md" "$html"
         say "converted $slug.html -> $slug.md"
         count=$((count + 1))
     done

@@ -945,8 +945,9 @@ Stunden gegenüber dem, was in 2.4 abgenommen wurde.
 
 ### Rechtstexte (Schritt 7)
 
-Die Texte kommen aus Eventulas HTML und werden mit `pandoc -f html -t gfm`
-nach Markdown gewandelt. **Ein Mensch liest das Ergebnis**, bevor der Wrapper
+Die Texte kommen aus Eventulas HTML und werden mit
+`pandoc -f html -t gfm-raw_html --wrap=none` nach Markdown gewandelt (ohne
+`-raw_html` blieben die `<div>`-Gerüste des Seitenbaukastens im Text). **Ein Mensch liest das Ergebnis**, bevor der Wrapper
 etwas veröffentlicht; ohne `--texts-reviewed` verweigert Schritt 7 den echten
 Lauf (trocken läuft er, weil nichts veröffentlicht wird).
 
