@@ -23,14 +23,16 @@ const showAvatar = computed(
         <AvatarImage
             v-if="showAvatar"
             :src="user.avatarUrl!"
-            :alt="user.name"
+            :alt="`@${user.username}`"
         />
         <AvatarFallback class="rounded-surfaces-panel text-text">
-            {{ getInitials(user.name) }}
+            {{ getInitials(user.username) }}
         </AvatarFallback>
     </Avatar>
 
+    <!-- The handle, not the real name: it is what everyone else sees too
+         (ADR-0065), and it is how the person is known at the party. -->
     <div class="grid flex-1 text-left text-sm leading-tight">
-        <span class="truncate font-medium">{{ user.name }}</span>
+        <span class="truncate font-medium">@{{ user.username }}</span>
     </div>
 </template>

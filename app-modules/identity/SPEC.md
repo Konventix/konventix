@@ -98,13 +98,14 @@ keeps as its own read model.
 - **Account lifecycle**: locking, unlocking, and the anonymization of the
   account's own data when Compliance requests it.
 - **The minimal shared Inertia props for the authenticated user**: ULID, display
-  name, avatar URL, locale, timezone. LanCore serialized `$user->toArray()` —
+  name, username, avatar URL, locale, timezone. LanCore serialized `$user->toArray()` —
   address, phone, Steam data — plus every computed permission on every request
-  (lessons-from-lancore #5). Anything beyond these five fields is a deferred or
+  (lessons-from-lancore #5). Anything beyond these six fields is a deferred or
   optional prop supplied by the module that needs it. `timezone` earned its
   place in #243 because every page renders timestamps and none of them should
   have to ask for the zone; `null` means the person reads on their own device's
-  clock.
+  clock. `username` joined on 2026-10-14: the top bar shows the handle
+  (`@username`, ADR-0065), not the real name.
 
 ### What explicitly does not go on User
 
