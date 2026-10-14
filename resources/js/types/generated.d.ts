@@ -2126,6 +2126,7 @@ declare namespace Konventix {
                 readonly reentryPolicy: Konventix.Event.Enums.ReentryPolicy;
                 readonly predecessorEventId: string | null;
                 readonly bannerMediaId: string | null;
+                readonly ticketImageMediaId: string | null;
                 readonly attendeeListVisibility: Konventix.Event.Enums.AttendeeListVisibility;
                 readonly legacySlug: string | null;
             };
@@ -2189,6 +2190,8 @@ declare namespace Konventix {
                     readonly timezone: string | null;
                     readonly venueCity: string | null;
                     readonly slug: string | null;
+                    readonly bannerUrl: string | null;
+                    readonly bannerAlt: string | null;
                 };
             }
         }

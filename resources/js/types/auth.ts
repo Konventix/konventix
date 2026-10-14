@@ -11,6 +11,8 @@
 export type AuthenticatedUser = {
     id: string;
     name: string;
+    // the handle the top bar shows as `@username` (ADR-0065)
+    username: string;
     avatarUrl: string | null;
     // null follows the brand (ADR-0068 §4)
     locale: string | null;

@@ -263,3 +263,28 @@ it('offers a brand user no operator-wide footer to edit (#370)', function (): vo
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditOperatorWide', true));
 });
+
+it('saves an app link from the fixed list, such as a TeamSpeak server', function (): void {
+    [$operator, $admin] = footerOperator('admin.footerapp.test');
+
+    $this->actingAs($admin)
+        ->put('http://admin.footerapp.test/admin/settings/footer', [
+            'links' => [
+                ['label' => 'TeamSpeak', 'kind' => 'url', 'url' => 'ts3server://ts.sxlan.de?port=9987', 'opensInNewTab' => false],
+            ],
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(FooterLink::query()->where('operator_id', $operator->getKey())->value('url'))->toBe('ts3server://ts.sxlan.de?port=9987');
+});
+
+it('refuses a scheme outside the list and says which targets are allowed', function (string $url): void {
+    [, $admin] = footerOperator('admin.footerbad.test');
+
+    $this->actingAs($admin)
+        ->put('http://admin.footerbad.test/admin/settings/footer', [
+            'links' => [['label' => 'Bad', 'kind' => 'url', 'url' => $url, 'opensInNewTab' => false]],
+        ])
+        ->assertSessionHasErrors(['links.0.url' => 'Use a path starting with /, an http(s) or mailto: link, or a ts3server://, teamspeak://, discord://, steam:// or mumble:// link.']);
+})->with(['javascript:alert(1)', 'data:text/html,hi', 'file:///etc/passwd', 'ftp://example.test', 'skype://someone']);

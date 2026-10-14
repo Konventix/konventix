@@ -10,6 +10,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Media\MediaLibrary;
 
 /**
  * Event's own static-page block: a hero section built from a specific
@@ -56,7 +57,13 @@ final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockPr
         // resolves to null rather than another brand's event.
         $event = Event::query()->with('venues')->find($payload->eventId);
 
-        return EventHeroResolvedData::forEvent($event)->toArray();
+        // The banner the same way the landing page resolves it: through the
+        // library, which answers null for a deleted picture.
+        $banner = $event?->banner_media_id === null
+            ? null
+            : app(MediaLibrary::class)->referenceFor((string) $event->banner_media_id, absolute: false);
+
+        return EventHeroResolvedData::forEvent($event, $banner)->toArray();
     }
 
     public function label(): string

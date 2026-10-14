@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { appLinkScheme } from '@/lib/appLinks';
 import type { BlockEditorProps } from '@/types/blocks';
 
 type Data = Konventix.Platform.Data.Blocks.SocialLinksBlockData;
@@ -118,6 +119,17 @@ function removeLink(index: number): void {
                         (v) => setLink(index, 'url', String(v))
                     "
                 />
+                <p
+                    v-if="appLinkScheme(link.url)"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        $t(
+                            "This link opens a program on the visitor's computer (:scheme), not a web page.",
+                            { scheme: appLinkScheme(link.url) ?? '' },
+                        )
+                    }}
+                </p>
                 <InputError :message="props.errors[`links.${index}.url`]" />
             </div>
 

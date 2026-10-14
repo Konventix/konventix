@@ -201,7 +201,9 @@ const title = computed(() => props.openGraph?.title ?? props.gallery.name);
         </template>
     </Head>
 
-    <div class="flex flex-col gap-6">
+    <div
+        class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6 text-text lg:p-8"
+    >
         <header class="flex flex-col gap-2" :inert="modal || undefined">
             <h1 class="text-2xl font-semibold text-text">{{ gallery.name }}</h1>
             <p v-if="gallery.description" class="text-text-muted">

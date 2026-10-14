@@ -95,15 +95,18 @@ class HandleInertiaRequests extends Middleware
                 $request->user() === null ? null : (string) $request->user()->getAuthIdentifier(),
             )),
             'auth' => [
-                // The five-field shape Identity's SPEC promises (ADR-0051 §5):
-                // ULID, display name, avatar URL, locale, timezone — never
-                // the whole model. The zone is here rather than on each page
-                // because it is what every page's timestamps are rendered in
-                // (#243), and a page that had to ask for it would be a page
-                // that could forget to.
+                // The six-field shape Identity's SPEC promises (ADR-0051 §5):
+                // ULID, display name, handle, avatar URL, locale, timezone —
+                // never the whole model. The zone is here rather than on each
+                // page because it is what every page's timestamps are
+                // rendered in (#243), and a page that had to ask for it would
+                // be a page that could forget to. The handle since 2026-10-14:
+                // the top bar shows `@username`, the public identity
+                // (ADR-0065), not the real name.
                 'user' => $request->user() === null ? null : [
                     'id' => (string) $request->user()->getAuthIdentifier(),
                     'name' => $request->user()->name,
+                    'username' => $request->user()->username,
                     'avatarUrl' => app(AvatarUrlResolver::class)->forUser((string) $request->user()->getAuthIdentifier()),
                     'locale' => $request->user()->locale,
                     'timezone' => $request->user()->timezone,

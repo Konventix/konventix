@@ -54,7 +54,8 @@ final class TicketPageController
         abort_if($admission->state === AdmissionState::Revoked, 404, __('This ticket has been revoked.'));
 
         $event = EventSummary::query()->where('event_id', $admission->event_id)->first();
-        $banner = $event?->banner_media_id === null ? null : $this->media->referenceFor($event->banner_media_id);
+        $bannerMediaId = $event?->ticketImageOrBannerMediaId();
+        $banner = $bannerMediaId === null ? null : $this->media->referenceFor($bannerMediaId);
         $holder = $admission->holder_user_id === null ? null : Person::query()->find($admission->holder_user_id);
         $seat = AdmissionSeat::query()->where('admission_id', $admission->id)->first();
         $checkedIn = CheckIn::query()

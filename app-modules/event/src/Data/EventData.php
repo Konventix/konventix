@@ -61,6 +61,9 @@ final class EventData extends Data
         /** A media-library ULID (ADR-0035), owned by the event's brand; null for no banner (#292). */
         #[Nullable, Ulid]
         public readonly ?string $bannerMediaId = null,
+        /** A media-library ULID owned by the event's brand; tickets show it instead of the banner. Null falls back to the banner. */
+        #[Nullable, Ulid]
+        public readonly ?string $ticketImageMediaId = null,
         /** ADR-0064 §1: the per-event attendee-list switch; `Off` when the form does not say. */
         public readonly AttendeeListVisibility $attendeeListVisibility = AttendeeListVisibility::Off,
         /**
@@ -124,6 +127,7 @@ final class EventData extends Data
             reentryPolicy: $event->reentry_policy,
             predecessorEventId: $event->predecessor_event_id,
             bannerMediaId: $event->banner_media_id,
+            ticketImageMediaId: $event->ticket_image_media_id,
             attendeeListVisibility: $event->attendee_list_visibility,
             legacySlug: $event->legacy_slug,
         );

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Data;
 
 use Konventix\Platform\Enums\BrandMenuItemKind;
+use Konventix\Platform\Links\LinkTarget;
 use Konventix\Platform\Models\BrandMenuItem;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -64,9 +65,21 @@ class BrandMenuItemData extends Data
             'kind' => ['required', 'string', 'in:page,url,parent'],
             'label' => ['nullable', 'string', 'max:80'],
             'pageId' => ['nullable', 'ulid'],
-            'url' => ['nullable', 'string', 'max:2048', 'regex:#^(/|https?://|mailto:)#'],
+            'url' => ['nullable', 'string', 'max:2048', LinkTarget::rule()],
             'parentKey' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'opensInNewTab' => ['boolean'],
+        ];
+    }
+
+    /**
+     * Says which targets are allowed instead of "the format is invalid".
+     *
+     * @return array<string, string>
+     */
+    public static function messages(): array
+    {
+        return [
+            'url.regex' => __('Use a path starting with /, an http(s) or mailto: link, or a ts3server://, teamspeak://, discord://, steam:// or mumble:// link.'),
         ];
     }
 }

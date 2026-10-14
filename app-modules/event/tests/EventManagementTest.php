@@ -24,6 +24,7 @@ use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
 function eventFormData(string $slug = 'sxlan-2027'): EventData
@@ -182,4 +183,61 @@ it('announces the banner on EventCreated and EventDetailsUpdated', function (): 
 
     EventBus::assertDispatched(EventDetailsUpdated::class, fn (EventDetailsUpdated $e): bool => $e->bannerMediaId === null);
     expect($event->fresh()->banner_media_id)->toBeNull();
+});
+
+function eventTicketImageData(EventData $base, ?string $bannerMediaId, ?string $ticketImageMediaId): EventData
+{
+    return new EventData(
+        name: $base->name,
+        slug: $base->slug,
+        description: $base->description,
+        startsAt: $base->startsAt,
+        endsAt: $base->endsAt,
+        timezone: $base->timezone,
+        visibility: $base->visibility,
+        reentryPolicy: $base->reentryPolicy,
+        bannerMediaId: $bannerMediaId,
+        ticketImageMediaId: $ticketImageMediaId,
+    );
+}
+
+it('stores, announces and clears the ticket image next to the banner, tracking its usage separately', function (): void {
+    $brand = $this->withBrand();
+    $picture = MediaItem::factory()->create(['brand_id' => $brand->id]);
+    EventBus::fake([EventCreated::class, EventDetailsUpdated::class]);
+
+    // The same picture as banner and ticket image: two usages, so removing
+    // one does not release the other.
+    $event = app(CreateEvent::class)->handle($brand->getKey(), eventTicketImageData(eventFormData('ticket-image-2027'), $picture->id, $picture->id));
+
+    expect($event->fresh()->ticket_image_media_id)->toBe($picture->id);
+    EventBus::assertDispatched(EventCreated::class, fn (EventCreated $e): bool => $e->ticketImageMediaId === $picture->id);
+    expect($picture->usages()->count())->toBe(2);
+
+    app(UpdateEventDetails::class)->handle($event, eventTicketImageData(eventFormData('ticket-image-2027'), $picture->id, null));
+
+    EventBus::assertDispatched(EventDetailsUpdated::class, fn (EventDetailsUpdated $e): bool => $e->ticketImageMediaId === null && $e->bannerMediaId === $picture->id);
+    expect($event->fresh()->ticket_image_media_id)->toBeNull()
+        ->and($picture->usages()->count())->toBe(1);
+});
+
+it('refuses a ticket image from another brand', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $foreign = MediaItem::factory()->create(['brand_id' => $other->id]);
+
+    $create = fn () => app(CreateEvent::class)->handle($brand->getKey(), eventTicketImageData(eventFormData('foreign-image'), null, $foreign->id));
+    expect($create)->toThrow(ValidationException::class);
+
+    $event = app(CreateEvent::class)->handle($brand->getKey(), eventFormData('own-image'));
+    $update = fn () => app(UpdateEventDetails::class)->handle($event, eventTicketImageData(eventFormData('own-image'), null, $foreign->id));
+    expect($update)->toThrow(ValidationException::class);
+});
+
+it('replays an old stored event without the ticket image field as null', function (): void {
+    $event = new EventCreated('01J', 'brand', 'slug', 'Name', '2027-05-14 18:00:00', '2027-05-16 14:00:00', 'Europe/Berlin', null, 'public', 'banner');
+    $updated = new EventDetailsUpdated('01J', 'brand', 'slug', 'Name');
+
+    expect($event->ticketImageMediaId)->toBeNull()
+        ->and($updated->ticketImageMediaId)->toBeNull();
 });

@@ -31,7 +31,9 @@ watch(
 <template>
     <Head :title="$t('Gallery')" />
 
-    <div class="flex flex-col gap-6">
+    <div
+        class="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6 text-text lg:p-8"
+    >
         <h1 class="text-2xl font-semibold text-text">{{ $t('Gallery') }}</h1>
 
         <p v-if="tiles.length === 0" class="text-text-muted">

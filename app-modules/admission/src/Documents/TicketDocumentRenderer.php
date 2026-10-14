@@ -126,7 +126,7 @@ final class TicketDocumentRenderer
         // `ticket_banner` variant is the band's own shape at 1240px, so the
         // template's `background-size: cover` has nothing left to crop.
         $banners = $eventSummaries
-            ->pluck('banner_media_id')
+            ->map(fn (EventSummary $summary): ?string => $summary->ticketImageOrBannerMediaId())
             ->filter()
             ->unique()
             ->mapWithKeys(fn (string $mediaId): array => [
@@ -163,7 +163,7 @@ final class TicketDocumentRenderer
                     $eventSummaries->get($admission->event_id),
                     $admission->holder_user_id === null ? null : $people->get($admission->holder_user_id),
                     $seats->get($admission->id),
-                    $banners->get($eventSummaries->get($admission->event_id)->banner_media_id ?? ''),
+                    $banners->get($eventSummaries->get($admission->event_id)?->ticketImageOrBannerMediaId() ?? ''),
                 );
 
                 return view('admission::tickets.page', [

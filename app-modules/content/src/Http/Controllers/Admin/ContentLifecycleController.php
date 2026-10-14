@@ -42,7 +42,11 @@ class ContentLifecycleController
     {
         $model = $this->find($dispatcher, $entry);
 
-        $validated = $request->validate(['publishedAt' => ['nullable', 'date']]);
+        $validated = $request->validate([
+            'publishedAt' => ['nullable', 'date'],
+            // Unticked "Notify" publishes an announcement silently.
+            'notify' => ['sometimes', 'boolean'],
+        ]);
         $submitted = $validated['publishedAt'] ?? null;
 
         // Parsed here, normalised to UTC by `PublishEntry`: the Action owns
@@ -53,7 +57,7 @@ class ContentLifecycleController
             : null;
 
         /** @var ContentEntry $published */
-        $published = $dispatcher->dispatch(PublishEntry::class, $model, $at);
+        $published = $dispatcher->dispatch(PublishEntry::class, $model, $at, $request->boolean('notify', true));
 
         Inertia::flash('toast', [
             'type' => 'success',

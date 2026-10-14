@@ -440,3 +440,27 @@ it('resolves the brand logo and the banner once each for a multi-page file, not 
     expect(str_starts_with($bytes, '%PDF'))->toBeTrue()
         ->and(preg_match_all('/\/Type\s*\/Page(?!s)/', $bytes))->toBe(3);
 });
+
+it('prints the ticket image in place of the banner when the event has one', function (): void {
+    $brand = $this->withBrand(ticketOperatorBrand());
+    ticketSigningKey($brand);
+    $banner = MediaItem::factory()->create(['brand_id' => $brand->id]);
+    $ticketImage = MediaItem::factory()->create(['brand_id' => $brand->id]);
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId, ['banner_media_id' => $banner->id, 'ticket_image_media_id' => $ticketImage->id]);
+    $admissions = Admission::factory()->count(2)->create(['event_id' => $eventId]);
+
+    $pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    $this->mock(MediaLibrary::class, function (MockInterface $mock) use ($ticketImage, $pixel): void {
+        // Only the ticket image is resolved — the banner is never asked for.
+        $mock->shouldReceive('dataUriForPreferring')
+            ->once()
+            ->with($ticketImage->id, ['ticket_banner', 'thumb'])
+            ->andReturn($pixel);
+    });
+
+    $bytes = app(TicketDocumentRenderer::class)->render($admissions);
+
+    expect(str_starts_with($bytes, '%PDF'))->toBeTrue();
+});

@@ -9,16 +9,18 @@ use Konventix\Platform\Models\MediaItem;
 
 /**
  * The shared `auth.user` prop keeps Identity's promise (ADR-0051 §5): ULID,
- * display name, avatar URL, locale, and since #243 the zone every timestamp
- * on screen is rendered in — never the whole model.
+ * display name, handle (since 2026-10-14, for the top bar), avatar URL,
+ * locale, and since #243 the zone every timestamp on screen is rendered in —
+ * never the whole model.
  */
-it('shares exactly the five promised fields', function (): void {
+it('shares exactly the six promised fields', function (): void {
     $this->withBrand();
     $user = User::factory()->create();
 
     $this->actingAs($user)->get('/settings')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('auth.user.id', $user->getKey())
         ->where('auth.user.name', $user->name)
+        ->where('auth.user.username', $user->username)
         // The person's own choice, not the effective locale: a fresh
         // account has none and follows the brand (ADR-0068 §4).
         ->where('auth.user.locale', null)

@@ -38,6 +38,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property NotificationAudience $notification_audience
  * @property Carbon|null $published_at
  * @property bool $comments_enabled
+ * @property bool $notify_on_publish
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -114,6 +115,7 @@ class ContentEntry extends Model
             'notification_audience' => NotificationAudience::class,
             'published_at' => 'datetime',
             'comments_enabled' => 'boolean',
+            'notify_on_publish' => 'boolean',
         ];
     }
 

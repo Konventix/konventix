@@ -62,9 +62,14 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, $arguments);
     }
 
-    public function handle(ContentEntry $entry, ?CarbonInterface $at = null): ContentEntry
+    /**
+     * `$notify` false publishes silently: no in-app notification and no mail
+     * wave for an announcement (news never notifies anyway). Stored on the
+     * entry, so a scheduled publication keeps the choice until it goes live.
+     */
+    public function handle(ContentEntry $entry, ?CarbonInterface $at = null, bool $notify = true): ContentEntry
     {
-        return DB::transaction(function () use ($entry, $at): ContentEntry {
+        return DB::transaction(function () use ($entry, $at, $notify): ContentEntry {
             if ($entry->state === PublicationState::Published) {
                 return $entry;
             }
@@ -75,6 +80,7 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
             $entry->forceFill([
                 'state' => $isFuture ? PublicationState::Scheduled : PublicationState::Published,
                 'published_at' => $moment,
+                'notify_on_publish' => $notify,
             ])->save();
 
             if ($isFuture) {
@@ -82,7 +88,7 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
                 return $entry->refresh();
             }
 
-            $this->announce($entry);
+            $this->announce($entry, $notify);
 
             return $entry->refresh();
         });

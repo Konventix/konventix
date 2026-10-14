@@ -215,3 +215,21 @@ it('hands the editor the picked brand\'s entries and pages, defaulting to no bra
         ->get('http://admin.menuedit.test/admin/menu')
         ->assertInertia(fn (AssertableInertia $response) => $response->where('brand', null)->where('items', null)->has('brands'));
 });
+
+it('saves a menu item that opens Discord and refuses a javascript: one', function (): void {
+    [, $admin, $brand] = brandMenuOperator('admin.menuapp.test');
+
+    $this->actingAs($admin)
+        ->put('http://admin.menuapp.test/admin/menu', [
+            'brandId' => $brand->getKey(),
+            'items' => [['key' => 'd', 'kind' => 'url', 'label' => 'Discord', 'url' => 'discord://discord.com/channels/1']],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($admin)
+        ->put('http://admin.menuapp.test/admin/menu', [
+            'brandId' => $brand->getKey(),
+            'items' => [['key' => 'j', 'kind' => 'url', 'label' => 'Bad', 'url' => 'javascript:alert(1)']],
+        ])
+        ->assertSessionHasErrors(['items.0.url']);
+});

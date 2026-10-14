@@ -414,5 +414,10 @@
     "Reports filed": "Abgegebene Meldungen",
     "Theme choice on the same brand": "Theme-Wahl auf derselben Brand",
     "Theme choices": "Theme-Wahl",
-    "This code is not valid.": "Dieser Code ist ungültig."
+    "This code is not valid.": "Dieser Code ist ungültig.",
+    "Links that open a program": "Links, die ein Programm öffnen",
+    "These links open a program on the visitor's computer instead of a web page: :links. Save them only if you trust where they lead.": "Diese Links öffnen statt einer Webseite ein Programm auf dem Rechner der Besucher: :links. Speichere sie nur, wenn du dem Ziel vertraust.",
+    "Save anyway": "Trotzdem speichern",
+    "This link opens a program on the visitor's computer (:scheme), not a web page.": "Dieser Link öffnet ein Programm auf dem Rechner der Besucher (:scheme), keine Webseite.",
+    "Use a path starting with /, an http(s) or mailto: link, or a ts3server://, teamspeak://, discord://, steam:// or mumble:// link.": "Verwende einen Pfad, der mit / beginnt, einen http(s)- oder mailto:-Link oder einen ts3server://-, teamspeak://-, discord://-, steam://- oder mumble://-Link."
 }
