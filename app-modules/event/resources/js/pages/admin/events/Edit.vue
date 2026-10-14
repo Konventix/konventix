@@ -318,7 +318,7 @@ function promoteVenue(venueId: string): void {
                             >
                                 {{
                                     $t(
-                                        'The zone the two clocks above are read in (ADR-0027) — an IANA name such as Europe/Berlin.',
+                                        'The zone the two clocks above are read in — an IANA name such as Europe/Berlin.',
                                     )
                                 }}
                             </p>

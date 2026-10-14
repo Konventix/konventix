@@ -39,7 +39,7 @@ final class StripeNotConfiguredException extends RuntimeException
     {
         return new self(
             'Stripe is not configured on this deployment: no secret key for this instance\'s own Stripe '
-            .'account is set, so nothing can be charged, refunded or reconciled (ADR-0058). '
+            .'account is set, so nothing can be charged, refunded or reconciled. '
             .'There are two places to put it, and the first one wins: enter the Secret Key and the '
             .'Webhook Signing Secret in the operator console under Settlement accounts → Stripe account, '
             .'where they are stored encrypted; or set STRIPE_SECRET — and STRIPE_WEBHOOK_SECRET beside it, '

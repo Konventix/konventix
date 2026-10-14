@@ -6,6 +6,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Event\Models\Event;
+use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
@@ -65,6 +66,35 @@ function publicAttendeesRegistrant(Brand $brand, string $username, bool $listed 
     ));
 
     return $userId;
+}
+
+/**
+ * Community's read model for a registrant who has made the profile `public`:
+ * a link is printed only for a profile the viewer may open.
+ */
+function publicAttendeesMakeProfilePublic(string $userId, string $brandId, string $username): void
+{
+    event(new UserProfileUpdated(
+        userId: $userId,
+        email: $username.'@example.test',
+        displayName: 'Ada '.$username,
+        username: $username,
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: 'public',
+        listedInAttendees: true,
+        locale: 'en',
+        updatedAt: now()->toIso8601String(),
+    ));
+    event(new BrandMembershipProfileUpdated(
+        userId: $userId,
+        brandId: $brandId,
+        avatarUrl: null,
+        bannerUrl: null,
+        firstSeenAt: now()->subDay()->toIso8601String(),
+        updatedAt: now()->toIso8601String(),
+    ));
 }
 
 /**
@@ -300,13 +330,21 @@ it('shows a guest the count but not the names of a members-only list', function 
 it('links a name to the community profile only where Community is active', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    $registrantId = publicAttendeesRegistrant($brand, 'ada');
+    Registration::factory()->forType($type)->forRegistrant($registrantId)->confirmed()->create();
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBeNull());
 
     $this->activateModule('community', $brand);
     app()->forgetScopedInstances();
+
+    // Community is on, but the profile is `internal` and the viewer a guest:
+    // `/u/ada` would 404, so no link.
+    $this->get('/events/'.$event->slug)
+        ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBeNull());
+
+    publicAttendeesMakeProfilePublic($registrantId, (string) $brand->getKey(), 'ada');
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBe('/u/ada'));

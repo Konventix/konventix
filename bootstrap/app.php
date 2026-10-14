@@ -10,6 +10,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordHttpMetrics;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyHealthSecret;
+use App\Observability\CorrelationId;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -261,6 +262,48 @@ return Application::configure(basePath: dirname(__DIR__))
             return Inertia::render('admin/Forbidden', ['reason' => $reason])
                 ->toResponse($request)
                 ->setStatusCode(403);
+        });
+
+        // An error answered to an Inertia visit is shown by Inertia as the
+        // plain HTML page inside a modal on top of the page the person came
+        // from — a dead end with no way to read it (a profile link the viewer
+        // may not open answers 404 on purpose, ADR-0051 §7). The standard
+        // Inertia pattern: answer those visits with an error *page*. Plain
+        // requests keep the HTML views (`errors::*`), JSON/API requests keep
+        // their problem responses (they never carry `X-Inertia`), and a
+        // debug-mode 500/503 keeps the framework's trace page in local and
+        // testing. 419 stays a page too — there is no flash channel to bounce
+        // back to — and its text says what to do.
+        $exceptions->respond(function (SymfonyResponse $response, Throwable $e, Request $request): SymfonyResponse {
+            $status = $response->getStatusCode();
+
+            if (! $request->header('X-Inertia') || ! in_array($status, [403, 404, 419, 500, 503], true)) {
+                return $response;
+            }
+
+            if (config('app.debug') && in_array($status, [500, 503], true)) {
+                return $response;
+            }
+
+            $title = match ($status) {
+                403 => __('Forbidden'),
+                404 => __('Not Found'),
+                419 => __('Page Expired'),
+                503 => __('Service Unavailable'),
+                default => __('Server Error'),
+            };
+            // The same text the HTML views print: a 403 says its own message
+            // when it has one.
+            $message = $status === 403 && $e->getMessage() !== ''
+                ? __($e->getMessage())
+                : $title;
+
+            return Inertia::render('errors/Error', [
+                'status' => $status,
+                'title' => $title,
+                'message' => $message,
+                'correlationId' => CorrelationId::current(),
+            ])->toResponse($request)->setStatusCode($status);
         });
 
         // A failed validation flashes the request body into the session as

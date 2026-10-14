@@ -86,7 +86,7 @@ final class AddBillingAddressToOrder implements AuthorizesRows, AuthorizingActio
 
             if (Invoice::withoutBrandScope()->where('order_id', $locked->id)->exists()) {
                 throw ValidationException::withMessages([
-                    'billing' => __('An invoice has already been issued for this order; the billing party is frozen (ADR-0031). Correcting it now needs a credit note and a re-issued invoice.'),
+                    'billing' => __('An invoice has already been issued for this order; the billing party is frozen. Correcting it now needs a credit note and a re-issued invoice.'),
                 ]);
             }
 

@@ -45,6 +45,7 @@ use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Presence\RoomPresence;
+use Konventix\Community\Profiles\CommunityProfileLinks;
 use Konventix\Community\Queries\OwnMembershipQuery;
 use Konventix\Community\Rooms\AnnounceRoomStateChanges;
 use Konventix\Community\Rooms\EventRoomSubject;
@@ -83,6 +84,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Users\ProfileLinks;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
@@ -175,6 +177,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
     {
         $this->app->scoped(ConnectionState::class);
         $this->app->scoped(RoomActivity::class, RoomActivityReader::class);
+        $this->app->bind(ProfileLinks::class, CommunityProfileLinks::class);
     }
 
     /**

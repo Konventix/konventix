@@ -361,7 +361,7 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
         string $settlementMethod,
     ): Order {
         throw new LogicException(
-            'Stripe settlement is webhook-driven (ADR-0039); nothing may mark a Stripe order paid by hand through this adapter.',
+            'Stripe settlement is webhook-driven; nothing may mark a Stripe order paid by hand through this adapter.',
         );
     }
 

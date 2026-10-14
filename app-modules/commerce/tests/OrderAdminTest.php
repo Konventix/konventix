@@ -878,7 +878,7 @@ it('422s a refund the check-in guard blocks, naming the reason and leaving the o
             'reasonCode' => 'customer-request',
         ])
         ->assertStatus(422)
-        ->assertInvalid(['order' => 'ADR-0037']);
+        ->assertInvalid(['order' => 'checked-in admission']);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and(CreditNote::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0);

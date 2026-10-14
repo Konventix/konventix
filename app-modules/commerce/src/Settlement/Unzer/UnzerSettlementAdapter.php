@@ -140,7 +140,7 @@ final class UnzerSettlementAdapter implements ProvidesHostedCheckout, Settlement
         string $settlementMethod,
     ): Order {
         throw new LogicException(
-            'Unzer settlement is webhook-driven (ADR-0039); nothing may mark an Unzer order paid by hand through this adapter.',
+            'Unzer settlement is webhook-driven; nothing may mark an Unzer order paid by hand through this adapter.',
         );
     }
 

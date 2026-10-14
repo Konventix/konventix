@@ -31,7 +31,7 @@ final class RefundBlockedByCheckInException extends RuntimeException
     public static function forUnitsOfRegistration(string $registrationId, int $units, int $unused): self
     {
         return new self(sprintf(
-            'Registration [%s] has %d unused admission(s), so %d unit(s) cannot be refunded (ADR-0037). '
+            'Registration [%s] has %d unused admission(s), so %d unit(s) cannot be refunded. '
             .'Check the attendees back out, or reduce by the smaller number.',
             $registrationId,
             $unused,
@@ -43,7 +43,7 @@ final class RefundBlockedByCheckInException extends RuntimeException
     {
         return new self(sprintf(
             'Registration [%s] has at least one checked-in admission, so its order cannot be '
-            .'refunded (ADR-0037). Cancelling the registration is still possible; returning the '
+            .'refunded. Cancelling the registration is still possible; returning the '
             .'money is a deliberate act that needs a different decision.',
             $registrationId,
         ));

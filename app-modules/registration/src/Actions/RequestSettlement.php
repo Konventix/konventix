@@ -111,7 +111,7 @@ final class RequestSettlement
 
         if ($price === null) {
             throw new RuntimeException(sprintf(
-                'RegistrationType [%s] declares settlement [%s] but carries no price declaration (ADR-0017) — '
+                'RegistrationType [%s] declares settlement [%s] but carries no price declaration — '
                 .'a priced settlement without a price is a misconfigured type.',
                 $registrationType->id,
                 $registrationType->settlement->value,

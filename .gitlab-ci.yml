@@ -678,13 +678,55 @@ gitlab-advanced-sast:
     # the other jobs sharing the host.
     SAST_SCANNER_ALLOWED_CLI_OPTS: "--multi-core 6"
     MAX_UNVERIFIED_CORES: "6"
-    # Incremental scanning: the analyzer keeps its taint signatures in
-    # `ts-cache.sqlite.gz` (the template already lists it as an artifact) and
-    # looks back through previous commits for a successful pipeline that
-    # carries one, reusing the signatures of unchanged files. Consecutive
-    # pushes to main are usually close together, so this is what keeps a
-    # typical run well under the cold-cache number above.
-    GITLAB_ADV_SAST_INCR_SCAN: "true"
+    # Incremental scanning is OFF. It reused `ts-cache.sqlite.gz` from the
+    # last successful run — which since 2026-10-11 was the same stale one,
+    # because the incremental runs themselves failed and left none — and
+    # every one of them ended in script_failure after 40 min to 2.5 h. The
+    # same job with this set to false (pipeline 2877, job 21499) and a local
+    # run of the same image both finished cleanly in about 27 / 17 minutes.
+    # A full scan once per release commit on main is cheap enough.
+    GITLAB_ADV_SAST_INCR_SCAN: "false"
+    # Pinned, not the template's floating `2`: the runners pull
+    # `if-not-present`, so `2` stayed whatever image a runner first cached
+    # (v2.55.0 in October 2026) and never moved. That analyzer could not parse
+    # PHP's `readonly` and typed class constants — thousands of
+    # PartialParsing errors per run, files only half analysed. Bump this the
+    # way any dependency is bumped (registry.gitlab.com/security-products/
+    # gitlab-advanced-sast tags).
+    SAST_ANALYZER_IMAGE_TAG: "2.63.0"
+  # The analyzer's output goes to an artifact, the job log only shows a
+  # filtered tail. Its PartialParsing errors (the PHP parser still rejects
+  # `readonly` and typed class constants in 2.63.0) are single JSON lines of
+  # hundreds of kilobytes: they filled the runner's 4 MB log limit, so every
+  # failure since 2026-10-11 ended in "no more output will be collected" and
+  # the real reason was never recorded — even a `tail` of them overflowed.
+  # The readable log drops them; the full one is kept gzipped. A local run of
+  # the same image and commit finished cleanly (exit 0, 28 findings,
+  # 2026-10-14), so a CI failure is CI-specific. Same exit code as before.
+  script:
+    - |
+      rc=0
+      /analyzer run > gitlab-advanced-sast.full.log 2>&1 || rc=$?
+      echo "PartialParsing lines: $(grep -c PartialParsing gitlab-advanced-sast.full.log || true)"
+      grep -v PartialParsing gitlab-advanced-sast.full.log | cut -c1-2000 > gitlab-advanced-sast.log || true
+      gzip -9 gitlab-advanced-sast.full.log
+      tail -n 80 gitlab-advanced-sast.log
+      echo "analyzer exit code: $rc"
+      exit "$rc"
+  # The template's artifacts plus the log, kept on failure too: a failed run
+  # used to leave no `ts-cache.sqlite.gz`, so every next run reused the last
+  # successful cache (2026-10-11), found it stale and scanned everything again.
+  artifacts:
+    when: always
+    access: developer
+    reports:
+      sast: gl-sast-report.json
+    paths:
+      - gl-sast-report.json
+      - ts-cache.sqlite.gz
+      - gitlab-advanced-sast.log
+      - gitlab-advanced-sast.full.log.gz
+    expire_in: 3 days
 
 semgrep-sast:
   stage: scan

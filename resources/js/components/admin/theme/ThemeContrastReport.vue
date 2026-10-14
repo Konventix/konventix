@@ -37,7 +37,7 @@ const rows = computed(() =>
         <div
             class="text-xs font-semibold tracking-wide text-text-muted uppercase"
         >
-            {{ $t('Contrast (BFSG, ADR-0008)') }}
+            {{ $t('Contrast (BFSG)') }}
         </div>
         <ul class="space-y-1.5">
             <li

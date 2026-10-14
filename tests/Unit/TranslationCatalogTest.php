@@ -321,3 +321,22 @@ it('never ships an english value as a german line', function (): void {
 
     expect($untranslated)->toBe([]);
 });
+
+// An ADR number is an internal architecture record, not something a person
+// using the product can look up. Comments, docblocks and test names may cite
+// one; a catalog key or line is text somebody reads.
+it('never names an ADR in a translation key or line', function (): void {
+    $offenders = [];
+
+    foreach (['de', 'en'] as $locale) {
+        foreach (catalogTestCatalogs($locale) as $path => $catalog) {
+            foreach ($catalog as $key => $value) {
+                if (preg_match('/\bADR-?\d+/i', (string) $key) === 1 || preg_match('/\bADR-?\d+/i', (string) $value) === 1) {
+                    $offenders[] = "{$path}: {$key}";
+                }
+            }
+        }
+    }
+
+    expect($offenders)->toBe([]);
+});

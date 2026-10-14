@@ -17,7 +17,7 @@ final class BrandAlreadyHasLiveProviderException extends RuntimeException
     {
         return new self(sprintf(
             'Brand [%s] already settles through [%s]; disconnect it before connecting another %s account. '
-            .'One live account per provider (ADR-0046) — the single-answer rule of slice 7 is reversed on purpose.',
+            .'One live account per provider is allowed.',
             $brandId,
             $provider,
             $provider,

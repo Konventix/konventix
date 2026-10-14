@@ -18,6 +18,7 @@ use Konventix\Platform\Enums\CommentState;
 use Konventix\Platform\Enums\InteractionKind;
 use Konventix\Platform\Models\InteractionComment;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Users\OpenableProfiles;
 use Konventix\Platform\Users\UserDirectory;
 use UnexpectedValueException;
 
@@ -228,8 +229,9 @@ final class InteractionsReader
             ->all();
         $profiles = app(ModuleGate::class)->isActiveForBrand('community', $subject->brandId);
         $ownerId = $subject->ownerId();
+        $openable = OpenableProfiles::among(array_keys($handles), $viewer, $profiles);
 
-        return array_values($comments->map(function (InteractionComment $comment) use ($viewerId, $handles, $liked, $profiles, $ownerId): CommentData {
+        return array_values($comments->map(function (InteractionComment $comment) use ($viewerId, $handles, $liked, $openable, $ownerId): CommentData {
             $shown = $comment->state === CommentState::Visible || ($comment->state === CommentState::Pending && $comment->author_user_id === $viewerId);
             $handle = $shown && $comment->author_user_id !== null ? ($handles[$comment->author_user_id] ?? null) : null;
             $isMine = $viewerId !== null && $comment->author_user_id === $viewerId;
@@ -240,8 +242,8 @@ final class InteractionsReader
                 body: $shown ? $comment->body : null,
                 state: $comment->state,
                 authorHandle: $handle,
-                // Content's precedent (PublicCommentData): `/u/{handle}` exists only where Community is on.
-                authorProfileUrl: $handle !== null && $profiles ? url('/u/'.$handle) : null,
+                // `/u/{handle}` exists only where Community is on and only for a profile this viewer may open.
+                authorProfileUrl: $handle !== null && isset($openable[(string) $comment->author_user_id]) ? url('/u/'.$handle) : null,
                 authorDeleted: $shown && $comment->author_user_id === null,
                 postedAt: $comment->created_at?->toIso8601String() ?? now()->toIso8601String(),
                 isMine: $isMine,

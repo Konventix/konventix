@@ -7,6 +7,7 @@ namespace Konventix\Registration\Attendees;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Users\OpenableProfiles;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
@@ -83,6 +84,24 @@ final class PublicAttendees
     public static function profileLinksActive(): bool
     {
         return app(ModuleGate::class)->isActive('community');
+    }
+
+    /**
+     * Which of these registrants' profile pages the current viewer may open
+     * (a link that would 404 is not printed): one batch for the list.
+     *
+     * @param  iterable<Registrant>  $registrants
+     * @return array<string, true>
+     */
+    public static function openableAmong(iterable $registrants): array
+    {
+        $ids = [];
+
+        foreach ($registrants as $registrant) {
+            $ids[] = (string) $registrant->getKey();
+        }
+
+        return OpenableProfiles::among($ids, auth()->user(), self::profileLinksActive());
     }
 
     /**

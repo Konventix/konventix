@@ -43,14 +43,14 @@ final class AttendeesController
             return redirect()->guest(route('login'));
         }
 
-        $linkable = PublicAttendees::profileLinksActive();
+        $attendees = PublicAttendees::named($summary->event_id)
+            ->paginate(PublicAttendees::PAGE_SIZE)
+            ->withQueryString();
+        $openable = PublicAttendees::openableAmong($attendees->getCollection());
 
         return Inertia::render('event/Attendees', [
             'listing' => EventAttendeesData::ofSummary($summary, viewerSignedIn: $signedIn, names: 0),
-            'attendees' => PublicAttendees::named($summary->event_id)
-                ->paginate(PublicAttendees::PAGE_SIZE)
-                ->withQueryString()
-                ->through(fn (Registrant $registrant): array => AttendeeData::ofRegistrant($registrant, $linkable)->toArray()),
+            'attendees' => $attendees->through(fn (Registrant $registrant): array => AttendeeData::ofRegistrant($registrant, isset($openable[(string) $registrant->getKey()]))->toArray()),
         ]);
     }
 }

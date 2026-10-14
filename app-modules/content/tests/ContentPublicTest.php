@@ -8,6 +8,7 @@ use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
@@ -131,6 +132,31 @@ it('bylines with the handle from the author read model, never the name or an acc
             ->missing('entries.data.0.authorName'));
 });
 
+function contentPublicProjectProfile(string $userId, string $brandId, string $username, string $visibility): void
+{
+    event(new UserProfileUpdated(
+        userId: $userId,
+        email: $username.'@example.test',
+        displayName: 'Ada Editor',
+        username: $username,
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: $visibility,
+        listedInAttendees: false,
+        locale: 'de',
+        updatedAt: now()->toIso8601String(),
+    ));
+    event(new BrandMembershipProfileUpdated(
+        userId: $userId,
+        brandId: $brandId,
+        avatarUrl: null,
+        bannerUrl: null,
+        firstSeenAt: now()->subDay()->toIso8601String(),
+        updatedAt: now()->toIso8601String(),
+    ));
+}
+
 it('links the byline to the profile only while Community is active for the brand', function (): void {
     // The URL is the server's call (ADR-0065 point 2): `/u/{username}` on
     // this host, and only when the module gate would let the page answer.
@@ -148,6 +174,8 @@ it('links the byline to the profile only while Community is active for the brand
         locale: 'de',
         registeredAt: now()->toIso8601String(),
     ));
+
+    contentPublicProjectProfile($user->id, (string) $brand->getKey(), 'ada-editor', 'public');
 
     $entry = ContentEntry::factory()->published()->withComments()->create([
         'slug' => 'bylined',
@@ -266,4 +294,52 @@ it('offers the news listing from the brand topbar', function (): void {
             expect($entry)->not->toBeNull()
                 ->and($entry['url'])->toBe('/news');
         });
+});
+
+it('prints no profile link a viewer could not open, and links it for a fellow member', function (): void {
+    // `/u/{username}` answers 404 on purpose for every denial (ADR-0051 §7), so
+    // a link the viewer cannot follow must not be printed at all (Inertia would
+    // show that 404 in a modal).
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $author = User::factory()->create(['username' => 'ada-private']);
+    event(new UserRegistered(
+        userId: $author->id,
+        brandId: (string) $brand->getKey(),
+        email: $author->email,
+        displayName: 'Ada Private',
+        username: 'ada-private',
+        locale: 'de',
+        registeredAt: now()->toIso8601String(),
+    ));
+    contentPublicProjectProfile($author->id, (string) $brand->getKey(), 'ada-private', 'internal');
+
+    $entry = ContentEntry::factory()->published()->withComments()->create([
+        'slug' => 'private-byline',
+        'author_user_id' => $author->id,
+    ]);
+    app(PostComment::class)->handle(app(Subjects::class)->resolve('content', 'entry', $entry->id, null), $author, 'Mine.');
+
+    $this->get('/news/private-byline')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('entry.authorUsername', 'ada-private')
+            ->where('entry.authorProfileUrl', null)
+            ->where('comments.comments.0.authorProfileUrl', null));
+
+    $viewer = User::factory()->create();
+    event(new BrandMembershipProfileUpdated(
+        userId: $viewer->id,
+        brandId: (string) $brand->getKey(),
+        avatarUrl: null,
+        bannerUrl: null,
+        firstSeenAt: now()->subDay()->toIso8601String(),
+        updatedAt: now()->toIso8601String(),
+    ));
+
+    $this->actingAs($viewer)->get('/news/private-byline')
+        ->assertInertia(fn ($page) => $page
+            ->where('entry.authorProfileUrl', '/u/ada-private')
+            ->where('comments.comments.0.authorProfileUrl', url('/u/ada-private')));
 });

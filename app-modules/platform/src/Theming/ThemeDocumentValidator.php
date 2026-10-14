@@ -101,8 +101,8 @@ final class ThemeDocumentValidator
                 throw ValidationException::withMessages([
                     $field => __(
                         $scheme === 'dark'
-                            ? "In dark mode, ':text' on ':surface' has a contrast ratio of :ratio:1, below the :minimum:1 BFSG minimum (ADR-0008)."
-                            : "In light mode, ':text' on ':surface' has a contrast ratio of :ratio:1, below the :minimum:1 BFSG minimum (ADR-0008).",
+                            ? "In dark mode, ':text' on ':surface' has a contrast ratio of :ratio:1, below the :minimum:1 BFSG minimum."
+                            : "In light mode, ':text' on ':surface' has a contrast ratio of :ratio:1, below the :minimum:1 BFSG minimum.",
                         [
                             'text' => $pair['text'],
                             'surface' => $pair['surface'],
