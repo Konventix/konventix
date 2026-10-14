@@ -31,9 +31,11 @@ final class UpdateEventDetails
     {
         return DB::transaction(function () use ($event, $data): Event {
             $this->guardSlugs($event->brand_id, $data->slug, $data->legacySlug, $event->id);
-            $this->guardOwnedBanner($event->brand_id, $data->bannerMediaId);
+            $this->guardOwnedMedia($event->brand_id, $data->bannerMediaId, 'bannerMediaId');
+            $this->guardOwnedMedia($event->brand_id, $data->ticketImageMediaId, 'ticketImageMediaId');
 
             $previousBanner = $event->banner_media_id;
+            $previousTicketImage = $event->ticket_image_media_id;
 
             $rescheduled = $event->starts_at->format('Y-m-d H:i:s') !== $data->startsAt
                 || $event->ends_at->format('Y-m-d H:i:s') !== $data->endsAt
@@ -48,6 +50,7 @@ final class UpdateEventDetails
                 'legacy_slug' => $data->legacySlug,
                 'description' => $data->description,
                 'banner_media_id' => $data->bannerMediaId,
+                'ticket_image_media_id' => $data->ticketImageMediaId,
                 'starts_at' => $data->startsAt,
                 'ends_at' => $data->endsAt,
                 'timezone' => $data->timezone,
@@ -57,7 +60,8 @@ final class UpdateEventDetails
                 'predecessor_event_id' => $data->predecessorEventId,
             ])->save();
 
-            $this->syncBannerUsage($event, $previousBanner, $event->banner_media_id);
+            $this->syncMediaUsage($event, 'event', $previousBanner, $event->banner_media_id);
+            $this->syncMediaUsage($event, 'event_ticket_image', $previousTicketImage, $event->ticket_image_media_id);
 
             event(new EventDetailsUpdated(
                 eventId: $event->id,
@@ -66,6 +70,7 @@ final class UpdateEventDetails
                 name: $event->name,
                 visibility: $event->visibility->value,
                 bannerMediaId: $event->banner_media_id,
+                ticketImageMediaId: $event->ticket_image_media_id,
             ));
 
             if ($rescheduled) {
@@ -107,18 +112,18 @@ final class UpdateEventDetails
      * still in use (ADR-0035) — the same bookkeeping `UpdateBrand` keeps for
      * the brand's marks. Recorded under this module's own name.
      */
-    private function syncBannerUsage(Event $event, ?string $before, ?string $after): void
+    private function syncMediaUsage(Event $event, string $usage, ?string $before, ?string $after): void
     {
         if ($before === $after) {
             return;
         }
 
         if ($before !== null) {
-            $this->media->releaseUsage($before, 'event', 'event', $event->id);
+            $this->media->releaseUsage($before, 'event', $usage, $event->id);
         }
 
         if ($after !== null) {
-            $this->media->recordUsage($after, 'event', 'event', $event->id);
+            $this->media->recordUsage($after, 'event', $usage, $event->id);
         }
     }
 
@@ -127,11 +132,11 @@ final class UpdateEventDetails
      * library ignores brand scope on read — and vanish the day that brand
      * is deleted (`UpdateBrand::guardOwnedMedia()` says the same).
      */
-    private function guardOwnedBanner(string $brandId, ?string $mediaId): void
+    private function guardOwnedMedia(string $brandId, ?string $mediaId, string $field): void
     {
         if ($mediaId !== null && ! $this->media->belongsToBrand($mediaId, $brandId)) {
             throw ValidationException::withMessages([
-                'bannerMediaId' => __('That file belongs to a different brand.'),
+                $field => __('That file belongs to a different brand.'),
             ]);
         }
     }

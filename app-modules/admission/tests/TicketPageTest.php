@@ -160,3 +160,35 @@ it('gives a holder who did not buy only their own ticket, and the buyer the whol
     expect($bundle->headers->get('Content-Type'))->toBe('application/pdf')
         ->and(preg_match_all('/\/Type\s*\/Page(?!s)/', $bytes))->toBe(2);
 });
+
+it('shows the ticket image on the page when the event has one, the banner otherwise', function (): void {
+    $brand = $this->withBrand();
+    ticketSigningKey($brand);
+    $eventId = (string) Str::ulid();
+    $banner = MediaItem::factory()->create(['brand_id' => $brand->id]);
+    $ticketImage = MediaItem::factory()->create(['brand_id' => $brand->id, 'alt_text' => 'The ticket art']);
+    $summary = ticketEventSummary($brand, $eventId, ['banner_media_id' => $banner->id, 'ticket_image_media_id' => $ticketImage->id]);
+    $holder = User::factory()->create();
+    Person::query()->updateOrCreate(['id' => $holder->id], ['display_name' => 'Erika Musterfrau', 'username' => 'erika', 'email' => $holder->email]);
+    $admission = Admission::factory()->create([
+        'event_id' => $eventId,
+        'holder_user_id' => $holder->id,
+        'state' => AdmissionState::Assigned,
+        'role' => 'visitor',
+    ]);
+
+    $this->actingAs($holder)
+        ->get('/my/tickets/'.$admission->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bannerUrl', fn (?string $url): bool => is_string($url) && str_contains($url, $ticketImage->path))
+            ->where('bannerAlt', 'The ticket art'));
+
+    $summary->forceFill(['ticket_image_media_id' => null])->save();
+
+    $this->actingAs($holder)
+        ->get('/my/tickets/'.$admission->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('bannerUrl', fn (?string $url): bool => is_string($url) && str_contains($url, $banner->path)));
+});

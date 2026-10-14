@@ -44,7 +44,7 @@ final class ProjectEventSummary
             timezone: $event->timezone,
         );
 
-        $this->projectBanner($event->eventId, $event->brandId, $event->bannerMediaId);
+        $this->projectBanner($event->eventId, $event->brandId, $event->bannerMediaId, $event->ticketImageMediaId);
     }
 
     /**
@@ -60,20 +60,22 @@ final class ProjectEventSummary
             slug: $event->slug,
         );
 
-        $this->projectBanner($event->eventId, $event->brandId, $event->bannerMediaId);
+        $this->projectBanner($event->eventId, $event->brandId, $event->bannerMediaId, $event->ticketImageMediaId);
     }
 
     /**
      * Outside `project()` on purpose: its `array_filter` treats null as
      * "not carried", but for the banner (#292) null is a fact — the picture
-     * was removed — and both events always carry the current value.
+     * was removed — and both events always carry the current value. The
+     * ticket image rides along; stored events from before it existed
+     * deserialize with it null, which is the right replay.
      */
-    private function projectBanner(string $eventId, string $brandId, ?string $bannerMediaId): void
+    private function projectBanner(string $eventId, string $brandId, ?string $bannerMediaId, ?string $ticketImageMediaId): void
     {
         EventSummary::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
-            ->update(['banner_media_id' => $bannerMediaId]);
+            ->update(['banner_media_id' => $bannerMediaId, 'ticket_image_media_id' => $ticketImageMediaId]);
     }
 
     /**

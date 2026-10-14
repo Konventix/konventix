@@ -40,6 +40,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $venue_label
  * @property string|null $venue_id
  * @property string|null $banner_media_id
+ * @property string|null $ticket_image_media_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -50,7 +51,7 @@ class EventSummary extends Model
 
     protected $table = 'admission_event_summaries';
 
-    protected $fillable = ['event_id', 'name', 'slug', 'starts_at', 'ends_at', 'timezone', 'venue_label', 'venue_id', 'banner_media_id'];
+    protected $fillable = ['event_id', 'name', 'slug', 'starts_at', 'ends_at', 'timezone', 'venue_label', 'venue_id', 'banner_media_id', 'ticket_image_media_id'];
 
     /**
      * @return array<string, string>
@@ -61,5 +62,15 @@ class EventSummary extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The picture a ticket shows for this event: the dedicated ticket image,
+     * else the banner. The one place the fallback lives — the ticket page,
+     * the PDF and the claim-link mail all ask here.
+     */
+    public function ticketImageOrBannerMediaId(): ?string
+    {
+        return $this->ticket_image_media_id ?? $this->banner_media_id;
     }
 }

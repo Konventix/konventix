@@ -253,3 +253,33 @@ it('keeps the primary venue label when a secondary VenueAssigned is replayed aft
     expect($summary->venue_label)->toBe('Congress Centrum, Hamburg')
         ->and($summary->venue_id)->toBe($primaryId);
 });
+
+it('projects the ticket image alongside the banner, and clears it again', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $banner = (string) Str::ulid();
+    $ticketImage = (string) Str::ulid();
+
+    event(new EventCreated(
+        eventId: $eventId,
+        brandId: $brand->id,
+        slug: 'sxlan-2026',
+        name: 'SXLan 2026',
+        startsAt: '2027-06-15 10:00:00',
+        endsAt: '2027-06-17 18:00:00',
+        timezone: 'Europe/Berlin',
+        predecessorEventId: null,
+        bannerMediaId: $banner,
+        ticketImageMediaId: $ticketImage,
+    ));
+
+    $summary = EventSummary::where('event_id', $eventId)->firstOrFail();
+    expect($summary->ticket_image_media_id)->toBe($ticketImage)
+        ->and($summary->ticketImageOrBannerMediaId())->toBe($ticketImage);
+
+    event(new EventDetailsUpdated(eventId: $eventId, brandId: $brand->id, slug: 'sxlan-2026', name: 'SXLan 2026', bannerMediaId: $banner));
+
+    $summary = $summary->fresh();
+    expect($summary->ticket_image_media_id)->toBeNull()
+        ->and($summary->ticketImageOrBannerMediaId())->toBe($banner);
+});

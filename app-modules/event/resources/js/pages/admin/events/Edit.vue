@@ -55,6 +55,7 @@ type Props = {
         attendeeListVisibility: string;
         predecessorEventId: string | null;
         bannerMediaId: string | null;
+        ticketImageMediaId: string | null;
         brandId: string;
     };
     /**
@@ -84,6 +85,7 @@ const form = useForm({
     attendeeListVisibility: props.event.attendeeListVisibility,
     predecessorEventId: props.event.predecessorEventId,
     bannerMediaId: props.event.bannerMediaId,
+    ticketImageMediaId: props.event.ticketImageMediaId,
     days: [...props.days],
 });
 
@@ -260,6 +262,23 @@ function promoteVenue(venueId: string): void {
                             }}
                         </p>
                         <InputError :message="form.errors.bannerMediaId" />
+                    </div>
+                    <div class="grid gap-2">
+                        <MediaPicker
+                            v-model="form.ticketImageMediaId"
+                            :label="$t('Ticket image')"
+                            :media="props.media"
+                            :brand-id="props.event.brandId"
+                            :can-upload="canManageMedia"
+                        />
+                        <p class="text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'Shown on tickets and in the ticket PDF instead of the banner. Leave empty to use the banner.',
+                                )
+                            }}
+                        </p>
+                        <InputError :message="form.errors.ticketImageMediaId" />
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <DateField

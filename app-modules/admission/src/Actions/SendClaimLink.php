@@ -55,7 +55,8 @@ final class SendClaimLink
             ->where('event_id', $admission->event_id)
             ->first();
 
-        $banner = $event?->banner_media_id === null ? null : $this->media->referenceFor($event->banner_media_id);
+        $bannerMediaId = $event?->ticketImageOrBannerMediaId();
+        $banner = $bannerMediaId === null ? null : $this->media->referenceFor($bannerMediaId);
 
         try {
             $this->sendMessage->handle(new SendMessageRequest(

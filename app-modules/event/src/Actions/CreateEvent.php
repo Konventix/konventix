@@ -40,7 +40,8 @@ final class CreateEvent
     {
         return DB::transaction(function () use ($brandId, $data, $days): Event {
             $this->guardSlugs($brandId, $data->slug, $data->legacySlug);
-            $this->guardOwnedBanner($brandId, $data->bannerMediaId);
+            $this->guardOwnedMedia($brandId, $data->bannerMediaId, 'bannerMediaId');
+            $this->guardOwnedMedia($brandId, $data->ticketImageMediaId, 'ticketImageMediaId');
 
             $event = new Event([
                 'name' => $data->name,
@@ -48,6 +49,7 @@ final class CreateEvent
                 'legacy_slug' => $data->legacySlug,
                 'description' => $data->description,
                 'banner_media_id' => $data->bannerMediaId,
+                'ticket_image_media_id' => $data->ticketImageMediaId,
                 'starts_at' => $data->startsAt,
                 'ends_at' => $data->endsAt,
                 'timezone' => $data->timezone,
@@ -64,6 +66,10 @@ final class CreateEvent
                 $this->media->recordUsage($event->banner_media_id, 'event', 'event', $event->id);
             }
 
+            if ($event->ticket_image_media_id !== null) {
+                $this->media->recordUsage($event->ticket_image_media_id, 'event', 'event_ticket_image', $event->id);
+            }
+
             event(new EventCreated(
                 eventId: $event->id,
                 brandId: $event->brand_id,
@@ -75,6 +81,7 @@ final class CreateEvent
                 predecessorEventId: $event->predecessor_event_id,
                 visibility: $event->visibility->value,
                 bannerMediaId: $event->banner_media_id,
+                ticketImageMediaId: $event->ticket_image_media_id,
             ));
 
             // Emitted at creation, not only on change: a consumer that hears
@@ -103,13 +110,13 @@ final class CreateEvent
     }
 
     /**
-     * Mirrors `UpdateEventDetails::guardOwnedBanner()`.
+     * Mirrors `UpdateEventDetails::guardOwnedMedia()`.
      */
-    private function guardOwnedBanner(string $brandId, ?string $mediaId): void
+    private function guardOwnedMedia(string $brandId, ?string $mediaId, string $field): void
     {
         if ($mediaId !== null && ! $this->media->belongsToBrand($mediaId, $brandId)) {
             throw ValidationException::withMessages([
-                'bannerMediaId' => __('That file belongs to a different brand.'),
+                $field => __('That file belongs to a different brand.'),
             ]);
         }
     }

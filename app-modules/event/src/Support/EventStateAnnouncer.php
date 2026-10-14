@@ -63,6 +63,7 @@ final class EventStateAnnouncer
             name: $event->name,
             visibility: $event->visibility->value,
             bannerMediaId: $event->banner_media_id,
+            ticketImageMediaId: $event->ticket_image_media_id,
         ));
 
         // Every venue, the primary last: Resources' `resource_event_venues`

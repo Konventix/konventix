@@ -37,6 +37,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $legacy_slug
  * @property string|null $description
  * @property string|null $banner_media_id
+ * @property string|null $ticket_image_media_id
  * @property Carbon $starts_at
  * @property Carbon $ends_at
  * @property string $timezone
@@ -66,6 +67,7 @@ class Event extends Model
         'legacy_slug',
         'description',
         'banner_media_id',
+        'ticket_image_media_id',
         'starts_at',
         'ends_at',
         'timezone',
