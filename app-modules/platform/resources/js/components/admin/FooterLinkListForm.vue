@@ -16,8 +16,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useConfirm } from '@/composables/useConfirm';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { newAppLinks } from '@/lib/appLinks';
 import { update as updateFooter } from '@/routes/admin/settings/footer';
 
 /**
@@ -41,6 +43,8 @@ const form = useForm<{ brandId: string | null; links: FooterLink[] }>({
 });
 
 useUnsavedChanges(() => form.isDirty);
+
+const ask = useConfirm();
 
 // A unique id per instance so the sr-only hint each list needs doesn't
 // collide when both the operator-wide and a brand's form render together.
@@ -75,7 +79,36 @@ function entryName(link: FooterLink, index: number): string {
     return link.label || trans('entry :number', { number: String(index + 1) });
 }
 
-function submit(): void {
+/**
+ * A link to TeamSpeak, Discord, Steam or Mumble opens a program on the
+ * visitor's machine, not a page; the console asks once before saving one
+ * that is new or changed (the server only checks the scheme is on the list).
+ */
+async function confirmNewAppLinks(urls: string[]): Promise<boolean> {
+    if (urls.length === 0) {
+        return true;
+    }
+
+    return ask({
+        title: trans('Links that open a program'),
+        body: trans(
+            "These links open a program on the visitor's computer instead of a web page: :links. Save them only if you trust where they lead.",
+            { links: urls.join(', ') },
+        ),
+        confirmLabel: trans('Save anyway'),
+    });
+}
+
+async function submit(): Promise<void> {
+    const added = newAppLinks(
+        form.links.map((link) => (link.kind === 'url' ? link.url : null)),
+        props.links.map((link) => link.url),
+    );
+
+    if (!(await confirmNewAppLinks(added))) {
+        return;
+    }
+
     form.put(updateFooter().url, { preserveScroll: true });
 }
 </script>

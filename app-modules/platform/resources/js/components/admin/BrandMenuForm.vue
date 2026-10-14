@@ -5,8 +5,10 @@ import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useConfirm } from '@/composables/useConfirm';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { newAppLinks } from '@/lib/appLinks';
 import { update as updateMenu } from '@/routes/admin/menu';
 import BrandMenuItemFields from './BrandMenuItemFields.vue';
 
@@ -121,7 +123,38 @@ function errorsFor(index: number): Record<string, string | undefined> {
     );
 }
 
-function submit(): void {
+const ask = useConfirm();
+
+/**
+ * A link to TeamSpeak, Discord, Steam or Mumble opens a program on the
+ * visitor's machine, not a page; the console asks once before saving one
+ * that is new or changed (the server only checks the scheme is on the list).
+ */
+async function confirmNewAppLinks(urls: string[]): Promise<boolean> {
+    if (urls.length === 0) {
+        return true;
+    }
+
+    return ask({
+        title: trans('Links that open a program'),
+        body: trans(
+            "These links open a program on the visitor's computer instead of a web page: :links. Save them only if you trust where they lead.",
+            { links: urls.join(', ') },
+        ),
+        confirmLabel: trans('Save anyway'),
+    });
+}
+
+async function submit(): Promise<void> {
+    const added = newAppLinks(
+        form.items.map((item) => (item.kind === 'url' ? item.url : null)),
+        props.items.map((item) => item.url),
+    );
+
+    if (!(await confirmNewAppLinks(added))) {
+        return;
+    }
+
     form.put(updateMenu().url, { preserveScroll: true });
 }
 </script>
