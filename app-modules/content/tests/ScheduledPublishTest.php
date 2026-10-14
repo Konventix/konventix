@@ -6,6 +6,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Konventix\Content\Actions\PublishEntry;
 use Konventix\Content\Actions\PublishScheduledEntries;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Events\AnnouncementPublished;
@@ -97,4 +98,22 @@ it('logs one info line per silent publish, with the id and no content', function
         ->once()
         ->withArgs(fn (string $message, array $context = []): bool => ($context['entry_id'] ?? null) === $stale->id
             && ! str_contains($message.json_encode($context), 'Stale secret title'));
+});
+
+it('keeps the editor\'s "do not notify" until a scheduled announcement goes live', function (): void {
+    Event::fake([ContentEntryPublished::class, AnnouncementPublished::class]);
+    $this->withBrand();
+    $silent = ContentEntry::factory()->announcement()->create();
+    $loud = ContentEntry::factory()->announcement()->create();
+
+    app(PublishEntry::class)->handle($silent, now()->addMinutes(5), notify: false);
+    app(PublishEntry::class)->handle($loud, now()->addMinutes(5));
+    expect($silent->fresh()->state)->toBe(PublicationState::Scheduled);
+    Event::assertNotDispatched(AnnouncementPublished::class);
+
+    $this->travel(6)->minutes();
+    app(PublishScheduledEntries::class)->handle();
+
+    Event::assertDispatched(AnnouncementPublished::class, 1);
+    Event::assertDispatched(AnnouncementPublished::class, fn (AnnouncementPublished $event): bool => $event->entryId === $loud->id);
 });

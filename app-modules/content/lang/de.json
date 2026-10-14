@@ -117,5 +117,6 @@
     "{1} Test mail queued for :count address.|[2,*] Test mail queued for :count addresses.": "{1} Testmail an :count Adresse eingereiht.|[2,*] Testmail an :count Adressen eingereiht.",
     "More actions for :name": "Weitere Aktionen für :name",
     "Withheld": "Nicht zugestellt (Allowlist)",
-    "Authored news and pages": "Verfasste News und Seiten"
+    "Authored news and pages": "Verfasste News und Seiten",
+    "Notify (in-app and by mail)": "Benachrichtigen (in der App und per Mail)"
 }

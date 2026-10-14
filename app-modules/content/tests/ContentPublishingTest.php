@@ -386,3 +386,29 @@ it('honours the block limit', function (): void {
 
     expect((new LatestNewsBlock)->resolve(['limit' => 2])['entries'])->toHaveCount(2);
 });
+
+it('publishes an announcement silently when the editor unticks "Notify": no in-app notice, no mail wave', function (): void {
+    Event::fake([ContentEntryPublished::class, AnnouncementPublished::class]);
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    app(PublishEntry::class)->handle($entry, null, notify: false);
+
+    expect($entry->fresh()->state)->toBe(PublicationState::Published)
+        ->and($entry->fresh()->notify_on_publish)->toBeFalse();
+    // The entry still goes live everywhere it is listed …
+    Event::assertDispatched(ContentEntryPublished::class);
+    // … but nobody is told.
+    Event::assertNotDispatched(AnnouncementPublished::class);
+});
+
+it('still notifies by default', function (): void {
+    Event::fake([ContentEntryPublished::class, AnnouncementPublished::class]);
+    $this->withBrand();
+    $entry = ContentEntry::factory()->announcement()->create();
+
+    app(PublishEntry::class)->handle($entry);
+
+    expect($entry->fresh()->notify_on_publish)->toBeTrue();
+    Event::assertDispatched(AnnouncementPublished::class, 1);
+});

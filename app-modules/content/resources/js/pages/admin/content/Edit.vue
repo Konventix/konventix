@@ -101,6 +101,8 @@ const stateClasses: Record<Konventix.Content.Enums.PublicationState, string> = {
 
 /** Empty means "now"; a future moment schedules instead of publishing. */
 const publishAt = ref('');
+// Unticked publishes an announcement silently: no in-app notice, no mail.
+const notifyOnPublish = ref(true);
 
 const publishLabel = computed<string>(() =>
     publishAt.value === '' ? trans('Publish') : trans('Schedule publication'),
@@ -118,7 +120,10 @@ function publish(): void {
         publishEntry(props.entry.id).url,
         // An instant with an offset, never the wall-clock digits: the server
         // cannot know whose clock they were typed on (#246).
-        { publishedAt: publishedAtInstant(publishAt.value) },
+        {
+            publishedAt: publishedAtInstant(publishAt.value),
+            notify: notifyOnPublish.value,
+        },
         { preserveScroll: true },
     );
 }
@@ -473,6 +478,23 @@ function sendTestMail(): void {
                                 v-model="publishAt"
                                 :label="$t('Publish at (leave empty for now)')"
                             />
+                            <div
+                                v-if="isAnnouncement"
+                                class="flex items-center gap-2"
+                            >
+                                <Checkbox
+                                    id="entry-notify-on-publish"
+                                    :model-value="notifyOnPublish"
+                                    @update:model-value="
+                                        (value: boolean | 'indeterminate') => {
+                                            notifyOnPublish = value === true;
+                                        }
+                                    "
+                                />
+                                <Label for="entry-notify-on-publish">{{
+                                    $t('Notify (in-app and by mail)')
+                                }}</Label>
+                            </div>
                             <Button @click="publish">
                                 {{ publishLabel }}
                             </Button>

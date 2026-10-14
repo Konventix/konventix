@@ -88,7 +88,7 @@ final class PublishScheduledEntries implements AuthorizesRows, AuthorizingAction
                 ]);
             }
 
-            $this->publishEntry->announce($entry, notify: ! $stale);
+            $this->publishEntry->announce($entry, notify: ! $stale && $entry->notify_on_publish);
             $promoted++;
         }
 
