@@ -14,6 +14,10 @@ import { show as showEvent } from '@/routes/event';
  * whole hero is one `<Link>` to it (the house pattern of `event/Index.vue`),
  * one tab stop named by its heading. Otherwise it stays a plain section — a
  * draft's landing page would 404.
+ *
+ * With a banner the hero is the ticket band's picture (`TicketEventBand`):
+ * the image underneath, the fixed dark scrim over it, the text on top in
+ * `on-scrim` — readable in either theme. Without one it is the plain card.
  */
 const props = defineProps<{
     found: boolean;
@@ -23,6 +27,8 @@ const props = defineProps<{
     timezone: string | null;
     venueCity: string | null;
     slug: string | null;
+    bannerUrl?: string | null;
+    bannerAlt?: string | null;
 }>();
 
 function formatWallClock(value: string | null): string | null {
@@ -51,7 +57,53 @@ const linkAttributes = computed(() =>
 <template>
     <component
         :is="slug ? Link : 'section'"
-        v-if="found"
+        v-if="found && bannerUrl"
+        v-bind="linkAttributes"
+        class="relative block min-h-64 overflow-hidden rounded-surfaces edge-surfaces border-border shadow-surfaces-flat"
+        :class="slug ? 'transition hover:border-accent' : ''"
+    >
+        <img
+            :src="bannerUrl"
+            :alt="bannerAlt ?? name ?? ''"
+            class="absolute inset-0 size-full object-cover"
+        />
+        <div
+            class="absolute inset-0 bg-gradient-to-t from-scrim/85 via-scrim/50 to-scrim/15"
+            aria-hidden="true"
+        />
+        <div
+            class="relative flex min-h-64 flex-col justify-end p-6 text-on-scrim"
+        >
+            <h2 :id="headingId" class="text-3xl font-semibold">
+                {{ name }}
+            </h2>
+            <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                    <dt class="text-xs tracking-wide uppercase opacity-80">
+                        {{ $t('When') }}
+                    </dt>
+                    <dd class="mt-1 text-sm">
+                        {{ startsLabel
+                        }}<template v-if="endsLabel">
+                            – {{ endsLabel }}</template
+                        >
+                        <span v-if="timezone" class="opacity-80">
+                            ({{ timezone }})</span
+                        >
+                    </dd>
+                </div>
+                <div v-if="venueCity">
+                    <dt class="text-xs tracking-wide uppercase opacity-80">
+                        {{ $t('Where') }}
+                    </dt>
+                    <dd class="mt-1 text-sm">{{ venueCity }}</dd>
+                </div>
+            </dl>
+        </div>
+    </component>
+    <component
+        :is="slug ? Link : 'section'"
+        v-else-if="found"
         v-bind="linkAttributes"
         class="block rounded-surfaces edge-surfaces border-border bg-surface-raised p-6 shadow-surfaces-flat"
         :class="slug ? 'transition hover:border-accent' : ''"

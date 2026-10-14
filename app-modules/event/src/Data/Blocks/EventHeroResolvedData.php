@@ -20,6 +20,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `isVisibleOnLanding()` — the hero becomes a link to the landing page then.
  * A draft's slug would 404 there (`EventLandingController`), so it stays
  * null and the hero renders as a plain section.
+ *
+ * `bannerUrl`/`bannerAlt` are the event's banner (#292), resolved through the
+ * media library like the landing page does: null when the event has none or
+ * the picture was deleted, and the hero stays a plain card then.
  */
 #[TypeScript]
 final class EventHeroResolvedData extends Data
@@ -32,6 +36,8 @@ final class EventHeroResolvedData extends Data
         public readonly ?string $timezone,
         public readonly ?string $venueCity,
         public readonly ?string $slug,
+        public readonly ?string $bannerUrl = null,
+        public readonly ?string $bannerAlt = null,
     ) {}
 
     /**
@@ -40,7 +46,10 @@ final class EventHeroResolvedData extends Data
      * a different brand. Either way this renders a graceful "not found"
      * shape instead of throwing and failing the whole page.
      */
-    public static function forEvent(?Event $event): self
+    /**
+     * @param  array{url: string, altText: string|null}|null  $banner
+     */
+    public static function forEvent(?Event $event, ?array $banner = null): self
     {
         if ($event === null) {
             return new self(
@@ -62,6 +71,8 @@ final class EventHeroResolvedData extends Data
             timezone: $event->timezone,
             venueCity: $event->primaryVenue()?->city,
             slug: $event->isVisibleOnLanding() ? $event->slug : null,
+            bannerUrl: $banner['url'] ?? null,
+            bannerAlt: $banner['altText'] ?? null,
         );
     }
 }

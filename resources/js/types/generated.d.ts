@@ -2189,6 +2189,8 @@ declare namespace Konventix {
                     readonly timezone: string | null;
                     readonly venueCity: string | null;
                     readonly slug: string | null;
+                    readonly bannerUrl: string | null;
+                    readonly bannerAlt: string | null;
                 };
             }
         }

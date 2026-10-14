@@ -13,6 +13,7 @@ use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\StaticPage;
 
 /**
@@ -158,4 +159,20 @@ it('renders event-hero and countdown blocks through the full static-page pipelin
             ->where('blocks.1.component', 'event/blocks/CountdownBlock')
             ->where('blocks.1.props.slug', $event->slug)
             ->where('blocks.1.props.targetIso', $event->startsAtInstant()->toIso8601String()));
+});
+
+it('resolves event-hero with the event banner, and none for a banner that no longer resolves', function (): void {
+    $brand = $this->withBrand();
+    $banner = MediaItem::factory()->create(['brand_id' => $brand->id, 'alt_text' => 'The hall']);
+
+    $withBanner = Event::factory()->published()->create(['banner_media_id' => $banner->id]);
+    $stale = Event::factory()->published()->create(['banner_media_id' => (string) Str::ulid()]);
+    $without = Event::factory()->published()->create();
+
+    $props = (new EventHeroBlock)->resolve(['eventId' => $withBanner->getKey()]);
+
+    expect($props['bannerUrl'])->toBeString()->toContain($banner->path)
+        ->and($props['bannerAlt'])->toBe('The hall')
+        ->and((new EventHeroBlock)->resolve(['eventId' => $stale->getKey()])['bannerUrl'])->toBeNull()
+        ->and((new EventHeroBlock)->resolve(['eventId' => $without->getKey()])['bannerUrl'])->toBeNull();
 });
