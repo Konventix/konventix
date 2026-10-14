@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Data;
 
+use Illuminate\Support\Collection;
 use Konventix\Registration\Attendees\PublicAttendees;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Registrant;
@@ -52,7 +53,6 @@ final class EventAttendeesData extends Data
     {
         $namesVisible = $summary->attendeeNamesVisibleTo($viewerSignedIn);
         $named = $namesVisible ? PublicAttendees::named($summary->event_id) : null;
-        $linkable = $namesVisible && $names > 0 && PublicAttendees::profileLinksActive();
 
         return new self(
             eventName: $summary->name,
@@ -62,12 +62,20 @@ final class EventAttendeesData extends Data
             count: $count ?? PublicAttendees::count($summary->event_id),
             namesVisible: $namesVisible,
             namedCount: $named === null ? 0 : (clone $named)->count(),
-            attendees: $named === null || $names === 0
-                ? []
-                : array_values($named->limit($names)
-                    ->get()
-                    ->map(fn (Registrant $registrant): AttendeeData => AttendeeData::ofRegistrant($registrant, $linkable))
-                    ->all()),
+            attendees: $named === null || $names === 0 ? [] : self::card($named->limit($names)->get()),
         );
+    }
+
+    /**
+     * @param  Collection<int, Registrant>  $registrants
+     * @return list<AttendeeData>
+     */
+    private static function card(Collection $registrants): array
+    {
+        $openable = PublicAttendees::openableAmong($registrants);
+
+        return array_values($registrants
+            ->map(fn (Registrant $registrant): AttendeeData => AttendeeData::ofRegistrant($registrant, isset($openable[(string) $registrant->getKey()])))
+            ->all());
     }
 }

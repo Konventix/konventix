@@ -21,6 +21,7 @@ use Konventix\Platform\Caching\GuestPageCache;
 use Konventix\Platform\Interactions\InteractionsReader;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Users\OpenableProfiles;
 
 /**
  * The brand's public editorial surface, resolved on the brand's own domain.
@@ -132,7 +133,8 @@ final class ContentController
      * (`ProfileController::authorsById()`'s shape). The display name is read
      * too but stays on the server: it is the console's (ADR-0065).
      * `profileUrl` is `/u/{username}` — brand-relative, the same host the
-     * page is on — only while Community is active for this brand; a row
+     * page is on — only while Community is active for this brand AND this
+     * viewer may open that profile (a link that would 404 is not printed); a row
      * without a handle (projected before the column existed, or tombstoned)
      * gets neither.
      *
@@ -147,16 +149,19 @@ final class ContentController
             return [];
         }
 
-        $profilesAvailable = app(ModuleGate::class)->isActive('community');
+        $authors = $reader->query(AuthorsQuery::class)->whereKey($ids)->get();
+        $openable = OpenableProfiles::among(
+            $authors->filter(fn (Author $author): bool => $author->username !== null)->map(fn (Author $author): string => (string) $author->getKey())->all(),
+            auth()->user(),
+            app(ModuleGate::class)->isActive('community'),
+        );
 
-        return $reader->query(AuthorsQuery::class)
-            ->whereKey($ids)
-            ->get()
+        return $authors
             ->mapWithKeys(fn (Author $author): array => [
                 $author->getKey() => [
                     'displayName' => $author->display_name,
                     'username' => $author->username,
-                    'profileUrl' => $profilesAvailable && $author->username !== null ? '/u/'.$author->username : null,
+                    'profileUrl' => $author->username !== null && isset($openable[(string) $author->getKey()]) ? '/u/'.$author->username : null,
                 ],
             ])
             ->all();

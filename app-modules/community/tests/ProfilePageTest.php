@@ -12,6 +12,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Users\ProfileLinks;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationSubmitted;
 
@@ -344,4 +345,30 @@ it('reads a profile through the Query: a guest as the public system actor, a mem
 
     expect($memberRead->member?->user_id)->toBe($internal->id)
         ->and($memberRead->getAttribute('viewer_is_member'))->toBeTrue();
+});
+
+it('answers the batch "which profiles may this viewer open" exactly as the page gate does', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    $eventId = (string) Str::ulid();
+
+    $public = communityPageMakeSubject($brandId, 'p-public', 'public');
+    $internal = communityPageMakeSubject($brandId, 'p-internal', 'internal');
+    $eventShared = communityPageMakeSubject($brandId, 'p-event-shared', 'event');
+    $eventOther = communityPageMakeSubject($brandId, 'p-event-other', 'event');
+    $noMember = communityPageMakeSubject($brandId, 'p-no-member', 'public', withMember: false);
+    $viewer = communityPageMakeMember($brandId);
+    communityPageConfirmParticipation($brandId, $eventId, $eventShared->getKey());
+    communityPageConfirmParticipation($brandId, $eventId, $viewer->getKey());
+
+    $ids = array_map(fn (User $user): string => (string) $user->getKey(), [$public, $internal, $eventShared, $eventOther, $noMember]);
+    $links = app(ProfileLinks::class);
+
+    expect($links->openable($ids, null))->toBe([(string) $public->getKey()])
+        ->and($links->openable($ids, User::factory()->create()))->toBe([(string) $public->getKey()])
+        ->and($links->openable($ids, $viewer))->toEqualCanonicalizing([
+            (string) $public->getKey(), (string) $internal->getKey(), (string) $eventShared->getKey(),
+        ])
+        ->and($links->openable([], $viewer))->toBe([]);
 });

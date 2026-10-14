@@ -6,6 +6,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Event\Models\Event;
+use Konventix\Identity\Events\BrandMembershipProfileUpdated;
+use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Registration\Attendees\PublicAttendees;
 use Konventix\Registration\Models\EventSummary;
@@ -169,15 +171,52 @@ it('carries no display name, e-mail, organization or user id on the page either'
         });
 });
 
+/**
+ * Community's read model for a registrant who has made the profile `public`:
+ * a link is printed only for a profile the viewer may open.
+ */
+function attendeesPageMakeProfilePublic(string $userId, string $brandId, string $username): void
+{
+    event(new UserProfileUpdated(
+        userId: $userId,
+        email: $username.'@example.test',
+        displayName: 'Ada '.$username,
+        username: $username,
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: 'public',
+        listedInAttendees: true,
+        locale: 'en',
+        updatedAt: now()->toIso8601String(),
+    ));
+    event(new BrandMembershipProfileUpdated(
+        userId: $userId,
+        brandId: $brandId,
+        avatarUrl: null,
+        bannerUrl: null,
+        firstSeenAt: now()->subDay()->toIso8601String(),
+        updatedAt: now()->toIso8601String(),
+    ));
+}
+
 it('links names to community profiles only where Community is active', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = attendeesPageEvent();
-    Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create();
+    $registrantId = attendeesPageRegistrant('ada');
+    Registration::factory()->forType($type)->forRegistrant($registrantId)->confirmed()->create();
 
     $this->get('/events/'.$event->slug.'/attendees')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('attendees.data.0.profileUrl', null));
 
     $this->activateModule('community', $brand);
+
+    // Community is on, but this person has no public profile for a guest to
+    // open: `/u/ada` would 404, so no link.
+    $this->get('/events/'.$event->slug.'/attendees')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('attendees.data.0.profileUrl', null));
+
+    attendeesPageMakeProfilePublic($registrantId, (string) $brand->getKey(), 'ada');
 
     $this->get('/events/'.$event->slug.'/attendees')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('attendees.data.0.profileUrl', '/u/ada'));
