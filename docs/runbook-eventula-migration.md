@@ -922,7 +922,10 @@ trockene Durchgang fängt Validierungsfehler ab, bevor etwas geschrieben wird.
 
 ### Idempotenz und Wiederholung
 
-- Jeder Batch (höchstens 500 Einträge) trägt einen `Idempotency-Key`, der aus
+- Ein Batch hat 100 Einträge (`KONVENTIX_BATCH_SIZE`, 1 bis 500). Mehr nicht:
+  ein Konto kostet den Server rund 140 ms, 500 auf einmal liefen auf Staging
+  in PHPs 30-Sekunden-Grenze (HTTP 500, 14.10.2026).
+- Jeder Batch trägt einen `Idempotency-Key`, der aus
   Schritt, Batch-Nummer und Hash der Nutzlast gebildet wird: derselbe Batch
   hat denselben Schlüssel, die API antwortet binnen 24 Stunden mit der
   gespeicherten Antwort, und die Referenzen halten den Rest.

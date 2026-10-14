@@ -88,7 +88,8 @@ Usage: run-migration.sh [options] <dump.sql>
 Environment: KONVENTIX_API_URL, KONVENTIX_API_TOKEN (target); for step 6 also
 KONVENTIX_SOURCE_API_URL, KONVENTIX_SOURCE_API_TOKEN; KONVENTIX_BRAND (default sxlan);
 KONVENTIX_GITLAB_PROJECT (GitLab project of #380 for glab -R, default konventix/konventix);
-KONVENTIX_IDEM_EPOCH (raise it to rerun after a server-side fix replayed a stored failure).
+KONVENTIX_IDEM_EPOCH (raise it to rerun after a server-side fix replayed a stored failure);
+KONVENTIX_BATCH_SIZE (items per request, default 100, at most 500).
 EOF
 }
 

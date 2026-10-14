@@ -40,7 +40,25 @@ def test_a_missing_token_is_an_error_naming_the_variable(monkeypatch):
         Client.from_env()
 
 
-def test_import_splits_into_batches_of_500_with_deterministic_idempotency_keys(stub):
+def test_import_sends_batches_of_100_by_default(stub, monkeypatch):
+    monkeypatch.delenv("KONVENTIX_BATCH_SIZE", raising=False)
+    stub.route("POST", "brands/sxlan/imports/accounts", ok_batch)
+    items = [{"reference": f"user:{i}"} for i in range(253)]
+    client(stub).import_batches("brands/sxlan/imports/accounts", items, step="accounts")
+    assert [len(c.body["items"]) for c in stub.calls("POST", "brands/sxlan/imports/accounts")] == [100, 100, 53]
+
+
+@pytest.mark.parametrize("value", ["0", "501", "fifty", "-5"])
+def test_a_batch_size_outside_1_to_500_is_refused_before_any_call(stub, monkeypatch, value):
+    monkeypatch.setenv("KONVENTIX_BATCH_SIZE", value)
+    stub.route("POST", "brands/sxlan/imports/accounts", ok_batch)
+    with pytest.raises(ValueError, match="KONVENTIX_BATCH_SIZE"):
+        client(stub).import_batches("brands/sxlan/imports/accounts", [{"reference": "user:1"}], step="accounts")
+    assert stub.calls("POST", "brands/sxlan/imports/accounts") == []
+
+
+def test_import_splits_into_batches_of_500_with_deterministic_idempotency_keys(stub, monkeypatch):
+    monkeypatch.setenv("KONVENTIX_BATCH_SIZE", "500")
     stub.route("POST", "brands/sxlan/imports/accounts", ok_batch)
     items = [{"reference": f"user:{i}"} for i in range(1203)]
     result = client(stub).import_batches("brands/sxlan/imports/accounts", items, step="accounts")
