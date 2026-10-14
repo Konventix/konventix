@@ -688,7 +688,7 @@ step_11() {
 
   [ ] Event SX31 public (visibility unlisted -> public)
   [ ] SX31 types: settlement external -> instant, visibility link -> public
-      (only after the quotas count the 24 Eventula tickets; the four "SX30 Special" stay sold out)
+      (only after the quotas count the imported SX31 tickets; the four "SX30 Special" stay sold out)
   [ ] Publish the seat plan (it was imported as a draft)
   [ ] Footer links to imprint and privacy; the imprint text is a policy, the footer links to it
   [ ] If 'terms' is still a draft (#380 open): fix #380 first, then rerun --from 10 --consent-gate-fixed

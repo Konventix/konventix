@@ -614,10 +614,10 @@ kx exec $POD -c web -- php artisan commerce:backfill-order-events    # 449
 ```
 
 `commerce:backfill-order-events` (seit 0.23.3, nach `announce-standing`)
-hängt die Bestellungen an ihr Event; ohne ihn fehlen die importierten
-Bestellungen in den Event-Ansichten (Bestellungen, Kasse, Gutschriften). Die
-API kennt ihn nicht als Backfill: auch beim Lauf über die API von Hand nach
-Schritt 9.
+hängt die Bestellungen an ihr Event; ohne ihn fehlen tinker-importierte
+Bestellungen in den Event-Ansichten (Bestellungen, Kasse, Gutschriften). Beim
+Lauf über die API steht das Event schon am Import (Abnahmelauf 14.10.2026:
+„0 order(s) linked", 454 von 454 mit Event); dort ist er nur die Gegenprobe.
 
 Danach SX31 freigeben (2.5, die Punkte „nach Schritt 3") und den Sitzplan
 veröffentlichen — erst dann können die 24 SX31-Teilnehmer ihre Plätze wählen.
@@ -814,6 +814,10 @@ unverändert.
 
 ### Vorbereitung
 
+- **API-Host.** Der Betreiber braucht `api_host` (z. B. `api.staging.sxlan.de`).
+  Die Konsole setzt ihn nicht: nur `konventix:install --api-host`, also der
+  Chart-Wert `install.apiHost` bei einer frischen Installation. Ohne ihn
+  antwortet `/v1` mit 404.
 - **Token.** In der Konsole unter dem Betreiber ausstellen, mit
   `platform.import-data` und den Rechten für Rollen, Orte, Events, Ticketarten,
   Kontingente, Richtlinien. Er gilt standardmäßig 30 Tage. Nur als
@@ -900,8 +904,13 @@ was auf dem Ziel schon steht.
 Auf einer leeren Instanz beweist ein Trockenlauf:
 
 - Schritte 1 und 2 vollständig (die lokalen Zahlen und der §19-Schalter);
-- die Konten (Schritt 4): jeder der 253 Einträge besteht die Validierung, der
-  Hash-Aufwand, Benutzername und Adresse kollidieren mit nichts;
+- die Konten (Schritt 4), **sobald Schritt 3 einmal echt gelaufen ist**: jeder
+  der 253 Einträge besteht die Validierung, der Hash-Aufwand, Benutzername und
+  Adresse kollidieren mit nichts. Auf einer frischen Installation fehlt die
+  Rolle `platform.brand-admin`, bis `roles:sync` lief, und der Trockenlauf
+  meldet die 17 Brand-Admins als `failed`. `roles:sync` legt nur die
+  Standardrollen an und ist idempotent: `--from 2 --to 3` echt, dann trocken
+  weiter;
 - Ort, Events und die Richtlinien-Entwürfe, soweit der Aufruf allein bestehen kann.
 
 Er beweist **nicht**: Ticketarten, Anmeldungen, Bestellungen und die
@@ -1080,10 +1089,26 @@ mit anderer Kapazität im Ziel, bricht Schritt 6 ab.
 
 ### Abnahmelauf
 
-Noch nicht gelaufen. Der Abnahmelauf gegen Staging (erst `--dry-run`, dann
-echt, auf einem geleerten Namespace oder nach `platform:register-external-references`)
-trägt hier seine Zahlen ein: Datum, Chart-Version, je Schritt die Prüfzeilen,
-`failed` = 0, `messages.queuedSince` = 0, Rechnungen 0.
+**14.10.2026**, `konventix-stage` frisch installiert (Chart
+0.24.3, Image 0.24.2), Dump `2026-10-14-001.sql` mit
+`--expect expect/2026-10-14-001.env`, Batches zu 100.
+
+| # | Ergebnis |
+|---|---|
+| 1 | 59 Tabellen, 938 Konten im Dump; Auszüge wie erwartet |
+| 2–3 | §19 `true`; `roles:sync` echt (siehe Trockenlauf) |
+| 4 | 253 Konten, 143 Steam, 14 Platzhalter, 17 Brand-Admins, 158 mit Passwort; `replay-profiles` 254, `announce-social-identities` 143 |
+| 5 | 1 Ort, 6 Events (5 `concluded`, 1 `published`), 64 Ticketarten, 6 ohne Grant; `event:replay-details` **von Hand** (siehe unten) |
+| 6 | `--skip-setup`: SX31-Setup in Konsole und über `apply-setup.py` (Kategorien `normal`/`orga`, Kontingent „Sitzplätze“ 160 an allen 9 Arten, Sitz-Grant „Normal“ `pick`, Becher-Label), Abgleich 0 Abweichungen |
+| 7 | 5 Richtlinien; `privacy`, `imprint`, `withdrawal` veröffentlicht |
+| 8 | 491 Anmeldungen (459 bezahlt, 32 ohne), 454 Bestellungen, 13299.30 €, 0 Rechnungen, `queuedSince` 0, Kontingent 29, 431 Einlässe, 29 unplatzierte Ansprüche; `failed` = 0 in jedem Batch |
+| 9 | 491 / 491 / 431; `event:replay-details` von Hand 6 |
+| 10 | `registration-terms` 254 Zustimmungen (253 + Operator-Admin), `terms` 201 Käufer |
+
+Gefunden und behoben: 500 Konten je Batch liefen in PHPs 30-s-Grenze
+(Batchgröße 100); `event:replay-details` fehlte im Web-Worker (behoben in
+36ed0a83, bis zum Release von Hand); Event-Beschreibungen kamen als HTML
+(Auszug wandelt jetzt in Text); `api_host` fehlte nach der Installation.
 
 ## Aufräumen
 
