@@ -11,6 +11,7 @@ use Konventix\Platform\Footer\FooterLinks;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Theming\BrandDefaultTheme;
+use Konventix\Platform\Theming\ContrastRatio;
 use RuntimeException;
 
 /**
@@ -53,7 +54,7 @@ final class BrandMailIdentityResolver
         return new BrandMailIdentityData(
             brandId: $brandId,
             brandName: $identity->name,
-            logoUrl: $identity->logoUrl,
+            logoUrl: self::logoForHeader($identity->logoUrl, $identity->logoDarkUrl, $tokens['accent']),
             logoAlt: $identity->logoAlt ?? $identity->name,
             accentColor: $tokens['accent'],
             accentTextColor: $tokens['on-accent'],
@@ -61,6 +62,23 @@ final class BrandMailIdentityResolver
             imprintUrl: $legal['imprintUrl'],
             privacyUrl: $legal['privacyUrl'],
         );
+    }
+
+    /**
+     * The logo variant that reads on the header box, which the layout fills
+     * with the accent colour. A brand keeps two logos because the light-mode
+     * mark disappears against a dark surface (the brand-assets migration):
+     * on a dark accent the dark-mode logo is the one that shows, on a light
+     * accent the normal one. Whichever variant is missing falls back to the
+     * other; an accent that does not parse counts as light, which is what
+     * every mail rendered before this choice existed.
+     */
+    public static function logoForHeader(?string $logoUrl, ?string $logoDarkUrl, string $accent): ?string
+    {
+        $darkHeader = ContrastRatio::isColor($accent)
+            && ContrastRatio::ratio($accent, '#ffffff') > ContrastRatio::ratio($accent, '#000000');
+
+        return $darkHeader ? ($logoDarkUrl ?? $logoUrl) : ($logoUrl ?? $logoDarkUrl);
     }
 
     /**
