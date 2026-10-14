@@ -7,8 +7,10 @@ import { show as showEvent } from '@/routes/event';
 /**
  * The top of the ticket (#292 §4.5): the event's name over its banner when
  * it has one, otherwise over the brand's accent. A gradient scrim keeps
- * the name legible on any picture in either theme; the picture itself is a
- * real `<img>` underneath, so it has alt text and prints.
+ * the name legible on any picture in either theme — the fixed `scrim`
+ * token, not `surface-inverted`, which turns white in dark mode and washed
+ * the text out (2026-10-14); the picture itself is a real `<img>`
+ * underneath, so it has alt text and prints.
  *
  * With an `eventSlug` the whole band is one `<Link>` to the event's landing
  * page (the house pattern of `event/Index.vue`), one tab stop named by the
@@ -53,12 +55,12 @@ const linkAttributes = computed(() =>
             />
             <div
                 v-if="props.bannerUrl"
-                class="absolute inset-0 bg-gradient-to-t from-surface-inverted/80 via-surface-inverted/30 to-transparent"
+                class="absolute inset-0 bg-gradient-to-t from-scrim/85 via-scrim/50 to-scrim/15"
                 aria-hidden="true"
             />
             <div
                 class="relative flex h-full flex-col justify-end gap-1 p-5"
-                :class="props.bannerUrl ? 'text-text-inverted' : ''"
+                :class="props.bannerUrl ? 'text-on-scrim' : ''"
             >
                 <h1
                     :id="headingId"

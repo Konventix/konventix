@@ -108,6 +108,13 @@
     --color-text-muted: var(--text-muted);
     --color-text-inverted: var(--text-inverted);
 
+    /* Scrim: the dark veil text sits on over a photo (ticket band, event
+       hero). Not a theme token on purpose — it must stay dark in either
+       mode and under any theme, or the text over a bright picture is lost;
+       `surface-inverted` turned white in dark mode (2026-10-14). */
+    --color-scrim: var(--scrim);
+    --color-on-scrim: var(--on-scrim);
+
     /* Brand */
     --color-accent: var(--accent);
     --color-on-accent: var(--on-accent);
@@ -188,6 +195,10 @@
     --text: hsl(0 0% 3.9%);
     --text-muted: hsl(0 0% 45.1%);
     --text-inverted: hsl(0 0% 98%);
+
+    /* Same in .dark and under every theme: see --color-scrim above. */
+    --scrim: hsl(0 0% 0%);
+    --on-scrim: hsl(0 0% 100%);
 
     --accent: hsl(0 0% 9%);
     --on-accent: hsl(0 0% 98%);
