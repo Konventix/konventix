@@ -685,6 +685,37 @@ gitlab-advanced-sast:
     # pushes to main are usually close together, so this is what keeps a
     # typical run well under the cold-cache number above.
     GITLAB_ADV_SAST_INCR_SCAN: "true"
+    # Pinned, not the template's floating `2`: the runners pull
+    # `if-not-present`, so `2` stayed whatever image a runner first cached
+    # (v2.55.0 in October 2026) and never moved. That analyzer could not parse
+    # PHP's `readonly` and typed class constants — thousands of
+    # PartialParsing errors per run, files only half analysed. Bump this the
+    # way any dependency is bumped (registry.gitlab.com/security-products/
+    # gitlab-advanced-sast tags).
+    SAST_ANALYZER_IMAGE_TAG: "2.63.0"
+  # The analyzer's output goes to an artifact, the job log only shows its
+  # tail. Those parse errors filled the runner's 4 MB log limit, so every
+  # failure since 2026-10-11 ended in "no more output will be collected" and
+  # the actual reason was never recorded. Same exit code as before.
+  script:
+    - |
+      rc=0
+      /analyzer run > gitlab-advanced-sast.log 2>&1 || rc=$?
+      tail -n 200 gitlab-advanced-sast.log
+      exit "$rc"
+  # The template's artifacts plus the log, kept on failure too: a failed run
+  # used to leave no `ts-cache.sqlite.gz`, so every next run reused the last
+  # successful cache (2026-10-11), found it stale and scanned everything again.
+  artifacts:
+    when: always
+    access: developer
+    reports:
+      sast: gl-sast-report.json
+    paths:
+      - gl-sast-report.json
+      - ts-cache.sqlite.gz
+      - gitlab-advanced-sast.log
+    expire_in: 3 days
 
 semgrep-sast:
   stage: scan
