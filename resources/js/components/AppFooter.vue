@@ -123,7 +123,7 @@ function dialogComponent(key: string | null) {
                 <span>
                     {{ $t('Built on') }}
                     <a
-                        href="https://github.com/konventix/konventix"
+                        href="https://konventix.de"
                         target="_blank"
                         rel="noopener noreferrer"
                         class="underline underline-offset-4 hover:text-text"

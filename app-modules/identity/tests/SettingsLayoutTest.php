@@ -28,7 +28,7 @@ it('renders every settings page inside the brand shell', function (string $path)
 
     expect(settingsPageHtml($this, $path))
         ->toContain('aria-label="Main"')
-        ->toContain('github.com/konventix/konventix');
+        ->toContain('https://konventix.de');
 })->with([
     '/settings',
     '/settings/profile',
