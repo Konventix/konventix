@@ -16,7 +16,17 @@ use Konventix\Identity\Models\User;
  */
 final class UsernameGenerator
 {
-    public const string FORMAT = '/^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/';
+    /**
+     * 3-32 characters: letters of either case, digits, and `-`, `_`, `.`
+     * inside; first and last a letter or digit, and never two of `-_.` in a
+     * row (no `a..b`, no `a_-b`). Widened 2026-10-14 from lowercase, digits
+     * and hyphens: imported players kept asking for their capitals and
+     * underscores. All of it is URL-safe for `/u/{username}`; uniqueness and
+     * the reserved list stay case-insensitive (lower(username) index,
+     * `ProfileValidationRules::usernameRules()`). This generator still emits
+     * only lowercase and hyphens, which the wider format accepts.
+     */
+    public const string FORMAT = '/^(?!.*[._-]{2})[A-Za-z0-9](?:[A-Za-z0-9._-]{1,30}[A-Za-z0-9])$/';
 
     /** @var list<string> */
     public const array RESERVED = ['admin', 'konventix', 'operator', 'api', 'www'];

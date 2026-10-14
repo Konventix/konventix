@@ -7,7 +7,6 @@ namespace Konventix\Identity\Concerns;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\NotIn;
 use Illuminate\Validation\Rules\Unique;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UsernameGenerator;
@@ -48,13 +47,19 @@ trait ProfileValidationRules
      * reserved list, and operator-wide uniqueness folded to lower case.
      * `$userId` exempts the account editing its own handle.
      *
-     * @return array<int, NotIn|ValidationRule|Closure|string>
+     * @return array<int, ValidationRule|Closure|string>
      */
     protected static function usernameRules(?string $userId = null): array
     {
         return [
             'required', 'string', 'regex:'.UsernameGenerator::FORMAT,
-            Rule::notIn(UsernameGenerator::RESERVED),
+            // Folded like the uniqueness check below: with capitals allowed,
+            // `Admin` must be as reserved as `admin`.
+            function (string $attribute, mixed $value, Closure $fail): void {
+                if (in_array(mb_strtolower((string) $value), UsernameGenerator::RESERVED, true)) {
+                    $fail(__('This username is reserved.'));
+                }
+            },
             function (string $attribute, mixed $value, Closure $fail) use ($userId): void {
                 $taken = User::query()
                     ->whereRaw('lower(username) = ?', [mb_strtolower((string) $value)])
@@ -77,8 +82,7 @@ trait ProfileValidationRules
     protected static function usernameMessages(): array
     {
         return [
-            'username.regex' => __('Use 3-32 lowercase letters, digits and hyphens, starting and ending with a letter or digit.'),
-            'username.not_in' => __('This username is reserved.'),
+            'username.regex' => __('Use 3-32 letters, digits, hyphens, underscores or dots, starting and ending with a letter or digit, never two of - _ . in a row.'),
         ];
     }
 

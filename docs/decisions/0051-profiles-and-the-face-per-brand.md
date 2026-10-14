@@ -69,6 +69,15 @@ real users to handles would be machinery for users who do not exist.
    > the same rules as the profile form (`ProfileValidationRules::
    > usernameRules()`); the generator stays for factories, seeders and the
    > migration backfill.
+   > Amended 2026-10-14 (production, after the Eventula migration): the
+   > format widens to `^(?!.*[._-]{2})[A-Za-z0-9](?:[A-Za-z0-9._-]{1,30}[A-Za-z0-9])$`
+   > — capitals, `_` and `.` allowed, still 3–32 characters, a letter or
+   > digit at both ends, never two of `-_.` in a row. Imported players
+   > wanted their old capitals and underscores back. Everything stays
+   > URL-safe for `/u/{username}` (route pattern `[A-Za-z0-9._-]{1,64}`);
+   > uniqueness was already folded (`lower(username)` index) and the
+   > reserved list is now compared folded too, so `Admin` is as reserved
+   > as `admin`. Stored as typed, compared folded — unchanged.
 
 4. **The Steam avatar is copied, once.** "Use my Steam avatar" fetches
    the linked identity's `avatar_url` into the *current brand's* media
