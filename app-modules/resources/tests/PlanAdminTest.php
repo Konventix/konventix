@@ -6,6 +6,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Identity\Models\BrandMembership;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -253,6 +255,60 @@ it('answers occupancy per place from the bookings', function (): void {
         ->assertJsonPath('places.'.$blocked->getKey().'.state', 'unavailable')
         ->assertJsonPath('places.'.$free->getKey().'.state', 'free')
         ->assertJsonPath('places.'.$free->getKey().'.bookingId', null);
+});
+
+it('names the occupant and links the registration in the occupancy', function (): void {
+    $brand = $this->withBrand();
+    $eventId = seatingEventWindow($brand);
+    [, $admin] = seatingOperator();
+
+    $type = ResourceType::factory()->forEvent($eventId)->create();
+    $plan = Plan::factory()->create(['event_id' => $eventId]);
+    $window = seatingWindow($eventId, $brand->getKey());
+    $registrantPlace = seatingPlaceRow($plan, $type, 'B-01');
+    $ticketPlace = seatingPlaceRow($plan, $type, 'B-02');
+    $outsidePlace = seatingPlaceRow($plan, $type, 'B-03');
+    $reservedPlace = seatingPlaceRow($plan, $type, 'B-04');
+
+    $registrant = User::factory()->create(['name' => 'Berta Beispiel']);
+    $holder = User::factory()->create(['name' => 'Hans Halter']);
+    $stranger = User::factory()->create(['name' => 'Fremde Person']);
+    foreach ([$registrant, $holder] as $member) {
+        BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $member->getKey()]);
+    }
+
+    $first = (string) Str::ulid();
+    $claimOne = seatingClaim($eventId, $first, $registrant->id, [$type->id]);
+    seatingBooking($registrantPlace, $window, $first, $claimOne);
+
+    $second = (string) Str::ulid();
+    $claimTwo = seatingClaim($eventId, $second, $registrant->id, [$type->id]);
+    $admission = seatingAdmission($second, $eventId, $holder->id);
+    $two = seatingBooking($ticketPlace, $window, $second, $claimTwo);
+    $two->forceFill(['admission_id' => $admission->getKey()])->save();
+
+    $third = (string) Str::ulid();
+    $claimThree = seatingClaim($eventId, $third, $stranger->id, [$type->id]);
+    seatingBooking($outsidePlace, $window, $third, $claimThree);
+
+    ResourceBooking::factory()->create([
+        'resource_id' => $reservedPlace->getKey(),
+        'holder_type' => ResourceBooking::HOLDER_OPERATOR,
+        'registration_id' => null,
+        'state' => BookingState::Confirmed,
+    ]);
+
+    $this->actingAs($admin)
+        ->getJson('http://admin.seating.test/admin/plans/'.$plan->getKey().'/occupancy')
+        ->assertOk()
+        ->assertJsonPath('places.'.$registrantPlace->getKey().'.holderName', 'Berta Beispiel')
+        ->assertJsonPath('places.'.$registrantPlace->getKey().'.registrationUrl', route('admin.registrations.show', $first))
+        ->assertJsonPath('places.'.$ticketPlace->getKey().'.holderName', 'Hans Halter')
+        ->assertJsonPath('places.'.$ticketPlace->getKey().'.registrationUrl', route('admin.registrations.show', $second))
+        ->assertJsonPath('places.'.$outsidePlace->getKey().'.holderName', null)
+        ->assertJsonPath('places.'.$outsidePlace->getKey().'.registrationUrl', route('admin.registrations.show', $third))
+        ->assertJsonPath('places.'.$reservedPlace->getKey().'.holderName', null)
+        ->assertJsonPath('places.'.$reservedPlace->getKey().'.registrationUrl', null);
 });
 
 it('reserves a place for the operator and refuses the same place twice', function (): void {

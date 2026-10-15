@@ -3852,6 +3852,8 @@ declare namespace Konventix {
                 readonly holderType: string | null;
                 readonly registrationId: string | null;
                 readonly bookingId: string | null;
+                readonly holderName: string | null;
+                readonly registrationUrl: string | null;
             };
             export type PlanRowData = {
                 readonly id: string;

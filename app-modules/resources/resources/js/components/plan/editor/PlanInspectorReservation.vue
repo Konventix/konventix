@@ -83,7 +83,20 @@ function releasePlace(): void {
                     ? $t('Held by registration')
                     : $t('Booked by registration')
             }}
-            <span class="font-mono text-xs">{{ entry?.registrationId }}</span>
+            <a
+                v-if="entry?.registrationUrl"
+                :href="entry.registrationUrl"
+                class="font-medium text-text underline underline-offset-4 hover:no-underline"
+                >{{ entry.holderName ?? entry.registrationId }}</a
+            >
+            <span v-else class="font-mono text-xs">{{
+                entry?.holderName ?? entry?.registrationId
+            }}</span>
+            <span
+                v-if="entry?.holderName"
+                class="font-mono text-xs text-text-muted"
+                >{{ entry.registrationId }}</span
+            >
         </p>
 
         <template v-if="canReserve">
