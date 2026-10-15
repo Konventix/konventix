@@ -38,6 +38,10 @@ Route::get('/events/{event}/attendees', [AttendeeListController::class, 'index']
 Route::get('/events/{event}/attendees/print', [AttendeeListController::class, 'print'])
     ->name('admin.events.attendees.print');
 
+// The CSV of the same list (#103): same gate and scope, audit-recorded.
+Route::get('/events/{event}/attendees/export', [AttendeeListController::class, 'export'])
+    ->name('admin.events.attendees.export');
+
 // The ticket detail page and the console check-in / check-out (#329,
 // attendee-list design §4.3, §4.4, §5): the same capability and operator
 // scope, and both writes spend the named `admission-console-check-in`

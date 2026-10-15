@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, Printer } from '@lucide/vue';
+import { ArrowLeft, Download, Printer } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
@@ -15,6 +15,7 @@ import type {
 import { useDataTable } from '@/composables/useDataTable';
 import { show as showEvent } from '@/routes/admin/events';
 import {
+    exportMethod as exportAttendees,
     index as attendeesIndex,
     print as printAttendees,
 } from '@/routes/admin/events/attendees';
@@ -141,9 +142,9 @@ function onSortingChange(next: SortingState): void {
     }
 }
 
-// The print view takes the list's search, filters and sort, but only the
+// The print view and the CSV take the list's search and filters, but only the
 // orders a paper list has: seat, else name (#103).
-const printUrl = computed(() => {
+const paperQuery = computed(() => {
     const query: Record<string, string> = {};
 
     for (const name of [
@@ -162,8 +163,16 @@ const printUrl = computed(() => {
 
     query.sort = filters.sort === 'seat' ? 'seat' : 'name';
 
-    return printAttendees(props.event.id, { query }).url;
+    return query;
 });
+
+const printUrl = computed(
+    () => printAttendees(props.event.id, { query: paperQuery.value }).url,
+);
+
+const exportUrl = computed(
+    () => exportAttendees(props.event.id, { query: paperQuery.value }).url,
+);
 
 const pagination = computed(() => ({
     currentPage: props.attendees.current_page,
@@ -187,6 +196,12 @@ const pagination = computed(() => ({
                 )
             "
         >
+            <Button as-child variant="outline" size="sm">
+                <a :href="exportUrl" data-test="attendees-export-link">
+                    <Download class="size-4" />
+                    {{ $t('Export CSV') }}
+                </a>
+            </Button>
             <Button as-child variant="outline" size="sm">
                 <a
                     :href="printUrl"

@@ -543,5 +543,11 @@
       `once_only` while the old row still stands and the guest ends up
       recorded as never admitted. Needs either sending the cancel with the
       retried scan or resolving the lost answer first.
+- [x] Attendee list paper and seats (#103): seat column, natural seat sort,
+      ticket-type and seat-category filters, a print view
+      (`attendees/print`) and an audit-recorded CSV (`attendees/export`).
+      Seats come from `admission_seats` and, for a registration's places
+      without a ticket binding, `admission_registration_seats`; backfill with
+      `resources:replay-seats` (docs/operations.md).
 
 <!-- Move completed items here with the PR that finished them. -->
