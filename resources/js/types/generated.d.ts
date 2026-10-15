@@ -3751,6 +3751,12 @@ declare namespace Konventix {
                 readonly rowSpacing: number | null;
                 readonly startIndex: number;
             };
+            export type OperatorPlacementData = {
+                readonly assignments: {
+                    admissionId: string | null;
+                    placeId: string;
+                }[];
+            };
             export type PickPlacesData = {
                 readonly placeIds: string[];
             };
@@ -3890,6 +3896,30 @@ declare namespace Konventix {
                 readonly code: Konventix.Resources.Enums.PlanWarningCode;
                 readonly placeIds: string[];
                 readonly message: string;
+            };
+            export type RegistrationSeatCardData = {
+                readonly claimId: string | null;
+                readonly claimState: string;
+                readonly quantity: number;
+                readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
+                readonly seats: Konventix.Resources.Data.RegistrationSeatRowData[];
+                readonly canMove: boolean;
+                readonly canRelease: boolean;
+                readonly canPlace: boolean;
+                readonly registrantName: string | null;
+                readonly admissions: Konventix.Resources.Data.RegistrationSeatTicketData[];
+            };
+            export type RegistrationSeatRowData = {
+                readonly bookingId: string;
+                readonly ref: string;
+                readonly label: string;
+                readonly zone: string | null;
+                readonly admissionId: string | null;
+                readonly holderName: string | null;
+            };
+            export type RegistrationSeatTicketData = {
+                readonly id: string;
+                readonly holderName: string | null;
             };
             export type ResourceTypeData = {
                 readonly eventId: string;

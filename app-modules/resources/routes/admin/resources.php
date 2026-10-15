@@ -38,6 +38,11 @@ Route::get('/events/{event}/seating/unplaced', [SeatAssignmentAdminController::c
 Route::get('/seating/claims/{claim}/options', [SeatAssignmentAdminController::class, 'options'])->name('admin.seating.claims.options');
 Route::post('/seating/claims/{claim}/place', [SeatAssignmentAdminController::class, 'place'])->name('admin.seating.claims.place');
 
+// One seat of a registration (#279): the console card's options, move and release.
+Route::get('/seating/bookings/{booking}/options', [SeatAssignmentAdminController::class, 'bookingOptions'])->name('admin.seating.bookings.options');
+Route::post('/seating/bookings/{booking}/transfer', [SeatAssignmentAdminController::class, 'transfer'])->name('admin.seating.bookings.transfer');
+Route::delete('/seating/bookings/{booking}', [SeatAssignmentAdminController::class, 'release'])->name('admin.seating.bookings.release');
+
 // Plans (design §8.2).
 Route::get('/plans', [PlanAdminController::class, 'index'])->name('admin.plans.index');
 Route::post('/plans', [PlanAdminController::class, 'store'])->name('admin.plans.store');

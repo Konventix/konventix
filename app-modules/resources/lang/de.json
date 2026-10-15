@@ -332,5 +332,18 @@
     "No matching free seats": "Keine passenden freien Plätze",
     ":count without a seat": ":count ohne Platz",
     "The seat on place :ref is being changed by someone else; please try again.": "Der Platz :ref wird gerade von jemand anderem geändert; bitte versuche es erneut.",
-    "Extra seat :number": "Zusatzplatz :number"
+    "Extra seat :number": "Zusatzplatz :number",
+    "Seat assignment": "Sitzplatz",
+    "Move seat": "Umsetzen",
+    "Confirm move": "Umsetzen bestätigen",
+    "Release seat": "Freigeben",
+    "Release seat :ref?": "Platz :ref freigeben?",
+    "The seat becomes free for others. The registration stays as it is.": "Der Platz wird für andere frei. Die Anmeldung bleibt unverändert.",
+    "Place seats": "Platzieren",
+    "New seat": "Neuer Platz",
+    "No seat placed yet.": "Noch kein Platz vergeben.",
+    "Loading free seats…": "Freie Plätze werden geladen…",
+    "Seat moved.": "Platz umgesetzt.",
+    "Seat released.": "Platz freigegeben.",
+    "The chosen place does not exist.": "Der gewählte Platz existiert nicht."
 }

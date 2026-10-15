@@ -79,6 +79,7 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Queries\RegistrationSeatCardQuery;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -415,6 +416,22 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 return ['summary' => SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames)->toArray()];
             },
             order: 20,
+        );
+
+        // The console's registration page (#279): the seats the registration
+        // holds, moved and released by the orga. `null` card = no live claim.
+        // The caller resolves the slot with the registration's brand in
+        // context, so the module gate above sees it.
+        $slots->add(
+            slot: 'registration.admin.show',
+            module: 'resources',
+            component: 'resources/RegistrationSeatCard',
+            props: static fn (array $context): array => [
+                'card' => app(RegistrationSeatCardQuery::class)
+                    ->handle($context['registrationId'], $context['brandId'])
+                    ?->toArray(),
+            ],
+            order: 10,
         );
 
         // The ticket page (#292 §6.4): the way into the per-ticket picker,

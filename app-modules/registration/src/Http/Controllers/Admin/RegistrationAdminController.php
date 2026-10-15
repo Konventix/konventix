@@ -12,10 +12,13 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\ApproveRegistration;
 use Konventix\Registration\Actions\DecideEntryConditionAssertion;
 use Konventix\Registration\Actions\ReduceRegistrationQuantity;
@@ -49,6 +52,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class RegistrationAdminController
 {
     use HasDataTableQuery;
+
+    public function __construct(private readonly SlotRegistry $slots) {}
 
     public function index(Request $request): Response
     {
@@ -188,7 +193,41 @@ class RegistrationAdminController
                 fn (EntryConditionReasonCode $case): string => $case->value,
                 EntryConditionReasonCode::cases(),
             ),
+            // Other modules' cards on this page (#279: Resources' seats).
+            // The console has no ambient brand, so the slots are resolved
+            // with the registration's own — the module gate and the
+            // contributions' queries need one.
+            'slots' => $this->slotsFor($model),
         ]);
+    }
+
+    /**
+     * @return array<int, array{module: string, component: string, props: array<string, mixed>}>
+     */
+    private function slotsFor(Registration $model): array
+    {
+        $brand = Brand::query()->find($model->brand_id);
+
+        if ($brand === null) {
+            return [];
+        }
+
+        return app(BrandContext::class)->withBrand(
+            $brand,
+            fn (): array => $this->slots
+                ->for('registration.admin.show', [
+                    'registrationId' => (string) $model->getKey(),
+                    'brandId' => (string) $model->brand_id,
+                    'eventId' => $model->event_id,
+                ])
+                ->map(fn (array $entry): array => [
+                    'module' => $entry['module'],
+                    'component' => $entry['component'],
+                    'props' => $entry['props'],
+                ])
+                ->values()
+                ->all(),
+        );
     }
 
     /**
