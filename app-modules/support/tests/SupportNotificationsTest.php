@@ -42,7 +42,7 @@ function supportNotices(string $templateKey): Collection
     );
 }
 
-it('notifies exactly the triage holders of the brand a report was filed on', function (): void {
+it('notifies exactly the members of stage one, not every triage holder of the brand', function (): void {
     $operator = supportOperator('admin.support-notices.test');
 
     // The suite's own brand already answers on the test host (TestCase);
@@ -51,13 +51,10 @@ it('notifies exactly the triage holders of the brand a report was filed on', fun
     $brand = $this->withBrand();
     $brand->forceFill(['operator_id' => $operator->getKey()])->save();
 
-    $triage = supportHolder($brand->id, [Permission::TriageRequests->value]);
-    // Same brand, a capability that is not triage: must hear nothing.
-    supportHolder($brand->id, [Permission::ViewRequests->value], 'Read-only');
-    // A triage holder on a different brand of the same operator: also not
-    // this report's business.
-    $otherBrand = Brand::factory()->for($operator)->create();
-    supportHolder($otherBrand->id, [Permission::TriageRequests->value], 'Other desk');
+    $triage = supportHolder($brand->id, [Permission::ViewRequests->value, Permission::TriageRequests->value], 'First desk');
+    // Same brand, also able to triage: not in stage one, hears nothing at open.
+    supportHolder($brand->id, [Permission::ViewRequests->value, Permission::TriageRequests->value], 'Second desk');
+    supportEscalationStage($operator->getKey(), 1, [$triage->id]);
 
     Queue::fake();
 
@@ -152,7 +149,8 @@ it('mails a German triage holder a German subject even when the reporting reques
     $brand = $this->withBrand();
     $brand->forceFill(['operator_id' => $operator->getKey(), 'locale' => 'de'])->save();
 
-    supportHolder($brand->id, [Permission::TriageRequests->value]);
+    $triage = supportHolder($brand->id, [Permission::ViewRequests->value, Permission::TriageRequests->value]);
+    supportEscalationStage($operator->getKey(), 1, [$triage->id]);
 
     $request = SupportRequest::factory()
         ->filedOnBrand($brand->id)

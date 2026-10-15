@@ -37,10 +37,10 @@ use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Gdpr\SupportGdprHandler;
 use Konventix\Support\Http\Middleware\RenderExpiredSupportLink;
 use Konventix\Support\Listeners\AcknowledgeReporterOnRequestOpened;
+use Konventix\Support\Listeners\EscalateOnRequestOpened;
 use Konventix\Support\Listeners\Metrics\RecordSupportMetrics;
 use Konventix\Support\Listeners\MoveSupportDataOnAccountsMerged;
 use Konventix\Support\Listeners\NotifyOperatorsOnReporterReply;
-use Konventix\Support\Listeners\NotifyOperatorsOnRequestOpened;
 use Konventix\Support\Listeners\NotifyReporterOnReply;
 use Konventix\Support\Listeners\NotifyReporterOnStateChanged;
 use Konventix\Support\Metrics\SupportGauges;
@@ -301,7 +301,7 @@ class SupportServiceProvider extends ModuleServiceProvider
         // explicitly, because modular's event discovery is off and a
         // listener without an `Event::listen` line never fires
         // (`.ai/rules/listeners.md`).
-        Event::listen(SupportRequestOpened::class, NotifyOperatorsOnRequestOpened::class);
+        Event::listen(SupportRequestOpened::class, EscalateOnRequestOpened::class);
         Event::listen(SupportRequestOpened::class, AcknowledgeReporterOnRequestOpened::class);
 
         // Design §7, S3: what happens to a report *after* it was filed.

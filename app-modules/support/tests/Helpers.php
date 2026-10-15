@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Queue;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -247,4 +248,19 @@ function supportEscalationRow(SupportRequest $request, int $position, array $not
 function supportEscalationDesk(string $brandId, string $roleName): User
 {
     return supportHolder($brandId, ['support.view-requests', 'support.triage-requests'], $roleName);
+}
+
+/**
+ * Gives a brand its Messaging timezone (the zone quiet hours and the
+ * escalation night pause are counted in).
+ */
+function supportEscalationTimezone(string $brandId, string $timezone): void
+{
+    $settings = BrandMailSettings::withoutBrandScope()->where('brand_id', $brandId)->first() ?? new BrandMailSettings;
+    $settings->forceFill([
+        'brand_id' => $brandId,
+        'from_name' => $settings->from_name ?? 'Support test',
+        'from_address' => $settings->from_address ?? 'support@example.test',
+        'timezone' => $timezone,
+    ])->save();
 }
