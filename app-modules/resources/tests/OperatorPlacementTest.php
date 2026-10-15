@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
@@ -392,4 +393,69 @@ it('keeps a pre-binding unbound seat booked when the ticket rows are placed arou
     expect($live)->toHaveCount(2)
         ->and($live[$a2->id])->toBe($admission->id)
         ->and($live[$a1->id])->toBeNull();
+});
+
+it('records previous and new refs when placing over a partially placed claim', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    $b1 = seatingPlaceRow($plan, $type, 'B-01');
+    $claim = operatorClaim($eventId, $type, 2, state: ClaimState::Placed);
+    seatingBooking($a1, seatingWindow($eventId), $claim->registration_id, $claim);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => null, 'placeId' => $b1->id],
+        ['admissionId' => null, 'placeId' => $a2->id],
+    ]), $desk->id);
+
+    $entry = AuditLogEntry::query()->where('action', 'resources.seat.assigned')->sole();
+
+    expect($entry->context['previous_refs'])->toBe('A-01')
+        ->and($entry->context['refs'])->toBe('A-02, B-01');
+});
+
+it('releases only the extra seat when a mixed placement drops it', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id], quantity: 2)]);
+    $claim = seatingClaimFor($registrationId);
+    $admission = seatingAdmission($registrationId, $eventId);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $admission->id, 'placeId' => $a1->id],
+        ['admissionId' => null, 'placeId' => $a2->id],
+    ]), $desk->id);
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $admission->id, 'placeId' => $a1->id],
+    ]), $desk->id);
+
+    $live = ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id');
+
+    expect($live->keys()->all())->toBe([$a1->id])
+        ->and($live[$a1->id])->toBe($admission->id)
+        ->and(ResourceBooking::withoutBrandScope()->where('resource_id', $a2->id)->sole()->state)->toBe(BookingState::Released);
+});
+
+it('turns a deadlock while placing into a placeIds refusal naming the place', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $claim = operatorClaim($eventId, $type, 1);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+    ResourceClaim::saving(static fn () => throw new DeadlockException('simulated'));
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => null, 'placeId' => $a1->id],
+    ]), $desk->id));
+
+    expect($errors['placeIds'][0])->toContain('A-01')
+        ->and(AuditLogEntry::query()->where('action', 'resources.seat.assigned')->count())->toBe(0);
 });

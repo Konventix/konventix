@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
@@ -12,6 +13,7 @@ use Konventix\Resources\Actions\TransferResourceBooking;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Events\ResourceBookingReleased;
+use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
@@ -240,4 +242,37 @@ it('records an audit entry with actor, registration and both refs', function ():
         ->and($entry->brand_id)->toBe($brand->id)
         ->and($entry->context['from_ref'])->toBe('A-01')
         ->and($entry->context['to_ref'])->toBe('B-03');
+});
+
+it('rolls the release back when the hold fails after the old seat was released', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = transferScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $b3 = seatingPlaceRow($plan, $type, 'B-03');
+    [, [$old]] = transferPlacedClaim($eventId, $type, [$a1]);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+    $before = ResourceBooking::withoutBrandScope()->count();
+    ResourceBooking::creating(static fn () => throw ResourceUnavailableException::alreadyBooked('x'));
+
+    $errors = seatingRefusal(fn () => transferAction()->handle($old, $b3, $desk->id));
+
+    expect($errors['placeIds'][0])->toContain('B-03')
+        ->and($old->refresh()->state)->toBe(BookingState::Confirmed)
+        ->and(ResourceBooking::withoutBrandScope()->count())->toBe($before);
+});
+
+it('turns a deadlock while moving into a placeIds refusal naming the place', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = transferScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $b3 = seatingPlaceRow($plan, $type, 'B-03');
+    [, [$old]] = transferPlacedClaim($eventId, $type, [$a1]);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+    ResourceBooking::updating(static fn () => throw new DeadlockException('simulated'));
+
+    $errors = seatingRefusal(fn () => transferAction()->handle($old, $b3, $desk->id));
+
+    expect($errors['placeIds'][0])->toContain('B-03');
 });

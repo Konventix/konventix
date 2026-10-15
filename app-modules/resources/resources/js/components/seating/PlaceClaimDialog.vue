@@ -85,8 +85,8 @@ async function load(claim: Claim): Promise<void> {
                 id: c.placeId,
                 ref: c.ref,
                 label: c.ref,
-                zone: null,
-                category: '',
+                zone: c.zone,
+                category: c.category,
             }));
         places.value = [...own, ...body.places];
 

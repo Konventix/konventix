@@ -54,11 +54,28 @@ final class TransferResourceBooking
             throw new AuthorizationException(sprintf('Moving a seat needs %s.', Permission::BookOnBehalf->value));
         }
 
-        return DB::transaction(function () use ($booking, $target, $actorUserId): ResourceBooking {
-            if ($booking->claim_id === null) {
-                throw $this->refuse(__('This seat is no longer booked.'));
+        if ($booking->claim_id === null) {
+            throw $this->refuse(__('This seat is no longer booked.'));
+        }
+
+        $targetRef = (string) ($target->ref ?? $target->label);
+
+        try {
+            return $this->transfer($booking, $target, $actorUserId);
+        } catch (DeadlockException) {
+            throw $this->changing($targetRef);
+        } catch (QueryException $exception) {
+            if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+                throw $this->changing($targetRef);
             }
 
+            throw $exception;
+        }
+    }
+
+    private function transfer(ResourceBooking $booking, BookableResource $target, string $actorUserId): ResourceBooking
+    {
+        return DB::transaction(function () use ($booking, $target, $actorUserId): ResourceBooking {
             // Claim first, then the booking: the order the pick Actions lock
             // in, so a concurrent pick on the same claim cannot deadlock.
             $claim = ResourceClaim::withoutBrandScope()->whereKey($booking->claim_id)->lockForUpdate()->firstOrFail();
@@ -131,6 +148,11 @@ final class TransferResourceBooking
 
             return $new;
         });
+    }
+
+    private function changing(string $ref): ValidationException
+    {
+        return $this->refuse(__('The seat on place :ref is being changed by someone else; please try again.', ['ref' => $ref]));
     }
 
     private function taken(string $ref): ValidationException

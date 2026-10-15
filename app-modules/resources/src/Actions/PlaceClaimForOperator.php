@@ -80,35 +80,52 @@ final class PlaceClaimForOperator
             throw $this->refuse(__('A ticket can have only one seat.'));
         }
 
-        DB::transaction(function () use ($claim, $rows, $bound, $actorUserId): void {
-            if ($bound !== []) {
+        $firstId = (string) $rows[0]['placeId'];
+        $first = BookableResource::withoutBrandScope()->withTrashed()->find($firstId);
+        $ref = $first === null ? $firstId : (string) ($first->ref ?? $first->label);
+
+        try {
+            DB::transaction(function () use ($claim, $rows, $bound, $actorUserId, &$previousRefs): void {
                 // Claim first: the order the pick Actions lock in.
                 $claim = ResourceClaim::withoutBrandScope()->whereKey($claim->getKey())->lockForUpdate()->firstOrFail();
-                $this->releaseDroppedUnbound($claim, $rows);
-                $this->placeTickets($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null)), $actorUserId);
-                $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)));
-            } else {
-                $this->assignToRegistration->handle(
-                    $claim,
-                    array_map(static fn (array $row): string => $row['placeId'], $rows),
-                    AssignPlacesToRegistration::ACTOR_OPERATOR,
-                    $actorUserId,
+                $previousRefs = $this->refsHeld($claim);
+
+                if ($bound !== []) {
+                    $this->releaseDroppedUnbound($claim, $rows);
+                    $this->placeTickets($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null)), $actorUserId);
+                    $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)));
+                } else {
+                    $this->assignToRegistration->handle(
+                        $claim,
+                        array_map(static fn (array $row): string => $row['placeId'], $rows),
+                        AssignPlacesToRegistration::ACTOR_OPERATOR,
+                        $actorUserId,
+                    );
+                }
+
+                $claim->refresh();
+                $claim->forceFill(['operator_changed_at' => now()])->save();
+
+                $event = new SeatAssignedByOperator(
+                    brandId: $claim->brand_id,
+                    eventId: $claim->event_id,
+                    registrationId: $claim->registration_id,
+                    claimId: $claim->id,
+                    refs: $this->refsHeld($claim),
+                    actorUserId: $actorUserId,
+                    previousRefs: $previousRefs,
                 );
+                DB::afterCommit(static fn () => event($event));
+            });
+        } catch (DeadlockException) {
+            throw $this->changing($ref);
+        } catch (QueryException $exception) {
+            if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+                throw $this->changing($ref);
             }
 
-            $claim->refresh();
-            $claim->forceFill(['operator_changed_at' => now()])->save();
-
-            $event = new SeatAssignedByOperator(
-                brandId: $claim->brand_id,
-                eventId: $claim->event_id,
-                registrationId: $claim->registration_id,
-                claimId: $claim->id,
-                refs: $this->refsHeld($claim),
-                actorUserId: $actorUserId,
-            );
-            DB::afterCommit(static fn () => event($event));
-        });
+            throw $exception;
+        }
     }
 
     /**
@@ -227,6 +244,11 @@ final class PlaceClaimForOperator
         }
 
         $claim->forceFill(['state' => ClaimState::Placed])->save();
+    }
+
+    private function changing(string $ref): ValidationException
+    {
+        return $this->refuse(__('The seat on place :ref is being changed by someone else; please try again.', ['ref' => $ref]));
     }
 
     private function taken(string $ref): ValidationException
