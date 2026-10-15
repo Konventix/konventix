@@ -9,7 +9,7 @@
 - [x] Task 1: module skeleton, gate, permission and default role.
 - [x] Task 4: public `/help` page, search, legacy redirects (`/faq`, `/help/{category}`), SSR.
 - [x] Task 5: console (categories, questions, order, publishing), Markdown editor with preview and image upload, demo seed for the LAN.
-- [ ] Task 2, 3, 6 to 9: see the plan for #461 (data model, console, public page, search, token API import, support hint, docs).
+- [ ] Task 2, 3, 7 to 9 (Task 6, the support hint, is done): see the plan for #461 (data model, console, public page, search, token API import, support hint, docs).
 
 ## Backlog
 

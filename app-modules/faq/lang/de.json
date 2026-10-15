@@ -43,5 +43,7 @@
     "Members means people who are signed in to this brand; everybody else does not see the question at all.": "Mitglieder sind Menschen, die bei dieser Marke angemeldet sind; alle anderen sehen die Frage gar nicht.",
     "Deleting the category also deletes all its questions.": "Beim Löschen der Kategorie werden auch alle ihre Fragen gelöscht.",
     "Delete category": "Kategorie löschen",
-    "Delete question": "Frage löschen"
+    "Delete question": "Frage löschen",
+    "Have you already looked in the help?": "Hast du schon in der Hilfe nachgesehen?",
+    "Open the help": "Zur Hilfe"
 }

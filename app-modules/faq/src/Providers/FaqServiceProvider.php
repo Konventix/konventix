@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Faq\Providers;
 
+use Konventix\Faq\Access\VisibleFaqEntries;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Support\FaqMarkdown;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Slots\SlotRegistry;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -45,6 +47,24 @@ class FaqServiceProvider extends ModuleServiceProvider
     {
         $this->app->make(NavigationRegistry::class)->add(
             new NavigationItem(module: 'faq', label: 'Help/FAQ', url: '/admin/faq', icon: 'circle-question-mark', order: 28, permission: Permission::ManageEntries->value, area: NavigationItem::AREA_ADMIN),
+        );
+    }
+
+    /**
+     * The hint above the support form (D-FAQ-02). `static`, services resolved
+     * inside: the registry is a boot-time singleton (`.ai/rules/providers.md`).
+     */
+    protected function registerSlots(): void
+    {
+        $this->app->make(SlotRegistry::class)->add(
+            slot: 'support.form.before',
+            module: 'faq',
+            component: 'faq/SupportFormHint',
+            props: static fn (array $context): array => [
+                'visible' => app(VisibleFaqEntries::class)->hasAny(auth()->id() === null ? null : (string) auth()->id()),
+                'href' => route('faq.index', [], false),
+            ],
+            order: 10,
         );
     }
 }
