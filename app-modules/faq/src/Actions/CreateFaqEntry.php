@@ -19,8 +19,8 @@ use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
- * A new question at the end of `$category` (D-FAQ-01). `$strictSlug` false is
- * the importer's: a taken anchor gets a suffix instead of a refusal.
+ * A new question at the end of `$category` (D-FAQ-01). A taken slug is
+ * refused (422), for the console and the importer alike.
  */
 final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction
 {
@@ -39,17 +39,17 @@ final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, $arguments);
     }
 
-    public function handle(FaqCategory $category, FaqEntryInput $input, ?string $reference = null, bool $strictSlug = true): FaqEntry
+    public function handle(FaqCategory $category, FaqEntryInput $input, ?string $reference = null): FaqEntry
     {
         $brandId = (string) $category->getAttributes()['brand_id'];
 
-        return DB::transaction(function () use ($category, $input, $reference, $strictSlug, $brandId): FaqEntry {
+        return DB::transaction(function () use ($category, $input, $reference, $brandId): FaqEntry {
             $this->slugs->lock($brandId);
 
             $question = trim($input->question);
             $entry = new FaqEntry([
                 'question' => $question,
-                'slug' => $this->slugs->resolve($brandId, $input->slug, $question, 'frage', $strictSlug),
+                'slug' => $this->slugs->resolve($brandId, $input->slug, $question, 'frage'),
                 'answer' => trim($input->answer),
                 'visibility' => $input->visibility,
             ]);

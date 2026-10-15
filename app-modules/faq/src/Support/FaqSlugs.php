@@ -20,7 +20,7 @@ use Konventix\Faq\Models\FaqEntry;
 final class FaqSlugs
 {
     /** Ids the help page uses itself; an anchor with one of these names would scroll to the wrong element. */
-    private const array RESERVED = ['main-content', 'faq-search', 'faq-results'];
+    private const array RESERVED = ['app', 'main-content', 'faq-search', 'faq-results'];
 
     private const int MAX_LENGTH = 140;
 
@@ -65,11 +65,10 @@ final class FaqSlugs
 
     /**
      * The slug to store. Blank -> generated from `$source` with a suffix on
-     * clash. Typed -> must be free (`$strict`, the console) or is made free
-     * with a suffix (`!$strict`, the importer: a re-run keeps its own slug
-     * because the row itself is excepted).
+     * clash. Typed -> must be free, else a 422 (console and importer alike; a
+     * re-run keeps its own slug because the row itself is excepted).
      */
-    public function resolve(string $brandId, ?string $requested, string $source, string $fallback, bool $strict, ?string $exceptCategoryId = null, ?string $exceptEntryId = null): string
+    public function resolve(string $brandId, ?string $requested, string $source, string $fallback, ?string $exceptCategoryId = null, ?string $exceptEntryId = null): string
     {
         $requested = $requested === null ? '' : trim($requested);
 
@@ -81,10 +80,6 @@ final class FaqSlugs
             return $requested;
         }
 
-        if ($strict) {
-            throw ValidationException::withMessages(['slug' => __('This address is already used by another category or question of this brand.')]);
-        }
-
-        return $this->unique($requested, $brandId, $exceptCategoryId, $exceptEntryId);
+        throw ValidationException::withMessages(['slug' => __('This address is already used by another category or question of this brand.')]);
     }
 }

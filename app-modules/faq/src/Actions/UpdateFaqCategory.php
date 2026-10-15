@@ -37,11 +37,11 @@ final class UpdateFaqCategory implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, $arguments);
     }
 
-    public function handle(FaqCategory $category, FaqCategoryInput $input, bool $strictSlug = true): FaqCategory
+    public function handle(FaqCategory $category, FaqCategoryInput $input): FaqCategory
     {
         $brandId = (string) $category->getAttributes()['brand_id'];
 
-        return DB::transaction(function () use ($category, $input, $strictSlug, $brandId): FaqCategory {
+        return DB::transaction(function () use ($category, $input, $brandId): FaqCategory {
             $this->slugs->lock($brandId);
 
             $locked = FaqCategory::withoutBrandScope()->whereKey($category->getKey())->lockForUpdate()->firstOrFail();
@@ -52,7 +52,7 @@ final class UpdateFaqCategory implements AuthorizesRows, AuthorizingAction
 
             $locked->fill([
                 'title' => $title,
-                'slug' => $requested === '' ? $locked->slug : $this->slugs->resolve($brandId, $requested, $title, 'kategorie', $strictSlug, exceptCategoryId: (string) $locked->getKey()),
+                'slug' => $requested === '' ? $locked->slug : $this->slugs->resolve($brandId, $requested, $title, 'kategorie', exceptCategoryId: (string) $locked->getKey()),
                 'description' => $description === '' ? null : $description,
             ]);
             $locked->forceFill(['published_at' => $this->publishedAt($input->published, $locked->published_at)])->save();

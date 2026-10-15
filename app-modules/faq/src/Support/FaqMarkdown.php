@@ -54,7 +54,7 @@ final class FaqMarkdown
 
         $this->converter = new MarkdownConverter($environment);
 
-        $plain = new Environment(['html_input' => 'strip', 'allow_unsafe_links' => false]);
+        $plain = new Environment(['html_input' => 'strip', 'allow_unsafe_links' => false, 'max_nesting_level' => 50]);
         $plain->addExtension(new CommonMarkCoreExtension);
         $this->parser = new MarkdownParser($plain);
     }

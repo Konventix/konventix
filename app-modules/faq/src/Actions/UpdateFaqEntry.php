@@ -41,11 +41,11 @@ final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, $arguments);
     }
 
-    public function handle(FaqEntry $entry, FaqEntryInput $input, bool $strictSlug = true): FaqEntry
+    public function handle(FaqEntry $entry, FaqEntryInput $input): FaqEntry
     {
         $brandId = (string) $entry->getAttributes()['brand_id'];
 
-        return DB::transaction(function () use ($entry, $input, $strictSlug, $brandId): FaqEntry {
+        return DB::transaction(function () use ($entry, $input, $brandId): FaqEntry {
             $this->slugs->lock($brandId);
 
             $locked = FaqEntry::withoutBrandScope()->whereKey($entry->getKey())->lockForUpdate()->firstOrFail();
@@ -56,7 +56,7 @@ final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
 
             $locked->fill([
                 'question' => $question,
-                'slug' => $requested === '' ? $locked->slug : $this->slugs->resolve($brandId, $requested, $question, 'frage', $strictSlug, exceptEntryId: (string) $locked->getKey()),
+                'slug' => $requested === '' ? $locked->slug : $this->slugs->resolve($brandId, $requested, $question, 'frage', exceptEntryId: (string) $locked->getKey()),
                 'answer' => trim($input->answer),
                 'visibility' => $input->visibility,
             ]);

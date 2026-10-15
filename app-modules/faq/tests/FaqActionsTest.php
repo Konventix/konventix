@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Konventix\Faq\Actions\CreateFaqCategory;
@@ -19,6 +20,9 @@ use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleScope;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
     $this->brand = $this->withBrand();
@@ -144,7 +148,7 @@ it('bumps the page cache scope of the brand after every write, reorder included'
         ->and($cache->scopeVersion($this->brand->getKey(), 'faq'))->toBeGreaterThan($afterCreate);
 });
 
-it('refuses a person without the capability and a category of another brand', function (): void {
+it('refuses a person who holds the access but not the FAQ capability', function (): void {
     $category = faqCategory();
     $stranger = brandConsoleUser($this->brand, ['platform.access-admin']);
 
@@ -152,4 +156,72 @@ it('refuses a person without the capability and a category of another brand', fu
 
     expect(fn () => app(ActionDispatcher::class)->dispatch(UpdateFaqCategory::class, $category, faqCategoryInput(['slug' => $category->slug])))
         ->toThrow(AuthorizationDenied::class);
+});
+
+it('refuses rows of a brand outside the console scope and of a brand with the module off', function (): void {
+    $other = Brand::factory()->create(['operator_id' => $this->brand->operator_id]);
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey()]);
+    $this->activateModule('faq', $foreign);
+
+    $own = faqCategory();
+    $ownEntry = faqEntry($own);
+    $moduleOff = app(BrandContext::class)->withBrand($other, fn () => faqCategory(['slug' => 'aus']));
+    $outside = app(BrandContext::class)->withBrand($foreign, fn () => faqCategory(['slug' => 'fremd']));
+    $outsideEntry = app(BrandContext::class)->withBrand($foreign, fn () => faqEntry($outside, ['slug' => 'fremde-frage']));
+
+    // A person with the FAQ capability at operator scope, scope resolved as the console middleware would.
+    [$operator, $admin] = faqConsoleOperator($this->brand);
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+    $this->actingAs($admin->fresh());
+    app(ConsoleScope::class)->resolve($operator, $admin);
+
+    $dispatcher = app(ActionDispatcher::class);
+
+    // In scope with the module on: passes.
+    $dispatcher->dispatch(UpdateFaqCategory::class, $own, faqCategoryInput(['title' => 'Neu', 'slug' => $own->slug]));
+    expect($own->fresh()->title)->toBe('Neu');
+
+    // In the operator's scope but the module is off for that brand.
+    expect(fn () => $dispatcher->dispatch(UpdateFaqCategory::class, $moduleOff, faqCategoryInput(['slug' => 'aus'])))->toThrow(AuthorizationDenied::class)
+        ->and(fn () => $dispatcher->dispatch(DeleteFaqCategory::class, $moduleOff, true))->toThrow(AuthorizationDenied::class)
+        ->and(fn () => $dispatcher->dispatch(CreateFaqCategory::class, $other->getKey(), faqCategoryInput()))->toThrow(AuthorizationDenied::class);
+
+    // A brand of another operator is not in the scope at all: the dispatcher answers 404 before any capability check.
+    expect(fn () => $dispatcher->dispatch(UpdateFaqCategory::class, $outside, faqCategoryInput(['slug' => 'fremd'])))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $dispatcher->dispatch(UpdateFaqEntry::class, $outsideEntry, faqEntryInput(['slug' => 'fremde-frage'])))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $dispatcher->dispatch(ReorderFaqEntries::class, $outside, [$outsideEntry->getKey()]))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $dispatcher->dispatch(CreateFaqEntry::class, $outside, faqEntryInput()))->toThrow(ModelNotFoundException::class);
+
+    expect($moduleOff->fresh()->title)->not->toBe('Neu')
+        ->and(FaqCategory::withoutBrandScope()->whereKey($outside->getKey())->exists())->toBeTrue()
+        ->and($ownEntry->fresh())->not->toBeNull();
+});
+
+it('refuses a brand user a brand outside their resolved reach', function (): void {
+    $other = Brand::factory()->create(['operator_id' => $this->brand->operator_id]);
+    $this->activateModule('faq', $other);
+    $category = app(BrandContext::class)->withBrand($other, fn () => faqCategory(['slug' => 'zweite']));
+    $own = faqCategory();
+
+    $user = brandConsoleUser($this->brand, ['platform.access-admin', 'faq.manage-entries']);
+    $scope = app(ConsoleScope::class);
+    $scope->resolve(Operator::query()->findOrFail($this->brand->operator_id), $user);
+    $scope->activate((string) $this->brand->getKey());
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($this->brand->getKey());
+    $registrar->forgetCachedPermissions();
+    $this->actingAs($user->fresh());
+
+    $dispatcher = app(ActionDispatcher::class);
+
+    expect(fn () => $dispatcher->dispatch(UpdateFaqCategory::class, $category, faqCategoryInput(['slug' => 'zweite'])))->toThrow(ModelNotFoundException::class);
+    $dispatcher->dispatch(UpdateFaqCategory::class, $own, faqCategoryInput(['title' => 'Eigen', 'slug' => $own->slug]));
+    expect($own->fresh()->title)->toBe('Eigen');
+});
+
+it('refuses a typed slug of the reserved Inertia root id', function (): void {
+    expect(fn () => faqSystem()->dispatch(CreateFaqCategory::class, $this->brand->getKey(), faqCategoryInput(['slug' => 'app'])))
+        ->toThrow(ValidationException::class);
 });

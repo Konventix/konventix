@@ -21,6 +21,8 @@ use Throwable;
  */
 final class FaqImageUploads
 {
+    private const int MAX_REFERENCE_LENGTH = 191;
+
     private const int MAX_BYTES = 10 * 1024 * 1024;
 
     /** Base64 inflates by 4/3; a bit of slack for padding and line breaks. */
@@ -45,11 +47,12 @@ final class FaqImageUploads
 
     /**
      * @param  list<FaqImageData>  $images
+     * @param  string  $entryReference  the question's reference, which prefixes the stored image reference
      * @return list<array{name: string, bytes: string, mime: string, alt: ?string}>
      *
      * @throws ValidationException
      */
-    public function decode(array $images): array
+    public function decode(array $images, string $entryReference = ''): array
     {
         $errors = [];
         $decoded = [];
@@ -57,6 +60,13 @@ final class FaqImageUploads
         $total = 0;
 
         foreach ($images as $i => $image) {
+            // The library reference is "{entry reference}#{name}" in a string(191) column.
+            if (strlen($entryReference) + 1 + strlen($image->name) > self::MAX_REFERENCE_LENGTH) {
+                $errors["images.{$i}.name"] = __('The image name is too long together with the question reference.');
+
+                continue;
+            }
+
             if (isset($seen[$image->name])) {
                 $errors["images.{$i}.name"] = __('Image names must be unique within one question.');
 

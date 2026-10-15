@@ -12,6 +12,7 @@ use Konventix\Faq\Data\FaqCategoryUpsertData;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Support\FaqPageCache;
+use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -27,7 +28,7 @@ final class UpsertFaqCategory implements AuthorizesRows, AuthorizingAction, DryR
 {
     use ChecksConsoleBrand;
 
-    public function __construct(private readonly CreateFaqCategory $create, private readonly UpdateFaqCategory $update) {}
+    public function __construct(private readonly CreateFaqCategory $create, private readonly UpdateFaqCategory $update, private readonly FaqSlugs $slugs) {}
 
     public static function capability(): BackedEnum
     {
@@ -47,6 +48,8 @@ final class UpsertFaqCategory implements AuthorizesRows, AuthorizingAction, DryR
         $brandId = (string) $brand->getKey();
 
         return DB::transaction(function () use ($brandId, $data): array {
+            // Same order as the console Actions (advisory slug lock, then the row).
+            $this->slugs->lock($brandId);
             $existing = FaqCategory::withoutBrandScope()->forBrand($brandId)->where('reference', $data->reference)->lockForUpdate()->first();
             $input = new FaqCategoryInput($data->title, $data->slug, $data->description, $data->published);
 

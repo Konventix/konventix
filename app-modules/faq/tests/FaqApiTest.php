@@ -135,6 +135,19 @@ it('refuses bad images, unknown placeholders and unknown categories with 422', f
     expect(FaqEntry::withoutBrandScope()->count())->toBe(0);
 });
 
+it('answers 422, not 500, when the entry reference and the image name together overflow the library reference', function (): void {
+    [, $secret] = faqApiFixture();
+    $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertStatus(201);
+
+    $this->postJson(apiUrl('brands/sxlan/faq/entries'), faqEntryBody([
+        'reference' => str_repeat('r', 120),
+        'answer' => '![x](image:'.str_repeat('a', 76).'.png)',
+        'images' => [['name' => str_repeat('a', 76).'.png', 'contentBase64' => faqPng()]],
+    ]), apiHeaders($secret))->assertStatus(422)->assertJsonValidationErrors(['images.0.name']);
+
+    expect(DB::table('media_items')->count())->toBe(0);
+});
+
 it('refuses to reuse an image an earlier run stored that has been deleted since', function (): void {
     [, $secret] = faqApiFixture();
     $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertStatus(201);
@@ -157,6 +170,16 @@ it('needs the capability, an active module and a brand of the token\'s operator'
     [, , $without] = apiTokenFor(['platform.import-data']);
     $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($without))->assertForbidden();
     $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertStatus(201);
+});
+
+it('refuses the list endpoints while the module is off', function (): void {
+    [$brand, $secret] = faqApiFixture(moduleOn: false);
+
+    $this->getJson(apiUrl('brands/sxlan/faq/categories'), apiHeaders($secret))->assertForbidden();
+    $this->getJson(apiUrl('brands/sxlan/faq/entries'), apiHeaders($secret))->assertForbidden();
+
+    Feature::for($brand)->activate(app(ModuleGate::class)->featureName('faq'));
+    $this->getJson(apiUrl('brands/sxlan/faq/categories'), apiHeaders($secret))->assertOk();
 });
 
 it('lists categories and entries with the list envelope and their references', function (): void {

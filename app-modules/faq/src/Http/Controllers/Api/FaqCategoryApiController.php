@@ -10,12 +10,14 @@ use Illuminate\Http\Request;
 use Konventix\Faq\Actions\UpsertFaqCategory;
 use Konventix\Faq\Data\FaqCategoryUpsertData;
 use Konventix\Faq\Models\FaqCategory;
+use Konventix\Faq\Providers\FaqServiceProvider;
 use Konventix\Faq\Queries\FaqCategoriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Modules\ModuleGate;
 
 /**
  * FAQ categories through the Token API (#461): the migration wrapper upserts
@@ -66,6 +68,9 @@ final class FaqCategoryApiController
     {
         /** @var Brand $brand */
         $brand = $request->attributes->get('brand');
+
+        // Reads honour the module gate like the writes (which the Action refuses with a 403).
+        abort_unless(app(ModuleGate::class)->isActiveForBrand(FaqServiceProvider::moduleName(), (string) $brand->getKey()), 403);
 
         return $brand;
     }

@@ -52,4 +52,10 @@ return new class extends Migration
             $table->index(['category_id', 'position']);
         });
     }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('faq_entries');
+        Schema::dropIfExists('faq_categories');
+    }
 };

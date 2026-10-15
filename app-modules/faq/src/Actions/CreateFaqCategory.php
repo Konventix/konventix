@@ -18,8 +18,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * A new category at the end of the brand's list (D-FAQ-01). The brand comes
- * from the caller, which checked it against the console scope. `$strictSlug`
- * false is the importer's: a taken anchor gets a suffix instead of a refusal.
+ * from the caller, which checked it against the console scope. A taken slug
+ * is refused (422), for the console and the importer alike.
  */
 final class CreateFaqCategory implements AuthorizesRows, AuthorizingAction
 {
@@ -38,15 +38,15 @@ final class CreateFaqCategory implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnBrand($actor, (string) ($arguments[0] ?? ''));
     }
 
-    public function handle(string $brandId, FaqCategoryInput $input, ?string $reference = null, bool $strictSlug = true): FaqCategory
+    public function handle(string $brandId, FaqCategoryInput $input, ?string $reference = null): FaqCategory
     {
-        return DB::transaction(function () use ($brandId, $input, $reference, $strictSlug): FaqCategory {
+        return DB::transaction(function () use ($brandId, $input, $reference): FaqCategory {
             $this->slugs->lock($brandId);
 
             $title = trim($input->title);
             $category = new FaqCategory([
                 'title' => $title,
-                'slug' => $this->slugs->resolve($brandId, $input->slug, $title, 'kategorie', $strictSlug),
+                'slug' => $this->slugs->resolve($brandId, $input->slug, $title, 'kategorie'),
                 'description' => $this->blankToNull($input->description),
             ]);
             $category->brand_id = $brandId;

@@ -29,6 +29,7 @@ it('answers 404 for /help and /faq while the module is off for the brand', funct
 
     $this->get('/help')->assertNotFound();
     $this->get('/faq')->assertNotFound();
+    $this->get('/help/faq')->assertNotFound();
 });
 
 it('lists published categories and entries in position order with anchors', function (): void {

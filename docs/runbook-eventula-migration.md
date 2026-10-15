@@ -1024,22 +1024,27 @@ Für `--convert-help` muss `pandoc` im `PATH` des Betreiber-Rechners stehen.
    gern verloren oder werden Fließtext), eingebettete Videos und iframes (fallen
    weg; als Link nachtragen), Listen und Überschriften. Zeigt der Wrapper
    keine Auffälligkeit, heißt das nur, dass pandoc nichts bemerkt hat.
-4. **Trockenlauf.** `--dry-run --step help` beweist: die Nutzlast ist gültig,
-   die Bilder sind lesbar (JPEG/PNG/GIF/WebP, höchstens 10 MiB), und die
-   Anfragegröße wird von Ingress und PHP angenommen (der größte Eintrag
-   hat rund 3,4 MB Nutzlast; der Ingress erlaubt 12m, PHP 32M — der Trockenlauf
-   auf dem Ziel ist der Beweis, bevor der echte Lauf kommt). **Die Einträge
-   werden im Trockenlauf übersprungen**, solange ihre Kategorien nicht
-   existieren (`skipped … their categories do not exist yet`); sie bestehen erst
-   im echten Lauf. Läuft Schritt 12 auf einem Ziel, das die Kategorien schon
-   hat, laufen die Einträge trocken mit.
+4. **Trockenlauf.** `--dry-run --step help` prüft die Kategorien (Nutzlast,
+   Slugs). **Die Einträge werden übersprungen**, solange ihre Kategorien auf dem
+   Ziel nicht existieren (`skipped … their categories do not exist yet`) — auf
+   einem frischen Ziel (Produktion beim ersten Mal) beweist der Trockenlauf
+   deshalb weder die Bilder noch die Anfragegröße. Beides beweist erst ein
+   Trockenlauf der Einträge, nachdem die Kategorien existieren: Schritt 12 auf
+   Staging echt laufen lassen und dort den Trockenlauf wiederholen (er legt
+   nichts an und speichert keine Datei). Auf Produktion gilt der Staging-Beweis;
+   dort kommt der Trockenlauf der Einträge erst nach dem Lauf der Kategorien.
+   Die Anfragegröße ist der Punkt: der größte Eintrag hat rund 3,4 MB
+   Nutzlast, der Ingress erlaubt 12m, PHP 32M. Den größten Eintrag (14) allein
+   probt man so gegen ein Ziel, das die Kategorien hat; die Bilder müssen lesbar sein (JPEG/PNG/GIF/WebP, höchstens 10 MiB).
 5. **Echter Lauf.** `--step help --help-reviewed` (ohne das Flag verweigert der
    Wrapper). Er legt zuerst die Kategorien, dann die Einträge an, idempotent auf
    `eventula:help-category:<id>` und `eventula:help-entry:<id>`; ein Eintrag ist
    veröffentlicht, wenn es seine Kategorie in Eventula war. Eine Wiederholung
    legt weder Einträge noch Bilder doppelt an.
 6. **Verifizieren.** Der Wrapper prüft die Zahlen (`faq categories` 2,
-   `faq entries` 25) und `verify-help.py` Eintrag für Eintrag: Referenz, Slug
+   `faq entries` 25; gezählt werden **alle** FAQ-Zeilen der Brand — hat jemand
+   vorher in der Konsole Kategorien oder Fragen angelegt, schlägt die Prüfung
+   deshalb fehl, obwohl der Import stimmt) und `verify-help.py` Eintrag für Eintrag: Referenz, Slug
    (= `nice_name`), veröffentlicht-Flag, Kategorie, `media:` in der Antwort,
    wo die Quelle Bilder hatte. Das Ende lautet
    `2 categories, 25 entries, 5 images; failures: 0`; jede `FAIL`-Zeile ist ein
@@ -1059,7 +1064,12 @@ Die Reihenfolge im Ganzen: Extrahieren (vor Schritt 11) → Wandeln → Lesen �
 Staging trocken → Staging echt → prüfen → Produktion trocken → Produktion
 echt (`--help-reviewed`, mit denselben, schon gelesenen `.md`) → prüfen →
 Fußzeilen-Link. Ein Fehler in einem Text wird im Quell-`.md` korrigiert und der
-Schritt wiederholt: dieselbe Referenz aktualisiert den Eintrag.
+Schritt wiederholt: dieselbe Referenz aktualisiert den Eintrag. **Achtung:**
+Eine Wiederholung überschreibt Änderungen, die jemand an importierten Zeilen
+in der Konsole gemacht hat (Antwort, Sichtbarkeit, Veröffentlichung, Slug,
+Reihenfolge werden aus der `.md` und dem Eventula-Status neu gesetzt). Nach
+dem ersten Lauf Texte deshalb nur noch in der Konsole ändern, oder die
+Wiederholung bewusst in Kauf nehmen.
 
 ### Zustimmungen und die Reihenfolge (Schritte 7 und 10, #380)
 

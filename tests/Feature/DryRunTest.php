@@ -712,7 +712,7 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // `DemoFaqSeeder` gives the LAN archetype two categories with
             // three questions; the fair runs no FAQ, and this walk runs the
             // console against the LAN.
-            $parameter === 'category' => FaqCategory::withoutBrandScope()
+            $parameter === 'category' && str_starts_with($name, 'admin.faq.') => FaqCategory::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             // The GameOps game editor (`admin.game-ops.games.edit`), where

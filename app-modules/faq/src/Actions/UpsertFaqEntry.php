@@ -66,13 +66,15 @@ final class UpsertFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunS
         }
 
         $this->assertPlaceholdersCovered($data);
-        $decoded = $this->uploads->decode($data->images);
+        $decoded = $this->uploads->decode($data->images, $data->reference);
 
         return DB::transaction(function () use ($brandId, $data, $category, $decoded, $dryRun): array {
+            // Same order as the console Actions (advisory slug lock, then the row), so an
+            // import and a console edit of one row cannot deadlock.
+            $this->slugs->lock($brandId);
             $existing = FaqEntry::withoutBrandScope()->forBrand($brandId)->where('reference', $data->reference)->lockForUpdate()->first();
             // Every refusal that does not need a file comes first: a slug 422 is routine
             // and must not leave images behind.
-            $this->slugs->lock($brandId);
 
             if ($data->slug !== null && $data->slug !== '' && $this->slugs->isTaken($brandId, $data->slug, exceptEntryId: $existing === null ? null : (string) $existing->getKey())) {
                 throw ValidationException::withMessages(['slug' => __('This address is already used by another category or question of this brand.')]);

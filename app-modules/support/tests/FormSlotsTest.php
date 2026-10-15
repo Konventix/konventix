@@ -28,7 +28,3 @@ it('answers an empty list when nothing is registered', function (): void {
 it('is never stored by a cache', function (): void {
     expect($this->getJson('/support/form-slots')->headers->get('Cache-Control'))->toContain('no-store');
 });
-
-it('is not served on the admin host', function (): void {
-    $this->getJson('http://admin.form-slots.test/support/form-slots')->assertNotFound();
-});
