@@ -12,6 +12,7 @@ run-migration.sh:
     to_api.py sales      work/sales.ndjson MAPDIR OUTDIR (registrations.json, orders.json, buyers.json)
     to_api.py consents   POLICY GRANTED_AT buyers.json    > payload/consents-<policy>.json
     to_api.py policy-version TEXT.md VERSION REQUIRES(true|false) BASIS SLUG [SOURCE]
+    to_api.py help       work/help.ndjson HELP_DIR OUTDIR (category-<id>.json, entry-<id>.json; stdout: "categories|entries<TAB>Pfad")
 
 Zeiten: Eventula speichert UTC (Konten, Kaeufe, Tickets). Sie gehen als
 `...Z` hinaus; der Server lehnt Zeiten ohne Zone und Zeiten in der Zukunft ab.
@@ -22,6 +23,7 @@ wie beim tinker-Lauf (apply-events.php).
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sys
@@ -202,6 +204,71 @@ def policy_version_payload(markdown: str, version: str, requires_consent: bool, 
     }
 
 
+# --- Hilfeseiten (FAQ) ---------------------------------------------------------
+
+def help_category_payload(row: dict) -> dict:
+    return {
+        "reference": f"eventula:help-category:{row['legacy_id']}",
+        "title": row["name"],
+        "slug": row["slug"] or None,
+        "description": row["description"] or None,
+        "position": row["position"],
+        "published": row["status"] == "PUBLISHED",
+    }
+
+
+_HELP_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def help_entry_payload(row: dict, markdown: str, images: list[dict]) -> dict:
+    nice = row.get("nice_name") or ""
+    return {
+        "reference": f"eventula:help-entry:{row['legacy_id']}",
+        "categoryReference": f"eventula:help-category:{row['category_id']}",
+        "question": row["display_name"],
+        # Eventulas nice_name nur, wenn es schon ein Slug ist; sonst erzeugt der Server ihn aus der Frage.
+        # (extract-help.py bricht bei einem unbrauchbaren nice_name ab; das hier ist nur das Netz darunter.)
+        "slug": nice if _HELP_SLUG.fullmatch(nice) else None,
+        "answer": markdown.strip(),
+        "visibility": "public",
+        "position": row["position"],
+        # Ein Eintrag hat in Eventula keinen eigenen Status: er ist so sichtbar wie seine Kategorie.
+        "published": row["category_status"] == "PUBLISHED",
+        "images": images,
+    }
+
+
+def _help_files(rows: list[dict], help_dir: Path, out: Path) -> list[tuple[str, Path]]:
+    """Liest die durchgesehenen `<id>.md` und die Bilddateien; schreibt die Nutzlasten, liefert (Art, Pfad)."""
+    out.mkdir(parents=True, exist_ok=True)
+    written: list[tuple[str, Path]] = []
+    for row in (r for r in rows if r.get("kind") == "category"):
+        path = out / f"category-{row['legacy_id']}.json"
+        path.write_text(json.dumps(help_category_payload(row), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        written.append(("categories", path))
+    for row in (r for r in rows if r.get("kind") != "category"):
+        markdown_file = help_dir / f"{row['legacy_id']}.md"
+        if not markdown_file.is_file():
+            raise SystemExit(f"{markdown_file} fehlt; zuerst --convert-help ausfuehren und das Ergebnis lesen")
+        markdown = markdown_file.read_text(encoding="utf-8")
+        images = []
+        for image in row["images"]:
+            image_file = help_dir / image["file"]
+            if not image_file.is_file():
+                raise SystemExit(f"Eintrag {row['legacy_id']}: Bild {image['name']} fehlt ({image_file})")
+            images.append({"name": image["name"], "contentBase64": base64.b64encode(image_file.read_bytes()).decode(),
+                           "alt": image["alt"]})
+        listed = {image["name"] for image in images}
+        for name in re.findall(r"\]\(image:([^)\s]+)\)", markdown):
+            if name not in listed:
+                raise SystemExit(f"{markdown_file}: Platzhalter image:{name} hat kein Bild "
+                                 f"(vorhanden: {sorted(listed) or 'keins'}); bitte nicht umbenennen")
+        path = out / f"entry-{row['legacy_id']}.json"
+        path.write_text(json.dumps(help_entry_payload(row, markdown, images), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        written.append(("entries", path))
+    return written
+
+
 # --- Kommandozeile -----------------------------------------------------------
 
 def _ndjson(path: str) -> list[dict]:
@@ -267,6 +334,9 @@ def main(argv: list[str]) -> int:
         markdown, version, requires, basis, slug = args[:5]
         _dump(policy_version_payload(Path(markdown).read_text(encoding="utf-8"), version, requires == "true", basis, slug,
                                      args[5] if len(args) > 5 else "eventula"))
+    elif command == "help":
+        for kind, path in _help_files(_ndjson(args[0]), Path(args[1]), Path(args[2])):
+            print(f"{kind}\t{path}")
     else:
         raise SystemExit(f"Unbekanntes Kommando {command!r}")
 

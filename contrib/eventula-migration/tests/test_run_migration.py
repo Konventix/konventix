@@ -4,6 +4,7 @@ No docker, no host: steps 2-10 only talk to the stub; step 1 (dump, extracts) is
 the extractors' own run and is left out with --from.
 """
 
+import base64
 import json
 import os
 import shutil
@@ -597,3 +598,122 @@ def test_accept_no_baseline_runs_without_one(stub, work):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "--accept-no-baseline" in result.stdout
     assert not (work / "state" / "baseline.json").exists()
+
+
+# -- step 12: help (FAQ) ------------------------------------------------------------------------------
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+
+
+def help_work(work):
+    """2 categories, 25 entries; entries 14-18 carry one image each (5 images), as in the production dump."""
+    (work / "work").mkdir(exist_ok=True)
+    (work / "state").mkdir(exist_ok=True)
+    lines = [
+        {"kind": "category", "legacy_id": 1, "name": "FAQ", "slug": "faq", "description": "", "status": "PUBLISHED", "position": 0},
+        {"kind": "category", "legacy_id": 2, "name": "Eure Fragen", "slug": "eure-fragen", "description": "", "status": "PUBLISHED", "position": 1},
+    ]
+    help_dir = work / "help"
+    (help_dir / "images").mkdir(parents=True, exist_ok=True)
+    for i in range(1, 26):
+        category = 1 if i <= 13 else 2
+        images = []
+        text = f"Antwort {i}\n"
+        if 14 <= i <= 18:
+            (help_dir / "images" / str(i)).mkdir(exist_ok=True)
+            (help_dir / "images" / str(i) / "plan.png").write_bytes(PNG_BYTES)
+            images = [{"name": "plan.png", "file": f"images/{i}/plan.png", "alt": ""}]
+            text += "\n![](image:plan.png)\n"
+        lines.append({"legacy_id": i, "category_id": category, "category_slug": "faq" if category == 1 else "eure-fragen",
+                      "category_status": "PUBLISHED", "display_name": f"Frage {i}?", "nice_name": f"frage-{i}",
+                      "position": i, "images": images})
+        (help_dir / f"{i}.md").write_text(text)
+    (work / "work" / "help.ndjson").write_text("\n".join(json.dumps(line) for line in lines) + "\n")
+    return lines
+
+
+def help_routes(stub, categories=2, entries=25):
+    def entry_rows(request):
+        rows = [{"id": f"E{i}", "reference": f"eventula:help-entry:{i}",
+                 "categoryReference": f"eventula:help-category:{1 if i <= 13 else 2}", "slug": f"frage-{i}",
+                 "answer": "x\n\n![](media:01HZZZZZZZZZZZZZZZZZZZZZZZ)" if 14 <= i <= 18 else "x", "published": True}
+                for i in range(1, entries + 1)]
+        return paged(rows)(request)
+
+    def category_rows(request):
+        rows = [{"id": f"C{i}", "reference": f"eventula:help-category:{i}", "title": "t", "slug": "faq" if i == 1 else "eure-fragen",
+                 "published": True} for i in range(1, categories + 1)]
+        return paged(rows)(request)
+
+    stub.route("GET", "brands/sxlan/faq/categories", category_rows)
+    stub.route("GET", "brands/sxlan/faq/entries", entry_rows)
+    stub.route("POST", "brands/sxlan/faq/categories", (201, {"data": {"id": "C"}}))
+    stub.route("POST", "brands/sxlan/faq/entries", (201, {"data": {"id": "E", "images": {}}}))
+
+
+def test_step_help_refuses_a_real_run_without_the_review_flag(stub, work):
+    help_work(work)
+    help_routes(stub)
+    result = run(stub, work, "--step", "help")
+    assert result.returncode != 0
+    assert "STOP:" in result.stderr and "--help-reviewed" in result.stderr
+    assert not any(r.method in ("POST", "PUT") for r in stub.requests)
+
+
+def test_a_dry_step_help_posts_dry_only_and_skips_entries_without_categories(stub, work):
+    help_work(work)
+    help_routes(stub, categories=0)
+    result = run(stub, work, "--dry-run", "--step", "help")
+    assert result.returncode == 0, result.stdout + result.stderr
+    posts = [r for r in stub.requests if r.method == "POST"]
+    assert [r.path for r in posts] == ["brands/sxlan/faq/categories"] * 2
+    assert all(r.query.get("dryRun") == "true" for r in posts)
+    assert "skipped in dry run: 25 entry dry run(s)" in result.stdout
+
+
+def test_a_dry_step_help_posts_every_entry_when_the_categories_exist(stub, work):
+    help_work(work)
+    help_routes(stub)
+    result = run(stub, work, "--dry-run", "--step", "help")
+    assert result.returncode == 0, result.stdout + result.stderr
+    posts = [r for r in stub.requests if r.method == "POST"]
+    assert len(posts) == 27 and all(r.query.get("dryRun") == "true" for r in posts)
+    assert not any(r.method in ("PUT", "DELETE") for r in stub.requests)
+
+
+def test_a_reviewed_step_help_posts_categories_before_entries_each_dry_then_real(stub, work):
+    help_work(work)
+    (work / "help" / "3.md").write_text("Von Hand verbessert.\n")
+    help_routes(stub)
+    result = run(stub, work, "--step", "help", "--help-reviewed")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok   faq categories = 2" in result.stdout and "ok   faq entries = 25" in result.stdout
+
+    posts = [r for r in stub.requests if r.method == "POST"]
+    assert [r.path.rsplit("/", 1)[1] for r in posts] == ["categories"] * 4 + ["entries"] * 50
+    real_entries = [r for r in posts if r.path.endswith("entries") and r.query.get("dryRun") is None]
+    assert len(real_entries) == 25
+    assert [r.query.get("dryRun") for r in posts[:4]] == ["true", None, "true", None]
+    by_reference = {r.body["reference"]: r.body for r in real_entries}
+    assert by_reference["eventula:help-entry:3"]["answer"] == "Von Hand verbessert."
+    assert by_reference["eventula:help-entry:3"]["categoryReference"] == "eventula:help-category:1"
+    image = by_reference["eventula:help-entry:14"]["images"][0]
+    assert image["name"] == "plan.png" and image["contentBase64"] == base64.b64encode(PNG_BYTES).decode()
+    assert "![](image:plan.png)" in by_reference["eventula:help-entry:14"]["answer"]
+
+
+def test_a_wrong_entry_count_stops_step_help(stub, work):
+    help_work(work)
+    help_routes(stub, entries=24)
+    result = run(stub, work, "--step", "help", "--help-reviewed")
+    assert result.returncode != 0
+    assert "faq entries" in result.stderr and "expected '25', got '24'" in result.stderr
+
+
+def test_a_missing_reviewed_markdown_file_stops_step_help(stub, work):
+    help_work(work)
+    (work / "help" / "7.md").unlink()
+    help_routes(stub)
+    result = run(stub, work, "--step", "help", "--help-reviewed")
+    assert result.returncode != 0 and "7.md" in result.stderr
+    assert not any(r.method == "POST" for r in stub.requests)
