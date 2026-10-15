@@ -308,5 +308,7 @@
     "Held": "Zurückgehalten",
     ":count seats blocked": ":count Plätze gesperrt",
     "Total: :booked of :places seats booked, :free free": "Gesamt: :booked von :places Plätzen belegt, :free frei",
-    "Could not load seat stats.": "Die Platzzahlen konnten nicht geladen werden."
+    "Could not load seat stats.": "Die Platzzahlen konnten nicht geladen werden.",
+    "This seat is no longer booked.": "Dieser Platz ist nicht mehr gebucht.",
+    "The seat is already on place :ref.": "Die Person sitzt bereits auf Platz :ref."
 }

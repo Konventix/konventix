@@ -23,6 +23,7 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
 
 /**
@@ -238,17 +239,7 @@ final class AssignPlaceToAdmission
 
     private function eligiblePlace(ResourceClaim $claim, string $placeId): ?Resource
     {
-        return Resource::withoutBrandScope()
-            ->select('resources.*')
-            ->join('resource_plans', 'resource_plans.id', '=', 'resources.plan_id')
-            ->where('resources.brand_id', $claim->brand_id)
-            ->where('resources.id', $placeId)
-            ->whereNull('resources.deleted_at')
-            ->where('resources.blocked', false)
-            ->whereIn('resources.resource_type_id', $claim->resource_type_ids)
-            ->where('resource_plans.event_id', $claim->event_id)
-            ->whereNotNull('resource_plans.published_at')
-            ->first();
+        return app(EligiblePlaces::class)->forClaim($claim, [$placeId])->first();
     }
 
     private function guardActor(ResourceClaim $claim, ResourceAdmission $admission, string $actorType, ?string $actorUserId): void

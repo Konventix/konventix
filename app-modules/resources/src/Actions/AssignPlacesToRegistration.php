@@ -25,6 +25,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
 
 /**
@@ -319,19 +320,7 @@ final class AssignPlacesToRegistration
      */
     private function eligiblePlaces(ResourceClaim $claim, array $placeIds): array
     {
-        $places = Resource::withoutBrandScope()
-            ->select('resources.*')
-            ->join('resource_plans', 'resource_plans.id', '=', 'resources.plan_id')
-            ->where('resources.brand_id', $claim->brand_id)
-            ->whereIn('resources.id', $placeIds)
-            ->whereNull('resources.deleted_at')
-            ->where('resources.blocked', false)
-            ->whereIn('resources.resource_type_id', $claim->resource_type_ids)
-            ->where('resource_plans.event_id', $claim->event_id)
-            ->whereNotNull('resource_plans.published_at')
-            ->get();
-
-        return $places->keyBy('id')->all();
+        return app(EligiblePlaces::class)->forClaim($claim, $placeIds)->all();
     }
 
     /**
