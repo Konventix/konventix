@@ -19,7 +19,7 @@ use Throwable;
  *
  * One request failing never stops the others. A failure before the stage
  * is committed (including building the notice) rolls it back and the next
- * minute retries it; a failure after the commit (audit event, one send) is
+ * minute retries it (for stage 1 the opening listener arms the clock); a failure after the commit (audit event, one send) is
  * logged by the Action and not retried.
  * Registered in `SupportServiceProvider::registerSchedule()`.
  */
@@ -47,7 +47,7 @@ final class EscalateSupportRequestsCommand extends Command
                     $escalated++;
                 }
             } catch (Throwable $exception) {
-                Log::error('Escalating a support request failed before its stage was committed; the next tick retries it.', [
+                Log::error('Escalating a support request failed before its stage was committed; the tick retries it next minute.', [
                     'request_id' => $request->getKey(),
                     'reason' => $exception->getMessage(),
                 ]);

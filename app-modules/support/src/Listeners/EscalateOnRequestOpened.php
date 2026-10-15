@@ -17,7 +17,8 @@ use Throwable;
  * `NotifyOperatorsOnRequestOpened` and its inline copy of the recipient rule.
  *
  * Nothing that goes wrong here may fail the report, so a failure is logged
- * and swallowed. The Action is resolved in `handle()` (`.ai/rules/listeners.md`).
+ * and swallowed - after arming the clock one minute ahead, which is the only
+ * way the tick can retry a stage 1 that never committed. The Action is resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class EscalateOnRequestOpened
 {
@@ -32,7 +33,18 @@ final class EscalateOnRequestOpened
         try {
             app(EscalateSupportRequest::class)->handle($request, 1);
         } catch (Throwable $exception) {
-            Log::error('Escalating a new support request failed.', [
+            // Stage 1 rolled back, so the clock is still null and the tick
+            // would never see this request. Arm it for the next minute;
+            // `support:escalate` then runs stage `escalation_stage + 1` = 1,
+            // and the unique stage row stops a duplicate if this listener
+            // had in fact succeeded in the meantime.
+            SupportRequest::query()
+                ->whereKey($event->requestId)
+                ->where('escalation_stage', 0)
+                ->whereNull('next_escalation_at')
+                ->update(['next_escalation_at' => now()->addMinute()]);
+
+            Log::error('Stage 1 of a new support request failed; the escalation tick retries it.', [
                 'request_id' => $event->requestId,
                 'reason' => $exception->getMessage(),
             ]);

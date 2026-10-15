@@ -114,3 +114,37 @@ it('survives a failing request and goes on with the next', function (): void {
 
     expect(SupportRequestEscalation::query()->where('support_request_id', $second->getKey())->where('stage_position', 2)->exists())->toBeTrue();
 });
+
+it('arms the clock when stage one fails on opening, and the tick then sends it exactly once', function (): void {
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $broken = new stdClass;
+    $broken->on = true;
+    app()->instance(OperatorSettings::class, new class($broken) extends OperatorSettings
+    {
+        public function __construct(private readonly stdClass $broken) {}
+
+        public function adminBaseUrlForBrand(string $brandId): ?string
+        {
+            if ($this->broken->on) {
+                throw new RuntimeException('no console url');
+            }
+
+            return parent::adminBaseUrlForBrand($brandId);
+        }
+    });
+
+    event(new SupportRequestOpened((string) $request->getKey(), $this->brand->id, null, ['function'], null));
+
+    expect(SupportRequestEscalation::query()->where('support_request_id', $request->getKey())->count())->toBe(0)
+        ->and($request->refresh()->next_escalation_at->equalTo(now()->addMinute()))->toBeTrue();
+
+    $broken->on = false;
+    Queue::fake();
+    $this->travelTo(now()->addMinute());
+    $this->artisan('support:escalate')->assertSuccessful();
+    $this->artisan('support:escalate')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->where('support_request_id', $request->getKey())->pluck('stage_position')->all())->toBe([1])
+        ->and(supportQueuedSends('support.request-notice')->pluck('message.recipientId')->all())->toContain($this->desks[1]->id)
+        ->and($request->refresh()->escalation_stage)->toBe(1);
+});
