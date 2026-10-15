@@ -4,6 +4,7 @@ import { Plus } from '@lucide/vue';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
+import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +21,7 @@ import {
     unpublish as unpublishCategory,
 } from '@/routes/admin/faq/categories';
 import OrderButtons from '../../../components/admin/OrderButtons.vue';
+import { firstError } from '../../../lib/firstError';
 import { useOrderedList } from '../../../lib/useOrderedList';
 
 /**
@@ -44,11 +46,15 @@ function switchBrand(event: Event): void {
     });
 }
 
+function showError(errors: Record<string, string>): void {
+    toast.error(firstError(errors) ?? trans('Something went wrong.'));
+}
+
 function saveOrder(): void {
     router.put(
         order().url,
         { brand_id: props.brand.id, ids: list.ids.value },
-        { preserveScroll: true },
+        { preserveScroll: true, onError: showError },
     );
 }
 
@@ -123,6 +129,7 @@ const columns: ColumnDef<Row>[] = [
                     router.delete(destroyCategory(row.id).url, {
                         data: { with_entries: row.entryCount > 0 },
                         preserveScroll: true,
+                        onError: showError,
                     }),
             },
         ],

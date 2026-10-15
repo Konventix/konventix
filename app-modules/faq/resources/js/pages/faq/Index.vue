@@ -28,6 +28,7 @@ const openSlug = useHashEntry();
 const shown = computed(() => filterCategories(props.categories, term.value));
 const total = computed(() => countEntries(shown.value));
 const hasAny = computed(() => countEntries(props.categories) > 0);
+const searched = computed(() => props.query !== '');
 
 async function copyLink(slug: string): Promise<void> {
     try {
@@ -74,7 +75,7 @@ async function copyLink(slug: string): Promise<void> {
 
         <p id="faq-results" role="status" class="text-sm text-text-muted">
             {{
-                hasAny
+                hasAny || searched
                     ? transChoice(
                           '{1} :count question|[0,*] :count questions',
                           total,
@@ -83,11 +84,14 @@ async function copyLink(slug: string): Promise<void> {
             }}
         </p>
 
-        <p v-if="!hasAny" class="text-text-muted">
+        <p v-if="!hasAny && !searched" class="text-text-muted">
             {{ trans('No questions here yet.') }}
         </p>
         <p v-else-if="total === 0" class="text-text-muted">
             {{ trans('Nothing found for this search.') }}
+            <a v-if="searched" href="/help" class="underline">
+                {{ trans('Show all questions') }}
+            </a>
         </p>
 
         <FaqCategorySection

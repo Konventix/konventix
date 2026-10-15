@@ -13,6 +13,7 @@
     "{1} :count question|[0,*] :count questions": "{1} :count Frage|[0,*] :count Fragen",
     "No questions here yet.": "Hier gibt es noch keine Fragen.",
     "Nothing found for this search.": "Zu dieser Suche gibt es nichts.",
+    "Show all questions": "Alle Fragen anzeigen",
     "Members only": "Nur Mitglieder",
     "Category deleted.": "Kategorie gelöscht.",
     "Question created.": "Frage angelegt.",

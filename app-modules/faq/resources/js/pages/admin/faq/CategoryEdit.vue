@@ -4,6 +4,7 @@ import { ArrowLeft, Plus, Trash2 } from '@lucide/vue';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
+import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import InputError from '@/components/InputError.vue';
@@ -30,6 +31,7 @@ import {
     unpublish as unpublishEntry,
 } from '@/routes/admin/faq/entries';
 import OrderButtons from '../../../components/admin/OrderButtons.vue';
+import { firstError } from '../../../lib/firstError';
 import { useOrderedList } from '../../../lib/useOrderedList';
 
 /**
@@ -84,7 +86,13 @@ function saveOrder(): void {
     router.put(
         orderEntries(props.category.id).url,
         { ids: list.ids.value },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            onError: (errors) =>
+                toast.error(
+                    firstError(errors) ?? trans('Something went wrong.'),
+                ),
+        },
     );
 }
 
