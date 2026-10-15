@@ -239,7 +239,10 @@
       emits one `AdmissionRevoked` per admission, and appends a
       `KIND_REVOKED` entry to the entrance delta feed so offline doors
       (ADR-0033) stop admitting them — a checked-in admission is kept.
-      `TicketTokenIssued` still has no producer.
+      `TicketTokenIssued` is not planned (#24): tickets are not rotated;
+      revocation reaches the doors through the entrance delta feed
+      (`KIND_REVOKED`), pinned by `AdmissionRevokedOnRefundTest` and
+      `useDoorSession.revoked.test.ts`.
 - [x] Deliver claim links through Messaging (#16 point 1, #292 §4.6):
       `SendClaimLink` renders `admission.claim-link` (`ClaimLinkMailData`)
       to the address a bound link is meant for, with the event's banner as
