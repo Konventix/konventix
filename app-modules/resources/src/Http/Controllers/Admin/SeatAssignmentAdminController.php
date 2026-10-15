@@ -129,15 +129,16 @@ final class SeatAssignmentAdminController
 
         $free = $eligiblePlaces->reject(fn (BookableResource $place): bool => in_array($place->id, $occupied, true));
 
-        $zones = $this->zoneLabels(array_values(array_unique(array_filter($free->pluck('plan_id')->all()))));
-        $typeNames = ResourceType::withoutBrandScope()
-            ->whereIn('id', $free->pluck('resource_type_id')->unique()->all())
-            ->pluck('name', 'id');
-
         $currentPlaces = BookableResource::withoutBrandScope()->withTrashed()
             ->whereIn('id', $current->pluck('resource_id')->all())
             ->get()
             ->keyBy('id');
+
+        $shown = $free->concat($currentPlaces);
+        $zones = $this->zoneLabels(array_values(array_unique(array_filter($shown->pluck('plan_id')->all()))));
+        $typeNames = ResourceType::withoutBrandScope()
+            ->whereIn('id', $shown->pluck('resource_type_id')->unique()->all())
+            ->pluck('name', 'id');
 
         return response()->json([
             'places' => $free->values()->map(fn (BookableResource $place): array => [
@@ -147,12 +148,14 @@ final class SeatAssignmentAdminController
                 'zone' => $place->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
                 'category' => (string) ($typeNames[$place->resource_type_id] ?? ''),
             ])->all(),
-            'current' => $current->map(function (ResourceBooking $booking) use ($currentPlaces): array {
+            'current' => $current->map(function (ResourceBooking $booking) use ($currentPlaces, $zones, $typeNames): array {
                 $place = $currentPlaces->get($booking->resource_id);
 
                 return [
                     'placeId' => $booking->resource_id,
                     'ref' => $place === null ? '' : (string) ($place->ref ?? $place->label),
+                    'zone' => $place?->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
+                    'category' => $place === null ? '' : (string) ($typeNames[$place->resource_type_id] ?? ''),
                     'admissionId' => $booking->admission_id,
                 ];
             })->values()->all(),

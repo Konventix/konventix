@@ -17,8 +17,8 @@ import {
     options as claimOptions,
     place as placeClaim,
 } from '@/routes/admin/seating/claims';
-import { assignmentsOf, chosenElsewhere } from '../../lib/placement';
-import type { PlaceOption } from '../../lib/placement';
+import { assignmentsOf, buildRows, chosenElsewhere } from '../../lib/placement';
+import type { DialogRow, PlaceOption } from '../../lib/placement';
 import PlaceCombobox from './PlaceCombobox.vue';
 
 /**
@@ -36,7 +36,13 @@ type Claim = {
     admissions: { id: string; holderName: string | null }[];
 };
 
-type Current = { placeId: string; ref: string; admissionId: string | null };
+type Current = {
+    placeId: string;
+    ref: string;
+    zone: string | null;
+    category: string;
+    admissionId: string | null;
+};
 
 const props = defineProps<{ claim: Claim | null }>();
 const open = defineModel<boolean>('open', { default: false });
@@ -49,14 +55,7 @@ const places = ref<PlaceOption[]>([]);
 const loading = ref(false);
 const loadFailed = ref(false);
 
-const rows = ref<
-    {
-        key: string;
-        label: string;
-        admissionId: string | null;
-        placeId: string;
-    }[]
->([]);
+const rows = ref<(DialogRow & { label: string })[]>([]);
 const form = useForm<{
     assignments: { admissionId: string | null; placeId: string }[];
 }>({
@@ -91,24 +90,17 @@ async function load(claim: Claim): Promise<void> {
             }));
         places.value = [...own, ...body.places];
 
-        rows.value =
-            claim.admissions.length > 0
-                ? claim.admissions.map((admission) => ({
-                      key: admission.id,
-                      label:
-                          admission.holderName ??
-                          trans('Ticket without holder'),
-                      admissionId: admission.id,
-                      placeId:
-                          current.find((c) => c.admissionId === admission.id)
-                              ?.placeId ?? '',
-                  }))
-                : Array.from({ length: claim.quantity }, (_, i) => ({
-                      key: String(i),
-                      label: trans('Seat :number', { number: String(i + 1) }),
-                      admissionId: null,
-                      placeId: current[i]?.placeId ?? '',
-                  }));
+        rows.value = buildRows(claim, current).map((row) => ({
+            ...row,
+            label:
+                row.kind === 'ticket'
+                    ? (row.holderName ?? trans('Ticket without holder'))
+                    : row.kind === 'extra'
+                      ? trans('Extra seat :number', {
+                            number: String(row.number),
+                        })
+                      : trans('Seat :number', { number: String(row.number) }),
+        }));
     } catch {
         loadFailed.value = true;
     } finally {

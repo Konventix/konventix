@@ -70,3 +70,77 @@ export function assignmentsOf(
         .filter((row) => row.placeId !== '')
         .map((row) => ({ admissionId: row.admissionId, placeId: row.placeId }));
 }
+
+export type CurrentPlace = {
+    placeId: string;
+    admissionId: string | null;
+};
+
+export type DialogRow = {
+    key: string;
+    kind: 'ticket' | 'extra' | 'seat';
+    /** 1-based position among rows of the same kind (extra seats, plain seats). */
+    number: number;
+    admissionId: string | null;
+    holderName: string | null;
+    placeId: string;
+};
+
+/**
+ * The dialog's rows and what they start with. A claim with tickets gets one
+ * row per ticket plus (quantity - tickets) unbound extra rows ("+1" seats);
+ * one without gets `quantity` plain rows. A ticket row starts with the
+ * booking bound to its admission, else with the next unbound current place
+ * (seats booked before the binding existed); the unbound places left over
+ * start the extra rows. Nothing booked is left out of the form.
+ */
+export function buildRows(
+    claim: {
+        quantity: number;
+        admissions: { id: string; holderName: string | null }[];
+    },
+    current: readonly CurrentPlace[],
+): DialogRow[] {
+    const ticketIds = new Set(claim.admissions.map((a) => a.id));
+    const pool = current
+        .filter((c) => c.admissionId === null || !ticketIds.has(c.admissionId))
+        .map((c) => c.placeId);
+
+    if (claim.admissions.length === 0) {
+        return Array.from({ length: claim.quantity }, (_, i) => ({
+            key: `seat-${i}`,
+            kind: 'seat' as const,
+            number: i + 1,
+            admissionId: null,
+            holderName: null,
+            placeId: pool[i] ?? '',
+        }));
+    }
+
+    const rows: DialogRow[] = claim.admissions.map((admission) => ({
+        key: admission.id,
+        kind: 'ticket' as const,
+        number: 0,
+        admissionId: admission.id,
+        holderName: admission.holderName,
+        placeId:
+            current.find((c) => c.admissionId === admission.id)?.placeId ??
+            pool.shift() ??
+            '',
+    }));
+
+    const extras = Math.max(0, claim.quantity - claim.admissions.length);
+
+    for (let i = 0; i < extras; i++) {
+        rows.push({
+            key: `extra-${i}`,
+            kind: 'extra',
+            number: i + 1,
+            admissionId: null,
+            holderName: null,
+            placeId: pool.shift() ?? '',
+        });
+    }
+
+    return rows;
+}

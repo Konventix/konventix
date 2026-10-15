@@ -119,7 +119,7 @@ it('offers only free eligible places and the claims own current places', functio
         ->and($response->json('places.0.zone'))->toBe('Hall')
         ->and($response->json('places.0.category'))->toBe('Standard')
         ->and($response->json('current'))->toBe([
-            ['placeId' => $plan['places'][0]->id, 'ref' => 'A-01', 'admissionId' => null],
+            ['placeId' => $plan['places'][0]->id, 'ref' => 'A-01', 'zone' => 'Hall', 'category' => 'Standard', 'admissionId' => null],
         ]);
 });
 
@@ -227,4 +227,52 @@ it('carries the unplaced count in the seat stats', function (): void {
     $this->actingAs($admin)->getJson(seatingAdminUrl("/events/{$eventId}/seat-stats"))
         ->assertOk()
         ->assertJsonPath('unplaced', 2);
+});
+
+it('places a quantity-2 claim with one ticket as a ticket seat plus an extra seat', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator();
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 2);
+    $admission = seatingAdmission($registrationId, $eventId);
+
+    $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
+        'assignments' => [
+            ['admissionId' => $admission->id, 'placeId' => $plan['places'][0]->id],
+            ['admissionId' => null, 'placeId' => $plan['places'][1]->id],
+        ],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $live = ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id');
+
+    expect($live)->toHaveCount(2)
+        ->and($live[$plan['places'][0]->id])->toBe($admission->id)
+        ->and($live[$plan['places'][1]->id])->toBeNull();
+});
+
+it('offers a pre-binding unbound seat of a ticket-level claim as current, with zone and category, and keeps it when unchanged', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator();
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed);
+    $admission = seatingAdmission($registrationId, $eventId);
+    seatingBooking($plan['places'][0], seatingWindow($eventId), $registrationId, $claim);
+
+    $this->actingAs($admin)->getJson(seatingAdminUrl("/seating/claims/{$claim->id}/options"))
+        ->assertOk()
+        ->assertJsonPath('current.0.placeId', $plan['places'][0]->id)
+        ->assertJsonPath('current.0.admissionId', null)
+        ->assertJsonPath('current.0.zone', 'Hall')
+        ->assertJsonPath('current.0.category', 'Standard');
+
+    $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
+        'assignments' => [['admissionId' => $admission->id, 'placeId' => $plan['places'][0]->id]],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id')->all())
+        ->toBe([$plan['places'][0]->id => $admission->id]);
 });

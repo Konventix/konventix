@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     assignmentsOf,
+    buildRows,
     chosenElsewhere,
     filterPlaces,
     groupByZone,
@@ -57,5 +58,40 @@ describe('assignmentsOf', () => {
                 { admissionId: 'y', placeId: '' },
             ]),
         ).toEqual([{ admissionId: 'x', placeId: 'p' }]);
+    });
+});
+
+describe('buildRows', () => {
+    const ticket = (id: string) => ({ id, holderName: null });
+
+    it('adds unbound extra rows for quantity beyond the tickets', () => {
+        const rows = buildRows({ quantity: 3, admissions: [ticket('t1')] }, []);
+
+        expect(rows.map((r) => r.kind)).toEqual(['ticket', 'extra', 'extra']);
+        expect(rows.map((r) => r.admissionId)).toEqual(['t1', null, null]);
+    });
+
+    it('prefills a ticket row from its own booking, else from unbound seats in order', () => {
+        const rows = buildRows(
+            { quantity: 3, admissions: [ticket('t1'), ticket('t2')] },
+            [
+                { placeId: 'p1', admissionId: null },
+                { placeId: 'p2', admissionId: 't2' },
+                { placeId: 'p3', admissionId: null },
+            ],
+        );
+
+        expect(rows.map((r) => r.placeId)).toEqual(['p1', 'p2', 'p3']);
+    });
+
+    it('fills plain seat rows of a claim without tickets from the current places', () => {
+        const rows = buildRows({ quantity: 2, admissions: [] }, [
+            { placeId: 'p1', admissionId: null },
+        ]);
+
+        expect(rows.map((r) => [r.kind, r.placeId])).toEqual([
+            ['seat', 'p1'],
+            ['seat', ''],
+        ]);
     });
 });

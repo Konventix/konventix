@@ -309,10 +309,6 @@ it('refuses malformed placements and books nothing', function (string $case): vo
     $desk = seatingUserWithBookOnBehalf($brand->id);
 
     $rows = match ($case) {
-        'mixed' => [
-            ['admissionId' => $admission->id, 'placeId' => $a1->id],
-            ['admissionId' => null, 'placeId' => $a2->id],
-        ],
         'duplicate admission' => [
             ['admissionId' => $admission->id, 'placeId' => $a1->id],
             ['admissionId' => $admission->id, 'placeId' => $a2->id],
@@ -325,7 +321,7 @@ it('refuses malformed placements and books nothing', function (string $case): vo
     expect($errors)->toHaveKey('placeIds')
         ->and(ResourceBooking::withoutBrandScope()->count())->toBe(0)
         ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced);
-})->with(['mixed', 'duplicate admission', 'empty']);
+})->with(['duplicate admission', 'empty']);
 
 it('refuses releasing a seat of a released claim and leaves the claim alone', function (): void {
     $brand = $this->withBrand();
@@ -341,4 +337,59 @@ it('refuses releasing a seat of a released claim and leaves the claim alone', fu
     expect($errors)->toHaveKey('placeIds')
         ->and($claim->refresh()->state)->toBe(ClaimState::Released)
         ->and($booking->refresh()->state)->toBe(BookingState::Confirmed);
+});
+
+it('places mixed rows: a ticket seat plus an extra seat without a ticket', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id], quantity: 2)]);
+    $claim = seatingClaimFor($registrationId);
+    $admission = seatingAdmission($registrationId, $eventId);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $admission->id, 'placeId' => $a1->id],
+        ['admissionId' => null, 'placeId' => $a2->id],
+    ]), $desk->id);
+
+    $live = ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id');
+
+    expect($live)->toHaveCount(2)
+        ->and($live[$a1->id])->toBe($admission->id)
+        ->and($live[$a2->id])->toBeNull()
+        ->and($claim->refresh()->state)->toBe(ClaimState::Placed);
+
+    // Resubmitting the same rows keeps both; dropping the extra row releases only it.
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $admission->id, 'placeId' => $a1->id],
+        ['admissionId' => null, 'placeId' => $a2->id],
+    ]), $desk->id);
+    expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->count())->toBe(2);
+});
+
+it('keeps a pre-binding unbound seat booked when the ticket rows are placed around it', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id], quantity: 2)]);
+    $claim = seatingClaimFor($registrationId);
+    $admission = seatingAdmission($registrationId, $eventId);
+    seatingBooking($a1, seatingWindow($eventId), $registrationId, $claim);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $admission->id, 'placeId' => $a2->id],
+        ['admissionId' => null, 'placeId' => $a1->id],
+    ]), $desk->id);
+
+    $live = ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id');
+
+    expect($live)->toHaveCount(2)
+        ->and($live[$a2->id])->toBe($admission->id)
+        ->and($live[$a1->id])->toBeNull();
 });
