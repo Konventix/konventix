@@ -116,6 +116,10 @@ it('assigns a report to a triage holder and clears it again', function (): void 
 
     expect($this->request->refresh()->assigned_to_user_id)->toBe($triage->id);
 
+    // The audit clock has second precision: without a step the two entries
+    // can share `occurred_at` and the ordering below would be arbitrary.
+    $this->travel(1)->seconds();
+
     $this->actingAs($this->admin)
         ->from($this->url)
         ->patch($this->url.'/assignee', ['assignedToUserId' => null])
