@@ -4265,6 +4265,26 @@ declare namespace Konventix {
     }
     namespace Support {
         namespace Data {
+            export type EscalationMemberData = {
+                readonly id: string;
+                readonly name: string | null;
+                readonly email: string | null;
+                readonly lacksAccess: string[];
+            };
+            export type EscalationStageData = {
+                readonly position: number;
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly members: Konventix.Support.Data.EscalationMemberData[];
+            };
+            export type EscalationStageInputData = {
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly userIds: string[];
+            };
+            export type EscalationStagesInputData = {
+                readonly stages: Konventix.Support.Data.EscalationStageInputData[];
+            };
             export type KnownIssueData = {
                 readonly id: string;
                 readonly notice: string;
@@ -4414,7 +4434,8 @@ declare namespace Konventix {
             export type Permission =
                 | 'support.view-requests'
                 | 'support.triage-requests'
-                | 'support.view-reporter-contact';
+                | 'support.view-reporter-contact'
+                | 'support.manage-escalation';
             export type SupportCategory =
                 | 'purchase_affected'
                 | 'visibility'

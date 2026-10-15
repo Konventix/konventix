@@ -21,7 +21,7 @@ it('marks the operator-only cases across modules', function (): void {
         'identity.manage-users', 'identity.lock-user', 'identity.unlock-user', 'identity.reset-user-two-factor',
         'identity.view-user-sessions', 'identity.revoke-user-sessions', 'identity.manage-social-providers',
         'identity.impersonate-user',
-        'game-ops.manage-connections',
+        'game-ops.manage-connections', 'support.manage-escalation',
     )->not->toContain('platform.access-admin', 'identity.view-users', 'platform.view-brands');
 
     expect(app(PermissionCatalog::class)->forBrandRoles())->not->toContain('platform.manage-operator');

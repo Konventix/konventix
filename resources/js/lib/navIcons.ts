@@ -3,6 +3,7 @@ import {
     Armchair,
     BadgePercent,
     Ban,
+    BellRing,
     BookOpenCheck,
     Building,
     Calendar,
@@ -74,6 +75,7 @@ import type { Component } from 'vue';
 const iconMap: Record<string, Component> = {
     activity: Activity,
     armchair: Armchair,
+    'bell-ring': BellRing,
     'badge-percent': BadgePercent,
     ban: Ban,
     building: Building,

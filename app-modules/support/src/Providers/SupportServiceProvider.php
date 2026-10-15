@@ -230,6 +230,20 @@ class SupportServiceProvider extends ModuleServiceProvider
             ),
         );
 
+        // Operator-only settings entry (#464); sits after the inbox so the
+        // inbox stays the module's first admin item.
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'support',
+                label: 'Escalation',
+                url: '/admin/support/escalation',
+                icon: 'bell-ring',
+                order: 41,
+                permission: Permission::ManageEscalation->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
         // The reporter's own entry in the account menu (design §8.1,
         // ADR-0044). No `permission`, and none is missing: the menu renders
         // only for a signed-in account and `MySupportRequestsController`

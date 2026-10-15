@@ -23,8 +23,20 @@ import { users as searchUsers } from '@/routes/admin/roles';
  */
 type Hit = { id: string; name: string; email: string };
 
-const props = defineProps<{ id: string; modelValue: string }>();
-const emit = defineEmits<{ 'update:modelValue': [id: string] }>();
+const props = withDefaults(
+    defineProps<{
+        id: string;
+        modelValue: string;
+        /** Where to search; the role-assignment search by default. */
+        searchUrl?: (term: string) => string;
+    }>(),
+    { searchUrl: (term: string) => searchUsers({ query: { q: term } }).url },
+);
+const emit = defineEmits<{
+    'update:modelValue': [id: string];
+    /** The chosen hit in full, for callers that show the name afterwards. */
+    pick: [hit: Hit];
+}>();
 
 const picked = ref<Hit | null>(null);
 const searchTerm = ref('');
@@ -46,7 +58,7 @@ async function runSearch(term: string): Promise<void> {
     status.value = 'loading';
 
     try {
-        const response = await fetch(searchUsers({ query: { q: term } }).url, {
+        const response = await fetch(props.searchUrl(term), {
             headers: { Accept: 'application/json' },
             signal: controller.signal,
         });
@@ -123,6 +135,10 @@ watch(
 function onPick(hit: unknown): void {
     picked.value = (hit as Hit | null) ?? null;
     emit('update:modelValue', picked.value?.id ?? '');
+
+    if (picked.value !== null) {
+        emit('pick', picked.value);
+    }
 }
 
 onBeforeUnmount(() => controller?.abort());

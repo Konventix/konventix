@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Support\Http\Controllers\Admin\EscalationSettingsAdminController;
 use Konventix\Support\Http\Controllers\Admin\SupportRequestAdminController;
 use Konventix\Support\Http\Controllers\SupportRequestController;
 
@@ -58,3 +59,17 @@ Route::patch('/support-requests/{supportRequest}/external-reference', [SupportRe
     ->name('admin.support.requests.external-reference');
 Route::post('/support-requests/{supportRequest}/messages', [SupportRequestAdminController::class, 'storeMessage'])
     ->name('admin.support.requests.messages.store');
+
+/*
+ * Escalation stages (#464): who is paged, in which order, after how long.
+ * Operator-only (`support.manage-escalation`), authorized in the controller
+ * like every other Support console route. The member search is the same
+ * account search the role assignment uses, with operator reach.
+ */
+Route::get('/support/escalation', [EscalationSettingsAdminController::class, 'index'])
+    ->name('admin.support.escalation.index');
+Route::put('/support/escalation', [EscalationSettingsAdminController::class, 'update'])
+    ->name('admin.support.escalation.update');
+Route::get('/support/escalation/members', [EscalationSettingsAdminController::class, 'members'])
+    ->middleware('throttle:platform-user-search')
+    ->name('admin.support.escalation.members');
