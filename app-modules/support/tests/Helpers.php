@@ -12,6 +12,9 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Support\Data\SupportContextData;
+use Konventix\Support\Models\SupportEscalationStage;
+use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Models\SupportRequestEscalation;
 
 /**
  * Helpers more than one file of this module's suite calls. Pest loads every
@@ -197,4 +200,51 @@ function supportQueuedSends(string $templateKey): Collection
         SendQueuedMessage::class,
         fn (SendQueuedMessage $job): bool => $job->message->templateKey === $templateKey,
     );
+}
+
+/**
+ * A configured escalation stage with its members (#464). Stage 1 is always
+ * immediate and never paused at night, whatever the arguments say.
+ *
+ * @param  list<string>  $userIds
+ */
+function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, bool $pause = true): SupportEscalationStage
+{
+    $stage = SupportEscalationStage::factory()->create([
+        'operator_id' => $operatorId,
+        'position' => $position,
+        'delay_minutes' => $position === 1 ? 0 : ($delay ?? 30),
+        'pause_at_night' => $position === 1 ? false : $pause,
+    ]);
+
+    foreach (array_values(array_unique($userIds)) as $userId) {
+        DB::table('support_escalation_stage_members')->insert(['stage_id' => $stage->getKey(), 'user_id' => $userId]);
+    }
+
+    return $stage;
+}
+
+/**
+ * The record of one stage having fired for a request.
+ *
+ * @param  list<string>  $notified
+ * @param  list<string>  $skipped
+ */
+function supportEscalationRow(SupportRequest $request, int $position, array $notified, array $skipped = []): SupportRequestEscalation
+{
+    return SupportRequestEscalation::query()->create([
+        'support_request_id' => $request->getKey(),
+        'stage_position' => $position,
+        'notified_user_ids' => $notified,
+        'skipped_user_ids' => $skipped,
+        'escalated_at' => now(),
+    ]);
+}
+
+/**
+ * A brand desk: may view and triage requests on that brand's team.
+ */
+function supportEscalationDesk(string $brandId, string $roleName): User
+{
+    return supportHolder($brandId, ['support.view-requests', 'support.triage-requests'], $roleName);
 }
