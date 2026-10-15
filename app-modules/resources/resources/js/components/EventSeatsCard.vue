@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import { onMounted, ref, watch } from 'vue';
 import SegmentBar from '@/components/charts/SegmentBar.vue';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { unplaced } from '@/routes/admin/events/seating';
 
 /**
  * Resources' contribution to the Event admin dashboard's
@@ -29,6 +31,7 @@ type PlanSeats = SeatFigures & {
 type SeatStats = {
     plans: PlanSeats[];
     total: SeatFigures;
+    unplaced?: number;
 };
 
 const props = defineProps<{
@@ -137,6 +140,19 @@ watch(
                     })
                 }}
             </p>
+
+            <Link
+                v-if="stats.unplaced"
+                :href="unplaced(props.eventId).url"
+                class="text-sm text-text-muted underline underline-offset-4 hover:text-text"
+                data-test="unplaced-link"
+            >
+                {{
+                    $t(':count without a seat', {
+                        count: String(stats.unplaced),
+                    })
+                }}
+            </Link>
         </template>
 
         <p v-else class="text-sm text-danger">

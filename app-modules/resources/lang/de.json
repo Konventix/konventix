@@ -313,5 +313,22 @@
     "The seat is already on place :ref.": "Die Person sitzt bereits auf Platz :ref.",
     "This registration has :count seats; the placement names :rows.": "Diese Anmeldung hat :count Plätze; die Zuweisung nennt :rows.",
     "Either every seat names a ticket or none does.": "Entweder gehört jeder Platz zu einem Ticket oder keiner.",
-    "A ticket can have only one seat.": "Ein Ticket kann nur einen Platz haben."
+    "A ticket can have only one seat.": "Ein Ticket kann nur einen Platz haben.",
+    "Place assigned.": "Platz zugewiesen.",
+    "Without a seat": "Ohne Sitzplatz",
+    "Every claim has a seat.": "Alle Ansprüche haben einen Platz.",
+    "Person": "Person",
+    "Since": "Seit",
+    "Assign": "Platzieren",
+    "partial": "teilweise",
+    "Picks their own": "wählt selbst",
+    "Organiser assigns": "Orga weist zu",
+    "Assign seats": "Plätze zuweisen",
+    "Assign seats for :name": "Plätze für :name zuweisen",
+    "Ticket without holder": "Ticket ohne Inhaber",
+    "Seat :number": "Platz :number",
+    "Could not load the free seats.": "Die freien Plätze konnten nicht geladen werden.",
+    "Search by seat or zone": "Nach Platz oder Zone suchen",
+    "No matching free seats": "Keine passenden freien Plätze",
+    ":count without a seat": ":count ohne Platz"
 }

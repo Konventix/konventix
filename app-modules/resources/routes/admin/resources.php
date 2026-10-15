@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\Admin\PlanAdminController;
 use Konventix\Resources\Http\Controllers\Admin\PlanStatsController;
 use Konventix\Resources\Http\Controllers\Admin\ResourceTypeAdminController;
+use Konventix\Resources\Http\Controllers\Admin\SeatAssignmentAdminController;
 
 // Categories (= ResourceType, design §8.1).
 Route::get('/resource-types', [ResourceTypeAdminController::class, 'index'])->name('admin.resource-types.index');
@@ -30,6 +31,12 @@ Route::put('/resource-types/{resourceType}', [ResourceTypeAdminController::class
 // The Event dashboard's seating card (#92): seat counts of the event's
 // published plans, `resources.view-resources`, read through a Query.
 Route::get('/events/{event}/seat-stats', PlanStatsController::class)->name('admin.events.seat-stats');
+
+// Claims that need an orga's hand (#279): the per-event page, the dialog's
+// options JSON and the placement itself.
+Route::get('/events/{event}/seating/unplaced', [SeatAssignmentAdminController::class, 'index'])->name('admin.events.seating.unplaced');
+Route::get('/seating/claims/{claim}/options', [SeatAssignmentAdminController::class, 'options'])->name('admin.seating.claims.options');
+Route::post('/seating/claims/{claim}/place', [SeatAssignmentAdminController::class, 'place'])->name('admin.seating.claims.place');
 
 // Plans (design §8.2).
 Route::get('/plans', [PlanAdminController::class, 'index'])->name('admin.plans.index');

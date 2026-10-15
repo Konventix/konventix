@@ -10,6 +10,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
+use Konventix\Resources\Queries\UnplacedClaimsQuery;
 
 /**
  * Operator console: the seat figures of one event's published plans (#92),
@@ -51,6 +52,7 @@ final class PlanStatsController
 
         return response()->json([
             'plans' => $plans,
+            'unplaced' => $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->count(),
             'total' => [
                 'places' => $plans->sum('places'),
                 'booked' => $plans->sum('booked'),
