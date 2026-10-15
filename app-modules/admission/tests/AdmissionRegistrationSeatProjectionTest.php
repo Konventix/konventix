@@ -110,3 +110,18 @@ it('projects the standing replay event into both read models', function (): void
     expect(AdmissionRegistrationSeat::query()->pluck('place_ref')->all())->toBe(['C-01'])
         ->and(AdmissionSeat::query()->where('admission_id', $admissionId)->value('place_ref'))->toBe('C-02');
 });
+
+it('leaves no registration row behind when the same booking is confirmed ticket-bound', function (): void {
+    $brand = $this->withBrand();
+    $registrationId = (string) Str::ulid();
+    $bookingId = (string) Str::ulid();
+    $admissionId = (string) Str::ulid();
+
+    event(registrationSeatConfirmed($brand->id, $registrationId, $bookingId, 'D-01'));
+    expect(AdmissionRegistrationSeat::query()->where('booking_id', $bookingId)->count())->toBe(1);
+
+    event(registrationSeatConfirmed($brand->id, $registrationId, $bookingId, 'D-01', $admissionId));
+
+    expect(AdmissionRegistrationSeat::query()->where('booking_id', $bookingId)->exists())->toBeFalse()
+        ->and(AdmissionSeat::query()->where('admission_id', $admissionId)->where('booking_id', $bookingId)->exists())->toBeTrue();
+});

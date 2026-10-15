@@ -161,7 +161,14 @@ const paperQuery = computed(() => {
         }
     }
 
-    query.sort = filters.sort === 'seat' ? 'seat' : 'name';
+    const bySeat = filters.sort === 'seat';
+
+    query.sort = bySeat ? 'seat' : 'name';
+
+    // The direction only means something on the orders the paper list has.
+    if ((bySeat || filters.sort === 'name') && filters.dir === 'desc') {
+        query.dir = 'desc';
+    }
 
     return query;
 });

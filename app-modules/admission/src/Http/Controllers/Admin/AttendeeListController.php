@@ -16,6 +16,7 @@ use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -134,10 +135,11 @@ final class AttendeeListController
                 return;
             }
 
-            fputcsv($out, [
+            ExcelCsv::begin($out);
+            ExcelCsv::put($out, [
                 __('Seat'), __('Name'), __('Username'), __('Ticket type'),
                 __('Check-in'), __('Last scan'), __('Ticket'), __('Registration'),
-            ], escape: '\\');
+            ]);
 
             // The sort ends on the admission id, so offset pages never overlap.
             for ($page = 1; ; $page++) {
@@ -146,11 +148,11 @@ final class AttendeeListController
                 foreach ($admissions as $admission) {
                     $row = AttendeeRowData::ofListRow($admission, [], $day->outsideEveryDay);
 
-                    fputcsv($out, [
-                        self::cell($row->seat),
-                        self::cell($row->holderUserId === null ? __('Unassigned') : ($row->holderName ?? __('Unnamed holder'))),
-                        self::cell($row->holderUsername),
-                        self::cell($row->ticketType),
+                    ExcelCsv::put($out, [
+                        ExcelCsv::cell($row->seat),
+                        ExcelCsv::cell($row->holderUserId === null ? __('Unassigned') : ($row->holderName ?? __('Unnamed holder'))),
+                        ExcelCsv::cell($row->holderUsername),
+                        ExcelCsv::cell($row->ticketType),
                         match ($row->checkIn->direction) {
                             'in' => __('In'),
                             'out' => __('Out'),
@@ -159,7 +161,7 @@ final class AttendeeListController
                         $row->checkIn->at ?? '',
                         $row->reference,
                         $row->registrationShortId ?? '',
-                    ], escape: '\\');
+                    ]);
                 }
 
                 if ($admissions->count() < 200) {
@@ -169,17 +171,5 @@ final class AttendeeListController
 
             fclose($out);
         }, 'attendees.csv', ['Content-Type' => 'text/csv']);
-    }
-
-    /**
-     * A text a guest typed (a display name) must not run as a formula when
-     * the sheet is opened: a leading `=`, `+`, `-`, `@`, tab or carriage
-     * return gets a quote in front.
-     */
-    private static function cell(?string $value): string
-    {
-        $value ??= '';
-
-        return $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$value : $value;
     }
 }

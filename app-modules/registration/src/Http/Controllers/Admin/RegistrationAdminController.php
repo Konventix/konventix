@@ -13,6 +13,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -444,7 +445,8 @@ class RegistrationAdminController
                 return;
             }
 
-            fputcsv($out, ['id', 'event_id', 'registrant', 'email', 'organization', 'status', 'payment_status', 'submitted_at']);
+            ExcelCsv::begin($out);
+            ExcelCsv::put($out, ['id', 'event_id', 'registrant', 'email', 'organization', 'status', 'payment_status', 'submitted_at']);
 
             $query->chunk(200, function ($chunk) use ($out): void {
                 $registrants = Registrant::query()
@@ -457,12 +459,12 @@ class RegistrationAdminController
                     /** @var Registrant|null $registrant */
                     $registrant = $registrants->get($registration->registrant_user_id);
 
-                    fputcsv($out, [
+                    ExcelCsv::put($out, [
                         $registration->getKey(),
                         $registration->event_id,
-                        $registrant === null ? $registration->registrant_user_id : $registrant->display_name,
-                        $registrant === null ? '' : $registrant->email,
-                        $registration->organization_name ?? '',
+                        ExcelCsv::cell($registrant === null ? $registration->registrant_user_id : $registrant->display_name),
+                        ExcelCsv::cell($registrant === null ? '' : $registrant->email),
+                        ExcelCsv::cell($registration->organization_name),
                         $registration->status->value,
                         $registration->payment_status->value,
                         $registration->submitted_at->toIso8601String(),

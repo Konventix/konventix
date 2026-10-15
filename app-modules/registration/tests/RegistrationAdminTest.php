@@ -120,6 +120,23 @@ it('exports the filtered registration list as CSV', function (): void {
     expect($response->streamedContent())->toContain('Musterfirma GmbH');
 });
 
+it('opens in German Excel: UTF-8 BOM, semicolons, and no cell that runs as a formula (#103)', function (): void {
+    [, $admin] = registrationsOperator();
+
+    $this->withBrand();
+    Registration::factory()->withBillingParty()->create(['organization_name' => '=HYPERLINK("http://evil.test")']);
+
+    $csv = $this->actingAs($admin)
+        ->get('http://admin.regs.test/admin/registrations/export')
+        ->assertOk()
+        ->streamedContent();
+
+    expect(substr($csv, 0, 3))->toBe("\xEF\xBB\xBF")
+        ->and(explode("\n", substr($csv, 3))[0])->toBe('id;event_id;registrant;email;organization;status;payment_status;submitted_at')
+        ->and($csv)->toContain('\'=HYPERLINK')
+        ->and($csv)->not->toContain(';=HYPERLINK');
+});
+
 it('freezes the billing party once InvoiceIssued lands for the registration', function (): void {
     $this->withBrand();
 

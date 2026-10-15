@@ -22,10 +22,12 @@ beforeEach(function (): void {
  */
 function attendeeExportRows(string $csv): array
 {
+    expect(substr($csv, 0, 3))->toBe("\xEF\xBB\xBF");
+
     $rows = [];
 
-    foreach (explode("\n", trim($csv)) as $line) {
-        $rows[] = str_getcsv($line, escape: '\\');
+    foreach (explode("\n", trim(substr($csv, 3))) as $line) {
+        $rows[] = str_getcsv($line, ';', escape: '\\');
     }
 
     return $rows;
@@ -42,9 +44,11 @@ it('streams the filtered list with seat, ticket, check-in and reference columns'
         ->assertOk()
         ->assertDownload('attendees.csv');
 
-    $rows = attendeeExportRows($response->streamedContent());
+    $csv = $response->streamedContent();
+    $rows = attendeeExportRows($csv);
 
-    expect($rows[0])->toBe(['Seat', 'Name', 'Username', 'Ticket type', 'Check-in', 'Last scan', 'Ticket', 'Registration'])
+    expect(explode("\n", substr($csv, 3))[0])->toStartWith('Seat;Name;Username;')
+        ->and($rows[0])->toBe(['Seat', 'Name', 'Username', 'Ticket type', 'Check-in', 'Last scan', 'Ticket', 'Registration'])
         // Derivation: two Weekend Pass tickets, natural seat order A-2 (Berta) before A-10 (Anna).
         ->and($rows)->toHaveCount(3)
         ->and($rows[1][0])->toBe('A-2')
