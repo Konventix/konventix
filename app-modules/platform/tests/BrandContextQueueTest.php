@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
+use Laravel\Octane\CurrentApplication;
 
 /**
  * ADR-0010: queued jobs carry the brand context and workers restore it before
@@ -137,6 +138,36 @@ it('clears the brand once the job is done, so it cannot leak into the next one',
     workOneJob();
 
     expect(BrandProbeJob::$observed['second, dispatched with no brand'])->toBeNull();
+});
+
+/**
+ * #477: under Octane every request runs in a clone of the worker's base
+ * application, and the brand `ResolveBrand` resolves lives in that clone's
+ * scoped `BrandContext`. The payload hook is registered once, at boot, so it
+ * must read the brand from the application that is current at dispatch time,
+ * not from the one it was built with — or every job a brand request dispatches
+ * reaches the worker without a brand (and the bell push signs with the empty
+ * boot app id).
+ */
+it('writes the brand into the payload of a job dispatched inside an Octane request sandbox', function (): void {
+    $brand = Brand::factory()->create();
+    $base = app();
+
+    // The worker's base application between requests: Octane flushes its
+    // scoped instances after every operation (FlushTemporaryContainerInstances).
+    $base->forgetScopedInstances();
+    $sandbox = clone $base;
+    CurrentApplication::set($sandbox);
+
+    try {
+        $sandbox->make(BrandContext::class)->set($brand);
+
+        BrandProbeJob::dispatch('dispatched from an Octane request');
+    } finally {
+        CurrentApplication::set($base);
+    }
+
+    expect(queuedPayload()['brandId'] ?? null)->toBe($brand->getKey());
 });
 
 it('dispatches without a brand rather than failing when none is in context', function (): void {

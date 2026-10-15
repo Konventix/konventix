@@ -38,6 +38,13 @@ call time instead — `app(BrandContext::class)->current()` inside the method th
 stored on `$this` — the pattern `BlockRegistry::resolveActive()` established first. Reproduce the
 bug in a test with `app()->forgetScopedInstances()` between two simulated requests.
 
+The same holds for a closure a provider registers at boot — `Queue::createPayloadUsing`, an
+`Event::listen` callback — that closes over an injected `Application`: under Octane that is the
+worker's base application, and its scoped `BrandContext` is empty while the request's brand sits in
+the sandbox clone. `PropagatesBrandContextToQueue` read the brand through it, so every job a brand
+request dispatched reached the worker without a `brandId` (#477). Resolve through `app()` inside the
+closure; `BrandContextQueueTest` reproduces it with `CurrentApplication::set(clone app())`.
+
 ## `getByName()` in an `$app->booted()` callback answers null
 A provider that wants to add middleware to a route another package registered
 (Fortify's `register.store`, `password.email`, `password.update` — #253) has to do

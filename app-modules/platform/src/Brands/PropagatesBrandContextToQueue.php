@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Brands;
 
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
@@ -70,18 +69,26 @@ class PropagatesBrandContextToQueue
      */
     private array $interruptedBrands = [];
 
-    public function __construct(private readonly Application $app) {}
-
+    /**
+     * Every closure below resolves what it reads through `app()` at call
+     * time, never through an application captured here at boot (#477,
+     * providers.md). Under Octane a request runs in a clone of the worker's
+     * base application, and the brand `ResolveBrand` resolved lives in the
+     * clone's scoped `BrandContext`; the base application's is empty. Read
+     * through the boot-time application, every job a brand request dispatched
+     * left without a `brandId`, and the worker ran it brandless — the bell
+     * push then signed with the empty boot app id.
+     */
     public function register(): void
     {
         Queue::createPayloadUsing(function (): array {
-            $brandId = $this->app->make(BrandContext::class)->id();
+            $brandId = app(BrandContext::class)->id();
 
             return $brandId === null ? [] : ['brandId' => $brandId];
         });
 
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
-            $context = $this->app->make(BrandContext::class);
+            $context = app(BrandContext::class);
 
             $this->interruptedBrands[] = $context->current();
             $context->forget();
@@ -101,8 +108,8 @@ class PropagatesBrandContextToQueue
                 // brand's Reverb app (ADR-0025), and capability checks inside
                 // the job resolve against the dispatching brand's scope
                 // (ADR-0029).
-                $this->app->make(BrandBroadcasting::class)->useBrand($brand);
-                $this->app->make(PermissionRegistrar::class)->setPermissionsTeamId($brand->getKey());
+                app(BrandBroadcasting::class)->useBrand($brand);
+                app(PermissionRegistrar::class)->setPermissionsTeamId($brand->getKey());
             }
         });
 
@@ -116,7 +123,7 @@ class PropagatesBrandContextToQueue
             }
 
             $interrupted = array_pop($this->interruptedBrands);
-            $context = $this->app->make(BrandContext::class);
+            $context = app(BrandContext::class);
 
             if ($interrupted instanceof Brand) {
                 $context->set($interrupted);

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Realtime;
 
+use Closure;
 use Illuminate\Broadcasting\Broadcasters\PusherBroadcaster;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Contracts\Config\Repository;
 use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Models\Brand;
 use Pusher\Pusher;
+use RuntimeException;
 
 /**
  * Points outbound broadcasting at the current brand's Reverb application
@@ -83,6 +85,51 @@ class BrandBroadcasting
                 return $this->broadcastManager->pusher([...$merged, 'secret' => $secret]);
             },
         ));
+    }
+
+    /**
+     * Run `$send` with broadcasts signed for `$brand`, whatever brand (or
+     * none) is ambient, and put the previous signing client back afterwards.
+     *
+     * For sends whose brand comes from the data rather than the context
+     * (#477): the bell push of a message dispatched from the console, the
+     * CLI or the scheduler runs in a worker with no brand, where the `reverb`
+     * driver still signs with the boot config — no app id at all, so Reverb
+     * answers the publish with its router's "Not found." — or with whatever
+     * brand an earlier job on the same worker left behind. Restoring keeps a
+     * caller that has a brand of its own (a request, a job) signing with it
+     * once this send is done.
+     *
+     * A brand without a Reverb app throws instead of falling through to the
+     * ambient client: signing with another brand's credentials is the one
+     * outcome ADR-0025 rules out.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $send
+     * @return TResult
+     */
+    public function signedFor(Brand $brand, Closure $send): mixed
+    {
+        if ($brand->reverb_app_key === null) {
+            throw new RuntimeException(sprintf('Brand [%s] has no Reverb application to sign with.', $brand->getKey()));
+        }
+
+        $connection = $this->config->get('broadcasting.connections.reverb');
+        $broadcaster = $this->broadcastManager->driver('reverb');
+        $previous = $broadcaster instanceof PusherBroadcaster ? $broadcaster->getPusher() : null;
+
+        $this->useBrand($brand);
+
+        try {
+            return $send();
+        } finally {
+            $this->config->set('broadcasting.connections.reverb', $connection);
+
+            if ($broadcaster instanceof PusherBroadcaster && $previous instanceof Pusher) {
+                $broadcaster->setPusher($previous);
+            }
+        }
     }
 
     /**

@@ -10,6 +10,8 @@ use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Events\NotificationReceived;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Templates\RenderedMessage;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Realtime\BrandBroadcasting;
 use RuntimeException;
 use Throwable;
 
@@ -73,8 +75,17 @@ final class InAppChannel implements MessageChannel
         // comfort. A push that throws — Reverb unreachable, a brand without
         // credentials — must not fail the job, or the retry writes the row
         // again (#308).
+        //
+        // Signed for the envelope's brand, not the worker's ambient one
+        // (#477, ADR-0025): a message from the console, the CLI or the
+        // scheduler reaches the worker with no brand, and the push then went
+        // out with the boot config's empty app id (`/apps//events`, Reverb's
+        // "Not found.") — or with the credentials an earlier job left behind.
         try {
-            event(new NotificationReceived(
+            $brand = Brand::query()->find($message->brandId)
+                ?? throw new RuntimeException(sprintf('Brand [%s] of in-app envelope [%s] does not exist.', $message->brandId, $message->messageId));
+
+            app(BrandBroadcasting::class)->signedFor($brand, fn () => event(new NotificationReceived(
                 notificationId: $notification->getKey(),
                 recipientId: $message->recipientId,
                 brandId: $message->brandId,
@@ -83,7 +94,7 @@ final class InAppChannel implements MessageChannel
                 body: $rendered->body,
                 url: $url,
                 createdAt: $notification->created_at?->toIso8601String() ?? now()->toIso8601String(),
-            ));
+            )));
         } catch (Throwable $failure) {
             report($failure);
             Log::warning('In-app notification stored but the bell push failed.', [
