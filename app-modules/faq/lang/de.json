@@ -45,5 +45,12 @@
     "Delete category": "Kategorie löschen",
     "Delete question": "Frage löschen",
     "Have you already looked in the help?": "Hast du schon in der Hilfe nachgesehen?",
-    "Open the help": "Zur Hilfe"
+    "Open the help": "Zur Hilfe",
+    "Unknown category reference.": "Unbekannte Kategorie-Referenz.",
+    "The answer names an image that is not in images.": "Die Antwort nennt ein Bild, das nicht in images enthalten ist.",
+    "This image was stored earlier and has since been deleted. Use a new image name.": "Dieses Bild wurde früher gespeichert und ist inzwischen gelöscht. Nimm einen neuen Bildnamen.",
+    "Image names must be unique within one question.": "Bildnamen müssen innerhalb einer Frage eindeutig sein.",
+    "The image is not valid base64.": "Das Bild ist kein gültiges Base64.",
+    "The image is larger than 10 MiB.": "Das Bild ist größer als 10 MiB.",
+    "The file must be a JPEG, PNG, GIF or WebP image.": "Die Datei muss ein JPEG-, PNG-, GIF- oder WebP-Bild sein."
 }
