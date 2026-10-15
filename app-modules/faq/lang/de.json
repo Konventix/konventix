@@ -3,5 +3,15 @@
     "This category still has questions. Delete them first or confirm deleting all of them.": "Diese Kategorie enthält noch Fragen. Lösche sie zuerst oder bestätige, dass alle mitgelöscht werden.",
     "The list changed meanwhile. Reload the page and try again.": "Die Liste hat sich in der Zwischenzeit geändert. Lade die Seite neu und versuche es noch einmal.",
     "Pick a category of this brand.": "Wähle eine Kategorie dieser Marke.",
-    "This address is already used by another category or question of this brand.": "Diese Adresse wird bereits von einer anderen Kategorie oder Frage dieser Marke verwendet."
+    "This address is already used by another category or question of this brand.": "Diese Adresse wird bereits von einer anderen Kategorie oder Frage dieser Marke verwendet.",
+    "Help": "Hilfe",
+    "Copy link": "Link kopieren",
+    "Link copied.": "Link kopiert.",
+    "The link could not be copied.": "Der Link konnte nicht kopiert werden.",
+    "Search the help": "Hilfe durchsuchen",
+    "Search": "Suchen",
+    "{1} :count question|[0,*] :count questions": "{1} :count Frage|[0,*] :count Fragen",
+    "No questions here yet.": "Hier gibt es noch keine Fragen.",
+    "Nothing found for this search.": "Zu dieser Suche gibt es nichts.",
+    "Members only": "Nur Mitglieder"
 }

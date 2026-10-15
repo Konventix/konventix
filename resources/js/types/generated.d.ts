@@ -2254,6 +2254,13 @@ declare namespace Konventix {
                 readonly description: string | null;
                 readonly published: boolean;
             };
+            export type FaqCategoryPublicData = {
+                readonly id: string;
+                readonly slug: string;
+                readonly title: string;
+                readonly description: string | null;
+                readonly entries: Konventix.Faq.Data.FaqEntryPublicData[];
+            };
             export type FaqEntryInput = {
                 readonly question: string;
                 readonly slug: string | null;
@@ -2261,6 +2268,13 @@ declare namespace Konventix {
                 readonly visibility: string;
                 readonly published: boolean;
                 readonly categoryId: string | null;
+            };
+            export type FaqEntryPublicData = {
+                readonly id: string;
+                readonly slug: string;
+                readonly question: string;
+                readonly answerHtml: string;
+                readonly visibility: string;
             };
         }
         namespace Enums {

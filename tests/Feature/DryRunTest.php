@@ -100,6 +100,10 @@ function dryRunSkippedRoutes(): array
         'platform.themes.stylesheet' => 'a theme stylesheet file, not a page',
         'platform.theme-fonts.file' => 'a theme font file, not a page',
 
+        // Old Eventula links, kept alive on purpose (#461).
+        'faq.legacy' => 'answers 301 by design',
+        'faq.legacy.category' => 'answers 301 by design',
+
         // Steam's OpenID round trip: redirecting away, and coming back with a
         // signature this test cannot mint (D-IDN-01).
         'social.redirect' => 'hands off to Steam',

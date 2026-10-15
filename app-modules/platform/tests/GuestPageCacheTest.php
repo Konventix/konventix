@@ -727,6 +727,7 @@ it('opts in the public pages and the shop, and none of the forms, the cart or th
         'content.show',
         'event.index',
         'event.show',
+        'faq.index',
         'gallery.index',
         'gallery.show',
         'home',

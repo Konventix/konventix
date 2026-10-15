@@ -36,6 +36,17 @@ FAQ-Redaktion.
 Pennant feature `faq`. Off: no `/help`, no console entry, no hint on the
 support form.
 
+## Legacy Eventula links
+
+Checked 2026-10-15 against `src/app/Http/routes.php` of Lan2Play/eventula-manager (`main`;
+the project has no `routes/web.php`): the only public help route is `GET /help`
+(`HelpController@index`), one page listing every category's entries. There is no
+category URL and no entry URL; an entry is `<div id="{nice_name}">` on that page, so
+`/help#{nice_name}` keeps working because the importer uses `nice_name` as the slug.
+`/help` is therefore the same URL. `/faq` and `/help/{category}` (the rollout checklist's
+`/help/faq`) answer 301 to `/help` and `/help#{category}`; there is no
+`/help/{category}/{entry}` route because Eventula never had one.
+
 ## Open questions
 
 None.
