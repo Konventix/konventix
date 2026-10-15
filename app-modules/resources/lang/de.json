@@ -330,5 +330,6 @@
     "Could not load the free seats.": "Die freien Plätze konnten nicht geladen werden.",
     "Search by seat or zone": "Nach Platz oder Zone suchen",
     "No matching free seats": "Keine passenden freien Plätze",
-    ":count without a seat": ":count ohne Platz"
+    ":count without a seat": ":count ohne Platz",
+    "The seat on place :ref is being changed by someone else; please try again.": "Der Platz :ref wird gerade von jemand anderem geändert; bitte versuche es erneut."
 }

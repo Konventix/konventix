@@ -296,3 +296,49 @@ function operatorUserWithRelease(string $brandId): User
 
     return $user;
 }
+
+it('refuses malformed placements and books nothing', function (string $case): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id], quantity: 2)]);
+    $claim = seatingClaimFor($registrationId);
+    $admission = seatingAdmission($registrationId, $eventId);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    $rows = match ($case) {
+        'mixed' => [
+            ['admissionId' => $admission->id, 'placeId' => $a1->id],
+            ['admissionId' => null, 'placeId' => $a2->id],
+        ],
+        'duplicate admission' => [
+            ['admissionId' => $admission->id, 'placeId' => $a1->id],
+            ['admissionId' => $admission->id, 'placeId' => $a2->id],
+        ],
+        'empty' => [],
+    };
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement($rows), $desk->id));
+
+    expect($errors)->toHaveKey('placeIds')
+        ->and(ResourceBooking::withoutBrandScope()->count())->toBe(0)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced);
+})->with(['mixed', 'duplicate admission', 'empty']);
+
+it('refuses releasing a seat of a released claim and leaves the claim alone', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $claim = operatorClaim($eventId, $type, 1, state: ClaimState::Released);
+    $booking = seatingBooking($a1, seatingWindow($eventId), $claim->registration_id, $claim);
+    $desk = operatorUserWithRelease($brand->id);
+
+    $errors = seatingRefusal(fn () => app(ReleaseSeatForOperator::class)->handle($booking, $desk->id));
+
+    expect($errors)->toHaveKey('placeIds')
+        ->and($claim->refresh()->state)->toBe(ClaimState::Released)
+        ->and($booking->refresh()->state)->toBe(BookingState::Confirmed);
+});

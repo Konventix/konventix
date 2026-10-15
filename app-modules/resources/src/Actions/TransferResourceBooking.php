@@ -55,13 +55,19 @@ final class TransferResourceBooking
         }
 
         return DB::transaction(function () use ($booking, $target, $actorUserId): ResourceBooking {
-            $locked = ResourceBooking::withoutBrandScope()->whereKey($booking->getKey())->lockForUpdate()->firstOrFail();
-
-            if (! in_array($locked->state, [BookingState::Held, BookingState::Confirmed], true) || $locked->claim_id === null) {
+            if ($booking->claim_id === null) {
                 throw $this->refuse(__('This seat is no longer booked.'));
             }
 
-            $claim = ResourceClaim::withoutBrandScope()->whereKey($locked->claim_id)->lockForUpdate()->firstOrFail();
+            // Claim first, then the booking: the order the pick Actions lock
+            // in, so a concurrent pick on the same claim cannot deadlock.
+            $claim = ResourceClaim::withoutBrandScope()->whereKey($booking->claim_id)->lockForUpdate()->firstOrFail();
+            $locked = ResourceBooking::withoutBrandScope()->whereKey($booking->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->state, [BookingState::Held, BookingState::Confirmed], true) || $locked->claim_id !== $claim->id) {
+                throw $this->refuse(__('This seat is no longer booked.'));
+            }
+
             $from = BookableResource::withoutBrandScope()->withTrashed()->findOrFail($locked->resource_id);
             $ref = (string) ($target->ref ?? $target->label);
 
