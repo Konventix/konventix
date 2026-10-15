@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Permissions\PermissionHolders;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -24,6 +23,7 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Support\OnBehalfCapability;
 
 /**
  * Seats one admission on one place (#292 §6.3) — the pick path behind the
@@ -269,10 +269,7 @@ final class AssignPlaceToAdmission
                 return;
             }
 
-            $holders = app(PermissionHolders::class)
-                ->userIdsWithPermission($claim->brand_id, Permission::BookOnBehalf->value);
-
-            if (! in_array($actorUserId, $holders, true)) {
+            if (! app(OnBehalfCapability::class)->holds($claim->brand_id, $actorUserId, Permission::BookOnBehalf)) {
                 throw new AuthorizationException(sprintf('Seating a ticket on behalf of a registration needs %s.', Permission::BookOnBehalf->value));
             }
 

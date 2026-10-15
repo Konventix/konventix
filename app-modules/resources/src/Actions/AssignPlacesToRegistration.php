@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Permissions\PermissionHolders;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -26,6 +25,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Support\OnBehalfCapability;
 
 /**
  * Places a seat claim on concrete places (seating design §7.3) — the one
@@ -61,8 +61,8 @@ use Konventix\Resources\Models\ResourceEventWindow;
  *
  * Actors: `registrant` must own the claim (`registrant_user_id`);
  * `operator` with a user id needs `resources.book-on-behalf` on the brand
- * (checked through Platform's `PermissionHolders`, so this module imports no
- * User model — ADR-0004); `operator` with a null user id is the trusted CLI
+ * (checked through `OnBehalfCapability`, brand or operator team, so this
+ * module imports no User model — ADR-0004); `operator` with a null user id is the trusted CLI
  * path (`resources:assign-place`), recorded in the design's §13.
  *
  * `SeatClaimPlaced` is deferred to the outermost commit via `DB::afterCommit()`,
@@ -296,10 +296,7 @@ final class AssignPlacesToRegistration
                 return;
             }
 
-            $holders = app(PermissionHolders::class)
-                ->userIdsWithPermission($claim->brand_id, Permission::BookOnBehalf->value);
-
-            if (! in_array($actorUserId, $holders, true)) {
+            if (! app(OnBehalfCapability::class)->holds($claim->brand_id, $actorUserId, Permission::BookOnBehalf)) {
                 throw new AuthorizationException(sprintf(
                     'Placing on behalf of a registration needs %s.',
                     Permission::BookOnBehalf->value,
