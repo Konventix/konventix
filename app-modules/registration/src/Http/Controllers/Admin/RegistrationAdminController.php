@@ -14,7 +14,6 @@ use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -210,7 +209,7 @@ class RegistrationAdminController
      */
     private function slotsFor(Registration $model): array
     {
-        $brand = Brand::query()->find($model->brand_id);
+        $brand = app(ConsoleScope::class)->brand((string) $model->brand_id);
 
         if ($brand === null) {
             return [];

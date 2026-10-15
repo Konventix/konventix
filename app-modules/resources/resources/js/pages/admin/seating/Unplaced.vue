@@ -70,7 +70,7 @@ const columns: ColumnDef<ClaimRow>[] = [
             props.canPlace
                 ? [
                       {
-                          label: trans('Assign'),
+                          label: trans('Assign seat'),
                           ariaLabel: trans('Assign seats for :name', {
                               name:
                                   claim.registrantName ?? claim.registrationId,

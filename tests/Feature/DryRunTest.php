@@ -224,6 +224,11 @@ function dryRunSkippedRoutes(): array
         // The console's twin of it, for the desk inbox's panel (spec A7.2).
         'admin.rooms.lines' => 'JSON wall of a competition/match room for the desk inbox, keyed by kind+subject, not a screen; covered by RoomDeskTest',
 
+        // The seating console's dialogs fetch their candidate places as JSON
+        // (#279); they need a claim or booking id the seed does not create.
+        'admin.seating.claims.options' => 'JSON options of the place dialog for one unplaced claim, not a screen; covered by SeatAssignmentAdminTest',
+        'admin.seating.bookings.options' => 'JSON options of the move dialog for one booking, not a screen; covered by SeatAssignmentAdminTest',
+
         // The *Nächste Spiele* card's own refresh (competition design §10a)
         // uses the live hub's gate the same way: it answers only a member
         // admitted to the running event and 404s for anyone else. The
