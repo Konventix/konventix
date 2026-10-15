@@ -64,4 +64,30 @@ final class AttendeeListController
             'canPrintBadge' => Gate::allows(Permission::PrintBadge->value),
         ]);
     }
+
+    /**
+     * The print view (#103): the list's own search, filters and sort from the
+     * query string, every row on one page, by seat or by name. Same gate and
+     * operator scope as the list.
+     */
+    public function print(Request $request, string $event, BuildAttendeePage $build): Response
+    {
+        Gate::authorize(Permission::CheckInAttendees->value);
+
+        $summary = $this->findEventSummary($event);
+
+        $sort = $this->resolveSort($request, AttendeeListQuery::LIST_SORTS, AttendeeListQuery::SORT_NAME);
+        $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
+        $search = $request->filled('search') ? $request->string('search')->toString() : null;
+        $page = $build->all($summary, $search, $filters, $sort);
+
+        return Inertia::render('admin/attendees/Print', [
+            'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
+            'rows' => $page['rows'],
+            'sort' => $sort['column'],
+            'dir' => $sort['direction'],
+            'filters' => ['search' => $search, ...$filters],
+            'outsideEventDay' => $page['outsideEveryDay'],
+        ]);
+    }
 }

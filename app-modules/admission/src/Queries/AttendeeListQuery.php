@@ -64,6 +64,9 @@ final class AttendeeListQuery
     /** @var list<string> */
     public const array SORTS = [self::SORT_ACTIVITY, self::SORT_NAME, self::SORT_SEAT];
 
+    /** What the print view and the export offer: a paper list is read by seat or by name, never by scan time. */
+    public const array LIST_SORTS = [self::SORT_NAME, self::SORT_SEAT];
+
     /**
      * `ticket_type` is a registration type label and `seat_type` a seat
      * category id (#103): open sets, offered by `AttendeeFilterOptions`.

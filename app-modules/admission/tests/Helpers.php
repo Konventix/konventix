@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Data\EntranceSearchResultData;
 use Konventix\Admission\Enums\ReentryPolicy;
@@ -498,4 +499,44 @@ function attendeeListUrl(Operator $operator, string $eventId, array $query = [],
     $url = "http://{$operator->admin_host}/admin/events/{$eventId}/attendees".$path;
 
     return $query === [] ? $url : $url.'?'.http_build_query($query);
+}
+
+/**
+ * Four tickets: `a` bound to A-10 (Premium), `b` bound to A-2 (Premium), `c`
+ * without its own seat but its registration holds B-1 unbound (Standard),
+ * `d` seatless. `a` and `b` are "Weekend Pass", `c` "Day Ticket", `d` "Day Ticket".
+ *
+ * @return array{a: Admission, b: Admission, c: Admission, d: Admission, premium: string, standard: string}
+ */
+function attendeeSeatScene(Brand $brand, string $eventId): array
+{
+    $premium = (string) Str::ulid();
+    $standard = (string) Str::ulid();
+
+    $a = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Anna']), typeName: 'Weekend Pass');
+    $b = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Berta']), typeName: 'Weekend Pass');
+    $c = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Carla']), typeName: 'Day Ticket');
+    $d = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Dora']), typeName: 'Day Ticket');
+
+    attendeeSeatBook($brand, $eventId, (string) $a->registration_id, $a->id, 'A-10', $premium, 'Premium');
+    attendeeSeatBook($brand, $eventId, (string) $b->registration_id, $b->id, 'A-2', $premium, 'Premium');
+    attendeeSeatBook($brand, $eventId, (string) $c->registration_id, null, 'B-1', $standard, 'Standard');
+
+    return compact('a', 'b', 'c', 'd', 'premium', 'standard');
+}
+
+/** @param  array<string, string>  $query */
+function attendeeSeatIds(object $test, Operator $operator, User $admin, string $eventId, array $query): array
+{
+    $ids = [];
+
+    $test->actingAs($admin)
+        ->get(attendeeListUrl($operator, $eventId, $query))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use (&$ids): void {
+            $ids = collect($page->toArray()['props']['attendees']['data'])->pluck('admissionId')->all();
+        });
+    app()->forgetScopedInstances();
+
+    return $ids;
 }

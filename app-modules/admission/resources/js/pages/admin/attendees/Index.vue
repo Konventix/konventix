@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft } from '@lucide/vue';
+import { ArrowLeft, Printer } from '@lucide/vue';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
@@ -14,7 +14,10 @@ import type {
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import { show as showEvent } from '@/routes/admin/events';
-import { index as attendeesIndex } from '@/routes/admin/events/attendees';
+import {
+    index as attendeesIndex,
+    print as printAttendees,
+} from '@/routes/admin/events/attendees';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {
@@ -138,6 +141,30 @@ function onSortingChange(next: SortingState): void {
     }
 }
 
+// The print view takes the list's search, filters and sort, but only the
+// orders a paper list has: seat, else name (#103).
+const printUrl = computed(() => {
+    const query: Record<string, string> = {};
+
+    for (const name of [
+        'search',
+        'presence',
+        'view',
+        'ticket_type',
+        'seat_type',
+    ] as const) {
+        const value = filters[name];
+
+        if (typeof value === 'string' && value !== '') {
+            query[name] = value;
+        }
+    }
+
+    query.sort = filters.sort === 'seat' ? 'seat' : 'name';
+
+    return printAttendees(props.event.id, { query }).url;
+});
+
 const pagination = computed(() => ({
     currentPage: props.attendees.current_page,
     lastPage: props.attendees.last_page,
@@ -160,6 +187,17 @@ const pagination = computed(() => ({
                 )
             "
         >
+            <Button as-child variant="outline" size="sm">
+                <a
+                    :href="printUrl"
+                    target="_blank"
+                    rel="noopener"
+                    data-test="attendees-print-link"
+                >
+                    <Printer class="size-4" />
+                    {{ $t('Print list') }}
+                </a>
+            </Button>
             <Button as-child variant="outline" size="sm">
                 <Link :href="showEvent(event.id).url">
                     <ArrowLeft class="size-4" />

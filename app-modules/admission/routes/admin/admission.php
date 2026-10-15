@@ -33,6 +33,11 @@ Route::get('/admissions/{admission}/badge', [BadgeController::class, 'show'])
 Route::get('/events/{event}/attendees', [AttendeeListController::class, 'index'])
     ->name('admin.events.attendees.index');
 
+// The print view of the same list (#103): same gate and scope, every row on
+// one page, filters and sort from the query string.
+Route::get('/events/{event}/attendees/print', [AttendeeListController::class, 'print'])
+    ->name('admin.events.attendees.print');
+
 // The ticket detail page and the console check-in / check-out (#329,
 // attendee-list design §4.3, §4.4, §5): the same capability and operator
 // scope, and both writes spend the named `admission-console-check-in`
