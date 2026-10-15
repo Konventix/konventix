@@ -175,6 +175,15 @@ def test_entry_payload_follows_its_category_and_keeps_images():
     assert payload["images"][0]["name"] == "plan.png"
 
 
-def test_an_unusable_nice_name_leaves_the_slug_to_the_server():
+def test_an_unusable_nice_name_stops_instead_of_leaving_the_slug_to_the_server():
     row = {"legacy_id": 15, "category_id": 1, "category_status": "PUBLISHED", "display_name": "Äh?", "nice_name": "Äh Was!", "position": 0}
-    assert help_entry_payload(row, "x", [])["slug"] is None
+    with pytest.raises(SystemExit, match="Äh Was!"):
+        help_entry_payload(row, "x", [])
+    with pytest.raises(SystemExit):
+        help_entry_payload({**row, "nice_name": ""}, "x", [])
+
+
+def test_an_unusable_category_slug_stops_the_payload():
+    row = {"legacy_id": 1, "name": "FAQ", "slug": None, "description": "", "status": "PUBLISHED", "position": 0}
+    with pytest.raises(SystemExit):
+        help_category_payload(row)

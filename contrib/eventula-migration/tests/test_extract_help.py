@@ -64,6 +64,12 @@ def test_a_nice_name_that_is_no_slug_stops_the_extract(extract):
     extract.check_slug("wie-komme-ich-hin", "Eintrag 15")
 
 
+def test_a_slug_over_140_characters_stops_the_extract(extract):
+    extract.check_slug("a" * 140, "Eintrag 15")
+    with pytest.raises(SystemExit, match="140"):
+        extract.check_slug("a" * 141, "Eintrag 15")
+
+
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 def test_pandoc_keeps_breaks_links_tables_and_the_image_placeholder(extract):
     source = (html_with_image(extra='<a href="https://example.test/x">Link</a>')

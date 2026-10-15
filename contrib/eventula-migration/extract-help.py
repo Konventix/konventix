@@ -70,8 +70,8 @@ def parse_rows(lines: list[list[str]]) -> list[dict]:
 
 
 def check_slug(value: str, label: str) -> None:
-    if not SLUG.fullmatch(value):
-        raise SystemExit(f"{label}: {value!r} ist kein gueltiger Slug (a-z, 0-9, Bindestriche); "
+    if not SLUG.fullmatch(value) or len(value) > 140:
+        raise SystemExit(f"{label}: {value!r} ist kein gueltiger Slug (a-z, 0-9, Bindestriche, hoechstens 140 Zeichen); "
                          "der alte Link soll unveraendert weiterleben, also entscheidet ein Mensch ueber den Namen")
 
 

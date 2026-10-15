@@ -206,29 +206,35 @@ def policy_version_payload(markdown: str, version: str, requires_consent: bool, 
 
 # --- Hilfeseiten (FAQ) ---------------------------------------------------------
 
+_HELP_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
 def help_category_payload(row: dict) -> dict:
+    slug = row.get("slug") or ""
+    if not _HELP_SLUG.fullmatch(slug):
+        raise SystemExit(f"Hilfe-Kategorie {row.get('legacy_id')}: {slug!r} ist kein brauchbarer Slug; "
+                         "der Server darf keinen erfinden, der alte Link muss unveraendert weiterleben")
     return {
         "reference": f"eventula:help-category:{row['legacy_id']}",
         "title": row["name"],
-        "slug": row["slug"] or None,
+        "slug": slug,
         "description": row["description"] or None,
         "position": row["position"],
         "published": row["status"] == "PUBLISHED",
     }
 
 
-_HELP_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-
-
 def help_entry_payload(row: dict, markdown: str, images: list[dict]) -> dict:
     nice = row.get("nice_name") or ""
+    if not _HELP_SLUG.fullmatch(nice) or len(nice) > 140:
+        raise SystemExit(f"Hilfe-Eintrag {row.get('legacy_id')}: {nice!r} ist kein brauchbarer Slug; "
+                         "der Server darf keinen erfinden, sonst bricht /help#<nice_name>")
     return {
         "reference": f"eventula:help-entry:{row['legacy_id']}",
         "categoryReference": f"eventula:help-category:{row['category_id']}",
         "question": row["display_name"],
-        # Eventulas nice_name nur, wenn es schon ein Slug ist; sonst erzeugt der Server ihn aus der Frage.
-        # (extract-help.py bricht bei einem unbrauchbaren nice_name ab; das hier ist nur das Netz darunter.)
-        "slug": nice if _HELP_SLUG.fullmatch(nice) else None,
+        # Eventulas nice_name ist der Anker alter Links; extract-help.py prueft ihn, das hier ist das Netz darunter.
+        "slug": nice,
         "answer": markdown.strip(),
         "visibility": "public",
         "position": row["position"],
