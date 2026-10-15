@@ -30,6 +30,8 @@ use Konventix\Compliance\Models\Policy;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Faq\Models\FaqCategory;
+use Konventix\Faq\Models\FaqEntry;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
@@ -555,6 +557,11 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'media' => MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'page' => StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'variant' => 'thumb',
+            // `{entry}` is Content's entry elsewhere; the FAQ console's
+            // question editor is told apart by its route name.
+            $parameter === 'entry' && str_starts_with($name, 'admin.faq.') => FaqEntry::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
             $parameter === 'entry' => ContentEntry::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             $parameter === 'policy' => Policy::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             // The archive has to be there, or the download answers 404
@@ -701,6 +708,13 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ->where('brand_id', $brand->getKey())
                 ->where('processing_state', ImageProcessingState::Ready)
                 ->value('id'),
+            // The FAQ console (`admin.faq.categories.edit`, `admin.faq.entries.edit`).
+            // `DemoFaqSeeder` gives the LAN archetype two categories with
+            // three questions; the fair runs no FAQ, and this walk runs the
+            // console against the LAN.
+            $parameter === 'category' => FaqCategory::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
             // The GameOps game editor (`admin.game-ops.games.edit`), where
             // `{game}` is a plain ULID (the route never binds a model).
             // `DemoGameOpsSeeder` gives the LAN archetype Counter-Strike 2
@@ -891,8 +905,8 @@ function dryRunFeatureGatedRoutePrefixes(): array
         // Gallery is gateable the same way and seeded for the LAN only
         // (`DemoGallerySeeder`): the fair's gallery pages are the gate's 404.
         'gallery.' => 'module:gallery',
-        // FAQ is gateable too and no archetype switches it on until the demo
-        // seed (#461): the public help page is the gate's 404 until then.
+        // FAQ is gateable too and seeded for the LAN only (`DemoFaqSeeder`):
+        // the fair's public help page is the gate's 404 (#461).
         'faq.' => 'module:faq',
     ];
 }
