@@ -2246,6 +2246,28 @@ declare namespace Konventix {
             export type Permission = 'extensibility.manage-api-tokens';
         }
     }
+    namespace Faq {
+        namespace Data {
+            export type FaqCategoryInput = {
+                readonly title: string;
+                readonly slug: string | null;
+                readonly description: string | null;
+                readonly published: boolean;
+            };
+            export type FaqEntryInput = {
+                readonly question: string;
+                readonly slug: string | null;
+                readonly answer: string;
+                readonly visibility: string;
+                readonly published: boolean;
+                readonly categoryId: string | null;
+            };
+        }
+        namespace Enums {
+            export type FaqVisibility = 'public' | 'members';
+            export type Permission = 'faq.manage-entries';
+        }
+    }
     namespace Gallery {
         namespace Data {
             export type ExpandedImageData = {
