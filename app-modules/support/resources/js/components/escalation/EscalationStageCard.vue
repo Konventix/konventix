@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp, Trash2, X } from '@lucide/vue';
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,12 +36,19 @@ const emit = defineEmits<{
     move: [direction: -1 | 1];
     remove: [];
     removeMember: [userId: string];
-    addMember: [hit: { id: string; name: string; email: string }];
+    addMember: [
+        hit: {
+            id: string;
+            name: string;
+            email: string;
+            lacksAccess?: string[];
+        },
+    ];
     'update:delayMinutes': [value: number];
     'update:pauseAtNight': [value: boolean];
 }>();
 
-const n = props.index + 1;
+const n = computed(() => props.index + 1);
 const searchUrl = (term: string): string =>
     membersRoute({ query: { q: term } }).url;
 </script>

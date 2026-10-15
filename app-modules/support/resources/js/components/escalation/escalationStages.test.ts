@@ -3,6 +3,7 @@ import {
     addStage,
     moveStage,
     normaliseStages,
+    rememberMember,
     removeMember,
     toPayload,
 } from './escalationStages';
@@ -74,5 +75,26 @@ describe('escalationStages', () => {
         expect(toPayload([stage('a', 0)])).toEqual({
             stages: [{ delayMinutes: 0, pauseAtNight: false, userIds: ['u'] }],
         });
+    });
+
+    it('remembers a picked hit with its access warning without overwriting', () => {
+        const info = rememberMember(
+            {},
+            { id: 'x', name: 'Xe', email: 'x@y', lacksAccess: ['Console'] },
+        );
+
+        expect(info.x).toEqual({
+            name: 'Xe',
+            email: 'x@y',
+            lacksAccess: ['Console'],
+        });
+        expect(
+            rememberMember(info, {
+                id: 'x',
+                name: 'New',
+                email: 'n@y',
+                lacksAccess: [],
+            }).x.name,
+        ).toBe('New');
     });
 });

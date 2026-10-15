@@ -7,6 +7,7 @@ namespace Konventix\Support\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Escalation\EscalationStage;
 
@@ -25,7 +26,10 @@ final class SaveEscalationStages
 {
     public const int MAX_STAGES = 10;
 
-    public function __construct(private readonly UserDirectory $directory) {}
+    public function __construct(
+        private readonly UserDirectory $directory,
+        private readonly AuditRecorder $audit,
+    ) {}
 
     /**
      * @param  list<array{delayMinutes: int, pauseAtNight: bool, userIds: list<string>}>  $stages
@@ -59,6 +63,8 @@ final class SaveEscalationStages
         }
 
         DB::transaction(function () use ($operatorId, $stages): void {
+            $this->serialise($operatorId);
+
             DB::table('support_escalation_stages')->where('operator_id', $operatorId)->delete();
 
             $now = now();
@@ -81,6 +87,36 @@ final class SaveEscalationStages
                     array_values(array_unique($stage['userIds'])),
                 ));
             }
+
+            // Inside the transaction: a save that is not audited is rolled back.
+            $this->audit->record(
+                action: 'support.escalation.saved',
+                subjectId: $operatorId,
+                context: [
+                    'stages' => count($stages),
+                    'layout' => implode(' | ', array_map(
+                        fn (array $stage): string => $stage['delayMinutes'].'m x'.count($stage['userIds']),
+                        $stages,
+                    )),
+                ],
+            );
         });
+    }
+
+    /**
+     * Two saves of one operator's list must not interleave: both would
+     * insert position 1 and one would die on the unique index. A
+     * transaction-scoped advisory lock also covers the first save, when
+     * there are no rows to lock.
+     */
+    private function serialise(string $operatorId): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['support-escalation:'.$operatorId]);
+
+            return;
+        }
+
+        DB::table('support_escalation_stages')->where('operator_id', $operatorId)->lockForUpdate()->get();
     }
 }

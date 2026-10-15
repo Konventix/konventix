@@ -21,7 +21,13 @@ import { users as searchUsers } from '@/routes/admin/roles';
  * The picked account's ULID goes out through `v-model`; typing again after a
  * pick clears it, so a stale id is never submitted under different text.
  */
-type Hit = { id: string; name: string; email: string };
+type Hit = {
+    id: string;
+    name: string;
+    email: string;
+    /** Set by searches that warn about reach (escalation settings). */
+    lacksAccess?: string[];
+};
 
 const props = withDefaults(
     defineProps<{

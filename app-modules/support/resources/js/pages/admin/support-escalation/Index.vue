@@ -14,6 +14,7 @@ import {
     addStage,
     moveStage,
     normaliseStages,
+    rememberMember,
     removeMember,
     toPayload,
 } from '../../../components/escalation/escalationStages';
@@ -63,9 +64,9 @@ useUnsavedChanges(() => form.isDirty);
 
 function addMember(
     index: number,
-    hit: { id: string; name: string; email: string },
+    hit: { id: string; name: string; email: string; lacksAccess?: string[] },
 ): void {
-    info[hit.id] ??= { name: hit.name, email: hit.email, lacksAccess: [] };
+    Object.assign(info, rememberMember(info, hit));
 
     if (!form.stages[index].userIds.includes(hit.id)) {
         form.stages[index].userIds.push(hit.id);

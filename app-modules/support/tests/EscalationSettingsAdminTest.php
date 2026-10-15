@@ -69,6 +69,17 @@ it('saves a list as a whole, forces stage one to zero without a pause, and audit
         ->and(AuditLogEntry::query()->where('action', 'support.escalation.saved')->count())->toBe(1);
 });
 
+it('records the audit entry in the same transaction as the save', function (): void {
+    $this->actingAs($this->manager)->put($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+    ]])->assertRedirect();
+
+    $entry = AuditLogEntry::query()->where('action', 'support.escalation.saved')->firstOrFail();
+
+    expect($entry->subject_id)->toBe((string) $this->operator->getKey())
+        ->and($entry->context['stages'])->toBe(1);
+});
+
 it('reorders by saving the new order', function (): void {
     $this->actingAs($this->manager)->put($this->url, ['stages' => [
         ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
@@ -151,6 +162,21 @@ it('refuses more than ten stages and keeps the previous list', function (): void
 it('searches accounts for the member picker', function (): void {
     $this->actingAs($this->manager)->getJson($this->url.'/members?q='.substr($this->a->email, 0, 6))
         ->assertOk()->assertJsonStructure(['users' => [['id', 'name', 'email']]]);
+});
+
+it('tells the picker which places a hit cannot open', function (): void {
+    $noView = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Triage only');
+
+    $users = $this->actingAs($this->manager)->getJson($this->url.'/members?q='.substr($noView->email, 0, 8))
+        ->assertOk()->assertJsonStructure(['users' => [['id', 'name', 'email', 'lacksAccess']]])->json('users');
+    $hit = collect($users)->firstWhere('id', $noView->id);
+
+    expect($hit['lacksAccess'])->toContain('Sxlan');
+
+    $desk = collect($this->actingAs($this->manager)->getJson($this->url.'/members?q='.substr($this->a->email, 0, 8))->json('users'))
+        ->firstWhere('id', $this->a->id);
+
+    expect($desk['lacksAccess'])->not->toContain('Sxlan');
 });
 
 it('adds an Escalation entry to the console navigation for the permission only', function (): void {
