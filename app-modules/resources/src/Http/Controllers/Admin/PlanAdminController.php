@@ -18,6 +18,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
+use Konventix\Platform\Users\UserDirectory;
 use Konventix\Resources\Actions\ChangePlanVenue;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\ExportPlan;
@@ -51,7 +52,9 @@ use Konventix\Resources\Models\Plan;
 // it (the same trap fixed in AssignPlacesToRegistration.php).
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\Resource as BookableResource;
+use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
@@ -553,6 +556,23 @@ class PlanAdminController
             ->get()
             ->keyBy('resource_id');
 
+        // Occupant names: three batched reads in total, never one per place.
+        // A ticket-bound booking names the ticket's holder, else the claim's
+        // registrant; ids the directory cannot reach stay null (the UI falls
+        // back to the registration id).
+        $claims = ResourceClaim::withoutBrandScope()
+            ->whereIn('id', $occupying->pluck('claim_id')->filter()->unique()->all())
+            ->pluck('registrant_user_id', 'id');
+        $admissions = ResourceAdmission::withoutBrandScope()
+            ->whereIn('id', $occupying->pluck('admission_id')->filter()->unique()->all())
+            ->pluck('holder_user_id', 'id');
+        $userIdFor = static fn (ResourceBooking $booking): ?string => ($booking->admission_id === null ? null : $admissions->get($booking->admission_id))
+            ?? ($booking->claim_id === null ? null : $claims->get($booking->claim_id));
+        $names = app(UserDirectory::class)->namesFor(
+            array_values(array_unique(array_filter($occupying->map($userIdFor)->all()))),
+            [$plan->brand_id],
+        );
+
         /** @var array<string, PlanOccupancyPlaceData> $result */
         $result = [];
 
@@ -570,6 +590,8 @@ class PlanAdminController
                 holderType: $booking?->holder_type,
                 registrationId: $booking?->registration_id,
                 bookingId: $booking === null ? null : (string) $booking->getKey(),
+                holderName: $booking === null ? null : ($names[$userIdFor($booking) ?? '']['name'] ?? null),
+                registrationUrl: $booking?->registration_id === null ? null : route('admin.registrations.show', $booking->registration_id),
             );
         }
 

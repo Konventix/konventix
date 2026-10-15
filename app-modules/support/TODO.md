@@ -36,8 +36,23 @@
 - [ ] Support address per brand and Reply-To (#97).
 - [ ] Knowledge base as a Content type (#48).
 
+- [ ] Escalation: skipping stages by category or urgency, per-brand stage
+      lists and other channels such as SMS or phone (D-ESC-12).
+- [ ] Escalation: pick up stages configured after a request's stage 1
+      (today such a request has no clock and never escalates).
+- [ ] Escalation: a stage-aware digest of the unseen pile.
+- [ ] Escalation: an operator column on `support_requests` if a
+      multi-operator install ever needs console filings routed per operator.
+
 ## Done
 
+- [x] Tiered escalation (#464): `support_escalation_stages` (with members)
+      and `support_request_escalations`, `EscalateSupportRequest`, the
+      `support:escalate` tick, reactions that clear the clock, the operator
+      settings page Support > Eskalation with `support.manage-escalation`,
+      recipients of orga notices (assignee or reached stages), the
+      "Benachrichtigt" card on the request detail and the
+      `support_escalations_total` counter with its dashboard panel.
 - [x] S3 Reporter access (#307, #88): `GET /my/support-requests` and
       `/my/support-requests/{request}` behind `auth`, authorized on
       ownership with a 404 for everything else and deliberately not

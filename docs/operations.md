@@ -471,6 +471,26 @@ regression, but they are a door-behaviour change nonetheless. Run
 `event:replay-details` before an event's doors open, never during one, for
 any event old enough to be missing this row.
 
+### Backfilling the attendee list's seats — the post-deploy step for #103
+
+The attendee list's seat column, sort and seat-category filter read
+Admission's `admission_seats` (a place bound to a ticket) and
+`admission_registration_seats` (a place a registration holds without a ticket
+binding: picked before the binding existed, or a "+1 Tisch" extra), both
+projected from Resources' booking events. Seats placed before the second
+table existed, and the seat category's name on older rows, arrive with:
+
+```
+vendor/bin/sail artisan resources:replay-seats            # every confirmed booking
+vendor/bin/sail artisan resources:replay-seats --event=EVENT_ULID
+```
+
+It announces each confirmed booking as `ResourceBookingStanding`, never as
+`ResourceBookingConfirmed`: that event's metrics listener would count every
+seat a second time. Held, expired and released bookings are not announced.
+Safe to re-run (both projections upsert); run it once after the deploy that
+brings the table, cluster form as for the other backfills.
+
 ### Backfilling the gallery's event names — the post-deploy step for 0.19.0
 
 0.19.0 adds `gallery_event_summaries`, the event names the gallery console's
@@ -1281,6 +1301,40 @@ In the cluster: `kubectl --context rancher -n konventix exec <web pod> -- php ar
 
 Sponsoring keeps its own copy of every competition (`sponsoring_competition_summaries`, ADR-0004), filled from Competition's events; competitions created before the deploy emitted none, so until this has run their **Sponsors** button is missing and Competition › Sponsors answers 404. The run is idempotent and also refreshes Agenda's programme read model (it is the same backfill as in *Tournaments in the programme*).
 
+## FAQ (0.25.0)
+
+The brand's help page (`app-modules/faq`, design
+`docs/superpowers/specs/2026-10-15-faq-module-design.md`): categories and
+questions with Markdown answers at `/help`, a search, and a hint on the
+support form. The module is gateable: a brand with `faq` off answers 404 on
+`/help`, `/faq` and the console pages, and its support form shows no hint.
+
+**Turning it on.**
+
+1. `Brand > Modules`: enable **FAQ** for the brand.
+2. Assign the role **FAQ-Redaktion** to the people who keep the texts. It can
+   create, edit, order, publish and delete categories and questions
+   (`faq.manage-entries`), but it can only upload images in the editor with
+   `platform.manage-media` as well; without it the image button is disabled
+   with an explanation. Brand Admins have both permissions.
+3. Add the footer link **Hilfe** to `/help` in the brand's footer links.
+   Nothing adds it automatically, and the module has no topbar entry.
+
+**After the Eventula migration** the old links keep working: `/help` is the
+same URL, `/faq` and `/help/faq` redirect (301) to `/help` and `/help#faq`,
+and `/help#<nice_name>` anchors of single questions work because the importer
+kept each `nice_name` as the slug.
+
+**Caching.** `/help` is served from the guest page cache. Every write (console,
+import) bumps the scope `faq`, so a published edit is on the page for guests at
+once. A search (`/help?q=`) and every request with a session cookie bypass the
+cache, so members-only questions are never stored for guests. A CDN in front of
+the site is not part of this; purge it separately if one is used.
+
+**What it does not need.** No backfill after the deploy and no queue job. The
+migration of the Eventula help texts is step 12 of
+`docs/runbook-eventula-migration.md`.
+
 ## News and announcements
 
 **Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays *Scheduled* past its moment means the scheduler is not running, or that a run was killed mid-way and its overlap mutex is still held: the mutex expires on its own after ten minutes (`withoutOverlapping(10)`), so wait that long or run `content:publish-scheduled` by hand.
@@ -1774,6 +1828,30 @@ agent, the viewport, the visit buffer and the captured client error. The
 row itself stays: it is the operator's record that something was broken on
 a given release, and what is left says nothing about who reported it.
 
+### Setting up the escalation after the release (#464)
+
+New reports no longer reach everybody at once; they climb the stages under
+**Support > Eskalation** in the operator console (operator admin only,
+`support.manage-escalation`; run `permissions:sync`, the release job does).
+Until stages are configured the fallback applies on every instance: the
+operator admins immediately, the filing brand's triage holders after four
+hours with night pause (22:00 to 08:00 in the brand's timezone), and for a
+console filing the operator admins only. After the release configure the
+stages on production (suggested: operator admin first, the technical people
+after 30 minutes, all brand admins after 240 minutes), then file one test
+report from a brand host and one from the console and check the mails and the
+"Benachrichtigt" card on the request. Requests open at deploy time do not
+escalate, and a request filed before stages were configured is not picked up
+later. `KonventixScheduleStale` only fires when the whole scheduler is
+down; a `support:escalate` that runs but fails or reaches nobody raises no
+alert, so watch the panel "Escalations per hour by stage" (a flat line while
+reports arrive is the sign) and the scheduler log.
+
+Single-operator assumption: a console filing has no brand, so ticks and jobs
+resolve its operator through the oldest-brand fallback. That is right for one
+operator per install (ADR-0001, as in Messaging); several operators would
+need an operator column on `support_requests`.
+
 ### Reporter access
 
 A signed-in reporter follows their own report under **My support requests**
@@ -1782,8 +1860,9 @@ answers 404 for anything the signed-in account did not file. A guest follows
 theirs through a **signed link valid 30 days**, mailed in the receipt. Both
 see the report, the technical context and the **external** thread only; an
 internal note never leaves the console, and a reporter's reply arrives as an
-external message that notifies the brand's triage holders exactly like a new
-report does.
+external message that notifies the request's assignee, or without one the
+people the reached escalation stages have notified (only those who can still
+see the request).
 
 Mails after the receipt are gated on `contact_consent` — the "you may
 contact me" checkbox. Without it, state changes and replies are readable on

@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Support\Http\Controllers\Admin;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelectionClass;
+use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
+use Konventix\Support\Actions\SaveEscalationStages;
+use Konventix\Support\Data\EscalationMemberData;
+use Konventix\Support\Data\EscalationStageData;
+use Konventix\Support\Data\EscalationStageInputData;
+use Konventix\Support\Data\EscalationStagesInputData;
+use Konventix\Support\Enums\Permission;
+use Konventix\Support\Escalation\EscalationStage;
+use Konventix\Support\Queries\EscalationStages;
+use Konventix\Support\Queries\RequestViewers;
+
+/**
+ * Operator console: who is paged for a Support request, in which order and
+ * after how long (#464). Operator-level, `support.manage-escalation`
+ * (operator-only). Authorization comes first on every action.
+ */
+#[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
+final class EscalationSettingsAdminController
+{
+    private const int SEARCH_MIN_CHARACTERS = 2;
+
+    private const int SEARCH_LIMIT = 10;
+
+    public function index(OperatorContext $operators, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, RequestViewers $viewers): Response
+    {
+        Gate::authorize(Permission::ManageEscalation->value);
+
+        $configured = $stages->configured($this->operatorId($operators));
+        $names = $directory->namesFor(array_values(array_unique(array_merge([], ...array_map(
+            fn (EscalationStage $stage): array => $stage->userIds,
+            $configured,
+        )))));
+
+        $places = $this->places($scope, $viewers);
+
+        return Inertia::render('admin/support-escalation/Index', [
+            'stages' => array_map(fn (EscalationStage $stage): EscalationStageData => new EscalationStageData(
+                position: $stage->position,
+                delayMinutes: $stage->delayMinutes,
+                pauseAtNight: $stage->pauseAtNight,
+                members: array_map(fn (string $id): EscalationMemberData => new EscalationMemberData(
+                    id: $id,
+                    name: $names[$id]['name'] ?? null,
+                    email: $names[$id]['email'] ?? null,
+                    lacksAccess: $this->lacksAccess($id, $places),
+                ), $stage->userIds),
+            ), $configured),
+            'limits' => [
+                'minDelay' => EscalationStage::MIN_DELAY,
+                'maxDelay' => EscalationStage::MAX_DELAY,
+                'maxStages' => SaveEscalationStages::MAX_STAGES,
+                'secondDefault' => EscalationStage::DEFAULT_SECOND_DELAY,
+                'laterDefault' => EscalationStage::DEFAULT_LATER_DELAY,
+            ],
+        ]);
+    }
+
+    public function update(Request $request, OperatorContext $operators, SaveEscalationStages $save): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageEscalation->value);
+
+        // Validated after the gate: a Data parameter would validate first and
+        // answer 422 to a caller who may not know the page exists.
+        $data = EscalationStagesInputData::validateAndCreate($request->all());
+        $save->handle($this->operatorId($operators), array_map(fn (EscalationStageInputData $stage): array => [
+            'delayMinutes' => $stage->delayMinutes,
+            'pauseAtNight' => $stage->pauseAtNight,
+            'userIds' => $stage->userIds,
+        ], $data->stages));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Escalation saved.')]);
+
+        return to_route('admin.support.escalation.index');
+    }
+
+    public function members(Request $request, ConsoleScope $scope, UserDirectory $directory, RequestViewers $viewers): JsonResponse
+    {
+        Gate::authorize(Permission::ManageEscalation->value);
+
+        // `?q[]=x` is a validation error, not a 500.
+        $request->validate(['q' => ['nullable', 'string', 'max:100']]);
+
+        $term = trim($request->string('q')->toString());
+
+        if (mb_strlen($term) < self::SEARCH_MIN_CHARACTERS) {
+            return response()->json(['users' => []]);
+        }
+
+        $places = $this->places($scope, $viewers);
+
+        // The access warning (D-ESC-09) at the moment of adding, not only on reload.
+        return response()->json(['users' => array_map(
+            fn (array $hit): array => [...$hit, 'lacksAccess' => $this->lacksAccess($hit['id'], $places)],
+            $directory->search(mb_substr($term, 0, 100), null, self::SEARCH_LIMIT),
+        )]);
+    }
+
+    /**
+     * One query per place: who can open its requests. The console counts as a place too.
+     *
+     * @return list<array{label: string, viewers: list<string>}>
+     */
+    private function places(ConsoleScope $scope, RequestViewers $viewers): array
+    {
+        $places = [['label' => __('Console'), 'viewers' => $viewers->forBrand(null)]];
+
+        foreach ($scope->brands() as $brand) {
+            $places[] = ['label' => $brand->name, 'viewers' => $viewers->forBrand((string) $brand->getKey())];
+        }
+
+        return $places;
+    }
+
+    /**
+     * @param  list<array{label: string, viewers: list<string>}>  $places
+     * @return list<string>
+     */
+    private function lacksAccess(string $userId, array $places): array
+    {
+        return array_values(array_map(
+            fn (array $place): string => $place['label'],
+            array_filter($places, fn (array $place): bool => ! in_array($userId, $place['viewers'], true)),
+        ));
+    }
+
+    private function operatorId(OperatorContext $operators): string
+    {
+        return $operators->id() ?? abort(404);
+    }
+}

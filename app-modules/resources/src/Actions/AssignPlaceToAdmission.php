@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Permissions\PermissionHolders;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -24,6 +23,8 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Queries\EligiblePlaces;
+use Konventix\Resources\Support\OnBehalfCapability;
 
 /**
  * Seats one admission on one place (#292 §6.3) — the pick path behind the
@@ -186,7 +187,15 @@ final class AssignPlaceToAdmission
                 throw $exception;
             }
 
-            $locked->forceFill(['state' => ClaimState::Placed])->save();
+            $locked->state = ClaimState::Placed;
+
+            // The registrant's own pick answers the orga's move: the "orga
+            // changed your seat" hint no longer applies (#279).
+            if ($actorType === self::ACTOR_REGISTRANT) {
+                $locked->operator_changed_at = null;
+            }
+
+            $locked->save();
             $claim->setRawAttributes($locked->getAttributes(), true);
 
             $this->dispatchAfterCommit(new SeatClaimPlaced(
@@ -238,17 +247,7 @@ final class AssignPlaceToAdmission
 
     private function eligiblePlace(ResourceClaim $claim, string $placeId): ?Resource
     {
-        return Resource::withoutBrandScope()
-            ->select('resources.*')
-            ->join('resource_plans', 'resource_plans.id', '=', 'resources.plan_id')
-            ->where('resources.brand_id', $claim->brand_id)
-            ->where('resources.id', $placeId)
-            ->whereNull('resources.deleted_at')
-            ->where('resources.blocked', false)
-            ->whereIn('resources.resource_type_id', $claim->resource_type_ids)
-            ->where('resource_plans.event_id', $claim->event_id)
-            ->whereNotNull('resource_plans.published_at')
-            ->first();
+        return app(EligiblePlaces::class)->forClaim($claim, [$placeId])->first();
     }
 
     private function guardActor(ResourceClaim $claim, ResourceAdmission $admission, string $actorType, ?string $actorUserId): void
@@ -269,10 +268,7 @@ final class AssignPlaceToAdmission
                 return;
             }
 
-            $holders = app(PermissionHolders::class)
-                ->userIdsWithPermission($claim->brand_id, Permission::BookOnBehalf->value);
-
-            if (! in_array($actorUserId, $holders, true)) {
+            if (! app(OnBehalfCapability::class)->holds($claim->brand_id, $actorUserId, Permission::BookOnBehalf)) {
                 throw new AuthorizationException(sprintf('Seating a ticket on behalf of a registration needs %s.', Permission::BookOnBehalf->value));
             }
 

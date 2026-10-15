@@ -49,6 +49,26 @@ final class BuildAttendeePage
         return ['rows' => $rows, 'outsideEveryDay' => $day->outsideEveryDay];
     }
 
+    /**
+     * Every row of the filtered, sorted list, for the print view (#103). No
+     * owed checks: nobody checks in from paper.
+     *
+     * @param  array<string, string|null>  $filters
+     * @param  array{column: string, direction: 'asc'|'desc'}  $sort
+     * @return array{rows: list<AttendeeRowData>, outsideEveryDay: bool}
+     */
+    public function all(EventSummary $summary, ?string $search, array $filters, array $sort): array
+    {
+        $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
+        $rows = [];
+
+        foreach ($this->query->builder($summary, $search, $filters, $sort, $day)->get() as $admission) {
+            $rows[] = AttendeeRowData::ofListRow($admission, [], $day->outsideEveryDay);
+        }
+
+        return ['rows' => $rows, 'outsideEveryDay' => $day->outsideEveryDay];
+    }
+
     private function lastDirection(Admission $admission): ?string
     {
         $direction = $admission->getAttribute('last_direction');

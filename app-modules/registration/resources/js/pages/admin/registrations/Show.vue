@@ -5,6 +5,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { index as registrationsIndex } from '@/routes/admin/registrations';
 import RegistrationEntryConditionsPanel from '../../../components/registrations/RegistrationEntryConditionsPanel.vue';
 import {
@@ -38,6 +39,12 @@ defineProps<{
     entryConditions: Konventix.Registration.Data.EntryConditionAssertionData[];
     canVerifyEntryConditions: boolean;
     reasonCodes: string[];
+    /** Other modules' cards, named by the backend (`registration.admin.show`). */
+    slots: {
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }[];
 }>();
 </script>
 
@@ -114,6 +121,17 @@ defineProps<{
                     </p>
                 </CardContent>
             </Card>
+
+            <template
+                v-for="slot in slots"
+                :key="`${slot.module}-${slot.component}`"
+            >
+                <component
+                    :is="resolveRegisteredComponent(slot.component)"
+                    v-if="resolveRegisteredComponent(slot.component)"
+                    v-bind="slot.props"
+                />
+            </template>
         </div>
     </div>
 </template>

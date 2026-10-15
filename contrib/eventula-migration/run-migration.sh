@@ -27,6 +27,7 @@ EXPECT_ACCOUNTS=253 EXPECT_STEAM=143 EXPECT_PLACEHOLDERS=14 EXPECT_ADMINS=17 EXP
 EXPECT_EVENTS=6 EXPECT_CONCLUDED=5 EXPECT_PUBLISHED=1 EXPECT_TYPES=64 EXPECT_TYPES_WITHOUT_GRANT=6
 EXPECT_REGISTRATIONS=486 EXPECT_PAID=454 EXPECT_NONE=32 EXPECT_ORDERS=449 EXPECT_GROSS='13167.30'
 EXPECT_ADMISSIONS=426 EXPECT_UNPLACED=24 EXPECT_QUOTA_CONSUMED=24 EXPECT_BUYERS=201
+EXPECT_HELP_LINE='2 Kategorien, 25 Einträge, 5 Bilder' EXPECT_HELP_CATEGORIES=2 EXPECT_HELP_ENTRIES=25 EXPECT_HELP_IMAGES=5
 readonly SEAT_QUOTA='Sitzplätze'
 
 readonly VENUE_SLUG_EXPECTED='mensa-hochschule-stralsund'
@@ -44,6 +45,10 @@ TO=11
 WORK=${WORK:-}
 DUMP=
 TEXTS_DIR=
+HELP_DIR=
+HELP_REVIEWED=0
+EXTRACT_HELP=0
+CONVERT_HELP=0
 TEXTS_REVIEWED=0
 TEXTS_VERSION=1.0
 TEXTS_EFFECTIVE_AT=
@@ -67,7 +72,12 @@ Usage: run-migration.sh [options] <dump.sql>
 
   --dry-run                 every call that supports it runs with dryRun=true, nothing persists;
                             routes without dry-run support are skipped ("skipped in dry run")
-  --from N / --to N         first and last step (default 1 and 11); a rerun after a stop goes with --from
+  --from N / --to N         first and last step (default 1 and 11; step 12 is opt-in); a rerun after a stop goes with --from
+  --step help               the help pages (FAQ), step 12 (= --from 12 --to 12)
+  --extract-help            extract the help pages from the throwaway MySQL into <work>/help, then stop
+  --convert-help            convert <id>.html in the help dir with pandoc, print review flags, then stop
+  --help-dir DIR            help pages as <id>.md plus images/ (default: <work>/help)
+  --help-reviewed           a person has read the converted help pages (step 12 refuses without it)
   --work DIR                work directory (extracts, payloads, state); reuse it for reruns
   --texts-dir DIR           legal texts as <slug>.md (default: <work>/texts)
   --texts-reviewed          a person has read the converted texts (step 7 refuses without it)
@@ -701,6 +711,44 @@ EOF
     fi
 }
 
+step_12() {
+    banner 12 "help: categories and questions (FAQ module)"
+    [[ -s $WORK/work/help.ndjson ]] || die "work/help.ndjson is missing; run --extract-help first (needs the throwaway MySQL, so before step 11 removes it)"
+    ls "$HELP_DIR"/*.md >/dev/null 2>&1 || die "no <id>.md in $HELP_DIR; run --convert-help and read the result"
+    if ! dry && ((HELP_REVIEWED == 0)); then
+        die "step 12 creates help texts and refuses to run without --help-reviewed: a person must have read the converted Markdown in '$HELP_DIR' first (convert with --convert-help)"
+    fi
+
+    mkdir -p "$WORK/payload/help"
+    to_api help "$WORK/work/help.ndjson" "$HELP_DIR" "$WORK/payload/help" >"$WORK/payload/help/files.tsv"
+
+    local kind file entries_skipped=0
+    while IFS=$'\t' read -r kind file; do
+        if [[ $kind == entries ]] && dry && ! categories_present; then
+            entries_skipped=$((entries_skipped + 1))
+            continue
+        fi
+        run_write post "$BRAND_PATH/faq/$kind" --body-file "$file"
+    done <"$WORK/payload/help/files.tsv"
+
+    if dry; then
+        ((entries_skipped == 0)) || skipped "$entries_skipped entry dry run(s): their categories do not exist yet"
+        skipped "counts and slug comparison"
+        return 0
+    fi
+
+    check "faq categories" "$EXPECT_HELP_CATEGORIES" "$(count_of "$BRAND_PATH/faq/categories")"
+    check "faq entries" "$EXPECT_HELP_ENTRIES" "$(count_of "$BRAND_PATH/faq/entries")"
+    "$PYTHON" "$HERE/verify-help.py" "$WORK/work/help.ndjson" || die "verify-help failed (see FAIL lines above)"
+}
+
+# categories_present: the target already holds the categories this step creates (a dry pass cannot create them).
+categories_present() {
+    local n
+    n=$(count_of "$BRAND_PATH/faq/categories")
+    [[ $n =~ ^[0-9]+$ ]] && ((n >= EXPECT_HELP_CATEGORIES))
+}
+
 # --- Ablauf --------------------------------------------------------------------------------------------------
 
 on_exit() {
@@ -726,6 +774,16 @@ parse_args() {
             --work) WORK=${2:?--work needs a directory}; shift ;;
             --texts-dir) TEXTS_DIR=${2:?--texts-dir needs a directory}; shift ;;
             --texts-reviewed) TEXTS_REVIEWED=1 ;;
+            --help-dir) HELP_DIR=${2:?--help-dir needs a directory}; shift ;;
+            --help-reviewed) HELP_REVIEWED=1 ;;
+            --extract-help) EXTRACT_HELP=1 ;;
+            --convert-help) CONVERT_HELP=1 ;;
+            --step)
+                case ${2:-} in
+                    help) FROM=12; TO=12 ;;
+                    *) die "--step knows only: help" ;;
+                esac
+                shift ;;
             --convert-texts) CONVERT_TEXTS=1 ;;
             --texts-version) TEXTS_VERSION=${2:?--texts-version needs a label}; shift ;;
             --texts-effective-at) TEXTS_EFFECTIVE_AT=${2:?--texts-effective-at needs a timestamp}; shift ;;
@@ -746,7 +804,7 @@ parse_args() {
         shift
     done
     [[ $FROM =~ ^[0-9]+$ && $TO =~ ^[0-9]+$ ]] || die "--from and --to are step numbers"
-    ((FROM >= 1 && TO <= 11 && FROM <= TO)) || die "steps run from 1 to 11"
+    ((FROM >= 1 && TO <= 12 && FROM <= TO)) || die "steps run from 1 to 12"
     [[ $POLICY_SCOPE == brand || $POLICY_SCOPE == operator ]] || die "--policy-scope is brand or operator"
     load_expectations
 }
@@ -758,7 +816,7 @@ load_expectations() {
         EXPECT_SALES_EVENTS_LINE EXPECT_ACCOUNTS EXPECT_STEAM EXPECT_PLACEHOLDERS EXPECT_ADMINS EXPECT_WITH_PASSWORD
         EXPECT_EVENTS EXPECT_CONCLUDED EXPECT_PUBLISHED EXPECT_TYPES EXPECT_TYPES_WITHOUT_GRANT EXPECT_REGISTRATIONS
         EXPECT_PAID EXPECT_NONE EXPECT_ORDERS EXPECT_GROSS EXPECT_ADMISSIONS EXPECT_UNPLACED EXPECT_QUOTA_CONSUMED
-        EXPECT_BUYERS)
+        EXPECT_BUYERS EXPECT_HELP_LINE EXPECT_HELP_CATEGORIES EXPECT_HELP_ENTRIES EXPECT_HELP_IMAGES)
     if [[ -n $EXPECT_FILE ]]; then
         [[ -f $EXPECT_FILE ]] || die "expect file '$EXPECT_FILE' does not exist"
         local line name value known n
@@ -791,6 +849,25 @@ convert_texts() {
     say "$count text(s) converted. Read every .md, then run step 7 with --texts-reviewed."
 }
 
+extract_help() {
+    require_mysql
+    mkdir -p "$WORK/work"
+    extract "$WORK/work/help.ndjson" "$WORK/work/help.err" "$PYTHON" "$HERE/extract-help.py" --html-dir "$HELP_DIR"
+    check "help extract" "$EXPECT_HELP_LINE" "$(cat "$WORK/work/help.err")"
+    say "extracted; now: --convert-help"
+}
+
+convert_help() {
+    command -v pandoc >/dev/null || die "pandoc is not installed"
+    local html count=0
+    for html in "$HELP_DIR"/*.html; do
+        [[ -e $html ]] || die "no <id>.html in $HELP_DIR; run --extract-help first"
+        "$PYTHON" "$HERE/extract-help.py" --convert "$html" || die "converting $html failed"
+        count=$((count + 1))
+    done
+    say "$count text(s) converted. Read every .md (the flags above say where to look), then run --step help --help-reviewed."
+}
+
 main() {
     parse_args "$@"
     trap on_exit EXIT
@@ -801,9 +878,19 @@ main() {
     fi
     mkdir -p "$WORK/work" "$WORK/state" "$WORK/map" "$WORK/payload"
     [[ -n $TEXTS_DIR ]] || TEXTS_DIR=$WORK/texts
+    [[ -n $HELP_DIR ]] || HELP_DIR=$WORK/help
 
     if ((CONVERT_TEXTS)); then
         convert_texts
+        return 0
+    fi
+
+    if ((EXTRACT_HELP)); then
+        extract_help
+        return 0
+    fi
+    if ((CONVERT_HELP)); then
+        convert_help
         return 0
     fi
 
@@ -813,7 +900,8 @@ main() {
     fi
     if dry; then
         say "DRY RUN: every supported call runs with dryRun=true; nothing persists. Read 'Was ein Trockenlauf beweist' in the runbook."
-    elif ((TO >= 2)); then
+    elif ((TO >= 2 && FROM <= 11)); then
+        # (step 12 alone writes no brand-wide counts, so it needs neither the baseline nor the run start)
         # Run start and baseline belong together: the first real run that can write. A later run on the
         # same work directory keeps both (documented in the runbook).
         ensure_baseline

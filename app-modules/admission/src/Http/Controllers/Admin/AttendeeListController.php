@@ -8,13 +8,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Admission\Queries\AttendeeFilterOptions;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
+use Konventix\Admission\Support\LatestAcceptedCheckIn;
+use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Operator console: the attendee list of one event (attendee-list design
@@ -33,7 +39,7 @@ final class AttendeeListController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, string $event, BuildAttendeePage $build): Response
+    public function index(Request $request, string $event, BuildAttendeePage $build, AttendeeFilterOptions $options): Response
     {
         Gate::authorize(Permission::CheckInAttendees->value);
 
@@ -58,7 +64,112 @@ final class AttendeeListController
             // No event day covers now: every check-in state is the last one
             // known, not today's (Task 4 review M2).
             'outsideEventDay' => $page['outsideEveryDay'],
+            'ticketTypes' => $options->ticketTypes($summary),
+            'seatTypes' => $options->seatTypes($summary),
             'canPrintBadge' => Gate::allows(Permission::PrintBadge->value),
         ]);
+    }
+
+    /**
+     * The print view (#103): the list's own search, filters and sort from the
+     * query string, every row on one page, by seat or by name. Same gate and
+     * operator scope as the list.
+     */
+    public function print(Request $request, string $event, BuildAttendeePage $build): Response
+    {
+        Gate::authorize(Permission::CheckInAttendees->value);
+
+        $summary = $this->findEventSummary($event);
+
+        $sort = $this->resolveSort($request, AttendeeListQuery::LIST_SORTS, AttendeeListQuery::SORT_NAME);
+        $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
+        $search = $request->filled('search') ? $request->string('search')->toString() : null;
+        $page = $build->all($summary, $search, $filters, $sort);
+
+        return Inertia::render('admin/attendees/Print', [
+            'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
+            'rows' => $page['rows'],
+            'sort' => $sort['column'],
+            'dir' => $sort['direction'],
+            'filters' => ['search' => $search, ...$filters],
+            'outsideEventDay' => $page['outsideEveryDay'],
+        ]);
+    }
+
+    /**
+     * The CSV export (#103): the list's search, filters and sort, every row,
+     * streamed in chunks. Pulling every guest's name out of the system
+     * changes nothing, so there is no domain event for the audit trail to
+     * hear: the export records itself, before the stream starts, because a
+     * download that dies halfway still happened.
+     */
+    public function export(Request $request, string $event, AttendeeListQuery $query, AuditRecorder $auditRecorder): StreamedResponse
+    {
+        Gate::authorize(Permission::CheckInAttendees->value);
+
+        $summary = $this->findEventSummary($event);
+
+        $sort = $this->resolveSort($request, AttendeeListQuery::LIST_SORTS, AttendeeListQuery::SORT_NAME);
+        $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
+        $search = $request->filled('search') ? $request->string('search')->toString() : null;
+        $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
+        $builder = $query->builder($summary, $search, $filters, $sort, $day);
+
+        $auditRecorder->record(
+            action: 'admission.attendees.exported',
+            subjectId: $summary->event_id,
+            brandId: $summary->brand_id,
+            context: [
+                ...$filters,
+                'search' => $search,
+                'sort' => $sort['column'],
+                'dir' => $sort['direction'],
+                'rows' => (clone $builder)->reorder()->count(),
+            ],
+        );
+
+        return response()->streamDownload(function () use ($builder, $day): void {
+            $out = fopen('php://output', 'w');
+
+            if ($out === false) {
+                return;
+            }
+
+            ExcelCsv::begin($out);
+            ExcelCsv::put($out, [
+                __('Seat'), __('Name'), __('Username'), __('Ticket type'),
+                __('Check-in'), __('Last scan'), __('Ticket'), __('Registration'),
+            ]);
+
+            // The sort ends on the admission id, so offset pages never overlap.
+            for ($page = 1; ; $page++) {
+                $admissions = (clone $builder)->forPage($page, 200)->get();
+
+                foreach ($admissions as $admission) {
+                    $row = AttendeeRowData::ofListRow($admission, [], $day->outsideEveryDay);
+
+                    ExcelCsv::put($out, [
+                        ExcelCsv::cell($row->seat),
+                        ExcelCsv::cell($row->holderUserId === null ? __('Unassigned') : ($row->holderName ?? __('Unnamed holder'))),
+                        ExcelCsv::cell($row->holderUsername),
+                        ExcelCsv::cell($row->ticketType),
+                        match ($row->checkIn->direction) {
+                            'in' => __('In'),
+                            'out' => __('Out'),
+                            default => __('Not yet'),
+                        },
+                        $row->checkIn->at ?? '',
+                        $row->reference,
+                        $row->registrationShortId ?? '',
+                    ]);
+                }
+
+                if ($admissions->count() < 200) {
+                    break;
+                }
+            }
+
+            fclose($out);
+        }, 'attendees.csv', ['Content-Type' => 'text/csv']);
     }
 }

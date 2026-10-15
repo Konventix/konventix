@@ -6,6 +6,8 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Registration\Models\Registration;
+use Konventix\Resources\Actions\AssignPlacesToRegistration;
+use Konventix\Resources\Actions\TransferResourceBooking;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\SeatingMode;
 
@@ -241,5 +243,40 @@ it('lists a row per ticket with the place bound to it', function (): void {
                 ->and($summary['admissions'][1]['admissionId'])->toBe($second->id)
                 ->and($summary['admissions'][1]['placeRef'])->toBeNull()
                 ->and($summary['admissions'][1]['isHeld'])->toBeFalse();
+        });
+});
+
+it('shows the moved seat and when the orga changed it, and a registrant re-pick clears the hint', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $user = User::factory()->create();
+    $registration = Registration::factory()->confirmed()->create(['registrant_user_id' => $user->getKey()]);
+    $window = seatingWindow($registration->event_id, $brand->getKey());
+    $type = seatingCategory($registration->event_id);
+    ['places' => $places] = seatingPublishedPlan($registration->event_id, $type, 3);
+    $claim = seatingClaim($registration->event_id, $registration->getKey(), (string) $user->getKey(), [$type->getKey()], quantity: 1, state: ClaimState::Placed);
+    $old = seatingBooking($places[0], $window, $registration->getKey(), $claim);
+    $desk = seatingUserWithBookOnBehalf($brand->getKey());
+
+    app(TransferResourceBooking::class)->handle($old, $places[2], $desk->getKey());
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertInertia(function (AssertableInertia $page): void {
+            $summary = seatSlotProps($page);
+
+            expect($summary['placeRefs'])->toBe(['A-03'])
+                ->and($summary['operatorChangedAt'])->not->toBeNull();
+        });
+
+    app(AssignPlacesToRegistration::class)->handle($claim->refresh(), [$places[1]->getKey()], AssignPlacesToRegistration::ACTOR_REGISTRANT, (string) $user->getKey());
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertInertia(function (AssertableInertia $page): void {
+            $summary = seatSlotProps($page);
+
+            expect($summary['placeRefs'])->toBe(['A-02'])
+                ->and($summary['operatorChangedAt'])->toBeNull();
         });
 });

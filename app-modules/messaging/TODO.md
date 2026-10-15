@@ -186,6 +186,15 @@
       broadcasts on the recipient's private channel regardless of audience,
       so a brand-host bell open in another tab counts an operator notice
       live until the next fetch; the feed itself never lists it.
+- [x] The bell's live push signs for the envelope's brand (#477):
+      `InAppChannel` sends `NotificationReceived` inside
+      `BrandBroadcasting::signedFor()`, which restores the ambient signing
+      client afterwards. Messages from the console, the CLI or the scheduler
+      used to publish with the empty boot app id (`/ws/apps//events`,
+      Reverb's "Not found."); jobs dispatched from Octane brand requests
+      carried no `brandId` either (Platform's payload hook read the base
+      application's empty `BrandContext`, fixed there). A brand without a
+      Reverb app skips the push rather than borrow another brand's.
 - [x] The bell finishes loading on the operator console host (bugfix round
       2026-09-21, Task 6): `useNotificationInbox` fetches the feed before
       it subscribes, skips Echo outright when the page's `reverb.key` is

@@ -220,3 +220,16 @@ it('signs a queued broadcast restore for brand B with B\'s secret, not A\'s', fu
     expect($pusher->authorizeChannel('private-x', '1.2'))
         ->toBe(json_encode(['auth' => $b->reverb_app_key.':'.hash_hmac('sha256', '1.2:private-x', $secret)], JSON_UNESCAPED_SLASHES));
 });
+
+it('puts the previous signing back when the send inside signedFor() throws', function (): void {
+    $ambient = Brand::factory()->create();
+    $other = Brand::factory()->create();
+    $broadcasting = app(BrandBroadcasting::class);
+    $broadcasting->useBrand($ambient);
+
+    expect(fn () => $broadcasting->signedFor($other, fn () => throw new RuntimeException('Reverb said no')))
+        ->toThrow(RuntimeException::class, 'Reverb said no');
+
+    expect(Broadcast::driver('reverb')->getPusher()->getSettings()['app_id'])->toBe($ambient->getKey())
+        ->and(config('broadcasting.connections.reverb.app_id'))->toBe($ambient->getKey());
+});

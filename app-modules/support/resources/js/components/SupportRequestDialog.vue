@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { disclosedFields } from './supportContext';
 import type { SupportClientContext } from './supportContext';
 import {
@@ -32,6 +33,7 @@ import {
     toggleCategory,
     transportErrorMessage,
 } from './supportForm';
+import type { FormSlot } from './useFormSlots';
 
 /**
  * "Report a problem or give feedback" (design §6.2), in the order §6.2
@@ -82,10 +84,17 @@ const props = withDefaults(
          * whose visitors need warning. An empty list renders nothing.
          */
         knownIssues?: Konventix.Support.Data.KnownIssueData[];
+        /**
+         * Contributions to the slot `support.form.before`, fetched by the
+         * launcher when the dialog opens. Rendered above the form's first
+         * section; not a form section, so §6.2's order is untouched.
+         */
+        beforeSlots?: FormSlot[];
     }>(),
     {
         accountEmail: null,
         knownIssues: () => [],
+        beforeSlots: () => [],
     },
 );
 
@@ -298,6 +307,14 @@ function submit(): void {
                     }}
                 </p>
             </div>
+
+            <template v-for="slot in props.beforeSlots" :key="slot.component">
+                <component
+                    :is="resolveRegisteredComponent(slot.component)"
+                    v-if="resolveRegisteredComponent(slot.component)"
+                    v-bind="slot.props"
+                />
+            </template>
 
             <form class="flex flex-col gap-4" @submit.prevent="submit">
                 <fieldset class="grid gap-2">

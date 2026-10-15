@@ -12,10 +12,14 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\ApproveRegistration;
 use Konventix\Registration\Actions\DecideEntryConditionAssertion;
 use Konventix\Registration\Actions\ReduceRegistrationQuantity;
@@ -49,6 +53,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class RegistrationAdminController
 {
     use HasDataTableQuery;
+
+    public function __construct(private readonly SlotRegistry $slots) {}
 
     public function index(Request $request): Response
     {
@@ -138,6 +144,9 @@ class RegistrationAdminController
         /** @var Registration $model */
         $model = Registration::withoutBrandScope()->findOrFail($registration);
 
+        // A brand-scoped console user may only open its own brands' rows (#163).
+        abort_unless(app(ConsoleScope::class)->allowsRow($model->brand_id), 404);
+
         /** @var RegistrationType|null $type */
         $type = RegistrationType::withoutBrandScope()->find($model->registration_type_id);
 
@@ -188,7 +197,41 @@ class RegistrationAdminController
                 fn (EntryConditionReasonCode $case): string => $case->value,
                 EntryConditionReasonCode::cases(),
             ),
+            // Other modules' cards on this page (#279: Resources' seats).
+            // The console has no ambient brand, so the slots are resolved
+            // with the registration's own — the module gate and the
+            // contributions' queries need one.
+            'slots' => $this->slotsFor($model),
         ]);
+    }
+
+    /**
+     * @return array<int, array{module: string, component: string, props: array<string, mixed>}>
+     */
+    private function slotsFor(Registration $model): array
+    {
+        $brand = app(ConsoleScope::class)->brand((string) $model->brand_id);
+
+        if ($brand === null) {
+            return [];
+        }
+
+        return app(BrandContext::class)->withBrand(
+            $brand,
+            fn (): array => $this->slots
+                ->for('registration.admin.show', [
+                    'registrationId' => (string) $model->getKey(),
+                    'brandId' => (string) $model->brand_id,
+                    'eventId' => $model->event_id,
+                ])
+                ->map(fn (array $entry): array => [
+                    'module' => $entry['module'],
+                    'component' => $entry['component'],
+                    'props' => $entry['props'],
+                ])
+                ->values()
+                ->all(),
+        );
     }
 
     /**
@@ -402,7 +445,8 @@ class RegistrationAdminController
                 return;
             }
 
-            fputcsv($out, ['id', 'event_id', 'registrant', 'email', 'organization', 'status', 'payment_status', 'submitted_at']);
+            ExcelCsv::begin($out);
+            ExcelCsv::put($out, ['id', 'event_id', 'registrant', 'email', 'organization', 'status', 'payment_status', 'submitted_at']);
 
             $query->chunk(200, function ($chunk) use ($out): void {
                 $registrants = Registrant::query()
@@ -415,12 +459,12 @@ class RegistrationAdminController
                     /** @var Registrant|null $registrant */
                     $registrant = $registrants->get($registration->registrant_user_id);
 
-                    fputcsv($out, [
+                    ExcelCsv::put($out, [
                         $registration->getKey(),
                         $registration->event_id,
-                        $registrant === null ? $registration->registrant_user_id : $registrant->display_name,
-                        $registrant === null ? '' : $registrant->email,
-                        $registration->organization_name ?? '',
+                        ExcelCsv::cell($registrant === null ? $registration->registrant_user_id : $registrant->display_name),
+                        ExcelCsv::cell($registrant === null ? '' : $registrant->email),
+                        ExcelCsv::cell($registration->organization_name),
                         $registration->status->value,
                         $registration->payment_status->value,
                         $registration->submitted_at->toIso8601String(),

@@ -181,7 +181,7 @@ it('registers every module through a provider extending ModuleServiceProvider', 
         ->path('src/Providers')
         ->name('*ServiceProvider.php');
 
-    expect(iterator_count($providers))->toBe(20);
+    expect(iterator_count($providers))->toBe(21);
 
     $offenders = [];
 

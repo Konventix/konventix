@@ -25,6 +25,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   `cancelled`, `unconfirmed` for an old-shape backfill, or one of
  *   Registration's own states — and null without a summary; the page labels
  *   it.
+ * - `seat` is the ticket's own place, else the places its registration holds
+ *   without a ticket binding (#103), and `seatCategory` that place's
+ *   category name; both null for a ticket nobody seated.
  * - `checkIn` is the latest accepted check-in on the current event day
  *   (`Support\LatestAcceptedCheckIn`), or the latest across every day,
  *   marked `lastKnown`, when no day of the calendar covers now.
@@ -49,6 +52,8 @@ final class AttendeeRowData extends Data
         public readonly ?string $buyerName,
         public readonly ?string $email,
         public readonly string $ticketType,
+        public readonly ?string $seat,
+        public readonly ?string $seatCategory,
         public readonly ?string $registrationId,
         public readonly ?string $registrationShortId,
         public readonly ?string $registrationStatus,
@@ -127,6 +132,8 @@ final class AttendeeRowData extends Data
             email: self::nullableString($admission->getAttribute('holder_email'))
                 ?? self::nullableString($admission->getAttribute('buyer_email')),
             ticketType: self::nullableString($admission->getAttribute('type_name')) ?? $admission->role,
+            seat: self::nullableString($admission->getAttribute('seat_label')),
+            seatCategory: self::nullableString($admission->getAttribute('seat_category')),
             registrationId: $registrationId,
             registrationShortId: $registrationId === null ? null : strtoupper(substr($registrationId, -8)),
             registrationStatus: self::nullableString($admission->getAttribute('registration_status')),

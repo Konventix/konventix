@@ -3,6 +3,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Building2, Pencil, Plus, ShieldMinus } from '@lucide/vue';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,7 +30,6 @@ import {
     revoke as revokeRole,
     store as storeRole,
 } from '@/routes/admin/roles';
-import UserSearchCombobox from '../../../components/admin/UserSearchCombobox.vue';
 
 /**
  * Per-brand role assignment (D-BATCH: Platform owns this screen). Members

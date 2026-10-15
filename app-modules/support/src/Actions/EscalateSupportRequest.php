@@ -1,0 +1,244 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Support\Actions;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Support\Data\SupportNoticeData;
+use Konventix\Support\Escalation\EscalationClock;
+use Konventix\Support\Events\SupportRequestEscalated;
+use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
+use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Models\SupportRequestEscalation;
+use Konventix\Support\Notices\RequestNotices;
+use Konventix\Support\Queries\EscalationStages;
+use Konventix\Support\Queries\RequestViewers;
+use Throwable;
+
+/**
+ * Notifies one stage of one request (design 2026-10-15 §5), idempotently.
+ *
+ * Everything that decides happens in one transaction with the request row
+ * locked and **re-read under the lock**: a tick that loaded the request at
+ * 09:58 and runs at 10:00 sees the `seen_at` somebody stamped at 09:59, and
+ * two ticks for the same stage take turns instead of both sending. The
+ * unique `(request, stage_position)` row is the idempotency key (D-ESC-10);
+ * a unique violation that still slips through means the other writer won.
+ *
+ * **In addition to the alert, never instead of it** (D-SUP-10): a "purchase
+ * affected" report also raises `KonventixSupportPurchaseAffected`. This is
+ * the in-application process, on Support's own topic (D-SUP-06).
+ *
+ * Stage 1 ignores reactions (it is the notice of the opening itself). A
+ * stage with no recipient left is recorded, warned about and still counts:
+ * the chain goes on, because a stale member must not silence it.
+ *
+ * The notice payload is built inside the transaction, so a failure before
+ * the commit rolls the stage back; the tick retries a stage 2+ by itself, and a stage 1
+ * is retried because `EscalateOnRequestOpened` arms the clock when it fails. After the
+ * commit the audit event goes first, then the sends; each is guarded on its
+ * own and a failure is logged and not retried - one hard-bounced address
+ * costs nobody else their notice, and no failure here ever fails the report
+ * that caused it. Scoped bindings are resolved at call time
+ * (`.ai/rules/listeners.md`), not in the constructor.
+ */
+final class EscalateSupportRequest
+{
+    use ResolvesConsoleFallbacks;
+
+    public function __construct(
+        private readonly EscalationStages $stages,
+        private readonly RequestViewers $viewers,
+        private readonly SendMessage $sendMessage,
+        private readonly RequestNotices $notices,
+        private readonly ResolveBrandTimezone $brandTimezone,
+    ) {}
+
+    public function handle(SupportRequest $request, int $position): ?SupportRequestEscalation
+    {
+        try {
+            $outcome = DB::transaction(fn (): ?array => $this->reach($request, $position));
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
+
+        if ($outcome === null) {
+            return null;
+        }
+
+        [$escalation, $locked, $messageBrandId, $holders, $payload] = $outcome;
+
+        if ($escalation->notified_user_ids === []) {
+            Log::warning('A support request reached nobody: no holder or no brand to send on.', [
+                'request_id' => $locked->getKey(),
+                'brand_id' => $locked->filed_on_brand_id,
+                'stage' => $position,
+                'holders' => $holders,
+            ]);
+        }
+
+        // Audit first, in its own guard: the stage is committed, so a
+        // failing listener must neither cost the recipients their mail nor
+        // surface as a failure of the tick.
+        try {
+            event(new SupportRequestEscalated(
+                requestId: (string) $locked->getKey(),
+                brandId: $locked->filed_on_brand_id,
+                stagePosition: $position,
+                notifiedUserIds: $escalation->notified_user_ids,
+                skippedUserIds: $escalation->skipped_user_ids,
+            ));
+        } catch (Throwable $exception) {
+            Log::error('The audit event of a support escalation failed after the stage was committed.', [
+                'request_id' => (string) $locked->getKey(),
+                'stage' => $position,
+                'reason' => $exception->getMessage(),
+            ]);
+        }
+
+        foreach ($escalation->notified_user_ids as $userId) {
+            try {
+                $this->sendMessage->handle(new SendMessageRequest(
+                    recipientId: $userId,
+                    templateKey: 'support.request-notice',
+                    payload: $payload,
+                    brandId: $messageBrandId,
+                    topicKey: 'support.requests',
+                    // The topic is digestable for calmer sends; a stage
+                    // notice is not one of them (D-ESC-07). The night pause
+                    // already decided *when* the stage fires.
+                    urgent: true,
+                ));
+            } catch (Throwable $exception) {
+                Log::warning('A support request notice could not be sent.', [
+                    'request_id' => $locked->getKey(),
+                    'user_id' => $userId,
+                    'reason' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $escalation;
+    }
+
+    /**
+     * @return array{0: SupportRequestEscalation, 1: SupportRequest, 2: string, 3: int, 4: SupportNoticeData}|null
+     */
+    private function reach(SupportRequest $request, int $position): ?array
+    {
+        /** @var SupportRequest|null $locked */
+        $locked = SupportRequest::query()->whereKey($request->getKey())->lockForUpdate()->first();
+
+        if ($locked === null) {
+            return null;
+        }
+
+        $alreadyReached = SupportRequestEscalation::query()
+            ->where('support_request_id', $locked->getKey())
+            ->where('stage_position', $position)
+            ->exists();
+
+        if ($alreadyReached) {
+            return null;
+        }
+
+        if ($position > 1 && $locked->hasReaction()) {
+            $this->clearClock($locked);
+
+            return null;
+        }
+
+        $stage = $this->stages->stageFor($locked, $position);
+        $operatorId = $this->stages->operatorIdFor($locked);
+        $messageBrandId = $this->messagingBrandId($locked->filed_on_brand_id, $operatorId);
+
+        if ($stage === null || $messageBrandId === null) {
+            $this->clearClock($locked);
+
+            if ($position === 1) {
+                Log::warning('A support request reached nobody: no holder or no brand to send on.', [
+                    'request_id' => $locked->getKey(),
+                    'brand_id' => $locked->filed_on_brand_id,
+                    'holders' => 0,
+                ]);
+            }
+
+            return null;
+        }
+
+        $candidates = array_values(array_diff(array_unique($stage->userIds), $this->notifiedEarlier($locked)));
+        $viewers = $this->viewers->forBrand($locked->filed_on_brand_id);
+        $notified = array_values(array_intersect($candidates, $viewers));
+        $skipped = array_values(array_diff($candidates, $viewers));
+
+        // Built before anything is written: a payload that cannot be built
+        // rolls the whole stage back, so a later tick can retry it.
+        $payload = $this->notices->opened($locked);
+
+        $escalation = SupportRequestEscalation::query()->create([
+            'support_request_id' => $locked->getKey(),
+            'stage_position' => $position,
+            'notified_user_ids' => $notified,
+            'skipped_user_ids' => $skipped,
+            'escalated_at' => now(),
+        ]);
+
+        $next = $this->stages->stageFor($locked, $position + 1);
+
+        $locked->forceFill([
+            'escalation_stage' => max($locked->escalation_stage, $position),
+            'next_escalation_at' => $next === null ? null : EscalationClock::dueAt(
+                CarbonImmutable::now(),
+                $next->delayMinutes,
+                $next->pauseAtNight,
+                $this->timezoneFor($locked),
+            ),
+        ])->save();
+
+        return [$escalation, $locked, $messageBrandId, count($stage->userIds), $payload];
+    }
+
+    /**
+     * Only the notified: a person skipped earlier for want of access is
+     * allowed to be reached by a later stage once they have it.
+     *
+     * @return list<string>
+     */
+    private function notifiedEarlier(SupportRequest $request): array
+    {
+        $ids = [];
+
+        foreach (SupportRequestEscalation::query()->where('support_request_id', $request->getKey())->pluck('notified_user_ids') as $list) {
+            $ids = [...$ids, ...$list];
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * The filing brand's zone (Messaging's own setting, the one the digest
+     * quiet hours use); the application zone for a console filing.
+     */
+    private function timezoneFor(SupportRequest $request): string
+    {
+        return $request->filed_on_brand_id === null
+            ? (string) config('app.timezone')
+            : $this->brandTimezone->handle($request->filed_on_brand_id);
+    }
+
+    private function clearClock(SupportRequest $request): void
+    {
+        if ($request->next_escalation_at !== null) {
+            $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
+            $request->next_escalation_at = null;
+            $request->syncOriginalAttribute('next_escalation_at');
+        }
+    }
+}

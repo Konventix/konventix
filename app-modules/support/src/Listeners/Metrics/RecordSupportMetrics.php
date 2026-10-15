@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Support\Listeners\Metrics;
 
 use Konventix\Platform\Observability\Metrics;
+use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Metrics\SupportMetrics;
@@ -30,7 +31,7 @@ use Konventix\Support\Metrics\SupportMetrics;
  */
 final class RecordSupportMetrics
 {
-    public function handle(SupportRequestOpened|SupportRequestStateChanged $event): void
+    public function handle(SupportRequestOpened|SupportRequestStateChanged|SupportRequestEscalated $event): void
     {
         $metrics = app(Metrics::class);
         $brand = SupportMetrics::brandLabel($event->brandId);
@@ -42,6 +43,15 @@ final class RecordSupportMetrics
                     'category' => $category,
                 ]);
             }
+
+            return;
+        }
+
+        if ($event instanceof SupportRequestEscalated) {
+            $metrics->increment('support_escalations_total', [
+                'brand' => $brand,
+                'stage' => $event->stagePosition >= 4 ? '4+' : (string) $event->stagePosition,
+            ]);
 
             return;
         }

@@ -239,7 +239,10 @@
       emits one `AdmissionRevoked` per admission, and appends a
       `KIND_REVOKED` entry to the entrance delta feed so offline doors
       (ADR-0033) stop admitting them — a checked-in admission is kept.
-      `TicketTokenIssued` still has no producer.
+      `TicketTokenIssued` is not planned (#24): tickets are not rotated;
+      revocation reaches the doors through the entrance delta feed
+      (`KIND_REVOKED`), pinned by `AdmissionRevokedOnRefundTest` and
+      `useDoorSession.revoked.test.ts`.
 - [x] Deliver claim links through Messaging (#16 point 1, #292 §4.6):
       `SendClaimLink` renders `admission.claim-link` (`ClaimLinkMailData`)
       to the address a bound link is meant for, with the event's banner as
@@ -540,5 +543,11 @@
       `once_only` while the old row still stands and the guest ends up
       recorded as never admitted. Needs either sending the cancel with the
       retried scan or resolving the lost answer first.
+- [x] Attendee list paper and seats (#103): seat column, natural seat sort,
+      ticket-type and seat-category filters, a print view
+      (`attendees/print`) and an audit-recorded CSV (`attendees/export`).
+      Seats come from `admission_seats` and, for a registration's places
+      without a ticket binding, `admission_registration_seats`; backfill with
+      `resources:replay-seats` (docs/operations.md).
 
 <!-- Move completed items here with the PR that finished them. -->

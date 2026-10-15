@@ -12,6 +12,7 @@ import {
     supportStateLabel,
 } from '../../../components/requests/supportConsole';
 import SupportContextCard from '../../../components/requests/SupportContextCard.vue';
+import SupportEscalationCard from '../../../components/requests/SupportEscalationCard.vue';
 import SupportThread from '../../../components/requests/SupportThread.vue';
 import SupportTriageCard from '../../../components/requests/SupportTriageCard.vue';
 
@@ -141,6 +142,11 @@ const request = computed(() => props.detail.request);
                         </p>
                     </CardContent>
                 </Card>
+
+                <SupportEscalationCard
+                    :escalations="props.detail.escalations"
+                    :next-escalation-at="props.detail.nextEscalationAt"
+                />
 
                 <SupportTriageCard
                     v-if="props.canTriage"

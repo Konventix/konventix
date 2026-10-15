@@ -43,6 +43,7 @@ use Konventix\Resources\Console\ExpireResourceHoldsCommand;
 use Konventix\Resources\Console\PlanExportCommand;
 use Konventix\Resources\Console\PlanImportCommand;
 use Konventix\Resources\Console\ProbeSeatRace;
+use Konventix\Resources\Console\ReplaySeatsCommand;
 use Konventix\Resources\Data\AdmissionSeatRowData;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\SeatSummaryData;
@@ -79,6 +80,7 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Queries\RegistrationSeatCardQuery;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -417,6 +419,22 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             order: 20,
         );
 
+        // The console's registration page (#279): the seats the registration
+        // holds, moved and released by the orga. `null` card = no live claim.
+        // The caller resolves the slot with the registration's brand in
+        // context, so the module gate above sees it.
+        $slots->add(
+            slot: 'registration.admin.show',
+            module: 'resources',
+            component: 'resources/RegistrationSeatCard',
+            props: static fn (array $context): array => [
+                'card' => app(RegistrationSeatCardQuery::class)
+                    ->handle($context['registrationId'], $context['brandId'])
+                    ?->toArray(),
+            ],
+            order: 10,
+        );
+
         // The ticket page (#292 §6.4): the way into the per-ticket picker,
         // offered only when this viewer may act on the ticket's claim —
         // `FindSeatClaimForAdmission` is the whole decision, and null means
@@ -524,7 +542,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class]);
+            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

@@ -189,13 +189,14 @@ it('never mails a reporter about an internal note, consent or not', function ():
 });
 
 it('mails nobody the reporter when the reporter is the one who wrote, and tells the operators instead', function (): void {
-    $triage = supportHolder($this->brand->id, [Permission::TriageRequests->value]);
+    $triage = supportHolder($this->brand->id, [Permission::ViewRequests->value, Permission::TriageRequests->value]);
 
     $request = SupportRequest::factory()
         ->byGuest('visitor@example.test')
         ->filedOnBrand($this->brand->id)
         ->inState(SupportRequestState::InProgress)
         ->create(['contact_consent' => true]);
+    supportEscalationRow($request, 1, [$triage->id]);
 
     Queue::fake();
 
@@ -223,7 +224,7 @@ it('mails nobody the reporter when the reporter is the one who wrote, and tells 
 });
 
 it('treats an account reporter’s own reply the same way', function (): void {
-    $triage = supportHolder($this->brand->id, [Permission::TriageRequests->value]);
+    $triage = supportHolder($this->brand->id, [Permission::ViewRequests->value, Permission::TriageRequests->value]);
     $reporter = supportRecipient($this->brand->id);
 
     $request = SupportRequest::factory()
@@ -231,6 +232,7 @@ it('treats an account reporter’s own reply the same way', function (): void {
         ->filedOnBrand($this->brand->id)
         ->inState(SupportRequestState::InProgress)
         ->create(['contact_consent' => true]);
+    supportEscalationRow($request, 1, [$triage->id]);
 
     Queue::fake();
 

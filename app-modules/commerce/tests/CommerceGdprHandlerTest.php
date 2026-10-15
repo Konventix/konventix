@@ -15,6 +15,7 @@ use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\Product;
@@ -48,6 +49,9 @@ it('exports the subject\'s orders and invoices across every brand of the operato
     $elsewhere = Brand::factory()->create();
     $this->withBrand($elsewhere);
     $alsoMine = Order::factory()->forPayer($user->getKey())->create();
+    OrderLine::factory()->forOrder($alsoMine)->create();
+    // The export job runs scoped to the brand the request was filed on
+    // (#477): the other brand's lines must still come along.
     $this->withBrand($brand);
 
     $export = (new CommerceGdprHandler)->exportFor(SubjectRef::forUser($user->getKey()));
@@ -58,7 +62,8 @@ it('exports the subject\'s orders and invoices across every brand of the operato
     $mineExport = collect($export['orders'])->firstWhere('id', $mine->getKey());
 
     expect($mineExport['invoices'][0]['invoice_number'])->toBe('KVX-2026-00007')
-        ->and($mineExport['invoices'][0]['billing_party'])->toBeArray();
+        ->and($mineExport['invoices'][0]['billing_party'])->toBeArray()
+        ->and(collect($export['orders'])->firstWhere('id', $alsoMine->getKey())['lines'])->toHaveCount(1);
 });
 
 it('erases nothing in either deletion mode and keeps the payer link', function (DeletionMode $mode): void {
@@ -89,6 +94,7 @@ it('exports the subject\'s carts across every brand of the operator (ADR-0047, A
     $elsewhere = Brand::factory()->create();
     $this->withBrand($elsewhere);
     $alsoMine = app(OpenCart::class)->handle($elsewhere->getKey(), $user->getKey());
+    CartLine::factory()->forCart($alsoMine)->create();
     $this->withBrand($brand);
 
     $export = (new CommerceGdprHandler)->exportFor(SubjectRef::forUser($user->getKey()));
@@ -100,7 +106,8 @@ it('exports the subject\'s carts across every brand of the operator (ADR-0047, A
 
     expect($mineExport['status'])->toBe('open')
         ->and($mineExport['lines'])->toHaveCount(1)
-        ->and($mineExport['lines'][0]['kind'])->toBe('product');
+        ->and($mineExport['lines'][0]['kind'])->toBe('product')
+        ->and(collect($export['carts'])->firstWhere('id', $alsoMine->id)['lines'])->toHaveCount(1);
 });
 
 it('deletes an open cart on erasure, releasing a product line\'s stock', function (DeletionMode $mode): void {

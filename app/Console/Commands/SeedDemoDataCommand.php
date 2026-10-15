@@ -11,6 +11,7 @@ use Database\Seeders\Demo\DemoCompetitionSeeder;
 use Database\Seeders\Demo\DemoComplianceSeeder;
 use Database\Seeders\Demo\DemoContentSeeder;
 use Database\Seeders\Demo\DemoEventSeeder;
+use Database\Seeders\Demo\DemoFaqSeeder;
 use Database\Seeders\Demo\DemoGallerySeeder;
 use Database\Seeders\Demo\DemoGameOpsSeeder;
 use Database\Seeders\Demo\DemoMediaSeeder;
@@ -116,6 +117,8 @@ class SeedDemoDataCommand extends Command
     private DemoSponsoringSeeder $sponsoring;
 
     private DemoGallerySeeder $gallery;
+
+    private DemoFaqSeeder $faq;
 
     private DemoGameOpsSeeder $gameOps;
 
@@ -263,6 +266,7 @@ class SeedDemoDataCommand extends Command
         $this->staffing = app(DemoStaffingSeeder::class);
         $this->sponsoring = app(DemoSponsoringSeeder::class);
         $this->gallery = app(DemoGallerySeeder::class);
+        $this->faq = app(DemoFaqSeeder::class);
         $this->gameOps = app(DemoGameOpsSeeder::class);
         $this->competition = app(DemoCompetitionSeeder::class);
         $this->content = app(DemoContentSeeder::class);
@@ -413,6 +417,10 @@ class SeedDemoDataCommand extends Command
 
         if (in_array('gallery', $archetype->activeModules(), true)) {
             $this->inBrand($brand, fn () => $this->gallery->handle($brand, $firstEvent));
+        }
+
+        if (in_array('faq', $archetype->activeModules(), true)) {
+            $this->inBrand($brand, fn () => $this->faq->handle($brand));
         }
 
         if (in_array('game-ops', $archetype->activeModules(), true)) {

@@ -39,13 +39,6 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-16 18:00:00', 'UTC'));
 });
 
-function attendeeListUrl(Operator $operator, string $eventId, array $query = []): string
-{
-    $url = "http://{$operator->admin_host}/admin/events/{$eventId}/attendees";
-
-    return $query === [] ? $url : $url.'?'.http_build_query($query);
-}
-
 /**
  * Three tickets whose every searchable value is distinct, so each search term
  * below hits exactly one of them:

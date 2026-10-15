@@ -59,6 +59,8 @@ final class SeatSummaryData extends Data
         public readonly array $admissions = [],
         /** @var list<string> */
         public readonly array $categoryNames = [],
+        /** ISO 8601; set when the orga last moved or placed the seat (#279), cleared by the registrant's own pick. */
+        public readonly ?string $operatorChangedAt = null,
     ) {}
 
     /**
@@ -79,6 +81,7 @@ final class SeatSummaryData extends Data
             seatingMode: $claim->seating_mode,
             admissions: $admissions,
             categoryNames: $categoryNames,
+            operatorChangedAt: $claim->operator_changed_at?->toIso8601String(),
         );
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -36,6 +37,7 @@ use Konventix\Resources\Enums\SeatingMode;
  * @property SeatingMode $seating_mode
  * @property int $quantity
  * @property ClaimState $state
+ * @property CarbonImmutable|null $operator_changed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -104,6 +106,7 @@ class ResourceClaim extends Model
             'seating_mode' => SeatingMode::class,
             'quantity' => 'integer',
             'state' => ClaimState::class,
+            'operator_changed_at' => 'immutable_datetime',
         ];
     }
 

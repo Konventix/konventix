@@ -77,6 +77,7 @@ final class ConfirmResourceBooking
                 label: $booking->label ?? $resource->label,
                 ref: $resource->ref,
                 admissionId: $booking->admission_id,
+                resourceTypeName: $type->name,
             );
 
             // Deferred to the outermost commit (design §6.1 step 7): SavePlan

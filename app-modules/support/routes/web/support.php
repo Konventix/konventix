@@ -16,6 +16,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Support\Http\Controllers\FormSlotsController;
 use Konventix\Support\Http\Controllers\GuestSupportRequestController;
 use Konventix\Support\Http\Controllers\KnownIssueController;
 use Konventix\Support\Http\Controllers\MySupportRequestsController;
@@ -47,6 +48,12 @@ Route::post('/support/requests', [SupportRequestController::class, 'store'])
 Route::get('/support/known-issues', KnownIssueController::class)
     ->middleware('guest-page-cache')
     ->name('support.known-issues');
+
+/*
+ * What other modules contribute above the form (slot `support.form.before`).
+ * No `guest-page-cache`: the answer depends on the viewer.
+ */
+Route::get('/support/form-slots', FormSlotsController::class)->name('support.form-slots');
 
 /*
  * The signed-in reporter's own reports (design §8.1, S3).

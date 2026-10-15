@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "35f92d5e155d5433ac2054e8bf751de5",
+    "content-hash": "1f81b8c087f4683b1a6642f1eae94e06",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -3678,6 +3678,42 @@
                 "AGPL-3.0-or-later"
             ],
             "description": "Konventix Extensibility module.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "konventix/faq",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/faq",
+                "reference": "548867a229c1e9f06016fa594e16b51d0f278b26"
+            },
+            "require": {
+                "konventix/platform": "*"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Konventix\\Faq\\Providers\\FaqServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Konventix\\Faq\\": "src/",
+                    "Konventix\\Faq\\Tests\\": "tests/",
+                    "Konventix\\Faq\\Database\\Factories\\": "database/factories/",
+                    "Konventix\\Faq\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Konventix FAQ module.",
             "transport-options": {
                 "symlink": true,
                 "relative": true

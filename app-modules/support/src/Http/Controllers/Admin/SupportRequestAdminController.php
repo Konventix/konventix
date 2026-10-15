@@ -17,12 +17,15 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\MarkKnownIssue;
 use Konventix\Support\Actions\PostSupportMessage;
 use Konventix\Support\Actions\SetExternalReference;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Data\SupportAssigneeInputData;
+use Konventix\Support\Data\SupportEscalationPersonData;
+use Konventix\Support\Data\SupportEscalationRowData;
 use Konventix\Support\Data\SupportExternalReferenceInputData;
 use Konventix\Support\Data\SupportInboxRowData;
 use Konventix\Support\Data\SupportKnownIssueInputData;
@@ -169,6 +172,7 @@ final class SupportRequestAdminController
         AuditRecorder $auditRecorder,
         SupportLinks $links,
         TriageHolders $triageHolders,
+        UserDirectory $directory,
     ): Response {
         Gate::authorize(Permission::ViewRequests->value);
 
@@ -188,6 +192,11 @@ final class SupportRequestAdminController
 
         $context = $model->context;
 
+        $escalationRows = $model->escalations()->orderBy('stage_position')->get();
+        $ids = array_values(array_unique($escalationRows->flatMap(fn ($row): array => [...$row->notified_user_ids, ...$row->skipped_user_ids])->all()));
+        $names = $directory->namesFor($ids);
+        $person = fn (string $id): SupportEscalationPersonData => new SupportEscalationPersonData($id, $names[$id]['name'] ?? null);
+
         return Inertia::render('admin/support-requests/Show', [
             'detail' => SupportRequestDetailData::ofRequest(
                 request: $model,
@@ -196,6 +205,13 @@ final class SupportRequestAdminController
                 messages: $messages,
                 pageLogsUrl: $links->logsUrlFor($context->pageCorrelationId),
                 submitLogsUrl: $links->logsUrlFor($context->submitCorrelationId),
+                escalations: array_values($escalationRows->map(fn ($row): SupportEscalationRowData => new SupportEscalationRowData(
+                    $row->stage_position,
+                    $row->escalated_at->toIso8601String(),
+                    array_map($person, $row->notified_user_ids),
+                    array_map($person, $row->skipped_user_ids),
+                ))->all()),
+                nextEscalationAt: $model->next_escalation_at,
             ),
             'assignees' => $triageHolders->forBrand($model->filed_on_brand_id),
             'currentUserId' => $this->actorId($request),

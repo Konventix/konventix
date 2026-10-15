@@ -70,6 +70,8 @@ enum EventArchetype: string
      * (0.14.0): a LAN has sponsors and a trade fair's exhibitors are not
      * that, so the fair keeps it off and the gate stays visible there.
      *
+     * `faq` runs for the LAN only (the help page, #461); the fair keeps it off.
+     *
      * `game-ops` runs for the LAN only: a trade fair has no game servers to
      * lease, so its GameOps console screens are the gate's 404.
      *
@@ -78,7 +80,7 @@ enum EventArchetype: string
     public function activeModules(): array
     {
         return match ($this) {
-            self::Lan => ['competition', 'resources', 'staffing', 'community', 'agenda', 'sponsoring', 'gallery', 'game-ops'],
+            self::Lan => ['competition', 'resources', 'staffing', 'community', 'agenda', 'sponsoring', 'gallery', 'faq', 'game-ops'],
             self::Convention => ['resources', 'staffing', 'community', 'agenda'],
         };
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Enums;
 
+use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
+
 /**
  * Support's capability catalogue (ADR-0013). Code, not data: which role
  * grants which capability is per-brand data managed through
@@ -20,10 +22,24 @@ namespace Konventix\Support\Enums;
  * triage needs, the contact data is what a reply needs, and only the second
  * is personal data every time (design §11). Every unmasked view is audited
  * explicitly through `AuditRecorder` (§10.8).
+ *
+ * Managing the escalation stages is operator-only (#464): it decides whom the
+ * whole instance pages, so no brand role may hold it.
  */
-enum Permission: string
+enum Permission: string implements DeclaresOperatorOnlyCapabilities
 {
     case ViewRequests = 'support.view-requests';
     case TriageRequests = 'support.triage-requests';
     case ViewReporterContact = 'support.view-reporter-contact';
+    case ManageEscalation = 'support.manage-escalation';
+
+    /**
+     * Who is paged, in which order and after how long is an operator
+     * decision about its whole instance (#464, D-ESC-01): never in a brand
+     * role, refused on any brand-scoped role.
+     */
+    public static function operatorOnly(): array
+    {
+        return [self::ManageEscalation];
+    }
 }

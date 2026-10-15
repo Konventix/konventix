@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Data\EntranceSearchResultData;
 use Konventix\Admission\Enums\ReentryPolicy;
@@ -24,6 +25,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -461,4 +463,80 @@ function cancelTestItem(CheckIn $checkIn, string $requestedAt, array $extra = []
         'client_scan_id' => $checkIn->client_scan_id,
         'requested_at' => $requestedAt,
     ], $extra);
+}
+
+/**
+ * Puts a place under a ticket's seat (`$admissionId` set) or on its registration
+ * without a binding (null) by emitting what Resources would, so the projections
+ * fill the way they do live (#103). The category is named by `$typeId`/`$typeName`.
+ */
+function attendeeSeatBook(Brand $brand, string $eventId, string $registrationId, ?string $admissionId, string $ref, string $typeId, string $typeName): void
+{
+    event(new ResourceBookingConfirmed(
+        bookingId: (string) Str::ulid(),
+        resourceId: (string) Str::ulid(),
+        brandId: $brand->id,
+        holderType: 'registration',
+        holderId: $registrationId,
+        registrationId: $registrationId,
+        quantity: 1,
+        startsAt: now()->toIso8601String(),
+        endsAt: now()->addDay()->toIso8601String(),
+        confirmedAt: now()->toIso8601String(),
+        eventId: $eventId,
+        resourceTypeId: $typeId,
+        claimId: (string) Str::ulid(),
+        label: 'Seat '.$ref,
+        ref: $ref,
+        admissionId: $admissionId,
+        resourceTypeName: $typeName,
+    ));
+}
+
+/** The attendee list (or, with `$path`, its print view or export) on the operator's admin host. */
+function attendeeListUrl(Operator $operator, string $eventId, array $query = [], string $path = ''): string
+{
+    $url = "http://{$operator->admin_host}/admin/events/{$eventId}/attendees".$path;
+
+    return $query === [] ? $url : $url.'?'.http_build_query($query);
+}
+
+/**
+ * Four tickets: `a` bound to A-10 (Premium), `b` bound to A-2 (Premium), `c`
+ * without its own seat but its registration holds B-1 unbound (Standard),
+ * `d` seatless. `a` and `b` are "Weekend Pass", `c` "Day Ticket", `d` "Day Ticket".
+ *
+ * @return array{a: Admission, b: Admission, c: Admission, d: Admission, premium: string, standard: string}
+ */
+function attendeeSeatScene(Brand $brand, string $eventId): array
+{
+    $premium = (string) Str::ulid();
+    $standard = (string) Str::ulid();
+
+    $a = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Anna']), typeName: 'Weekend Pass');
+    $b = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Berta']), typeName: 'Weekend Pass');
+    $c = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Carla']), typeName: 'Day Ticket');
+    $d = attendeeTicket($brand, $eventId, holder: ticketPerson(['display_name' => 'Dora']), typeName: 'Day Ticket');
+
+    attendeeSeatBook($brand, $eventId, (string) $a->registration_id, $a->id, 'A-10', $premium, 'Premium');
+    attendeeSeatBook($brand, $eventId, (string) $b->registration_id, $b->id, 'A-2', $premium, 'Premium');
+    attendeeSeatBook($brand, $eventId, (string) $c->registration_id, null, 'B-1', $standard, 'Standard');
+
+    return compact('a', 'b', 'c', 'd', 'premium', 'standard');
+}
+
+/** @param  array<string, string>  $query */
+function attendeeSeatIds(object $test, Operator $operator, User $admin, string $eventId, array $query): array
+{
+    $ids = [];
+
+    $test->actingAs($admin)
+        ->get(attendeeListUrl($operator, $eventId, $query))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use (&$ids): void {
+            $ids = collect($page->toArray()['props']['attendees']['data'])->pluck('admissionId')->all();
+        });
+    app()->forgetScopedInstances();
+
+    return $ids;
 }

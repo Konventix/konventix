@@ -9,6 +9,7 @@ use Konventix\Platform\Observability\MetricDefinition;
 use Konventix\Support\Data\SupportContextData;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Models\SupportRequest;
@@ -97,6 +98,25 @@ it('counts a state change under the state it moved into', function (): void {
         ->toContain('konventix_support_request_transitions_total{brand="'.BrandSlugs::of($brand->getKey()).'",state="resolved"} 1');
 });
 
+it('counts an escalation stage, folding stage four and later into 4+', function (): void {
+    $brand = $this->withBrand();
+    $slug = BrandSlugs::of($brand->getKey());
+
+    foreach ([1, 5] as $stage) {
+        event(new SupportRequestEscalated(
+            requestId: (string) Str::ulid(),
+            brandId: $brand->getKey(),
+            stagePosition: $stage,
+            notifiedUserIds: [],
+            skippedUserIds: [],
+        ));
+    }
+
+    expect(supportMetricsRendered())
+        ->toContain('konventix_support_escalations_total{brand="'.$slug.'",stage="1"} 1')
+        ->toContain('konventix_support_escalations_total{brand="'.$slug.'",stage="4+"} 1');
+});
+
 /**
  * The lesson `CommerceGauges` paid for: the registry only ever *sets* the
  * series a closure returns, so a gauge that reports a brand only while it
@@ -133,6 +153,7 @@ it('declares every Support metric in the catalogue exactly once', function (): v
     expect($support)->toEqualCanonicalizing([
         'support_requests_total',
         'support_request_transitions_total',
+        'support_escalations_total',
         'support_requests_open',
         'support_requests_unseen_oldest_age_seconds',
     ]);

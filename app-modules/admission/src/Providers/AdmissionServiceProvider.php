@@ -98,6 +98,7 @@ use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingReleased;
+use Konventix\Resources\Events\ResourceBookingStanding;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
 
@@ -359,6 +360,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         // *confirmed* booking — a hold must never reach a ticket.
         Event::listen(ResourceBookingConfirmed::class, [ProjectAdmissionSeat::class, 'handleConfirmed']);
         Event::listen(ResourceBookingReleased::class, [ProjectAdmissionSeat::class, 'handleReleased']);
+        Event::listen(ResourceBookingStanding::class, [ProjectAdmissionSeat::class, 'handleStanding']);
 
         // ADR-0059, #292 §9: holder changes and invitations.
         Event::listen(AdmissionHolderAssigned::class, [RecordHolderMetrics::class, 'handleAssigned']);

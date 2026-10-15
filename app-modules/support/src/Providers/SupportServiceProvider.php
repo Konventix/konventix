@@ -29,18 +29,20 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Support\Captcha\CaptchaVerifier;
 use Konventix\Support\Captcha\NullCaptchaVerifier;
+use Konventix\Support\Console\EscalateSupportRequestsCommand;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
 use Konventix\Support\Enums\Permission;
+use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestMessagePosted;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Gdpr\SupportGdprHandler;
 use Konventix\Support\Http\Middleware\RenderExpiredSupportLink;
 use Konventix\Support\Listeners\AcknowledgeReporterOnRequestOpened;
+use Konventix\Support\Listeners\EscalateOnRequestOpened;
 use Konventix\Support\Listeners\Metrics\RecordSupportMetrics;
 use Konventix\Support\Listeners\MoveSupportDataOnAccountsMerged;
 use Konventix\Support\Listeners\NotifyOperatorsOnReporterReply;
-use Konventix\Support\Listeners\NotifyOperatorsOnRequestOpened;
 use Konventix\Support\Listeners\NotifyReporterOnReply;
 use Konventix\Support\Listeners\NotifyReporterOnStateChanged;
 use Konventix\Support\Metrics\SupportGauges;
@@ -229,6 +231,20 @@ class SupportServiceProvider extends ModuleServiceProvider
             ),
         );
 
+        // Operator-only settings entry (#464); sits after the inbox so the
+        // inbox stays the module's first admin item.
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'support',
+                label: 'Escalation',
+                url: '/admin/support/escalation',
+                icon: 'bell-ring',
+                order: 41,
+                permission: Permission::ManageEscalation->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
         // The reporter's own entry in the account menu (design §8.1,
         // ADR-0044). No `permission`, and none is missing: the menu renders
         // only for a signed-in account and `MySupportRequestsController`
@@ -293,7 +309,7 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerListeners(): void
     {
         Event::listen(
-            [SupportRequestOpened::class, SupportRequestStateChanged::class],
+            [SupportRequestOpened::class, SupportRequestStateChanged::class, SupportRequestEscalated::class],
             RecordSupportMetrics::class,
         );
 
@@ -301,7 +317,7 @@ class SupportServiceProvider extends ModuleServiceProvider
         // explicitly, because modular's event discovery is off and a
         // listener without an `Event::listen` line never fires
         // (`.ai/rules/listeners.md`).
-        Event::listen(SupportRequestOpened::class, NotifyOperatorsOnRequestOpened::class);
+        Event::listen(SupportRequestOpened::class, EscalateOnRequestOpened::class);
         Event::listen(SupportRequestOpened::class, AcknowledgeReporterOnRequestOpened::class);
 
         // Design §7, S3: what happens to a report *after* it was filed.
@@ -568,11 +584,16 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([PurgeSupportRequestsCommand::class]);
+            $this->commands([PurgeSupportRequestsCommand::class, EscalateSupportRequestsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(PurgeSupportRequestsCommand::class)->dailyAt('03:20')->withoutOverlapping();
+            // The escalation tick (#464). withoutOverlapping: a slow minute
+            // must not let a second tick race the same rows (10 minutes, so a
+            // crashed tick cannot hold the lock for the default day); the Action's
+            // row lock and unique stage row are the second line.
+            $schedule->command(EscalateSupportRequestsCommand::class)->everyMinute()->withoutOverlapping(10);
         });
     }
 

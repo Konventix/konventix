@@ -151,3 +151,39 @@ def test_policy_version_payload_is_repeatable_through_its_reference():
     payload = policy_version_payload("# AGB\n", "1.0", True, "contract", "registration-terms")
     assert payload == {"version": "1.0", "contentMarkdown": "# AGB\n", "requiresConsent": True, "lawfulBasis": "contract",
                        "reference": "eventula:registration-terms:1.0", "source": "eventula"}
+
+
+# -- help (FAQ) ---------------------------------------------------------------------------------------
+
+from to_api import help_category_payload, help_entry_payload
+
+
+def test_category_payload_maps_status_and_reference():
+    row = {"legacy_id": 1, "name": "FAQ", "slug": "faq", "description": "", "status": "PUBLISHED", "position": 0}
+    assert help_category_payload(row) == {"reference": "eventula:help-category:1", "title": "FAQ", "slug": "faq",
+                                           "description": None, "position": 0, "published": True}
+
+
+def test_entry_payload_follows_its_category_and_keeps_images():
+    row = {"legacy_id": 14, "category_id": 1, "category_status": "DRAFT", "display_name": "Wie komme ich hin?",
+           "nice_name": "wie-komme-ich-hin", "position": 3}
+    payload = help_entry_payload(row, "Text\n", [{"name": "plan.png", "contentBase64": "AAAA", "alt": ""}])
+    assert payload["reference"] == "eventula:help-entry:14"
+    assert payload["categoryReference"] == "eventula:help-category:1"
+    assert payload["published"] is False and payload["visibility"] == "public"
+    assert payload["slug"] == "wie-komme-ich-hin" and payload["position"] == 3
+    assert payload["images"][0]["name"] == "plan.png"
+
+
+def test_an_unusable_nice_name_stops_instead_of_leaving_the_slug_to_the_server():
+    row = {"legacy_id": 15, "category_id": 1, "category_status": "PUBLISHED", "display_name": "Äh?", "nice_name": "Äh Was!", "position": 0}
+    with pytest.raises(SystemExit, match="Äh Was!"):
+        help_entry_payload(row, "x", [])
+    with pytest.raises(SystemExit):
+        help_entry_payload({**row, "nice_name": ""}, "x", [])
+
+
+def test_an_unusable_category_slug_stops_the_payload():
+    row = {"legacy_id": 1, "name": "FAQ", "slug": None, "description": "", "status": "PUBLISHED", "position": 0}
+    with pytest.raises(SystemExit):
+        help_category_payload(row)

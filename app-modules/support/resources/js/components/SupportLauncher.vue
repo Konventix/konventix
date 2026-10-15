@@ -4,9 +4,13 @@ import { LifeBuoy } from '@lucide/vue';
 import { computed } from 'vue';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import adminSupportRequests from '@/routes/admin/support/requests';
-import { knownIssues as knownIssuesRoute } from '@/routes/support';
+import {
+    formSlots as formSlotsRoute,
+    knownIssues as knownIssuesRoute,
+} from '@/routes/support';
 import supportRequests from '@/routes/support/requests';
 import SupportRequestDialog from './SupportRequestDialog.vue';
+import { useFormSlots } from './useFormSlots';
 import { useKnownIssues } from './useKnownIssues';
 import { useSupportContext } from './useSupportContext';
 import { useSupportDialog } from './useSupportDialog';
@@ -74,6 +78,11 @@ const { knownIssues } = useKnownIssues(
     () => dialog.isOpen.value,
     () => (isConsole.value ? null : knownIssuesRoute.url()),
 );
+
+const { slots: beforeSlots } = useFormSlots(
+    () => dialog.isOpen.value,
+    () => (isConsole.value ? null : formSlotsRoute.url()),
+);
 </script>
 
 <template>
@@ -96,6 +105,7 @@ const { knownIssues } = useKnownIssues(
             :is-guest="isGuest"
             :context="context.snapshot"
             :known-issues="knownIssues"
+            :before-slots="beforeSlots"
             @close="dialog.close()"
         />
     </div>

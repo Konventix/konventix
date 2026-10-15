@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Data;
 
+use Carbon\CarbonInterface;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
 use Spatie\LaravelData\Data;
@@ -40,6 +41,7 @@ final class SupportRequestDetailData extends Data
 {
     /**
      * @param  list<SupportRequestState>  $allowedNext
+     * @param  list<SupportEscalationRowData>  $escalations
      */
     public function __construct(
         public readonly SupportRequestData $request,
@@ -48,10 +50,13 @@ final class SupportRequestDetailData extends Data
         public readonly array $allowedNext,
         public readonly ?string $pageLogsUrl,
         public readonly ?string $submitLogsUrl,
+        public readonly array $escalations = [],
+        public readonly ?string $nextEscalationAt = null,
     ) {}
 
     /**
      * @param  list<SupportRequestMessageData>  $messages
+     * @param  list<SupportEscalationRowData>  $escalations
      */
     public static function ofRequest(
         SupportRequest $request,
@@ -60,6 +65,8 @@ final class SupportRequestDetailData extends Data
         array $messages,
         ?string $pageLogsUrl,
         ?string $submitLogsUrl,
+        array $escalations = [],
+        ?CarbonInterface $nextEscalationAt = null,
     ): self {
         return new self(
             request: SupportRequestData::fromModel($request, $messages),
@@ -68,6 +75,8 @@ final class SupportRequestDetailData extends Data
             allowedNext: $request->state->allowedNext(),
             pageLogsUrl: $pageLogsUrl,
             submitLogsUrl: $submitLogsUrl,
+            escalations: $escalations,
+            nextEscalationAt: $nextEscalationAt?->toIso8601String(),
         );
     }
 }

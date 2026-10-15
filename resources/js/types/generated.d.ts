@@ -18,6 +18,8 @@ declare namespace Konventix {
                 readonly buyerName: string | null;
                 readonly email: string | null;
                 readonly ticketType: string;
+                readonly seat: string | null;
+                readonly seatCategory: string | null;
                 readonly registrationId: string | null;
                 readonly registrationShortId: string | null;
                 readonly registrationStatus: string | null;
@@ -2244,6 +2246,73 @@ declare namespace Konventix {
             export type Permission = 'extensibility.manage-api-tokens';
         }
     }
+    namespace Faq {
+        namespace Data {
+            export type FaqCategoryEditData = {
+                readonly id: string;
+                readonly title: string;
+                readonly slug: string;
+                readonly description: string;
+                readonly published: boolean;
+            };
+            export type FaqCategoryInput = {
+                readonly title: string;
+                readonly slug: string | null;
+                readonly description: string | null;
+                readonly published: boolean;
+            };
+            export type FaqCategoryPublicData = {
+                readonly id: string;
+                readonly slug: string;
+                readonly title: string;
+                readonly description: string | null;
+                readonly entries: Konventix.Faq.Data.FaqEntryPublicData[];
+            };
+            export type FaqCategoryRowData = {
+                readonly id: string;
+                readonly title: string;
+                readonly slug: string;
+                readonly entryCount: number;
+                readonly published: boolean;
+                readonly publishedAt: string | null;
+            };
+            export type FaqEntryEditData = {
+                readonly id: string;
+                readonly categoryId: string;
+                readonly question: string;
+                readonly slug: string;
+                readonly answer: string;
+                readonly visibility: Konventix.Faq.Enums.FaqVisibility;
+                readonly published: boolean;
+            };
+            export type FaqEntryInput = {
+                readonly question: string;
+                readonly slug: string | null;
+                readonly answer: string;
+                readonly visibility: string;
+                readonly published: boolean;
+                readonly categoryId: string | null;
+            };
+            export type FaqEntryPublicData = {
+                readonly id: string;
+                readonly slug: string;
+                readonly question: string;
+                readonly answerHtml: string;
+                readonly visibility: string;
+            };
+            export type FaqEntryRowData = {
+                readonly id: string;
+                readonly question: string;
+                readonly slug: string;
+                readonly visibility: Konventix.Faq.Enums.FaqVisibility;
+                readonly published: boolean;
+            };
+        }
+        namespace Enums {
+            export type FaqVisibility = 'public' | 'members';
+            export type Permission = 'faq.manage-entries';
+        }
+    }
     namespace Gallery {
         namespace Data {
             export type ExpandedImageData = {
@@ -3751,6 +3820,12 @@ declare namespace Konventix {
                 readonly rowSpacing: number | null;
                 readonly startIndex: number;
             };
+            export type OperatorPlacementData = {
+                readonly assignments: {
+                    admissionId: string | null;
+                    placeId: string;
+                }[];
+            };
             export type PickPlacesData = {
                 readonly placeIds: string[];
             };
@@ -3846,6 +3921,8 @@ declare namespace Konventix {
                 readonly holderType: string | null;
                 readonly registrationId: string | null;
                 readonly bookingId: string | null;
+                readonly holderName: string | null;
+                readonly registrationUrl: string | null;
             };
             export type PlanRowData = {
                 readonly id: string;
@@ -3890,6 +3967,30 @@ declare namespace Konventix {
                 readonly code: Konventix.Resources.Enums.PlanWarningCode;
                 readonly placeIds: string[];
                 readonly message: string;
+            };
+            export type RegistrationSeatCardData = {
+                readonly claimId: string | null;
+                readonly claimState: string;
+                readonly quantity: number;
+                readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
+                readonly seats: Konventix.Resources.Data.RegistrationSeatRowData[];
+                readonly canMove: boolean;
+                readonly canRelease: boolean;
+                readonly canPlace: boolean;
+                readonly registrantName: string | null;
+                readonly admissions: Konventix.Resources.Data.RegistrationSeatTicketData[];
+            };
+            export type RegistrationSeatRowData = {
+                readonly bookingId: string;
+                readonly ref: string;
+                readonly label: string;
+                readonly zone: string | null;
+                readonly admissionId: string | null;
+                readonly holderName: string | null;
+            };
+            export type RegistrationSeatTicketData = {
+                readonly id: string;
+                readonly holderName: string | null;
             };
             export type ResourceTypeData = {
                 readonly eventId: string;
@@ -3943,6 +4044,7 @@ declare namespace Konventix {
                 readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
                 readonly admissions: Konventix.Resources.Data.AdmissionSeatRowData[];
                 readonly categoryNames: string[];
+                readonly operatorChangedAt: string | null;
             };
             export type ShapeData = {
                 readonly type: Konventix.Resources.Enums.ShapeKind;
@@ -4230,6 +4332,26 @@ declare namespace Konventix {
     }
     namespace Support {
         namespace Data {
+            export type EscalationMemberData = {
+                readonly id: string;
+                readonly name: string | null;
+                readonly email: string | null;
+                readonly lacksAccess: string[];
+            };
+            export type EscalationStageData = {
+                readonly position: number;
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly members: Konventix.Support.Data.EscalationMemberData[];
+            };
+            export type EscalationStageInputData = {
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly userIds: string[];
+            };
+            export type EscalationStagesInputData = {
+                readonly stages: Konventix.Support.Data.EscalationStageInputData[];
+            };
             export type KnownIssueData = {
                 readonly id: string;
                 readonly notice: string;
@@ -4267,6 +4389,16 @@ declare namespace Konventix {
                 readonly clientSentAt: string | null;
                 readonly receivedAt: string | null;
                 readonly lastClientError: string | null;
+            };
+            export type SupportEscalationPersonData = {
+                readonly id: string;
+                readonly name: string | null;
+            };
+            export type SupportEscalationRowData = {
+                readonly stagePosition: number;
+                readonly escalatedAt: string;
+                readonly notified: Konventix.Support.Data.SupportEscalationPersonData[];
+                readonly skipped: Konventix.Support.Data.SupportEscalationPersonData[];
             };
             export type SupportExternalReferenceInputData = {
                 readonly externalReference: string | null;
@@ -4343,6 +4475,8 @@ declare namespace Konventix {
                 readonly allowedNext: Konventix.Support.Enums.SupportRequestState[];
                 readonly pageLogsUrl: string | null;
                 readonly submitLogsUrl: string | null;
+                readonly escalations: Konventix.Support.Data.SupportEscalationRowData[];
+                readonly nextEscalationAt: string | null;
             };
             export type SupportRequestInputData = {
                 readonly categories: string[];
@@ -4379,7 +4513,8 @@ declare namespace Konventix {
             export type Permission =
                 | 'support.view-requests'
                 | 'support.triage-requests'
-                | 'support.view-reporter-contact';
+                | 'support.view-reporter-contact'
+                | 'support.manage-escalation';
             export type SupportCategory =
                 | 'purchase_affected'
                 | 'visibility'

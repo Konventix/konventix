@@ -120,6 +120,23 @@ it('exports the filtered registration list as CSV', function (): void {
     expect($response->streamedContent())->toContain('Musterfirma GmbH');
 });
 
+it('opens in German Excel: UTF-8 BOM, semicolons, and no cell that runs as a formula (#103)', function (): void {
+    [, $admin] = registrationsOperator();
+
+    $this->withBrand();
+    Registration::factory()->withBillingParty()->create(['organization_name' => '=HYPERLINK("http://evil.test")']);
+
+    $csv = $this->actingAs($admin)
+        ->get('http://admin.regs.test/admin/registrations/export')
+        ->assertOk()
+        ->streamedContent();
+
+    expect(substr($csv, 0, 3))->toBe("\xEF\xBB\xBF")
+        ->and(explode("\n", substr($csv, 3))[0])->toBe('id;event_id;registrant;email;organization;status;payment_status;submitted_at')
+        ->and($csv)->toContain('\'=HYPERLINK')
+        ->and($csv)->not->toContain(';=HYPERLINK');
+});
+
 it('freezes the billing party once InvoiceIssued lands for the registration', function (): void {
     $this->withBrand();
 
@@ -405,4 +422,25 @@ it('lets a brand user pick another event of their brand or clear the event filte
             ->where('filters.brand', $brand->getKey())
             ->where('filters.event', null)
             ->count('registrations.data', 2));
+});
+
+it('404s a brand-scoped console user on another brand registration and opens its own', function (): void {
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.regs.test'])->save();
+    $mine = Brand::factory()->for($operator)->create(['slug' => 'regs-mine']);
+    $other = Brand::factory()->for($operator)->create(['slug' => 'regs-other']);
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'registration.view-registrations']);
+
+    $this->withBrand($other);
+    $foreign = Registration::factory()->create();
+    $this->withBrand($mine);
+    $own = Registration::factory()->create();
+
+    $this->actingAs($user)
+        ->get('http://admin.regs.test/admin/registrations/'.$foreign->id)
+        ->assertNotFound();
+
+    $this->actingAs($user)
+        ->get('http://admin.regs.test/admin/registrations/'.$own->id)
+        ->assertOk();
 });
