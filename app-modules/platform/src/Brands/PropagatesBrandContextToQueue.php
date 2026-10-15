@@ -14,6 +14,7 @@ use Konventix\Platform\Realtime\BrandBroadcasting;
 use Laravel\Octane\Events\RequestReceived;
 use Laravel\Octane\Events\TaskReceived;
 use Laravel\Octane\Events\TickReceived;
+use Pusher\Pusher;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -41,11 +42,16 @@ use Spatie\Permission\PermissionRegistrar;
 class PropagatesBrandContextToQueue
 {
     /**
-     * The brand each nested `JobProcessing` interrupted, in dispatch order —
-     * a stack because a `sync`-queued job can itself dispatch another job
-     * before returning. `null` entries are real: they mean the interrupted
-     * code had no brand of its own, and restoring must set "no brand" back,
-     * not silently leave whatever the job set.
+     * What each nested `JobProcessing` interrupted, in dispatch order — a
+     * stack because a `sync`-queued job can itself dispatch another job
+     * before returning. A frame holds the brand (`null` is real: the
+     * interrupted code had no brand of its own, and restoring must set "no
+     * brand" back, not silently leave whatever the job set), the permission
+     * team, and — when the job pointed broadcasting at its brand — the
+     * signing it replaced. All three come back when the job is done (#477):
+     * a long-lived worker otherwise signs a later brandless job's broadcasts
+     * with this job's brand (ADR-0025) and runs its Gate checks on this
+     * job's team.
      *
      * This instance is resolved once, at boot, and its `register()` closures
      * capture `$this` for the worker's entire lifetime (Octane) or the whole
@@ -65,9 +71,9 @@ class PropagatesBrandContextToQueue
      * of a hypothetical unbalanced push to the single job (or `sync` request)
      * that caused it.
      *
-     * @var list<Brand|null>
+     * @var list<array{brand: Brand|null, team: int|string|null, signing: array{connection: mixed, pusher: Pusher|null}|null}>
      */
-    private array $interruptedBrands = [];
+    private array $interruptedFrames = [];
 
     /**
      * Every closure below resolves what it reads through `app()` at call
@@ -89,8 +95,16 @@ class PropagatesBrandContextToQueue
 
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
             $context = app(BrandContext::class);
+            $permissions = app(PermissionRegistrar::class);
 
-            $this->interruptedBrands[] = $context->current();
+            // Pushed before anything here can throw: JobExceptionOccurred
+            // pops a frame for this job either way, so the stack stays
+            // balanced.
+            $this->interruptedFrames[] = [
+                'brand' => $context->current(),
+                'team' => $permissions->getPermissionsTeamId(),
+                'signing' => null,
+            ];
             $context->forget();
 
             $brandId = $event->job->payload()['brandId'] ?? null;
@@ -108,13 +122,19 @@ class PropagatesBrandContextToQueue
                 // brand's Reverb app (ADR-0025), and capability checks inside
                 // the job resolve against the dispatching brand's scope
                 // (ADR-0029).
-                app(BrandBroadcasting::class)->useBrand($brand);
-                app(PermissionRegistrar::class)->setPermissionsTeamId($brand->getKey());
+                $broadcasting = app(BrandBroadcasting::class);
+
+                if ($brand->reverb_app_key !== null) {
+                    $this->interruptedFrames[array_key_last($this->interruptedFrames)]['signing'] = $broadcasting->signingState();
+                }
+
+                $broadcasting->useBrand($brand);
+                $permissions->setPermissionsTeamId($brand->getKey());
             }
         });
 
         $restoreInterruptedBrand = function (): void {
-            if ($this->interruptedBrands === []) {
+            if ($this->interruptedFrames === []) {
                 // Defensive only: every restore listener below is paired
                 // with the JobProcessing push above. An unbalanced pop must
                 // never silently corrupt an unrelated brand by popping the
@@ -122,14 +142,20 @@ class PropagatesBrandContextToQueue
                 return;
             }
 
-            $interrupted = array_pop($this->interruptedBrands);
+            $interrupted = array_pop($this->interruptedFrames);
             $context = app(BrandContext::class);
 
-            if ($interrupted instanceof Brand) {
-                $context->set($interrupted);
+            if ($interrupted['brand'] instanceof Brand) {
+                $context->set($interrupted['brand']);
             } else {
                 $context->forget();
             }
+
+            if ($interrupted['signing'] !== null) {
+                app(BrandBroadcasting::class)->restoreSigning($interrupted['signing']);
+            }
+
+            app(PermissionRegistrar::class)->setPermissionsTeamId($interrupted['team']);
         };
 
         Event::listen(JobProcessed::class, $restoreInterruptedBrand);
@@ -148,7 +174,7 @@ class PropagatesBrandContextToQueue
     }
 
     /**
-     * Defence in depth (see `$interruptedBrands`'s docblock): clears the
+     * Defence in depth (see `$interruptedFrames`'s docblock): clears the
      * stack at the start of whatever this Octane worker serves next, so a
      * hypothetical unbalanced push from one request/task/tick can never
      * follow into another. `class_exists()`-guarded because Octane's event
@@ -161,7 +187,7 @@ class PropagatesBrandContextToQueue
     private function registerOctaneStackReset(): void
     {
         $resetInterruptedBrands = function (): void {
-            $this->interruptedBrands = [];
+            $this->interruptedFrames = [];
         };
 
         if (class_exists(RequestReceived::class)) {

@@ -115,20 +115,50 @@ class BrandBroadcasting
             throw new RuntimeException(sprintf('Brand [%s] has no Reverb application to sign with.', $brand->getKey()));
         }
 
-        $connection = $this->config->get('broadcasting.connections.reverb');
-        $broadcaster = $this->broadcastManager->driver('reverb');
-        $previous = $broadcaster instanceof PusherBroadcaster ? $broadcaster->getPusher() : null;
-
-        $this->useBrand($brand);
+        $previous = $this->signingState();
 
         try {
+            $this->useBrand($brand);
+
             return $send();
         } finally {
-            $this->config->set('broadcasting.connections.reverb', $connection);
+            $this->restoreSigning($previous);
+        }
+    }
 
-            if ($broadcaster instanceof PusherBroadcaster && $previous instanceof Pusher) {
-                $broadcaster->setPusher($previous);
-            }
+    /**
+     * What signs broadcasts right now: the `reverb` connection config and the
+     * Pusher client on its driver. Taken before `useBrand()` by anything that
+     * must hand the previous signing back afterwards — `signedFor()`, and the
+     * queue worker around every job that carries a brand (#477), so a later
+     * brandless job on the same worker never signs with this one's brand.
+     *
+     * @return array{connection: mixed, pusher: Pusher|null}
+     */
+    public function signingState(): array
+    {
+        $broadcaster = $this->broadcastManager->driver('reverb');
+
+        return [
+            'connection' => $this->config->get('broadcasting.connections.reverb'),
+            'pusher' => $broadcaster instanceof PusherBroadcaster ? $broadcaster->getPusher() : null,
+        ];
+    }
+
+    /**
+     * Put back what `signingState()` took. The driver is kept (#346: its
+     * channel registrations must survive), only its client is swapped back.
+     *
+     * @param  array{connection: mixed, pusher: Pusher|null}  $state
+     */
+    public function restoreSigning(array $state): void
+    {
+        $this->config->set('broadcasting.connections.reverb', $state['connection']);
+
+        $broadcaster = $this->broadcastManager->driver('reverb');
+
+        if ($broadcaster instanceof PusherBroadcaster && $state['pusher'] instanceof Pusher) {
+            $broadcaster->setPusher($state['pusher']);
         }
     }
 

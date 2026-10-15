@@ -24,6 +24,7 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\Platform\Models\Scopes\BrandScope;
 
 /**
  * Commerce's contribution to GDPR export and deletion (ADR-0044, ADR-0047).
@@ -90,9 +91,15 @@ final class CommerceGdprHandler implements GdprHandler
 
         $subjectId = $subject->userId;
 
+        // The export job runs scoped to the brand the request was filed on
+        // (#477), and an eager load re-applies BrandScope on the related
+        // model: unscope the lines too, or another brand's order and cart
+        // export with none.
+        $unscoped = static fn ($query) => $query->withoutGlobalScope(BrandScope::class);
+
         $orders = Order::withoutBrandScope()
             ->where('payer_user_id', $subjectId)
-            ->with('lines')
+            ->with(['lines' => $unscoped])
             ->orderBy('created_at')
             ->get();
 
@@ -105,7 +112,7 @@ final class CommerceGdprHandler implements GdprHandler
 
         $carts = Cart::withoutBrandScope()
             ->where('payer_user_id', $subjectId)
-            ->with('lines')
+            ->with(['lines' => $unscoped])
             ->orderBy('created_at')
             ->get();
 

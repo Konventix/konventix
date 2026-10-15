@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Laravel\Octane\CurrentApplication;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * ADR-0010: queued jobs carry the brand context and workers restore it before
@@ -62,6 +64,29 @@ class BrandSwitchingProbeJob implements ShouldQueue
         BrandProbeJob::dispatch('inner, dispatched under the switched brand');
 
         self::$brandAfterInnerDispatch = $context->id();
+    }
+}
+
+/**
+ * Records what a job would sign broadcasts with and which permission team its
+ * Gate checks resolve against (#477: both must be the job's own, never a
+ * previous job's on the same worker).
+ */
+class BrandSigningProbeJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable;
+
+    /** @var array<string, array{app_id: string, team: int|string|null}> */
+    public static array $observed = [];
+
+    public function __construct(private readonly string $label) {}
+
+    public function handle(BroadcastManager $broadcasting, PermissionRegistrar $permissions): void
+    {
+        self::$observed[$this->label] = [
+            'app_id' => (string) $broadcasting->driver('reverb')->getPusher()->getSettings()['app_id'],
+            'team' => $permissions->getPermissionsTeamId(),
+        ];
     }
 }
 
@@ -168,6 +193,33 @@ it('writes the brand into the payload of a job dispatched inside an Octane reque
     }
 
     expect(queuedPayload()['brandId'] ?? null)->toBe($brand->getKey());
+});
+
+it('puts the signing client and permission team back once a branded job is done, so a brandless job after it cannot borrow them', function (): void {
+    config([
+        'broadcasting.connections.reverb.key' => 'boot-key',
+        'broadcasting.connections.reverb.secret' => 'boot-secret',
+        'broadcasting.connections.reverb.app_id' => '',
+    ]);
+    app(BroadcastManager::class)->purge('reverb');
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+    BrandSigningProbeJob::$observed = [];
+
+    $brand = Brand::factory()->create();
+    $context = app(BrandContext::class);
+
+    $context->set($brand);
+    BrandSigningProbeJob::dispatch('branded');
+    $context->forget();
+    BrandSigningProbeJob::dispatch('brandless, after it on the same worker');
+
+    workOneJob();
+    workOneJob();
+
+    expect(BrandSigningProbeJob::$observed)->toBe([
+        'branded' => ['app_id' => $brand->getKey(), 'team' => $brand->getKey()],
+        'brandless, after it on the same worker' => ['app_id' => '', 'team' => null],
+    ])->and(app(PermissionRegistrar::class)->getPermissionsTeamId())->toBeNull();
 });
 
 it('dispatches without a brand rather than failing when none is in context', function (): void {
