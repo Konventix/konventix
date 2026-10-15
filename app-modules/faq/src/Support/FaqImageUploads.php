@@ -10,7 +10,6 @@ use Konventix\Faq\Data\FaqImageData;
 use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Storage\DiskResolver;
 use RuntimeException;
 use Throwable;
@@ -41,7 +40,7 @@ final class FaqImageUploads
         private readonly DiskResolver $disks,
     ) {}
 
-    /** @var list<MediaItem> stored by the running call, for {@see discard()} */
+    /** @var list<array{disk: string, paths: list<string>}> stored by the running call, for {@see discard()} */
     private array $stored = [];
 
     /**
@@ -158,7 +157,7 @@ final class FaqImageUploads
                 @unlink($path);
             }
 
-            $this->stored[] = $item;
+            $this->stored[] = ['disk' => (string) $item->disk, 'paths' => [(string) $item->path, ...array_values($item->variants ?? [])]];
             $this->references->record('faq', 'faq.image', $reference, $brandId, (string) $item->getKey());
             $ids[$image['name']] = (string) $item->getKey();
         }
@@ -175,7 +174,7 @@ final class FaqImageUploads
     {
         foreach ($this->stored as $item) {
             try {
-                $this->disks->filesystem($item->disk)->delete([$item->path, ...array_values($item->variants ?? [])]);
+                $this->disks->filesystem($item['disk'])->delete($item['paths']);
             } catch (Throwable $e) {
                 report($e);
             }
