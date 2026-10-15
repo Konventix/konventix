@@ -25,7 +25,11 @@ export function useOrderedList<T extends { id: string }>(source: () => T[]) {
     });
 
     const dirty = computed(
-        () => ids.value.join(',') !== source().map((row) => row.id).join(','),
+        () =>
+            ids.value.join(',') !==
+            source()
+                .map((row) => row.id)
+                .join(','),
     );
 
     return {

@@ -22,5 +22,8 @@ export function insertImageMarkdown(
 
     const next = `${before}${prefix}${snippet}${after}`;
 
-    return { value: next, caret: before.length + prefix.length + snippet.length };
+    return {
+        value: next,
+        caret: before.length + prefix.length + snippet.length,
+    };
 }

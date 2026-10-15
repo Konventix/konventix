@@ -165,10 +165,12 @@ const previewError = ref<string | null>(null);
 const previewLoading = ref(false);
 let previewRun = 0;
 
-const preview = useHttp<{ brand_id: string; answer: string }, { html: string }>({
-    brand_id: '',
-    answer: '',
-});
+const preview = useHttp<{ brand_id: string; answer: string }, { html: string }>(
+    {
+        brand_id: '',
+        answer: '',
+    },
+);
 
 const previewEmpty = computed(() => props.modelValue.trim() === '');
 
@@ -196,17 +198,23 @@ async function loadPreview(): Promise<void> {
             },
             onError: () => {
                 if (run === previewRun) {
-                    previewError.value = trans('The preview could not be loaded.');
+                    previewError.value = trans(
+                        'The preview could not be loaded.',
+                    );
                 }
             },
             onNetworkError: () => {
                 if (run === previewRun) {
-                    previewError.value = trans('The preview could not be loaded.');
+                    previewError.value = trans(
+                        'The preview could not be loaded.',
+                    );
                 }
             },
             onHttpException: () => {
                 if (run === previewRun) {
-                    previewError.value = trans('The preview could not be loaded.');
+                    previewError.value = trans(
+                        'The preview could not be loaded.',
+                    );
                 }
             },
         })
@@ -261,7 +269,9 @@ async function loadPreview(): Promise<void> {
                 :model-value="modelValue"
                 rows="12"
                 class="font-mono"
-                @update:model-value="emit('update:modelValue', String($event ?? ''))"
+                @update:model-value="
+                    emit('update:modelValue', String($event ?? ''))
+                "
             />
 
             <div class="flex flex-wrap items-end gap-3">
@@ -306,7 +316,10 @@ async function loadPreview(): Promise<void> {
                     )
                 }}
             </p>
-            <InputError :id="uploadErrorId" :message="uploadError ?? undefined" />
+            <InputError
+                :id="uploadErrorId"
+                :message="uploadError ?? undefined"
+            />
         </div>
 
         <div
