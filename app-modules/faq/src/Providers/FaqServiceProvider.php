@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Faq\Providers;
 
 use Konventix\Faq\Enums\Permission;
+use Konventix\Faq\Support\FaqMarkdown;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -33,6 +34,11 @@ class FaqServiceProvider extends ModuleServiceProvider
     public function defaultRoles(): array
     {
         return [DefaultRole::of('faq.editor', 'FAQ-Redaktion', ...Permission::cases())];
+    }
+
+    protected function registerBindings(): void
+    {
+        $this->app->scoped(FaqMarkdown::class);
     }
 
     protected function registerNavigation(): void

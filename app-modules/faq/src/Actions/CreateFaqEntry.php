@@ -12,6 +12,7 @@ use Konventix\Faq\Data\FaqEntryInput;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
+use Konventix\Faq\Support\FaqMediaUsages;
 use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -26,7 +27,7 @@ final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction
     use ChecksConsoleBrand;
     use WritesFaqContent;
 
-    public function __construct(private readonly FaqSlugs $slugs) {}
+    public function __construct(private readonly FaqSlugs $slugs, private readonly FaqMediaUsages $usages) {}
 
     public static function capability(): BackedEnum
     {
@@ -61,6 +62,8 @@ final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction
                 'published_at' => $this->publishedAt($input->published, null),
                 'reference' => $reference,
             ])->save();
+
+            $this->usages->sync($entry, '');
 
             $this->announceWrite('entry', $entry, created: true, wasPublished: false, isPublished: $input->published);
 

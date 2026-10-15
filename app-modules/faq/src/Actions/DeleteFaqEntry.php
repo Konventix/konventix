@@ -10,6 +10,7 @@ use Konventix\Faq\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Faq\Actions\Concerns\WritesFaqContent;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Models\FaqEntry;
+use Konventix\Faq\Support\FaqMediaUsages;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -21,6 +22,8 @@ final class DeleteFaqEntry implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;
+
+    public function __construct(private readonly FaqMediaUsages $usages) {}
 
     public static function capability(): BackedEnum
     {
@@ -41,6 +44,7 @@ final class DeleteFaqEntry implements AuthorizesRows, AuthorizingAction
                 return;
             }
 
+            $this->usages->releaseAll($locked);
             $locked->delete();
 
             $this->announce('entry', 'deleted', $locked);

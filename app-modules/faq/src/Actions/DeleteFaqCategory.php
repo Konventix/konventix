@@ -12,6 +12,7 @@ use Konventix\Faq\Actions\Concerns\WritesFaqContent;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
+use Konventix\Faq\Support\FaqMediaUsages;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -25,6 +26,8 @@ final class DeleteFaqCategory implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;
+
+    public function __construct(private readonly FaqMediaUsages $usages) {}
 
     public static function capability(): BackedEnum
     {
@@ -51,6 +54,10 @@ final class DeleteFaqCategory implements AuthorizesRows, AuthorizingAction
                 throw ValidationException::withMessages([
                     'category' => __('This category still has questions. Delete them first or confirm deleting all of them.'),
                 ]);
+            }
+
+            foreach (FaqEntry::withoutBrandScope()->where('category_id', $locked->getKey())->get() as $entry) {
+                $this->usages->releaseAll($entry);
             }
 
             $locked->delete();

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Konventix\Faq\Data\FaqCategoryInput;
+use Konventix\Faq\Data\FaqEntryInput;
 use Konventix\Faq\Enums\Permission as FaqPermission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
@@ -74,4 +76,19 @@ function faqCategory(array $attributes = []): FaqCategory
 function faqEntry(FaqCategory $category, array $attributes = []): FaqEntry
 {
     return FaqEntry::factory()->create(['category_id' => $category->getKey(), ...$attributes]);
+}
+
+/** @param array<string, mixed> $overrides */
+function faqCategoryInput(array $overrides = []): FaqCategoryInput
+{
+    return FaqCategoryInput::from(['title' => 'Tickets', 'slug' => null, 'description' => null, 'published' => false, ...$overrides]);
+}
+
+/** @param array<string, mixed> $overrides */
+function faqEntryInput(array $overrides = []): FaqEntryInput
+{
+    return FaqEntryInput::from([
+        'question' => 'Wo parke ich?', 'slug' => null, 'answer' => 'Auf dem **Parkplatz**.',
+        'visibility' => 'public', 'published' => false, 'categoryId' => null, ...$overrides,
+    ]);
 }

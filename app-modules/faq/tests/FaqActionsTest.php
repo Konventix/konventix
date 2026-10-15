@@ -11,8 +11,6 @@ use Konventix\Faq\Actions\ReorderFaqCategories;
 use Konventix\Faq\Actions\ReorderFaqEntries;
 use Konventix\Faq\Actions\UpdateFaqCategory;
 use Konventix\Faq\Actions\UpdateFaqEntry;
-use Konventix\Faq\Data\FaqCategoryInput;
-use Konventix\Faq\Data\FaqEntryInput;
 use Konventix\Faq\Events\FaqContentChanged;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
@@ -26,19 +24,6 @@ beforeEach(function (): void {
     $this->brand = $this->withBrand();
     $this->activateModule('faq', $this->brand);
 });
-
-function faqCategoryInput(array $overrides = []): FaqCategoryInput
-{
-    return FaqCategoryInput::from(['title' => 'Tickets', 'slug' => null, 'description' => null, 'published' => false, ...$overrides]);
-}
-
-function faqEntryInput(array $overrides = []): FaqEntryInput
-{
-    return FaqEntryInput::from([
-        'question' => 'Wo parke ich?', 'slug' => null, 'answer' => 'Auf dem **Parkplatz**.',
-        'visibility' => 'public', 'published' => false, 'categoryId' => null, ...$overrides,
-    ]);
-}
 
 it('creates categories with a generated slug and the next position, drafts by default', function (): void {
     $first = faqSystem()->dispatch(CreateFaqCategory::class, $this->brand->getKey(), faqCategoryInput(['title' => 'Eure Fragen & Feedback']));

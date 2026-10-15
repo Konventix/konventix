@@ -13,6 +13,7 @@ use Konventix\Faq\Data\FaqEntryInput;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
+use Konventix\Faq\Support\FaqMediaUsages;
 use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -28,7 +29,7 @@ final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
     use ChecksConsoleBrand;
     use WritesFaqContent;
 
-    public function __construct(private readonly FaqSlugs $slugs) {}
+    public function __construct(private readonly FaqSlugs $slugs, private readonly FaqMediaUsages $usages) {}
 
     public static function capability(): BackedEnum
     {
@@ -49,6 +50,7 @@ final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
 
             $locked = FaqEntry::withoutBrandScope()->whereKey($entry->getKey())->lockForUpdate()->firstOrFail();
             $wasPublished = $locked->isPublished();
+            $previousAnswer = $locked->answer;
             $requested = $input->slug === null ? '' : trim($input->slug);
             $question = trim($input->question);
 
@@ -73,6 +75,8 @@ final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
             }
 
             $locked->forceFill($attributes)->save();
+
+            $this->usages->sync($locked, $previousAnswer);
 
             $this->announceWrite('entry', $locked, created: false, wasPublished: $wasPublished, isPublished: $input->published);
 
