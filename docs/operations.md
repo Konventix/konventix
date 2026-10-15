@@ -471,6 +471,26 @@ regression, but they are a door-behaviour change nonetheless. Run
 `event:replay-details` before an event's doors open, never during one, for
 any event old enough to be missing this row.
 
+### Backfilling the attendee list's seats — the post-deploy step for #103
+
+The attendee list's seat column, sort and seat-category filter read
+Admission's `admission_seats` (a place bound to a ticket) and
+`admission_registration_seats` (a place a registration holds without a ticket
+binding: picked before the binding existed, or a "+1 Tisch" extra), both
+projected from Resources' booking events. Seats placed before the second
+table existed, and the seat category's name on older rows, arrive with:
+
+```
+vendor/bin/sail artisan resources:replay-seats            # every confirmed booking
+vendor/bin/sail artisan resources:replay-seats --event=EVENT_ULID
+```
+
+It announces each confirmed booking as `ResourceBookingStanding`, never as
+`ResourceBookingConfirmed`: that event's metrics listener would count every
+seat a second time. Held, expired and released bookings are not announced.
+Safe to re-run (both projections upsert); run it once after the deploy that
+brings the table, cluster form as for the other backfills.
+
 ### Backfilling the gallery's event names — the post-deploy step for 0.19.0
 
 0.19.0 adds `gallery_event_summaries`, the event names the gallery console's
