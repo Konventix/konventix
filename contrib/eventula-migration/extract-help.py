@@ -27,7 +27,6 @@ import sys
 from pathlib import Path
 
 CONTAINER = os.environ.get("EVENTULA_CONTAINER", "eventula-mig")
-PASSWORD_FILE = os.environ["EVENTULA_MYSQL_PW_FILE"]
 
 CATEGORY_QUERY = """
 select id, name, slug, coalesce(description,''), status from help_category order by id
@@ -48,7 +47,10 @@ _DATA = re.compile(r"^data:(image/[a-z0-9.+-]+);base64,(.+)$", re.I | re.S)
 
 
 def mysql(sql: str) -> list[list[str]]:
-    password = Path(PASSWORD_FILE).read_text().strip()
+    password_file = os.environ.get("EVENTULA_MYSQL_PW_FILE")
+    if not password_file:
+        sys.exit("STOP: EVENTULA_MYSQL_PW_FILE is not set; extracting needs the throwaway MySQL of step 1")
+    password = Path(password_file).read_text().strip()
     out = subprocess.run(
         ["docker", "exec", "-i", CONTAINER, "mysql",
          "-uroot", f"-p{password}", "--default-character-set=utf8mb4",
