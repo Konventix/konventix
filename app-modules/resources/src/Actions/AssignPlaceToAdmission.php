@@ -187,7 +187,15 @@ final class AssignPlaceToAdmission
                 throw $exception;
             }
 
-            $locked->forceFill(['state' => ClaimState::Placed])->save();
+            $locked->state = ClaimState::Placed;
+
+            // The registrant's own pick answers the orga's move: the "orga
+            // changed your seat" hint no longer applies (#279).
+            if ($actorType === self::ACTOR_REGISTRANT) {
+                $locked->operator_changed_at = null;
+            }
+
+            $locked->save();
             $claim->setRawAttributes($locked->getAttributes(), true);
 
             $this->dispatchAfterCommit(new SeatClaimPlaced(

@@ -371,3 +371,20 @@ it('fails from the console when a ref exists on two published plans of the event
         ->expectsOutputToContain('ambiguous')
         ->assertFailed();
 });
+
+it('clears the orga-changed hint when the registrant re-picks their own seat', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = assignTestScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    $registrantId = (string) Str::ulid();
+    $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id])], registrantUserId: $registrantId);
+    $claim = seatingClaimFor($registrationId);
+    assignTestAction()->handle($claim, [$a1->id], AssignPlacesToRegistration::ACTOR_REGISTRANT, $registrantId);
+    $claim->forceFill(['operator_changed_at' => now()])->save();
+
+    assignTestAction()->handle($claim, [$a2->id], AssignPlacesToRegistration::ACTOR_REGISTRANT, $registrantId);
+
+    expect($claim->refresh()->operator_changed_at)->toBeNull();
+});

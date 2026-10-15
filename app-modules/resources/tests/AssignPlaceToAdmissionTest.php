@@ -176,3 +176,20 @@ it('refuses a place another ticket holds, an assign-mode claim, and a revoked or
     $errors = seatingRefusal(fn () => admissionSeatAction()->handle($claim->fresh(), $mine, $a1->id, AssignPlaceToAdmission::ACTOR_REGISTRANT, $managerId));
     expect($errors['placeIds'][0])->toContain('organiser');
 });
+
+it('clears the orga-changed hint when the holder re-picks their ticket seat', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = admissionSeatScene($brand);
+    $a1 = seatingPlaceRow($plan, $type, 'A-01');
+    $a2 = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, $registrationId, $managerId] = admissionSeatClaim($eventId, $type, $brand->id);
+    $holderId = (string) Str::ulid();
+    $admission = seatingAdmission($registrationId, $eventId, $holderId, $managerId);
+    admissionSeatAction()->handle($claim, $admission, $a1->id, AssignPlaceToAdmission::ACTOR_REGISTRANT, $holderId);
+    $claim->forceFill(['operator_changed_at' => now()])->save();
+
+    admissionSeatAction()->handle($claim, $admission, $a2->id, AssignPlaceToAdmission::ACTOR_REGISTRANT, $holderId);
+
+    expect($claim->refresh()->operator_changed_at)->toBeNull();
+});

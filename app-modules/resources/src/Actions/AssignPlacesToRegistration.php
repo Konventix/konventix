@@ -121,7 +121,7 @@ final class AssignPlacesToRegistration
         $raceRefusalReason = null;
 
         try {
-            $bookings = $this->assign($claim, $placeIds, $raceRefusalReason);
+            $bookings = $this->assign($claim, $placeIds, $actorType, $raceRefusalReason);
         } catch (ValidationException $e) {
             if ($raceRefusalReason !== null) {
                 event(new ResourceBookingRefused(
@@ -142,9 +142,9 @@ final class AssignPlacesToRegistration
      * @param  list<string>  $placeIds
      * @return list<ResourceBooking>
      */
-    private function assign(ResourceClaim $claim, array $placeIds, ?string &$raceRefusalReason): array
+    private function assign(ResourceClaim $claim, array $placeIds, string $actorType, ?string &$raceRefusalReason): array
     {
-        return DB::transaction(function () use ($claim, $placeIds, &$raceRefusalReason): array {
+        return DB::transaction(function () use ($claim, $placeIds, $actorType, &$raceRefusalReason): array {
             $locked = ResourceClaim::withoutBrandScope()
                 ->whereKey($claim->getKey())
                 ->lockForUpdate()
@@ -222,7 +222,15 @@ final class AssignPlacesToRegistration
                 }
             }
 
-            $locked->forceFill(['state' => ClaimState::Placed])->save();
+            // The registrant's own pick answers the orga's move: the "orga
+            // changed your seat" hint no longer applies (#279).
+            $locked->state = ClaimState::Placed;
+
+            if ($actorType === self::ACTOR_REGISTRANT) {
+                $locked->operator_changed_at = null;
+            }
+
+            $locked->save();
 
             // Refresh the caller's instance so it reads what was written.
             $claim->setRawAttributes($locked->getAttributes(), true);

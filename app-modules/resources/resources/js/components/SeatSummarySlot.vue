@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { Armchair } from '@lucide/vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import SeatPickController from '@/actions/Konventix/Resources/Http/Controllers/SeatPickController';
+import { formatDate } from '@/lib/datetime';
 import {
     assignedByOrganiserMessage,
     categoryFullTitle,
@@ -51,6 +52,20 @@ const props = defineProps<{
         <h2 id="registration-seat" class="text-lg font-medium">
             {{ props.summary.quantity === 1 ? $t('Seat') : $t('Seats') }}
         </h2>
+
+        <!-- Set by the orga's move/placement, cleared by the registrant's own
+             pick (#279). -->
+        <p
+            v-if="props.summary.operatorChangedAt"
+            class="text-sm text-text-muted"
+            role="status"
+        >
+            {{
+                $t('The orga changed your seat on :date.', {
+                    date: formatDate(props.summary.operatorChangedAt),
+                })
+            }}
+        </p>
 
         <!-- Per ticket (#292 §6.4): when the registration has admissions,
              each one seats itself from its own ticket page; the

@@ -16,6 +16,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -142,6 +143,9 @@ class RegistrationAdminController
 
         /** @var Registration $model */
         $model = Registration::withoutBrandScope()->findOrFail($registration);
+
+        // A brand-scoped console user may only open its own brands' rows (#163).
+        abort_unless(app(ConsoleScope::class)->allowsRow($model->brand_id), 404);
 
         /** @var RegistrationType|null $type */
         $type = RegistrationType::withoutBrandScope()->find($model->registration_type_id);

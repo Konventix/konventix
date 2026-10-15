@@ -406,3 +406,24 @@ it('lets a brand user pick another event of their brand or clear the event filte
             ->where('filters.event', null)
             ->count('registrations.data', 2));
 });
+
+it('404s a brand-scoped console user on another brand registration and opens its own', function (): void {
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.regs.test'])->save();
+    $mine = Brand::factory()->for($operator)->create(['slug' => 'regs-mine']);
+    $other = Brand::factory()->for($operator)->create(['slug' => 'regs-other']);
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'registration.view-registrations']);
+
+    $this->withBrand($other);
+    $foreign = Registration::factory()->create();
+    $this->withBrand($mine);
+    $own = Registration::factory()->create();
+
+    $this->actingAs($user)
+        ->get('http://admin.regs.test/admin/registrations/'.$foreign->id)
+        ->assertNotFound();
+
+    $this->actingAs($user)
+        ->get('http://admin.regs.test/admin/registrations/'.$own->id)
+        ->assertOk();
+});

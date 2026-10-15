@@ -206,8 +206,17 @@ data (ADR-0013), with the module's defaults in
 - `ManageResources` — create, publish and withdraw plan-less resources.
 - `ManagePlans` — plans, the editor, import, export, publish.
 - `BookOnBehalf` — pick or reserve for somebody else (operator reservations,
-  `resources:assign-place`, the Phase 3 reseat).
+  `resources:assign-place`, the reseat in the console).
 - `ReleaseBookings` — release another holder's booking.
+
+Reseating (#279): `TransferResourceBooking` moves one seat to another place
+in a single transaction; the old booking is released with reason `reseated`,
+the new one is confirmed with claim, registration and ticket binding carried
+over. `PlaceClaimForOperator` seats an unplaced claim, `ReleaseSeatForOperator`
+gives a seat up (release reason `operator_released_seat`, the claim goes back
+to unplaced). All three set `resource_claims.operator_changed_at`, which
+"Meine Registrierung" shows as a short hint until the registrant picks
+again. The console lists claims without a seat on the page "Ohne Sitzplatz".
 
 Booking one's own places is not a capability: the claim authorises.
 

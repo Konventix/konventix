@@ -227,6 +227,7 @@
     "The event window is not projected yet; please try again later.": "Der Veranstaltungszeitraum ist noch nicht übernommen; bitte versuche es später noch einmal.",
     "The event window is not projected yet; run event:replay-details.": "Der Veranstaltungszeitraum ist noch nicht übernommen; führe event:replay-details aus.",
     "The file is not a JSON document.": "Die Datei ist kein JSON-Dokument.",
+    "The orga changed your seat on :date.": "Die Orga hat deinen Platz am :date geändert.",
     "The parent chain loops back to this element.": "Die Kette der übergeordneten Elemente führt zu diesem Element zurück.",
     "The parent does not exist.": "Das übergeordnete Element existiert nicht.",
     "The quantity in this row is the maximum number of places. Categories freeze with the other terms once anyone has registered.": "Die Menge in dieser Zeile ist die Höchstzahl an Plätzen. Die Kategorien werden wie die übrigen Bedingungen fixiert, sobald sich jemand angemeldet hat.",

@@ -81,8 +81,16 @@
 - [ ] Hand-over from the seating build (#80): the human check on two phones
       picking the same place at the same time, and the `resources:probe-seat-race`
       child-process probe if it was not written in S3.
-- [ ] Phase 3: admin reseat UI and `TransferResourceBooking` (`assign_manual`
-      resolution in the conflict dialog; `BookOnBehalf`).
+- [x] Phase 3: admin reseat (#279). `TransferResourceBooking` moves a seat
+      (old booking released with reason `reseated`, new one firm in the same
+      transaction), `PlaceClaimForOperator` seats an unplaced claim and
+      `ReleaseSeatForOperator` gives a seat up (reason
+      `operator_released_seat`), all behind `BookOnBehalf` and audited. The
+      console has a seat card on the registration page and the page "Ohne
+      Sitzplatz"; "Meine Registrierung" shows when the orga changed the seat
+      (`resource_claims.operator_changed_at`, cleared by the registrant's own
+      pick). The `assign_manual` resolution in the plan editor's conflict
+      dialog is not part of it.
 - [ ] `EventRescheduled` must also *shift* existing whole-event bookings
       (ADR-0020 assigns Resources that job); today it re-projects the window
       and bookings made before a reschedule keep the old interval (#28).

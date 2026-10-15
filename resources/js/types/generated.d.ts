@@ -3975,6 +3975,7 @@ declare namespace Konventix {
                 readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
                 readonly admissions: Konventix.Resources.Data.AdmissionSeatRowData[];
                 readonly categoryNames: string[];
+                readonly operatorChangedAt: string | null;
             };
             export type ShapeData = {
                 readonly type: Konventix.Resources.Enums.ShapeKind;
