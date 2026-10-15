@@ -37,6 +37,7 @@ not cosmetic — they force generic data models instead of relabeled LAN concept
 | **Newsletter** | Newsletter | Listmonk client behind a contract |
 | **Extensibility** | Integration, Webhook, Api | Token API (ADR-0073): host, tokens, errors, OpenAPI; webhooks and OAuth apps remain post-release |
 | **Gallery** | (Community gallery plan, ROADMAP slice 26) | Brand photo galleries: console upload, protected delivery, public pages, blocks (ADR-0077) |
+| **FAQ** | (Eventula help pages) | Brand help page: categories, questions with Markdown answers, search, token API import |
 
 ## Release scope
 

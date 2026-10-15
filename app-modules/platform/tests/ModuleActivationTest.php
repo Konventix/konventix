@@ -65,10 +65,11 @@ it('reports a gateable module as inactive when no brand is resolved', function (
 
 it('discovers every installed module without a central list', function (): void {
     expect(app(ModuleGate::class)->gateableModuleNames())
-        ->toHaveCount(10)
+        ->toHaveCount(11)
         ->toContain('game-ops')
         ->toContain('gallery')
-        // Ten, not eleven: Support stopped being gateable with ADR-0063.
+        ->toContain('faq')
+        // Eleven, not twelve: Support stopped being gateable with ADR-0063.
         ->not->toContain('support');
 });
 

@@ -1,0 +1,26 @@
+{
+    "name": "konventix/faq",
+    "description": "Konventix FAQ module.",
+    "type": "library",
+    "version": "1.0",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "konventix/platform": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Konventix\\Faq\\": "src/",
+            "Konventix\\Faq\\Tests\\": "tests/",
+            "Konventix\\Faq\\Database\\Factories\\": "database/factories/",
+            "Konventix\\Faq\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "minimum-stability": "stable",
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Konventix\\Faq\\Providers\\FaqServiceProvider"
+            ]
+        }
+    }
+}
