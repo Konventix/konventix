@@ -365,6 +365,47 @@ in context, must carry the launcher too, which a Pennant gate cannot allow
 half needs a per-brand opt-in, it is a per-brand feature beside the module
 (ADR-0047's shape), not a module gate.
 
+## Escalation
+
+Design: `docs/superpowers/specs/2026-10-15-support-escalation-design.md`.
+A new report no longer tells everybody at once; it climbs a ladder until
+somebody reacts.
+
+- **Stages per operator.** One ordered list of stages per operator, edited
+  at Support > Eskalation, with no per-brand override. Each stage is a fixed
+  list of people and a delay in minutes counted from the previous stage's
+  notice (stage 1 is immediate, later stages 5 to 10 080 minutes, at most ten
+  stages). A later stage can pause at night: the hours between 22:00 and
+  08:00 in the brand's timezone (the application timezone for a console
+  filing) do not count towards its delay. Stage 1 is never paused.
+- **Fallback.** An operator without configured stages behaves as if stage 1
+  were its `platform.access-admin` holders (immediately) and stage 2 the
+  filing brand's triage holders after four hours with night pause; a console
+  filing gets stage 1 only.
+- **Reaction stops it.** Once a request is seen, assigned, answered by staff
+  (internal or external) or leaves `received`, no further stage fires.
+  Opening a request in the console is itself the reaction, so the pending
+  clock normally cannot be seen on the page.
+- **Once per stage.** A stage is notified at most once per request, a person
+  in two stages hears about it once, and reopening a resolved request does
+  not restart the ladder. A member who can no longer see the request is
+  skipped and recorded as skipped; the stage still counts as reached.
+- **Who hears about replies.** Every orga notice about a request goes to the
+  assignee if there is one, otherwise to everybody notified so far.
+  Channels and the notice payload are unchanged (topic `support.requests`,
+  urgent).
+- **Permission.** `support.manage-escalation` edits the stages; it is held by
+  the operator admin only, never by a brand role.
+- **The tick.** `support:escalate` runs every minute and fires the stages
+  whose clock is due; stage 1 fires from the opened event. Each stage
+  dispatches `SupportRequestEscalated` (audited, ids only), and the request
+  detail shows it in the "Benachrichtigt" card.
+- **Single-operator assumption.** A request filed on the console has no
+  brand, so ticks and jobs resolve its operator through the oldest-brand
+  fallback (`ResolvesConsoleFallbacks::consoleOperatorId`). That is correct
+  for a single-operator install (ADR-0001, as in Messaging); a multi-operator
+  install would need an operator column on `support_requests`.
+
 ## Observability
 
 ADR-0059. Catalogue in `src/Metrics/SupportMetrics.php`, counters written
@@ -376,6 +417,7 @@ panels in the platform dashboard's **Support** row.
 |---|---|---|
 | `support_requests_total` | counter | `brand`, `category` — one increment per *selected* category |
 | `support_request_transitions_total` | counter | `brand`, `state` (the state moved into) |
+| `support_escalations_total` | counter | `brand`, `stage` (`1`, `2`, `3`, `4+`) — one increment per stage notice |
 | `support_requests_open` | gauge | `brand` — received + seen + in progress, every brand and `console`, zero included |
 | `support_requests_unseen_oldest_age_seconds` | gauge | none — 0 when nothing is waiting |
 

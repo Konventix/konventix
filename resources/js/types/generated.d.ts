@@ -4323,6 +4323,16 @@ declare namespace Konventix {
                 readonly receivedAt: string | null;
                 readonly lastClientError: string | null;
             };
+            export type SupportEscalationPersonData = {
+                readonly id: string;
+                readonly name: string | null;
+            };
+            export type SupportEscalationRowData = {
+                readonly stagePosition: number;
+                readonly escalatedAt: string;
+                readonly notified: Konventix.Support.Data.SupportEscalationPersonData[];
+                readonly skipped: Konventix.Support.Data.SupportEscalationPersonData[];
+            };
             export type SupportExternalReferenceInputData = {
                 readonly externalReference: string | null;
             };
@@ -4398,6 +4408,8 @@ declare namespace Konventix {
                 readonly allowedNext: Konventix.Support.Enums.SupportRequestState[];
                 readonly pageLogsUrl: string | null;
                 readonly submitLogsUrl: string | null;
+                readonly escalations: Konventix.Support.Data.SupportEscalationRowData[];
+                readonly nextEscalationAt: string | null;
             };
             export type SupportRequestInputData = {
                 readonly categories: string[];

@@ -86,6 +86,7 @@ export default dashboard({
             timeseries('Reports per hour by category', [prom(`sum by (category) (increase(konventix_support_requests_total{${J}}[1h]))`, '{{category}}')], { w: 8 }),
             timeseries('Open reports by brand', [prom(`konventix_support_requests_open{${J}}`, '{{brand}}')], { w: 8, description: 'The brand host the report came in on; `console` is a report filed on the operator console, which has no brand (ADR-0063).' }),
             timeseries('State changes per hour', [prom(`sum by (state) (increase(konventix_support_request_transitions_total{${J}}[1h]))`, 'into {{state}}')], { w: 8 }),
+            timeseries('Escalations per hour by stage', [prom(`sum by (stage) (increase(konventix_support_escalations_total{${J}}[1h]))`, 'stage {{stage}}')], { w: 8, description: 'Stage notices of the support escalation. Stage 1 is every new report; higher stages mean nobody reacted in time.' }),
         ]),
         row('Moderation', [
             stat('Reports filed', [prom(`sum(increase(konventix_platform_interaction_reports_total{${J}}[$__range]))`)], { description: 'Reports on comments and subjects, all modules (ADR-0076). The moderation queue is /admin/moderation.' }),

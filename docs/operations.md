@@ -1794,6 +1794,28 @@ agent, the viewport, the visit buffer and the captured client error. The
 row itself stays: it is the operator's record that something was broken on
 a given release, and what is left says nothing about who reported it.
 
+### Setting up the escalation after the release (#464)
+
+New reports no longer reach everybody at once; they climb the stages under
+**Support > Eskalation** in the operator console (operator admin only,
+`support.manage-escalation`; run `permissions:sync`, the release job does).
+Until stages are configured the fallback applies on every instance: the
+operator admins immediately, the filing brand's triage holders after four
+hours with night pause (22:00 to 08:00 in the brand's timezone), and for a
+console filing the operator admins only. After the release configure the
+stages on production (suggested: operator admin first, the technical people
+after 30 minutes, all brand admins after 240 minutes), then file one test
+report from a brand host and one from the console and check the mails and the
+"Benachrichtigt" card on the request. Requests open at deploy time do not
+escalate, and a request filed before stages were configured is not picked up
+later. A silent tick is caught by `KonventixScheduleStale`; the panel
+"Escalations per hour by stage" shows how far reports climb.
+
+Single-operator assumption: a console filing has no brand, so ticks and jobs
+resolve its operator through the oldest-brand fallback. That is right for one
+operator per install (ADR-0001, as in Messaging); several operators would
+need an operator column on `support_requests`.
+
 ### Reporter access
 
 A signed-in reporter follows their own report under **My support requests**

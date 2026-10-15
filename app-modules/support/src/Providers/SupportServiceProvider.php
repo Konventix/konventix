@@ -32,6 +32,7 @@ use Konventix\Support\Captcha\NullCaptchaVerifier;
 use Konventix\Support\Console\EscalateSupportRequestsCommand;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
 use Konventix\Support\Enums\Permission;
+use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestMessagePosted;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
@@ -308,7 +309,7 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerListeners(): void
     {
         Event::listen(
-            [SupportRequestOpened::class, SupportRequestStateChanged::class],
+            [SupportRequestOpened::class, SupportRequestStateChanged::class, SupportRequestEscalated::class],
             RecordSupportMetrics::class,
         );
 

@@ -45,6 +45,12 @@ final class SupportMetrics
                 ['brand', 'state'],
             ),
             new MetricDefinition(
+                'support_escalations_total',
+                MetricKind::Counter,
+                'Support escalation stages reached, labelled with the stage (1, 2, 3, 4+).',
+                ['brand', 'stage'],
+            ),
+            new MetricDefinition(
                 'support_requests_open',
                 MetricKind::Gauge,
                 'Support reports still waiting: received, seen or in progress.',
