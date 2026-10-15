@@ -10,6 +10,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Admission\Queries\AttendeeFilterOptions;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -33,7 +34,7 @@ final class AttendeeListController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, string $event, BuildAttendeePage $build): Response
+    public function index(Request $request, string $event, BuildAttendeePage $build, AttendeeFilterOptions $options): Response
     {
         Gate::authorize(Permission::CheckInAttendees->value);
 
@@ -58,6 +59,8 @@ final class AttendeeListController
             // No event day covers now: every check-in state is the last one
             // known, not today's (Task 4 review M2).
             'outsideEventDay' => $page['outsideEveryDay'],
+            'ticketTypes' => $options->ticketTypes($summary),
+            'seatTypes' => $options->seatTypes($summary),
             'canPrintBadge' => Gate::allows(Permission::PrintBadge->value),
         ]);
     }

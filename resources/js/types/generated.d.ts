@@ -18,6 +18,8 @@ declare namespace Konventix {
                 readonly buyerName: string | null;
                 readonly email: string | null;
                 readonly ticketType: string;
+                readonly seat: string | null;
+                readonly seatCategory: string | null;
                 readonly registrationId: string | null;
                 readonly registrationShortId: string | null;
                 readonly registrationStatus: string | null;

@@ -65,8 +65,8 @@ function registrationText(row: AttendeeListRow): string {
 }
 
 /**
- * The attendee list's columns (attendee-list design §4.1). The two sortable
- * ids, `name` and `activity`, must stay in sync with
+ * The attendee list's columns (attendee-list design §4.1). The sortable
+ * ids, `name`, `seat` and `activity`, must stay in sync with
  * `AttendeeListQuery::SORTS`.
  *
  * A function, not a constant: the headers are looked up in the catalog,
@@ -95,6 +95,27 @@ export function attendeeColumns(handlers: {
         }),
         col.text<AttendeeListRow>('ticketType', {
             label: trans('Ticket type'),
+        }),
+        // The place the ticket sits on, else the registration's unbound
+        // places (#103); sorts naturally on the server, unseated last.
+        col.custom<AttendeeListRow>('seat', {
+            label: trans('Seat'),
+            sortable,
+            cell: (row) =>
+                h(
+                    'span',
+                    { class: row.seat === null ? 'text-text-muted' : '' },
+                    [
+                        row.seat ?? '—',
+                        row.seatCategory !== null
+                            ? h(
+                                  'span',
+                                  { class: 'block text-xs text-text-muted' },
+                                  row.seatCategory,
+                              )
+                            : null,
+                    ],
+                ),
         }),
         // The reference a guest reads out at the desk (design §3), as a
         // real link to the ticket page (D-ATT-05).

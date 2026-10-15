@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Admission\Queries;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EventSummary;
@@ -39,9 +41,17 @@ use Konventix\Admission\Support\TicketReference;
  * (none on the day, or `out`), so the two partition the list. `view`:
  * `unassigned` has no holder; `revoked` is revoked.
  *
- * **Sorts:** `activity` (the latest accepted `scanned_at`, nulls last) and
- * `name` (the holder's name, else the buyer's, nulls last), each with the
- * admission id as the tiebreak so a page boundary is stable.
+ * **Sorts:** `activity` (the latest accepted `scanned_at`, nulls last),
+ * `name` (the holder's name, else the buyer's, nulls last) and `seat` (#103:
+ * the ref in natural order, so A-2 comes before A-10, unseated last in both
+ * directions), each with the admission id as the tiebreak so a page boundary
+ * is stable.
+ *
+ * **Seat** (#103) is the ticket's own place from `admission_seats`, else the
+ * places its registration holds without a binding from
+ * `admission_registration_seats`, listed in natural order. The two filters
+ * `ticket_type` (the type label, else the role) and `seat_type` (the seat
+ * category, bound or unbound) read the same joins.
  */
 final class AttendeeListQuery
 {
@@ -49,22 +59,44 @@ final class AttendeeListQuery
 
     public const string SORT_NAME = 'name';
 
-    /** @var list<string> */
-    public const array SORTS = [self::SORT_ACTIVITY, self::SORT_NAME];
+    public const string SORT_SEAT = 'seat';
 
-    /** @var array<string, list<string>> */
+    /** @var list<string> */
+    public const array SORTS = [self::SORT_ACTIVITY, self::SORT_NAME, self::SORT_SEAT];
+
+    /**
+     * `ticket_type` is a registration type label and `seat_type` a seat
+     * category id (#103): open sets, offered by `AttendeeFilterOptions`.
+     *
+     * @var array<string, list<string>|null>
+     */
     public const array FILTERS = [
         'presence' => ['in', 'not_in'],
         'view' => ['unassigned', 'revoked'],
+        'ticket_type' => null,
+        'seat_type' => null,
     ];
 
     /**
-     * @param  array<string, string|null>  $filters  `presence` and `view`, as `HasDataTableQuery::resolveFilters()` resolved them
+     * @param  array<string, string|null>  $filters  as `HasDataTableQuery::resolveFilters()` resolved them against `FILTERS`
      * @param  array{column: string, direction: 'asc'|'desc'}  $sort
      * @param  CheckInDay  $day  resolved once by the caller (`LatestAcceptedCheckIn::day()`), which needs it again for the owed door checks
      * @return LengthAwarePaginator<int, Admission>
      */
     public function handle(EventSummary $event, ?string $search, array $filters, array $sort, int $perPage, CheckInDay $day): LengthAwarePaginator
+    {
+        return $this->builder($event, $search, $filters, $sort, $day)->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * The whole filtered, sorted list as a query, for the print view and the
+     * export (#103), which take every row instead of one page.
+     *
+     * @param  array<string, string|null>  $filters
+     * @param  array{column: string, direction: 'asc'|'desc'}  $sort
+     * @return Builder<Admission>
+     */
+    public function builder(EventSummary $event, ?string $search, array $filters, array $sort, CheckInDay $day): Builder
     {
         $brandId = $event->brand_id;
         $eventId = $event->event_id;
@@ -79,6 +111,17 @@ final class AttendeeListQuery
                 $join->on('summary.registration_id', '=', 'admissions.registration_id')
                     ->on('summary.brand_id', '=', 'admissions.brand_id');
             })
+            ->leftJoin('admission_seats as seat', function (JoinClause $join): void {
+                $join->on('seat.admission_id', '=', 'admissions.id')
+                    ->on('seat.brand_id', '=', 'admissions.brand_id');
+            })
+            ->leftJoinSub(
+                $this->unboundSeats($brandId, $eventId),
+                'regseat',
+                'regseat.registration_id',
+                '=',
+                'admissions.registration_id',
+            )
             ->leftJoinSub(
                 LatestAcceptedCheckIn::perAdmission($brandId, $eventId, $dayId),
                 'latest',
@@ -98,6 +141,8 @@ final class AttendeeListQuery
                 'latest.direction as last_direction',
                 'latest.scanned_at as last_scanned_at',
                 'latest.checkpoint_kind as last_checkpoint_kind',
+                DB::raw('coalesce(seat.place_label, regseat.labels) as seat_label'),
+                DB::raw('case when seat.id is not null then seat.resource_type_name else regseat.type_names end as seat_category'),
             ]);
 
         $this->search($query, $search);
@@ -107,11 +152,46 @@ final class AttendeeListQuery
 
         if ($sort['column'] === self::SORT_NAME) {
             $query->orderByRaw("coalesce(holder.display_name, buyer.display_name) {$direction} nulls last");
+        } elseif ($sort['column'] === self::SORT_SEAT) {
+            $query->orderByRaw('coalesce('.self::naturalKey('seat.place_label')." , regseat.sort_key) {$direction} nulls last")
+                ->orderByRaw('coalesce(holder.display_name, buyer.display_name) asc nulls last');
         } else {
             $query->orderByRaw("latest.scanned_at {$direction} nulls last");
         }
 
-        return $query->orderBy('admissions.id')->paginate($perPage)->withQueryString();
+        return $query->orderBy('admissions.id');
+    }
+
+    /**
+     * A sort key that compares digit runs as numbers: every run is padded to
+     * ten digits, so `A-2` < `A-10` without an ICU collation. Postgres only.
+     *
+     * @param  literal-string  $column
+     * @return literal-string
+     */
+    public static function naturalKey(string $column): string
+    {
+        return "regexp_replace(regexp_replace({$column}, '(\\d+)', '0000000000\\1', 'g'), '\\d*(\\d{10})', '\\1', 'g')";
+    }
+
+    /**
+     * The places each registration of the event holds without a ticket
+     * binding, one row per registration: its labels and category names in
+     * natural order, the lowest natural key to sort on, and the category ids.
+     */
+    private function unboundSeats(string $brandId, string $eventId): QueryBuilder
+    {
+        $key = self::naturalKey('place_label');
+
+        return DB::table('admission_registration_seats')
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->groupBy('registration_id')
+            ->select('registration_id')
+            ->selectRaw("string_agg(place_label, ', ' order by {$key}, place_label) as labels")
+            ->selectRaw('string_agg(distinct resource_type_name, \', \') as type_names')
+            ->selectRaw("min({$key}) as sort_key")
+            ->selectRaw('array_agg(distinct resource_type_id::text) as type_ids');
     }
 
     /**
@@ -171,5 +251,17 @@ final class AttendeeListQuery
             'revoked' => $query->where('admissions.state', AdmissionState::Revoked->value),
             default => null,
         };
+
+        if (($filters['ticket_type'] ?? null) !== null) {
+            $query->whereRaw('coalesce(summary.type_name, admissions.role) = ?', [$filters['ticket_type']]);
+        }
+
+        if (($filters['seat_type'] ?? null) !== null) {
+            $query->where(fn (Builder $inner) => $inner
+                ->where('seat.resource_type_id', $filters['seat_type'])
+                ->orWhere(fn (Builder $unbound) => $unbound
+                    ->whereNull('seat.id')
+                    ->whereRaw('?::text = any(regseat.type_ids)', [$filters['seat_type']])));
+        }
     }
 }

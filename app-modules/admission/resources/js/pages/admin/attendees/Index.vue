@@ -28,8 +28,8 @@ import type {
 
 /**
  * The attendee list of one event (attendee-list design §4.1, §4.2, #329):
- * one row per ticket, one search over every listed field, and the four
- * filters of §4.1 as two toolbar selects declared once on the server
+ * one row per ticket, one search over every listed field, and the
+ * filters (presence, ticket state, ticket type, seat category) as toolbar selects declared once on the server
  * (`AttendeeListQuery::FILTERS`) and once here (`.ai/rules/pages.md`).
  */
 interface PaginatedAttendees {
@@ -48,7 +48,12 @@ const props = defineProps<{
     filters: DataTableFilters & {
         presence: string | null;
         view: string | null;
+        ticket_type: string | null;
+        seat_type: string | null;
     };
+    /** The ticket types and seat categories of this event, for the two filters. */
+    ticketTypes: string[];
+    seatTypes: { id: string; name: string }[];
     canPrintBadge: boolean;
     /**
      * No day of the event's calendar covers now: every check-in state is the
@@ -81,10 +86,32 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
             { value: 'revoked', label: trans('Revoked') },
         ],
     },
+    {
+        name: 'ticket_type',
+        label: trans('Ticket types'),
+        value: props.filters.ticket_type,
+        options: props.ticketTypes.map((type) => ({
+            value: type,
+            label: type,
+        })),
+    },
+    {
+        name: 'seat_type',
+        label: trans('Seat categories'),
+        value: props.filters.seat_type,
+        options: props.seatTypes.map((type) => ({
+            value: type.id,
+            label: type.name,
+        })),
+    },
 ]);
 
 const emptyMessage = computed(() =>
-    props.filters.search || props.filters.presence || props.filters.view
+    props.filters.search ||
+    props.filters.presence ||
+    props.filters.view ||
+    props.filters.ticket_type ||
+    props.filters.seat_type
         ? trans('No ticket matches this search and these filters.')
         : trans('No tickets for this event yet.'),
 );

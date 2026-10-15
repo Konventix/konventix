@@ -24,6 +24,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -461,4 +462,40 @@ function cancelTestItem(CheckIn $checkIn, string $requestedAt, array $extra = []
         'client_scan_id' => $checkIn->client_scan_id,
         'requested_at' => $requestedAt,
     ], $extra);
+}
+
+/**
+ * Puts a place under a ticket's seat (`$admissionId` set) or on its registration
+ * without a binding (null) by emitting what Resources would, so the projections
+ * fill the way they do live (#103). The category is named by `$typeId`/`$typeName`.
+ */
+function attendeeSeatBook(Brand $brand, string $eventId, string $registrationId, ?string $admissionId, string $ref, string $typeId, string $typeName): void
+{
+    event(new ResourceBookingConfirmed(
+        bookingId: (string) Str::ulid(),
+        resourceId: (string) Str::ulid(),
+        brandId: $brand->id,
+        holderType: 'registration',
+        holderId: $registrationId,
+        registrationId: $registrationId,
+        quantity: 1,
+        startsAt: now()->toIso8601String(),
+        endsAt: now()->addDay()->toIso8601String(),
+        confirmedAt: now()->toIso8601String(),
+        eventId: $eventId,
+        resourceTypeId: $typeId,
+        claimId: (string) Str::ulid(),
+        label: 'Seat '.$ref,
+        ref: $ref,
+        admissionId: $admissionId,
+        resourceTypeName: $typeName,
+    ));
+}
+
+/** The attendee list (or, with `$path`, its print view or export) on the operator's admin host. */
+function attendeeListUrl(Operator $operator, string $eventId, array $query = [], string $path = ''): string
+{
+    $url = "http://{$operator->admin_host}/admin/events/{$eventId}/attendees".$path;
+
+    return $query === [] ? $url : $url.'?'.http_build_query($query);
 }
