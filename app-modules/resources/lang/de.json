@@ -310,5 +310,8 @@
     "Total: :booked of :places seats booked, :free free": "Gesamt: :booked von :places Plätzen belegt, :free frei",
     "Could not load seat stats.": "Die Platzzahlen konnten nicht geladen werden.",
     "This seat is no longer booked.": "Dieser Platz ist nicht mehr gebucht.",
-    "The seat is already on place :ref.": "Die Person sitzt bereits auf Platz :ref."
+    "The seat is already on place :ref.": "Die Person sitzt bereits auf Platz :ref.",
+    "This registration has :count seats; the placement names :rows.": "Diese Anmeldung hat :count Plätze; die Zuweisung nennt :rows.",
+    "Either every seat names a ticket or none does.": "Entweder gehört jeder Platz zu einem Ticket oder keiner.",
+    "A ticket can have only one seat.": "Ein Ticket kann nur einen Platz haben."
 }
