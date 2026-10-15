@@ -63,6 +63,12 @@ final class TransitionSupportRequest
             // The retention clock, and nothing else, reads this (D-SUP-11).
             $request->closed_at = $to->isTerminal() ? now() : null;
 
+            // A reaction stops escalation (D-ESC-05). Cleared in this
+            // transaction so a request seen at 09:59 cannot escalate at
+            // 10:00 even if the tick ran late; a reopen leaves it null
+            // (D-ESC-10: escalation is never restarted).
+            $request->next_escalation_at = null;
+
             $request->save();
         });
 

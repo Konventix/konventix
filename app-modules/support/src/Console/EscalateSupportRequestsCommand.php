@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Support\Console;
+
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Konventix\Support\Actions\EscalateSupportRequest;
+use Konventix\Support\Models\SupportRequest;
+use Throwable;
+
+/**
+ * The every-minute tick of the escalation (design 2026-10-15 §5.3):
+ * requests whose next stage is due get that stage. The Action re-reads each
+ * request under its row lock and decides again - this command only selects
+ * and iterates, so a request that gained a reaction since it was selected
+ * is skipped and its clock cleared there.
+ *
+ * One request failing never stops the others; it is retried next minute.
+ * Registered in `SupportServiceProvider::registerSchedule()`.
+ */
+final class EscalateSupportRequestsCommand extends Command
+{
+    public const int CHUNK = 200;
+
+    protected $signature = 'support:escalate';
+
+    protected $description = 'Notify the next escalation stage of support requests nobody has reacted to (Support).';
+
+    public function handle(EscalateSupportRequest $action): int
+    {
+        $escalated = 0;
+
+        $due = SupportRequest::query()
+            ->escalationDue(now())
+            ->orderBy('next_escalation_at')
+            ->limit(self::CHUNK)
+            ->get();
+
+        foreach ($due as $request) {
+            try {
+                if ($action->handle($request, $request->escalation_stage + 1) !== null) {
+                    $escalated++;
+                }
+            } catch (Throwable $exception) {
+                Log::error('Escalating a support request failed.', [
+                    'request_id' => $request->getKey(),
+                    'reason' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        $this->info(sprintf('Support escalation tick complete: %d request(s) escalated.', $escalated));
+
+        return self::SUCCESS;
+    }
+}

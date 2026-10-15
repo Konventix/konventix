@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Konventix\Platform\Models\Brand;
+use Konventix\Support\Actions\TransitionSupportRequest;
+use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Events\SupportRequestEscalated;
+use Konventix\Support\Events\SupportRequestOpened;
+use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Models\SupportRequestEscalation;
+
+beforeEach(function (): void {
+    $this->operator = supportOperator('admin.escalate-command.test');
+    $this->brand = Brand::factory()->for($this->operator)->create();
+    $this->desks = [
+        1 => supportEscalationDesk($this->brand->id, 'Desk A'),
+        2 => supportEscalationDesk($this->brand->id, 'Desk B'),
+        3 => supportEscalationDesk($this->brand->id, 'Desk C'),
+    ];
+    supportEscalationStage($this->operator->getKey(), 1, [$this->desks[1]->id]);
+    supportEscalationStage($this->operator->getKey(), 2, [$this->desks[2]->id], delay: 30, pause: false);
+    supportEscalationStage($this->operator->getKey(), 3, [$this->desks[3]->id], delay: 240, pause: false);
+    Queue::fake();
+    $this->travelTo(CarbonImmutable::parse('2026-10-14 10:00:00', 'UTC'));
+    $this->request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    event(new SupportRequestOpened((string) $this->request->getKey(), $this->brand->id, null, ['function'], null));
+});
+
+it('is registered every minute without overlapping', function (): void {
+    $event = collect(app(Schedule::class)->events())->first(fn ($e): bool => str_contains((string) $e->command, 'support:escalate'));
+
+    expect($event)->not->toBeNull()
+        ->and($event->expression)->toBe('* * * * *')
+        ->and($event->withoutOverlapping)->toBeTrue();
+});
+
+it('does nothing before a stage is due and escalates exactly then', function (): void {
+    $this->travelTo(now()->addMinutes(29));
+    $this->artisan('support:escalate')->expectsOutputToContain('0 request(s) escalated')->assertSuccessful();
+    expect(SupportRequestEscalation::query()->count())->toBe(1);
+
+    $this->travelTo(now()->addMinutes(2));
+    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->where('stage_position', 2)->sole()->notified_user_ids)->toBe([$this->desks[2]->id]);
+});
+
+it('walks the whole chain and then stops', function (): void {
+    $this->travelTo(now()->addMinutes(31));
+    $this->artisan('support:escalate')->assertSuccessful();
+    $this->travelTo(now()->addMinutes(241));
+    $this->artisan('support:escalate')->assertSuccessful();
+    $this->travelTo(now()->addDay());
+    $this->artisan('support:escalate')->expectsOutputToContain('0 request(s) escalated')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->orderBy('stage_position')->pluck('stage_position')->all())->toBe([1, 2, 3])
+        ->and($this->request->refresh()->escalation_stage)->toBe(3)
+        ->and($this->request->next_escalation_at)->toBeNull();
+});
+
+it('counts the next delay from the stage notice, not from the due time, when the tick runs late', function (): void {
+    $this->travelTo(now()->addHours(5)); // stage two was due 4.5 h ago
+    $this->artisan('support:escalate')->assertSuccessful();
+
+    expect($this->request->refresh()->next_escalation_at->equalTo(now()->addMinutes(240)))->toBeTrue();
+});
+
+it('skips a request that was seen in the meantime and clears its clock', function (): void {
+    app(TransitionSupportRequest::class)->handle(SupportRequest::query()->findOrFail($this->request->getKey()), SupportRequestState::Seen);
+    // A write that failed to clear the clock: put it back.
+    $this->request->forceFill(['next_escalation_at' => now()->subMinute()])->save();
+    Queue::fake();
+
+    $this->artisan('support:escalate')->expectsOutputToContain('0 request(s) escalated')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->count())->toBe(1)
+        ->and($this->request->refresh()->next_escalation_at)->toBeNull()
+        ->and(supportQueuedSends('support.request-notice'))->toHaveCount(0);
+});
+
+it('survives a failing request and goes on with the next', function (): void {
+    $second = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['escalation_stage' => 1, 'next_escalation_at' => now()->addMinutes(5)]);
+    $this->travelTo(now()->addMinutes(31));
+
+    // The first request in due order blows up after its stage was sent.
+    Event::listen(SupportRequestEscalated::class, function (SupportRequestEscalated $event): void {
+        if ($event->requestId === (string) $this->request->getKey()) {
+            throw new RuntimeException('boom');
+        }
+    });
+
+    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->where('support_request_id', $second->getKey())->where('stage_position', 2)->exists())->toBeTrue();
+});

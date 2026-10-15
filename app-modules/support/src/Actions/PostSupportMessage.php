@@ -41,12 +41,24 @@ final class PostSupportMessage
         string $body,
         ?string $authorUserId,
     ): SupportRequestMessage {
-        $message = DB::transaction(fn (): SupportRequestMessage => SupportRequestMessage::query()->create([
-            'support_request_id' => $request->getKey(),
-            'author_user_id' => $authorUserId,
-            'visibility' => $visibility,
-            'body' => $body,
-        ]));
+        $message = DB::transaction(function () use ($request, $visibility, $body, $authorUserId): SupportRequestMessage {
+            $message = SupportRequestMessage::query()->create([
+                'support_request_id' => $request->getKey(),
+                'author_user_id' => $authorUserId,
+                'visibility' => $visibility,
+                'body' => $body,
+            ]);
+
+            // An orga message - any author who is not the reporter - is a
+            // reaction (D-ESC-05); the reporter's own entry is not.
+            if ($authorUserId !== null && $authorUserId !== $request->user_id) {
+                $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
+                $request->next_escalation_at = null;
+                $request->syncOriginalAttribute('next_escalation_at');
+            }
+
+            return $message;
+        });
 
         event(new SupportRequestMessagePosted(
             requestId: (string) $request->getKey(),

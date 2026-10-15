@@ -29,6 +29,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Support\Captcha\CaptchaVerifier;
 use Konventix\Support\Captcha\NullCaptchaVerifier;
+use Konventix\Support\Console\EscalateSupportRequestsCommand;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestMessagePosted;
@@ -568,11 +569,15 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([PurgeSupportRequestsCommand::class]);
+            $this->commands([PurgeSupportRequestsCommand::class, EscalateSupportRequestsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(PurgeSupportRequestsCommand::class)->dailyAt('03:20')->withoutOverlapping();
+            // The escalation tick (#464). withoutOverlapping: a slow minute
+            // must not let a second tick race the same rows; the Action's
+            // row lock and unique stage row are the second line.
+            $schedule->command(EscalateSupportRequestsCommand::class)->everyMinute()->withoutOverlapping();
         });
     }
 
