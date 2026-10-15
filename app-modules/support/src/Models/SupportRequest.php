@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Support\Models;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,6 +57,8 @@ use Konventix\Support\Enums\SupportRequestState;
  * @property string|null $subject_id
  * @property SupportContextData $context
  * @property string|null $assigned_to_user_id
+ * @property int $escalation_stage
+ * @property CarbonImmutable|null $next_escalation_at
  * @property CarbonImmutable|null $seen_at
  * @property CarbonImmutable|null $resolved_at
  * @property CarbonImmutable|null $closed_at
@@ -84,6 +87,8 @@ class SupportRequest extends Model
         'subject_id',
         'context',
         'assigned_to_user_id',
+        'escalation_stage',
+        'next_escalation_at',
         'seen_at',
         'resolved_at',
         'closed_at',
@@ -102,6 +107,8 @@ class SupportRequest extends Model
             'contact_consent' => 'boolean',
             'is_known_issue' => 'boolean',
             'context' => SupportContextData::class,
+            'escalation_stage' => 'integer',
+            'next_escalation_at' => 'datetime',
             'seen_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
@@ -162,6 +169,48 @@ class SupportRequest extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(SupportRequestMessage::class);
+    }
+
+    /**
+     * @return HasMany<SupportRequestEscalation, $this>
+     */
+    public function escalations(): HasMany
+    {
+        return $this->hasMany(SupportRequestEscalation::class);
+    }
+
+    /**
+     * D-ESC-05: has anybody on the orga side reacted? Seen, assigned, moved
+     * out of `received`, or an orga message. An orga message is one with an
+     * author who is not the reporter - a guest's own messages carry no
+     * author at all, an account's carry the account id.
+     *
+     * Reads the row it is called on: callers that must be sure re-read it
+     * under the row lock first (`EscalateSupportRequest`).
+     */
+    public function hasReaction(): bool
+    {
+        if ($this->seen_at !== null || $this->assigned_to_user_id !== null || $this->state !== SupportRequestState::Received) {
+            return true;
+        }
+
+        return $this->messages()
+            ->whereNotNull('author_user_id')
+            ->when($this->user_id !== null, fn (Builder $query) => $query->where('author_user_id', '<>', $this->user_id))
+            ->exists();
+    }
+
+    /**
+     * Requests whose next stage is due. State is deliberately not filtered:
+     * the Action clears the clock of one that gained a reaction, which is
+     * what makes a clock that a failed write left behind heal itself.
+     *
+     * @param  Builder<SupportRequest>  $query
+     * @return Builder<SupportRequest>
+     */
+    public function scopeEscalationDue(Builder $query, CarbonInterface $now): Builder
+    {
+        return $query->whereNotNull('next_escalation_at')->where('next_escalation_at', '<=', $now);
     }
 
     /**
