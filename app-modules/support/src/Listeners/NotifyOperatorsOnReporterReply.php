@@ -15,7 +15,7 @@ use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
-use Konventix\Support\Queries\TriageHolders;
+use Konventix\Support\Queries\SupportNoticeRecipients;
 use Throwable;
 
 /**
@@ -26,10 +26,9 @@ use Throwable;
  * them what they just typed) and has to reach the people who can act on
  * it, or the thread is a place where answers go to be unread. So it rides
  * the same road S1 built for a new report: the `support.requests` topic,
- * the `support.request-notice` template, and {@see TriageHolders} for who
- * counts as "the operators" — triage holders on the brand the report was
- * filed on, or the console's own `platform.access-admin` holders for a
- * report that has no brand (D-SUP-12). Reusing the template rather than
+ * the `support.request-notice` template, and {@see SupportNoticeRecipients} for
+ * who counts as the operators: the assignee, else everybody the escalation
+ * has notified so far (D-ESC-06). Reusing the template rather than
  * adding a fourth one keeps every operator notice the same three fields
  * and keeps the override editor's job unchanged.
  *
@@ -77,11 +76,11 @@ final class NotifyOperatorsOnReporterReply
             return;
         }
 
-        // Scoped bindings inside `handle()`: `TriageHolders` reads
+        // Scoped bindings inside `handle()`: `SupportNoticeRecipients` reads
         // `OperatorContext`, and a listener built by the boot-time
         // dispatcher would otherwise carry the first request's operator for
         // the worker's whole life (`.ai/rules/listeners.md`).
-        $recipients = app(TriageHolders::class)->forBrand($request->filed_on_brand_id);
+        $recipients = app(SupportNoticeRecipients::class)->for($request);
         $messageBrandId = $this->messagingBrandId($request->filed_on_brand_id, $this->consoleOperatorId());
 
         if ($recipients === [] || $messageBrandId === null) {

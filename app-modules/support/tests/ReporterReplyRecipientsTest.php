@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Konventix\Platform\Models\Brand;
+use Konventix\Support\Actions\PostReporterReply;
+use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Queries\SupportNoticeRecipients;
+
+beforeEach(function (): void {
+    $this->operator = supportOperator('admin.reply-recipients.test');
+    $this->brand = Brand::factory()->for($this->operator)->create();
+    $this->a = supportEscalationDesk($this->brand->id, 'Desk A');
+    $this->b = supportEscalationDesk($this->brand->id, 'Desk B');
+    $this->c = supportEscalationDesk($this->brand->id, 'Desk C');
+    $this->request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+});
+
+it('goes to the assignee alone when one is set', function (): void {
+    supportEscalationRow($this->request, 1, [$this->a->id]);
+    $this->request->forceFill(['assigned_to_user_id' => $this->b->id])->save();
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->b->id]);
+});
+
+it('goes to exactly the union of the stages notified so far', function (): void {
+    supportEscalationRow($this->request, 1, [$this->a->id]);
+    supportEscalationRow($this->request, 2, [$this->b->id], skipped: [(string) Str::ulid()]);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toEqualCanonicalizing([$this->a->id, $this->b->id]);
+});
+
+it('never reaches a stage that has not been reached', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id]);
+    supportEscalationStage($this->operator->getKey(), 2, [$this->b->id]);
+    supportEscalationStage($this->operator->getKey(), 3, [$this->c->id]);
+    supportEscalationRow($this->request, 1, [$this->a->id]);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
+});
+
+it('falls back to stage one for a request that predates escalation (no rows)', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id, (string) Str::ulid()]);
+    supportEscalationStage($this->operator->getKey(), 2, [$this->b->id]);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
+});
+
+it('is empty when stage one reached nobody and nothing else did', function (): void {
+    supportEscalationRow($this->request, 1, [], skipped: [(string) Str::ulid()]);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([]);
+});
+
+it('mails a reporter reply to the notified people only', function (): void {
+    supportEscalationRow($this->request, 1, [$this->a->id]);
+    $request = SupportRequest::factory()->byGuest('visitor@example.test')->filedOnBrand($this->brand->id)
+        ->inState(SupportRequestState::InProgress)->create(['contact_consent' => true]);
+    supportEscalationRow($request, 1, [$this->a->id]);
+    Queue::fake();
+
+    app(PostReporterReply::class)->handle($request, 'Still broken.', null);
+
+    expect(supportQueuedSends('support.request-notice')->pluck('message.recipientId')->unique()->values()->all())->toBe([$this->a->id]);
+});
