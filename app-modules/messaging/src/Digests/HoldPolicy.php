@@ -6,6 +6,7 @@ namespace Konventix\Messaging\Digests;
 
 use Carbon\CarbonImmutable;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Contracts\QuietHours;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
@@ -30,9 +31,9 @@ final class HoldPolicy
 {
     public const WINDOW_MINUTES = 30;
 
-    public const QUIET_START_HOUR = 22;
+    public const QUIET_START_HOUR = QuietHours::START_HOUR;
 
-    public const QUIET_END_HOUR = 8;
+    public const QUIET_END_HOUR = QuietHours::END_HOUR;
 
     /**
      * The instant this envelope may leave, or null to dispatch immediately.
