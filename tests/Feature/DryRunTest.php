@@ -891,6 +891,9 @@ function dryRunFeatureGatedRoutePrefixes(): array
         // Gallery is gateable the same way and seeded for the LAN only
         // (`DemoGallerySeeder`): the fair's gallery pages are the gate's 404.
         'gallery.' => 'module:gallery',
+        // FAQ is gateable too and no archetype switches it on until the demo
+        // seed (#461): the public help page is the gate's 404 until then.
+        'faq.' => 'module:faq',
     ];
 }
 
