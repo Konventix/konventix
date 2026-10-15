@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Storage;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
 
@@ -167,4 +168,46 @@ it('lists categories and entries with the list envelope and their references', f
         ->assertJsonPath('meta.count', 1)->assertJsonPath('data.0.reference', 'eventula:help-category:1');
     $this->getJson(apiUrl('brands/sxlan/faq/entries?category=eventula:help-category:1'), apiHeaders($secret))->assertOk()
         ->assertJsonPath('data.0.categoryReference', 'eventula:help-category:1')->assertJsonPath('data.0.slug', 'anreise');
+});
+
+it('leaves no file behind when the slug is refused, and a corrected retry stores each image once', function (): void {
+    [, $secret] = faqApiFixture();
+    $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertStatus(201);
+
+    $this->postJson(apiUrl('brands/sxlan/faq/entries'), faqEntryBody(['slug' => 'faq']), apiHeaders($secret))
+        ->assertStatus(422)->assertJsonValidationErrors(['slug']);
+    expect(Storage::disk('media')->allFiles())->toBe([])
+        ->and(DB::table('media_items')->count())->toBe(0);
+
+    $this->postJson(apiUrl('brands/sxlan/faq/entries'), faqEntryBody(), apiHeaders($secret))->assertStatus(201);
+    expect(Storage::disk('media')->allFiles())->toHaveCount(1)
+        ->and(DB::table('media_items')->count())->toBe(1);
+});
+
+it('refuses an image placeholder with a title, which the rewrite would not see', function (): void {
+    [, $secret] = faqApiFixture();
+    $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertStatus(201);
+
+    $this->postJson(apiUrl('brands/sxlan/faq/entries'), faqEntryBody(['answer' => '![x](image:plan.png "Titel")']), apiHeaders($secret))
+        ->assertStatus(422)->assertJsonValidationErrors(['answer']);
+    expect(DB::table('media_items')->count())->toBe(0);
+});
+
+it('refuses an oversized base64 payload before decoding it', function (): void {
+    [, $secret] = faqApiFixture();
+    $this->postJson(apiUrl('brands/sxlan/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertStatus(201);
+
+    $this->postJson(apiUrl('brands/sxlan/faq/entries'), faqEntryBody(['images' => [['name' => 'plan.png', 'contentBase64' => str_repeat('A', 14_000_000)]]]), apiHeaders($secret))
+        ->assertStatus(422)->assertJsonValidationErrors(['images.0.contentBase64']);
+});
+
+it('cannot write to a real brand of another operator', function (): void {
+    [, $secret] = faqApiFixture();
+    $foreign = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey(), 'slug' => 'fremd']);
+    Feature::for($foreign)->activate(app(ModuleGate::class)->featureName('faq'));
+
+    $this->postJson(apiUrl('brands/fremd/faq/categories'), faqCategoryBody(), apiHeaders($secret))->assertNotFound();
+    $this->getJson(apiUrl('brands/fremd/faq/entries'), apiHeaders($secret))->assertNotFound();
+
+    expect(FaqCategory::withoutBrandScope()->count())->toBe(0);
 });

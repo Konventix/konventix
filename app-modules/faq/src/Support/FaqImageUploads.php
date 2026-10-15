@@ -10,6 +10,10 @@ use Konventix\Faq\Data\FaqImageData;
 use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Storage\DiskResolver;
+use RuntimeException;
+use Throwable;
 
 /**
  * The token API's image half of a question upsert. `decode()` validates every
@@ -20,6 +24,11 @@ final class FaqImageUploads
 {
     private const int MAX_BYTES = 10 * 1024 * 1024;
 
+    /** Base64 inflates by 4/3; a bit of slack for padding and line breaks. */
+    private const int MAX_BASE64_CHARS = 13_981_100;
+
+    private const int MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+
     private const array MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
     /** The id a dry run reports for an image it did not store. */
@@ -29,7 +38,11 @@ final class FaqImageUploads
         private readonly ExternalReferences $references,
         private readonly StoreMediaUpload $uploads,
         private readonly MediaLibrary $library,
+        private readonly DiskResolver $disks,
     ) {}
+
+    /** @var list<MediaItem> stored by the running call, for {@see discard()} */
+    private array $stored = [];
 
     /**
      * @param  list<FaqImageData>  $images
@@ -42,6 +55,7 @@ final class FaqImageUploads
         $errors = [];
         $decoded = [];
         $seen = [];
+        $total = 0;
 
         foreach ($images as $i => $image) {
             if (isset($seen[$image->name])) {
@@ -51,6 +65,12 @@ final class FaqImageUploads
             }
 
             $seen[$image->name] = true;
+            if (strlen($image->contentBase64) > self::MAX_BASE64_CHARS) {
+                $errors["images.{$i}.contentBase64"] = __('The image is larger than 10 MiB.');
+
+                continue;
+            }
+
             $bytes = base64_decode($image->contentBase64, true);
 
             if ($bytes === false || $bytes === '') {
@@ -61,6 +81,14 @@ final class FaqImageUploads
 
             if (strlen($bytes) > self::MAX_BYTES) {
                 $errors["images.{$i}.contentBase64"] = __('The image is larger than 10 MiB.');
+
+                continue;
+            }
+
+            $total += strlen($bytes);
+
+            if ($total > self::MAX_TOTAL_BYTES) {
+                $errors["images.{$i}.contentBase64"] = __('The images of one question may not exceed 40 MiB together.');
 
                 continue;
             }
@@ -92,6 +120,7 @@ final class FaqImageUploads
     public function store(string $brandId, string $entryReference, array $decoded, bool $dryRun): array
     {
         $ids = [];
+        $this->stored = [];
 
         foreach ($decoded as $i => $image) {
             $reference = "{$entryReference}#{$image['name']}";
@@ -113,19 +142,45 @@ final class FaqImageUploads
                 continue;
             }
 
-            $path = (string) tempnam(sys_get_temp_dir(), 'faq');
+            $path = tempnam(sys_get_temp_dir(), 'faq');
+
+            if ($path === false) {
+                throw new RuntimeException('No temporary file for the image upload.');
+            }
 
             try {
-                file_put_contents($path, $image['bytes']);
+                if (file_put_contents($path, $image['bytes']) === false) {
+                    throw new RuntimeException('The image upload could not be written to a temporary file.');
+                }
+
                 $item = $this->uploads->handle($brandId, new UploadedFile($path, $image['name'], $image['mime'], null, true), $image['alt'], null);
             } finally {
                 @unlink($path);
             }
 
+            $this->stored[] = $item;
             $this->references->record('faq', 'faq.image', $reference, $brandId, (string) $item->getKey());
             $ids[$image['name']] = (string) $item->getKey();
         }
 
         return $ids;
+    }
+
+    /**
+     * Deletes the files this call's {@see store()} wrote, for a write that
+     * failed after them: the rows roll back with the transaction, the files
+     * would not. Never throws; an orphan left behind is the lesser evil.
+     */
+    public function discard(): void
+    {
+        foreach ($this->stored as $item) {
+            try {
+                $this->disks->filesystem($item->disk)->delete([$item->path, ...array_values($item->variants ?? [])]);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        $this->stored = [];
     }
 }

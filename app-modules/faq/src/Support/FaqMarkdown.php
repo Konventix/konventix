@@ -31,6 +31,9 @@ use League\CommonMark\Parser\MarkdownParser;
  */
 final class FaqMarkdown
 {
+    /** The importer's `![alt](image:<name>)` target; group 1 is the name. */
+    public const string IMAGE_PLACEHOLDER = '/\]\(image:([A-Za-z0-9._-]+)\)/';
+
     private const string MEDIA_URL = '/^media:([0-9A-HJKMNP-TV-Z]{26})$/i';
 
     private readonly MarkdownConverter $converter;
@@ -91,7 +94,7 @@ final class FaqMarkdown
     public static function replaceImagePlaceholders(string $markdown, array $mediaIdByName): string
     {
         return (string) preg_replace_callback(
-            '/\]\(image:([A-Za-z0-9._-]+)\)/',
+            self::IMAGE_PLACEHOLDER,
             static fn (array $m): string => isset($mediaIdByName[$m[1]]) ? "](media:{$mediaIdByName[$m[1]]})" : $m[0],
             $markdown,
         );

@@ -52,5 +52,6 @@
     "Image names must be unique within one question.": "Bildnamen müssen innerhalb einer Frage eindeutig sein.",
     "The image is not valid base64.": "Das Bild ist kein gültiges Base64.",
     "The image is larger than 10 MiB.": "Das Bild ist größer als 10 MiB.",
-    "The file must be a JPEG, PNG, GIF or WebP image.": "Die Datei muss ein JPEG-, PNG-, GIF- oder WebP-Bild sein."
+    "The file must be a JPEG, PNG, GIF or WebP image.": "Die Datei muss ein JPEG-, PNG-, GIF- oder WebP-Bild sein.",
+    "The images of one question may not exceed 40 MiB together.": "Die Bilder einer Frage dürfen zusammen höchstens 40 MiB groß sein."
 }

@@ -16,11 +16,13 @@ use Konventix\Faq\Models\FaqEntry;
 use Konventix\Faq\Support\FaqImageUploads;
 use Konventix\Faq\Support\FaqMarkdown;
 use Konventix\Faq\Support\FaqPageCache;
+use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Models\Brand;
+use Throwable;
 
 /**
  * The token API's create-or-update of a question by the importer's
@@ -37,6 +39,7 @@ final class UpsertFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunS
         private readonly CreateFaqEntry $create,
         private readonly UpdateFaqEntry $update,
         private readonly FaqImageUploads $uploads,
+        private readonly FaqSlugs $slugs,
     ) {}
 
     public static function capability(): BackedEnum
@@ -67,24 +70,38 @@ final class UpsertFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunS
 
         return DB::transaction(function () use ($brandId, $data, $category, $decoded, $dryRun): array {
             $existing = FaqEntry::withoutBrandScope()->forBrand($brandId)->where('reference', $data->reference)->lockForUpdate()->first();
-            $mediaIds = $this->uploads->store($brandId, $data->reference, $decoded, $dryRun);
+            // Every refusal that does not need a file comes first: a slug 422 is routine
+            // and must not leave images behind.
+            $this->slugs->lock($brandId);
 
-            $input = new FaqEntryInput(
-                $data->question,
-                $data->slug,
-                FaqMarkdown::replaceImagePlaceholders($data->answer, $mediaIds),
-                $data->visibility,
-                $data->published,
-                $category->getKey(),
-            );
+            if ($data->slug !== null && $data->slug !== '' && $this->slugs->isTaken($brandId, $data->slug, exceptEntryId: $existing === null ? null : (string) $existing->getKey())) {
+                throw ValidationException::withMessages(['slug' => __('This address is already used by another category or question of this brand.')]);
+            }
 
-            $entry = $existing === null
-                ? $this->create->handle($category, $input, $data->reference)
-                : $this->update->handle($existing, $input);
+            try {
+                $mediaIds = $this->uploads->store($brandId, $data->reference, $decoded, $dryRun);
 
-            // The importer fixes the order; the console Actions append, so write it explicitly.
-            $entry->forceFill(['position' => $data->position])->save();
-            FaqPageCache::invalidate($brandId);
+                $input = new FaqEntryInput(
+                    $data->question,
+                    $data->slug,
+                    FaqMarkdown::replaceImagePlaceholders($data->answer, $mediaIds),
+                    $data->visibility,
+                    $data->published,
+                    $category->getKey(),
+                );
+
+                $entry = $existing === null
+                    ? $this->create->handle($category, $input, $data->reference)
+                    : $this->update->handle($existing, $input);
+
+                // The importer fixes the order; the console Actions append, so write it explicitly.
+                $entry->forceFill(['position' => $data->position])->save();
+                FaqPageCache::invalidate($brandId);
+            } catch (Throwable $e) {
+                $this->uploads->discard();
+
+                throw $e;
+            }
 
             return ['entry' => $entry->refresh(), 'created' => $existing === null, 'images' => $mediaIds];
         });
@@ -96,10 +113,12 @@ final class UpsertFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunS
      */
     private function assertPlaceholdersCovered(FaqEntryUpsertData $data): void
     {
-        preg_match_all('/\]\(image:([^)\s]*)\)/', $data->answer, $matches);
+        // Every `](image:` must be a plain `image:<name>)` (no title) naming an uploaded image.
+        $opened = preg_match_all('/\]\(image:/', $data->answer);
+        preg_match_all(FaqMarkdown::IMAGE_PLACEHOLDER, $data->answer, $matches);
         $names = array_map(static fn ($image): string => $image->name, $data->images);
 
-        if (array_diff($matches[1], $names) !== []) {
+        if ($opened !== count($matches[1]) || array_diff($matches[1], $names) !== []) {
             throw ValidationException::withMessages(['answer' => __('The answer names an image that is not in images.')]);
         }
     }
