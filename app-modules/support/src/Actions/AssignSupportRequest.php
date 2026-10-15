@@ -40,8 +40,13 @@ final class AssignSupportRequest
         DB::transaction(function () use ($request, $assigneeUserId): void {
             $request->assigned_to_user_id = $assigneeUserId;
             // An assignment is a reaction (D-ESC-05).
-            $request->next_escalation_at = null;
             $request->save();
+
+            // A targeted update: a stale model that believes the clock is
+            // already clear would skip it in save().
+            $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
+            $request->next_escalation_at = null;
+            $request->syncOriginalAttribute('next_escalation_at');
         });
 
         return $request;

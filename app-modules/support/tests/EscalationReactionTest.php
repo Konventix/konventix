@@ -61,3 +61,23 @@ it('does not restart escalation when a resolved request is reopened (D-ESC-10)',
 
     expect($request->refresh()->next_escalation_at)->toBeNull();
 });
+
+it('clears the clock even through a stale model that still shows it as cleared', function (): void {
+    $request = supportEscalationPending();
+    $stale = SupportRequest::query()->findOrFail($request->getKey());
+    $stale->next_escalation_at = null;
+    $stale->syncOriginalAttribute('next_escalation_at');
+
+    app(TransitionSupportRequest::class)->handle($stale, SupportRequestState::Seen);
+
+    expect($request->refresh()->next_escalation_at)->toBeNull();
+
+    $other = supportEscalationPending();
+    $staleOther = SupportRequest::query()->findOrFail($other->getKey());
+    $staleOther->next_escalation_at = null;
+    $staleOther->syncOriginalAttribute('next_escalation_at');
+
+    app(AssignSupportRequest::class)->handle($staleOther, (string) Str::ulid());
+
+    expect($other->refresh()->next_escalation_at)->toBeNull();
+});

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -10,11 +11,13 @@ use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Support\Actions\EscalateSupportRequest;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestEscalation;
@@ -373,4 +376,51 @@ it('warns rather than failing the report when no stage resolves a recipient', fu
 
     expect(SupportRequest::query()->count())->toBe(1);
     Log::shouldHaveReceived('warning')->withArgs(fn (string $m): bool => str_contains($m, 'reached nobody'))->once();
+});
+
+it('rolls the stage back when the notice payload cannot be built, so the next tick retries', function (): void {
+    $first = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$first->id]);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $broken = new stdClass;
+    $broken->on = true;
+    app()->instance(OperatorSettings::class, new class($broken) extends OperatorSettings
+    {
+        public function __construct(private readonly stdClass $broken) {}
+
+        public function adminBaseUrlForBrand(string $brandId): ?string
+        {
+            if ($this->broken->on) {
+                throw new RuntimeException('no console url');
+            }
+
+            return parent::adminBaseUrlForBrand($brandId);
+        }
+    });
+
+    expect(fn () => app(EscalateSupportRequest::class)->handle($request, 1))->toThrow(RuntimeException::class);
+    expect(SupportRequestEscalation::query()->count())->toBe(0)
+        ->and(supportQueuedSends('support.request-notice'))->toHaveCount(0);
+
+    $broken->on = false;
+    $row = app(EscalateSupportRequest::class)->handle($request->refresh(), 1);
+
+    expect($row)->not->toBeNull()
+        ->and(supportEscalationRecipients())->toBe([$first->id]);
+});
+
+it('still sends the mails and logs when the audit event listener throws', function (): void {
+    $first = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$first->id]);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    Event::listen(SupportRequestEscalated::class, function (): void {
+        throw new RuntimeException('audit down');
+    });
+    Log::spy();
+
+    $row = app(EscalateSupportRequest::class)->handle($request, 1);
+
+    expect($row)->not->toBeNull()
+        ->and(supportEscalationRecipients())->toBe([$first->id]);
+    Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => ($context['request_id'] ?? null) === (string) $request->getKey() && ($context['stage'] ?? null) === 1)->once();
 });

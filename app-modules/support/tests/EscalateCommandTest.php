@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Enums\SupportRequestState;
-use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestEscalation;
@@ -87,13 +86,30 @@ it('survives a failing request and goes on with the next', function (): void {
     $second = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['escalation_stage' => 1, 'next_escalation_at' => now()->addMinutes(5)]);
     $this->travelTo(now()->addMinutes(31));
 
-    // The first request in due order blows up after its stage was sent.
-    Event::listen(SupportRequestEscalated::class, function (SupportRequestEscalated $event): void {
-        if ($event->requestId === (string) $this->request->getKey()) {
-            throw new RuntimeException('boom');
+    // The first request in due order cannot build its notice and rolls back.
+    app()->instance(OperatorSettings::class, new class extends OperatorSettings
+    {
+        private bool $failed = false;
+
+        public function adminBaseUrlForBrand(string $brandId): ?string
+        {
+            if (! $this->failed) {
+                $this->failed = true;
+
+                throw new RuntimeException('boom');
+            }
+
+            return parent::adminBaseUrlForBrand($brandId);
         }
     });
 
+    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->where('support_request_id', $second->getKey())->where('stage_position', 2)->exists())->toBeFalse()
+        ->and(SupportRequestEscalation::query()->where('support_request_id', $this->request->getKey())->where('stage_position', 2)->exists())->toBeTrue();
+
+    // The failed one was rolled back, so the next minute retries it.
+    $this->travelTo(now()->addMinute());
     $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
 
     expect(SupportRequestEscalation::query()->where('support_request_id', $second->getKey())->where('stage_position', 2)->exists())->toBeTrue();

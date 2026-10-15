@@ -67,9 +67,13 @@ final class TransitionSupportRequest
             // transaction so a request seen at 09:59 cannot escalate at
             // 10:00 even if the tick ran late; a reopen leaves it null
             // (D-ESC-10: escalation is never restarted).
-            $request->next_escalation_at = null;
-
             $request->save();
+
+            // A targeted update: a stale model that believes the clock is
+            // already clear would skip it in save().
+            $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
+            $request->next_escalation_at = null;
+            $request->syncOriginalAttribute('next_escalation_at');
         });
 
         event(new SupportRequestStateChanged(

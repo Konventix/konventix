@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Support\Data\SupportNoticeData;
 use Konventix\Support\Escalation\EscalationClock;
 use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
@@ -39,9 +40,12 @@ use Throwable;
  * stage with no recipient left is recorded, warned about and still counts:
  * the chain goes on, because a stale member must not silence it.
  *
- * Sends are best-effort and independent after the commit - one hard-bounced
- * address costs nobody else their notice, and no failure here ever fails the
- * report that caused it. Scoped bindings are resolved at call time
+ * The notice payload is built inside the transaction, so a failure before
+ * the commit rolls the stage back and the next tick retries it. After the
+ * commit the audit event goes first, then the sends; each is guarded on its
+ * own and a failure is logged and not retried - one hard-bounced address
+ * costs nobody else their notice, and no failure here ever fails the report
+ * that caused it. Scoped bindings are resolved at call time
  * (`.ai/rules/listeners.md`), not in the constructor.
  */
 final class EscalateSupportRequest
@@ -68,7 +72,7 @@ final class EscalateSupportRequest
             return null;
         }
 
-        [$escalation, $locked, $messageBrandId, $holders] = $outcome;
+        [$escalation, $locked, $messageBrandId, $holders, $payload] = $outcome;
 
         if ($escalation->notified_user_ids === []) {
             Log::warning('A support request reached nobody: no holder or no brand to send on.', [
@@ -79,7 +83,24 @@ final class EscalateSupportRequest
             ]);
         }
 
-        $payload = $this->notices->opened($locked);
+        // Audit first, in its own guard: the stage is committed, so a
+        // failing listener must neither cost the recipients their mail nor
+        // surface as a failure of the tick.
+        try {
+            event(new SupportRequestEscalated(
+                requestId: (string) $locked->getKey(),
+                brandId: $locked->filed_on_brand_id,
+                stagePosition: $position,
+                notifiedUserIds: $escalation->notified_user_ids,
+                skippedUserIds: $escalation->skipped_user_ids,
+            ));
+        } catch (Throwable $exception) {
+            Log::error('The audit event of a support escalation failed after the stage was committed.', [
+                'request_id' => (string) $locked->getKey(),
+                'stage' => $position,
+                'reason' => $exception->getMessage(),
+            ]);
+        }
 
         foreach ($escalation->notified_user_ids as $userId) {
             try {
@@ -103,19 +124,11 @@ final class EscalateSupportRequest
             }
         }
 
-        event(new SupportRequestEscalated(
-            requestId: (string) $locked->getKey(),
-            brandId: $locked->filed_on_brand_id,
-            stagePosition: $position,
-            notifiedUserIds: $escalation->notified_user_ids,
-            skippedUserIds: $escalation->skipped_user_ids,
-        ));
-
         return $escalation;
     }
 
     /**
-     * @return array{0: SupportRequestEscalation, 1: SupportRequest, 2: string, 3: int}|null
+     * @return array{0: SupportRequestEscalation, 1: SupportRequest, 2: string, 3: int, 4: SupportNoticeData}|null
      */
     private function reach(SupportRequest $request, int $position): ?array
     {
@@ -164,6 +177,10 @@ final class EscalateSupportRequest
         $notified = array_values(array_intersect($candidates, $viewers));
         $skipped = array_values(array_diff($candidates, $viewers));
 
+        // Built before anything is written: a payload that cannot be built
+        // rolls the whole stage back, so the next tick retries it.
+        $payload = $this->notices->opened($locked);
+
         $escalation = SupportRequestEscalation::query()->create([
             'support_request_id' => $locked->getKey(),
             'stage_position' => $position,
@@ -184,7 +201,7 @@ final class EscalateSupportRequest
             ),
         ])->save();
 
-        return [$escalation, $locked, $messageBrandId, count($stage->userIds)];
+        return [$escalation, $locked, $messageBrandId, count($stage->userIds), $payload];
     }
 
     /**
@@ -218,7 +235,9 @@ final class EscalateSupportRequest
     private function clearClock(SupportRequest $request): void
     {
         if ($request->next_escalation_at !== null) {
-            $request->forceFill(['next_escalation_at' => null])->save();
+            $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
+            $request->next_escalation_at = null;
+            $request->syncOriginalAttribute('next_escalation_at');
         }
     }
 }
