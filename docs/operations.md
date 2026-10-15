@@ -1301,6 +1301,40 @@ In the cluster: `kubectl --context rancher -n konventix exec <web pod> -- php ar
 
 Sponsoring keeps its own copy of every competition (`sponsoring_competition_summaries`, ADR-0004), filled from Competition's events; competitions created before the deploy emitted none, so until this has run their **Sponsors** button is missing and Competition › Sponsors answers 404. The run is idempotent and also refreshes Agenda's programme read model (it is the same backfill as in *Tournaments in the programme*).
 
+## FAQ (0.25.0)
+
+The brand's help page (`app-modules/faq`, design
+`docs/superpowers/specs/2026-10-15-faq-module-design.md`): categories and
+questions with Markdown answers at `/help`, a search, and a hint on the
+support form. The module is gateable: a brand with `faq` off answers 404 on
+`/help`, `/faq` and the console pages, and its support form shows no hint.
+
+**Turning it on.**
+
+1. `Brand > Modules`: enable **FAQ** for the brand.
+2. Assign the role **FAQ-Redaktion** to the people who keep the texts. It can
+   create, edit, order, publish and delete categories and questions
+   (`faq.manage-entries`), but it can only upload images in the editor with
+   `platform.manage-media` as well; without it the image button is disabled
+   with an explanation. Brand Admins have both permissions.
+3. Add the footer link **Hilfe** to `/help` in the brand's footer links.
+   Nothing adds it automatically, and the module has no topbar entry.
+
+**After the Eventula migration** the old links keep working: `/help` is the
+same URL, `/faq` and `/help/faq` redirect (301) to `/help` and `/help#faq`,
+and `/help#<nice_name>` anchors of single questions work because the importer
+kept each `nice_name` as the slug.
+
+**Caching.** `/help` is served from the guest page cache. Every write (console,
+import) bumps the scope `faq`, so a published edit is on the page for guests at
+once. A search (`/help?q=`) and every request with a session cookie bypass the
+cache, so members-only questions are never stored for guests. A CDN in front of
+the site is not part of this; purge it separately if one is used.
+
+**What it does not need.** No backfill after the deploy and no queue job. The
+migration of the Eventula help texts is step 12 of
+`docs/runbook-eventula-migration.md`.
+
 ## News and announcements
 
 **Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays *Scheduled* past its moment means the scheduler is not running, or that a run was killed mid-way and its overlap mutex is still held: the mutex expires on its own after ten minutes (`withoutOverlapping(10)`), so wait that long or run `content:publish-scheduled` by hand.

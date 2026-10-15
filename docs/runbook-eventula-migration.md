@@ -849,11 +849,12 @@ cd konventix-poc/contrib/eventula-migration
     --setup-plan sx31=<Plan-ULID> <dump>.sql               # dann echt
 ```
 
-Optionen: `--from N` / `--to M` (Schritte 1 bis 11), `--work DIR` (für jede
+Optionen: `--from N` / `--to M` (Schritte 1 bis 11; Schritt 12 nur mit `--step help`), `--work DIR` (für jede
 Wiederholung dasselbe), `--texts-dir`, `--texts-reviewed`, `--convert-texts`,
 `--texts-version`, `--texts-effective-at`, `--policy-scope brand|operator`,
 `--consent-gate-fixed`, `--setup-file`, `--setup-events`, `--setup-plan`,
-`--skip-setup`, `--keep-mysql`, `--expect`. `--help` nennt sie alle.
+`--skip-setup`, `--keep-mysql`, `--expect`, `--extract-help`,
+`--convert-help`, `--help-dir`, `--help-reviewed`, `--step help`. `--help` nennt sie alle.
 
 **Sollwerte je Dump.** Die eingebauten Sollwerte gelten für
 `2026-09-22-001.sql`. Ein neuerer Dump bringt seine Werte als Datei mit
@@ -886,6 +887,7 @@ Ursache beheben und mit `--from <Schritt>` auf demselben `--work` weitermachen.
 | 9 | Read-Models: `registration:announce-ownership`, `…-standing`, `admission:announce-ownership`, `event:replay-details`; danach von Hand `commerce:backfill-order-events` (3.5) | die Zahl in der Ausgabe ist mindestens 486 / 486 / 426 / 6 |
 | 10 | Pflichttexte veröffentlichen und ihre Zustimmungen schreiben | siehe unten |
 | 11 | Go-live-Liste ausdrucken, Wegwerf-MySQL entfernen | — |
+| 12 | Hilfe: Kategorien und Fragen (`--extract-help`, `--convert-help`, `--step help --help-reviewed`) | `2 Kategorien, 25 Einträge, 5 Bilder`; am Ende `2 categories, 25 entries, 5 images; failures: 0` von `verify-help.py` |
 
 Die Go-live-Liste (Event öffentlich, Ticketarten `instant`/`public`,
 Sitzplan veröffentlichen, Willkommensmail) bleibt Handarbeit — Abschnitt 2.5
@@ -986,6 +988,78 @@ veröffentlicht mit `effectiveAt` = Ende des Konten-Imports: die Texte ohne
 Zustimmung in Schritt 7, die Pflichttexte in Schritt 10. Die Richtlinien
 gehören der Brand (`--policy-scope brand`); Texte des Betreibers brauchen
 einen Token auf Betreiberebene.
+
+### Hilfe (Schritt 12)
+
+Die Hilfeseiten (2 Kategorien, 25 Einträge, 5 davon mit eingebetteten Bildern)
+kommen ins FAQ-Modul. Entwurf: `docs/superpowers/specs/2026-10-15-faq-module-design.md`.
+
+**Vorbedingung.** Das Modul **FAQ** ist für die Brand an (`Brand > Modules`),
+und der Token darf das FAQ pflegen (`faq.manage-entries`). **Zuerst Staging,
+dann Produktion.** Die Wegwerf-MySQL läuft nur bis Schritt 11: **extrahiere die
+Hilfe vorher** (sie bleibt danach im `$WORK`), den Rest kannst du danach tun.
+Für `--convert-help` muss `pandoc` im `PATH` des Betreiber-Rechners stehen.
+
+```bash
+./run-migration.sh --work "$WORK" --extract-help
+./run-migration.sh --work "$WORK" --convert-help          # schreibt <id>.md daneben, nennt Auffälligkeiten
+# jede .md lesen, korrigieren; die Platzhalter ![…](image:NAME) NICHT verändern
+./run-migration.sh --work "$WORK" --dry-run --step help
+./run-migration.sh --work "$WORK" --step help --help-reviewed
+```
+
+1. **Extrahieren.** Prüfzeile `2 Kategorien, 25 Einträge, 5 Bilder`; bei
+   Abweichung Stopp. Die Slugs sind Eventulas `nice_name`; ein Name, der nicht
+   `^[a-z0-9]+(-[a-z0-9]+)*$` entspricht oder doppelt vorkommt, hält den Auszug
+   an. Der Importer lässt den Server nie einen Slug erfinden: ein Slug, den eine
+   andere Zeile hält, wird mit 422 abgelehnt, damit `/help#<nice_name>` hält.
+   Die Bilder liegen als Dateien unter `help/images/<id>/`, die Texte als
+   `<id>.html`.
+2. **Wandeln.** `--convert-help` schreibt je Eintrag eine `.md` (pandoc,
+   `gfm-raw_html`) und nennt Auffälligkeiten (z. B. `table lost`).
+3. **Von Hand lesen.** Jede `.md` ganz lesen. Besonders: Anleitungen mit
+   Bildern (Reihenfolge und Beschriftung, die Platzhalter
+   `![…](image:NAME)` bleiben unverändert, jeder Name muss zu einer Datei in
+   `images/` passen, sonst hält der Wrapper), Tabellen (gehen bei pandoc
+   gern verloren oder werden Fließtext), eingebettete Videos und iframes (fallen
+   weg; als Link nachtragen), Listen und Überschriften. Zeigt der Wrapper
+   keine Auffälligkeit, heißt das nur, dass pandoc nichts bemerkt hat.
+4. **Trockenlauf.** `--dry-run --step help` beweist: die Nutzlast ist gültig,
+   die Bilder sind lesbar (JPEG/PNG/GIF/WebP, höchstens 10 MiB), und die
+   Anfragegröße wird von Ingress und PHP angenommen (der größte Eintrag
+   hat rund 3,4 MB Nutzlast; der Ingress erlaubt 12m, PHP 32M — der Trockenlauf
+   auf dem Ziel ist der Beweis, bevor der echte Lauf kommt). **Die Einträge
+   werden im Trockenlauf übersprungen**, solange ihre Kategorien nicht
+   existieren (`skipped … their categories do not exist yet`); sie bestehen erst
+   im echten Lauf. Läuft Schritt 12 auf einem Ziel, das die Kategorien schon
+   hat, laufen die Einträge trocken mit.
+5. **Echter Lauf.** `--step help --help-reviewed` (ohne das Flag verweigert der
+   Wrapper). Er legt zuerst die Kategorien, dann die Einträge an, idempotent auf
+   `eventula:help-category:<id>` und `eventula:help-entry:<id>`; ein Eintrag ist
+   veröffentlicht, wenn es seine Kategorie in Eventula war. Eine Wiederholung
+   legt weder Einträge noch Bilder doppelt an.
+6. **Verifizieren.** Der Wrapper prüft die Zahlen (`faq categories` 2,
+   `faq entries` 25) und `verify-help.py` Eintrag für Eintrag: Referenz, Slug
+   (= `nice_name`), veröffentlicht-Flag, Kategorie, `media:` in der Antwort,
+   wo die Quelle Bilder hatte. Das Ende lautet
+   `2 categories, 25 entries, 5 images; failures: 0`; jede `FAIL`-Zeile ist ein
+   Stopp.
+
+**Danach von Hand, im Browser:**
+
+- `/help` zeigt beide Kategorien und 25 Fragen; die fünf Anleitungen zeigen
+  ihre Bilder.
+- Die alten Links: `/help` (gleiche URL), `/help/faq` leitet auf `/help#faq`
+  weiter (der Link aus der SX31-Beschreibung), `/faq` auf `/help`, und
+  `/help#<nice_name>` öffnet die Frage.
+- Der Fußzeilen-Link **Hilfe** auf `/help` steht in den Fußzeilen-Links der
+  Brand (`docs/operations.md`, „FAQ (0.25.0)“); der Import setzt ihn nicht.
+
+Die Reihenfolge im Ganzen: Extrahieren (vor Schritt 11) → Wandeln → Lesen →
+Staging trocken → Staging echt → prüfen → Produktion trocken → Produktion
+echt (`--help-reviewed`, mit denselben, schon gelesenen `.md`) → prüfen →
+Fußzeilen-Link. Ein Fehler in einem Text wird im Quell-`.md` korrigiert und der
+Schritt wiederholt: dieselbe Referenz aktualisiert den Eintrag.
 
 ### Zustimmungen und die Reihenfolge (Schritte 7 und 10, #380)
 
