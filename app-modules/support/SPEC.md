@@ -239,7 +239,7 @@ also a registrant.
 | Template | To | Notes |
 |---|---|---|
 | `support.request-received` | the reporter | Sent regardless of `contact_consent`: it is the receipt, and for a guest the signed 30-day link in it is the only key to the request. An account's receipt rides `support.request-updates`; a guest's rides no topic, because there is no account to hold a preference. |
-| `support.request-notice` | operators | `urgent`, with an absolute console link. Recipients are the `support.triage-requests` holders on the brand — or, for a console-filed report that has no brand, the `platform.access-admin` holders of the operator (D-SUP-12). The same template carries a **reporter's reply**: one operator notice, three fields, nothing for an override editor to learn twice. |
+| `support.request-notice` | operators | `urgent`, with an absolute console link. Recipients of a new report are the escalation stages in order (#464): stage 1 at once, each later stage after its delay (night pause optional), and with no stages configured the fallback (operator admins at once, the filing brand's `support.triage-requests` holders after four hours; a console-filed report that has no brand reaches the `platform.access-admin` holders of the operator only, D-SUP-12). The same template carries a **reporter's reply**, which goes to the assignee, or without one to the people the reached stages notified, each only while they can still see the request: one operator notice, three fields, nothing for an override editor to learn twice. |
 | `support.request-state-changed` | the reporter | On a move to `in_progress`, `resolved` or `wont_fix` — never on `seen`, which the first console open sets seconds after the receipt. **Only with `contact_consent`.** |
 | `support.request-replied` | the reporter | On an **external** message written by somebody other than the reporter. Quotes the first 200 characters and links to the thread. **Only with `contact_consent`.** |
 | `support.request-link` | a guest reporter | A fresh 30-day signed link, on self-service re-issue. Sent to the stored address only. |
@@ -264,9 +264,15 @@ again.
 A thread has two directions and one event. `SupportRequestMessagePosted`
 feeds two listeners that split on who wrote the entry: an operator's
 external reply is news to the reporter, a reporter's own reply is news to
-the triage holders (through `Queries\TriageHolders`, the same rule the
-opened notice applies), and neither is news to the person who just typed it.
+the assignee, or without one the people the reached escalation stages have
+notified (`Queries\SupportNoticeRecipients`, filtered through
+`Queries\RequestViewers` so nobody who lost access hears of it; a request
+that predates escalation falls back to stage 1's members), and neither is news to the person who just typed it.
 An internal note reaches nobody outside the console.
+
+The "Benachrichtigt" card on a request resolves names with operator reach, so
+a brand-only support reader sees the names of the notified operator staff.
+That is intended on a single-operator install (ADR-0001).
 
 Every send is best-effort: a notification that cannot be delivered is a
 `Log::warning`, never a failed report.

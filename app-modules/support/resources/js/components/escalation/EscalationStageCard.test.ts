@@ -2,10 +2,9 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock(
-    '../../../../../platform/resources/js/components/admin/UserSearchCombobox.vue',
-    () => ({ default: { template: '<div />' } }),
-);
+vi.mock('@/components/admin/UserSearchCombobox.vue', () => ({
+    default: { template: '<div />' },
+}));
 
 import EscalationStageCard from './EscalationStageCard.vue';
 

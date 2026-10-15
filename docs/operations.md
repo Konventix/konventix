@@ -1808,8 +1808,10 @@ after 30 minutes, all brand admins after 240 minutes), then file one test
 report from a brand host and one from the console and check the mails and the
 "Benachrichtigt" card on the request. Requests open at deploy time do not
 escalate, and a request filed before stages were configured is not picked up
-later. A silent tick is caught by `KonventixScheduleStale`; the panel
-"Escalations per hour by stage" shows how far reports climb.
+later. `KonventixScheduleStale` only fires when the whole scheduler is
+down; a `support:escalate` that runs but fails or reaches nobody raises no
+alert, so watch the panel "Escalations per hour by stage" (a flat line while
+reports arrive is the sign) and the scheduler log.
 
 Single-operator assumption: a console filing has no brand, so ticks and jobs
 resolve its operator through the oldest-brand fallback. That is right for one
@@ -1824,8 +1826,9 @@ answers 404 for anything the signed-in account did not file. A guest follows
 theirs through a **signed link valid 30 days**, mailed in the receipt. Both
 see the report, the technical context and the **external** thread only; an
 internal note never leaves the console, and a reporter's reply arrives as an
-external message that notifies the brand's triage holders exactly like a new
-report does.
+external message that notifies the request's assignee, or without one the
+people the reached escalation stages have notified (only those who can still
+see the request).
 
 Mails after the receipt are gated on `contact_consent` — the "you may
 contact me" checkbox. Without it, state changes and replies are readable on

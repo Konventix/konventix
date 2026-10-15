@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Support\Actions\PostReporterReply;
 use Konventix\Support\Enums\SupportRequestState;
@@ -65,4 +66,19 @@ it('mails a reporter reply to the notified people only', function (): void {
     app(PostReporterReply::class)->handle($request, 'Still broken.', null);
 
     expect(supportQueuedSends('support.request-notice')->pluck('message.recipientId')->unique()->values()->all())->toBe([$this->a->id]);
+});
+
+it('falls back to the notified people when the assignee can no longer see the request', function (): void {
+    supportEscalationRow($this->request, 1, [$this->a->id]);
+    $outsider = User::factory()->create();
+    $this->request->forceFill(['assigned_to_user_id' => $outsider->id])->save();
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
+});
+
+it('leaves out a notified person who lost access to the brand', function (): void {
+    $lost = User::factory()->create();
+    supportEscalationRow($this->request, 1, [$this->a->id, $lost->id]);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
 });

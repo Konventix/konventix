@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Models\User;
@@ -50,4 +51,28 @@ it('previews a merge without moving anything', function (): void {
     ])
         ->and($request->refresh()->user_id)->toBe((string) $closed->getKey())
         ->and($reply->refresh()->author_user_id)->toBe((string) $closed->getKey());
+});
+
+it('moves escalation stage membership and the reached-stage id lists', function (): void {
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $other = (string) Str::ulid();
+    $operator = (string) Str::ulid();
+    $one = supportEscalationStage($operator, 1, [$closed, $other]);
+    $two = supportEscalationStage($operator, 2, [$closed, $survivor]);
+    $request = SupportRequest::factory()->create();
+    $reached = supportEscalationRow($request, 1, [$closed, $other], skipped: [$closed]);
+    $both = supportEscalationRow($request, 2, [$closed, $survivor]);
+
+    identityMergeDispatch($survivor, $closed);
+
+    $members = fn ($stage): array => DB::table('support_escalation_stage_members')->where('stage_id', $stage->getKey())->pluck('user_id')->all();
+
+    expect($members($one))->toEqualCanonicalizing([$survivor, $other])
+        ->and($members($two))->toBe([$survivor])
+        ->and($reached->refresh()->notified_user_ids)->toEqualCanonicalizing([$survivor, $other])
+        ->and($reached->skipped_user_ids)->toBe([$survivor])
+        ->and($both->refresh()->notified_user_ids)->toBe([$survivor]);
+
+    expect(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
 });

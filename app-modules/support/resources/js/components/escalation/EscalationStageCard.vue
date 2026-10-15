@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp, Trash2, X } from '@lucide/vue';
 import { computed } from 'vue';
+import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +9,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { members as membersRoute } from '@/routes/admin/support/escalation';
-import UserSearchCombobox from '../../../../../platform/resources/js/components/admin/UserSearchCombobox.vue';
 import type { StageDraft } from './escalationStages';
 
 /**

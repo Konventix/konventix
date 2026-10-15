@@ -590,9 +590,10 @@ class SupportServiceProvider extends ModuleServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(PurgeSupportRequestsCommand::class)->dailyAt('03:20')->withoutOverlapping();
             // The escalation tick (#464). withoutOverlapping: a slow minute
-            // must not let a second tick race the same rows; the Action's
+            // must not let a second tick race the same rows (10 minutes, so a
+            // crashed tick cannot hold the lock for the default day); the Action's
             // row lock and unique stage row are the second line.
-            $schedule->command(EscalateSupportRequestsCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(EscalateSupportRequestsCommand::class)->everyMinute()->withoutOverlapping(10);
         });
     }
 
