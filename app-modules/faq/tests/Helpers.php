@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use Konventix\Faq\Enums\Permission as FaqPermission;
+use Konventix\Faq\Models\FaqCategory;
+use Konventix\Faq\Models\FaqEntry;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -53,4 +57,21 @@ function faqConsoleOperator(Brand $brand, ?array $permissions = null, string $ho
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+function faqSystem(): ActionDispatcher
+{
+    return app(ActionDispatcher::class)->as(Actor::system('faq:test'));
+}
+
+/** @param array<string, mixed> $attributes */
+function faqCategory(array $attributes = []): FaqCategory
+{
+    return FaqCategory::factory()->create($attributes);
+}
+
+/** @param array<string, mixed> $attributes */
+function faqEntry(FaqCategory $category, array $attributes = []): FaqEntry
+{
+    return FaqEntry::factory()->create(['category_id' => $category->getKey(), ...$attributes]);
 }
