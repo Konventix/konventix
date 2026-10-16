@@ -9,11 +9,13 @@ use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Models\Admission;
 
 beforeEach(function (): void {
+    // Travel first: a key rotated at the real clock is not active yet at a
+    // pinned instant that lies before it.
+    $this->travelTo(CarbonImmutable::parse('2026-10-16 12:30:00', 'UTC'));
     $this->brand = $this->withBrand();
     app(RotateEntranceSigningKey::class)->handle($this->brand->id);
     $this->lane = entranceTestLane();
     $this->headers = entranceTestHeaders($this->lane['token']);
-    $this->travelTo(CarbonImmutable::parse('2026-10-16 12:30:00', 'UTC'));
 });
 
 it('rejects a request with no bearer token', function (): void {
