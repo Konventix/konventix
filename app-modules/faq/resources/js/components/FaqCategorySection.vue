@@ -48,6 +48,7 @@ const emit = defineEmits<{ copy: [slug: string] }>();
                 >
             </summary>
             <div class="flex flex-col gap-3 border-t border-border px-4 py-3">
+                <!-- Rendered server-side by FaqMarkdown, which strips raw HTML. -->
                 <!-- eslint-disable-next-line vue/no-v-html -->
                 <div class="faq-answer text-text" v-html="entry.answerHtml" />
                 <Button

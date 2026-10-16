@@ -112,6 +112,8 @@ final class FaqEntryAdminController
 
         $dispatcher->dispatch(UpdateFaqEntry::class, $model, FaqEntryInput::ofEntry($model, published: $published));
 
+        Inertia::flash('toast', ['type' => 'success', 'message' => $published ? __('Question published.') : __('Question unpublished.')]);
+
         return back();
     }
 

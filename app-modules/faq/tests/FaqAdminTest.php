@@ -149,3 +149,21 @@ it('writes an audit row for a console write', function (): void {
 
     expect(DB::table('audit_log_entries')->where('action', 'faq.category.created')->where('brand_id', $this->brand->getKey())->exists())->toBeTrue();
 });
+
+it('confirms publishing and unpublishing with a toast', function (): void {
+    $this->activateModule('faq', $this->brand);
+    [$operator, $admin] = faqConsoleOperator($this->brand);
+    $base = "http://{$operator->admin_host}/admin/faq";
+    $category = faqCategory(['title' => 'Anreise', 'slug' => 'anreise']);
+    $entry = faqEntry($category, ['slug' => 'parken']);
+
+    $this->actingAs($admin)->post("{$base}/entries/{$entry->id}/publish")
+        ->assertSessionHas('inertia.flash_data.toast.type', 'success')
+        ->assertSessionHas('inertia.flash_data.toast.message', __('Question published.'));
+    $this->actingAs($admin)->delete("{$base}/entries/{$entry->id}/publish")
+        ->assertSessionHas('inertia.flash_data.toast.message', __('Question unpublished.'));
+    $this->actingAs($admin)->post("{$base}/categories/{$category->id}/publish")
+        ->assertSessionHas('inertia.flash_data.toast.message', __('Category published.'));
+    $this->actingAs($admin)->delete("{$base}/categories/{$category->id}/publish")
+        ->assertSessionHas('inertia.flash_data.toast.message', __('Category unpublished.'));
+});

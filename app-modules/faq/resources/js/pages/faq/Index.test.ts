@@ -9,6 +9,8 @@ vi.mock('laravel-vue-i18n', () => ({
 vi.mock('@inertiajs/vue3', () => ({ Head: { render: () => null } }));
 vi.mock('vue-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+vi.mock('@/routes/faq', () => ({ index: () => ({ url: '/help' }) }));
+
 import Index from './Index.vue';
 
 describe('help page empty states', () => {
@@ -27,5 +29,13 @@ describe('help page empty states', () => {
         expect(wrapper.text()).not.toContain('No questions here yet.');
         expect(wrapper.text()).toContain('Nothing found for this search.');
         expect(wrapper.find('a[href="/help"]').exists()).toBe(true);
+    });
+
+    it('builds the search form action from the route', () => {
+        const wrapper = mount(Index, { props: { categories: [], query: '' } });
+
+        expect(wrapper.find('form[role="search"]').attributes('action')).toBe(
+            '/help',
+        );
     });
 });

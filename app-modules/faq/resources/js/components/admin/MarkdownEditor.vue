@@ -326,6 +326,7 @@ async function loadPreview(): Promise<void> {
             v-show="tab === 'preview'"
             :id="`${uid}-panel-preview`"
             role="tabpanel"
+            tabindex="0"
             :aria-labelledby="`${uid}-tab-preview`"
             class="min-h-24 rounded-md border border-border p-3 text-sm text-text"
         >
