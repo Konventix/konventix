@@ -8,11 +8,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Support\Data\SupportNoticeData;
 use Konventix\Support\Escalation\EscalationClock;
+use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
 use Konventix\Support\Models\SupportRequest;
@@ -58,7 +58,7 @@ final class EscalateSupportRequest
         private readonly RequestViewers $viewers,
         private readonly SendMessage $sendMessage,
         private readonly RequestNotices $notices,
-        private readonly ResolveBrandTimezone $brandTimezone,
+        private readonly EscalationTimezone $timezone,
     ) {}
 
     public function handle(SupportRequest $request, int $position): ?SupportRequestEscalation
@@ -198,7 +198,7 @@ final class EscalateSupportRequest
                 CarbonImmutable::now(),
                 $next->delayMinutes,
                 $next->pauseAtNight,
-                $this->timezoneFor($locked),
+                $this->timezone->for($locked->filed_on_brand_id),
             ),
         ])->save();
 
@@ -220,17 +220,6 @@ final class EscalateSupportRequest
         }
 
         return array_values(array_unique($ids));
-    }
-
-    /**
-     * The filing brand's zone (Messaging's own setting, the one the digest
-     * quiet hours use); the application zone for a console filing.
-     */
-    private function timezoneFor(SupportRequest $request): string
-    {
-        return $request->filed_on_brand_id === null
-            ? (string) config('app.timezone')
-            : $this->brandTimezone->handle($request->filed_on_brand_id);
     }
 
     private function clearClock(SupportRequest $request): void

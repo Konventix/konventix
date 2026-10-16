@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTime, formatTime } from '@/lib/datetime';
+import { formatDateTime, withZoneName } from '@/lib/datetime';
 
 /**
  * Who the escalation told about this report, stage by stage, and when the
@@ -10,6 +10,8 @@ import { formatDateTime, formatTime } from '@/lib/datetime';
 const props = defineProps<{
     escalations: Konventix.Support.Data.SupportEscalationRowData[];
     nextEscalationAt: string | null;
+    /** The filing brand's zone: the one the night pause is counted in. */
+    escalationTimezone: string;
 }>();
 
 const visible = computed(
@@ -57,7 +59,10 @@ function label(person: Konventix.Support.Data.SupportEscalationPersonData) {
             <p v-if="props.nextEscalationAt" class="text-xs text-text-muted">
                 {{
                     $t('Next stage at :time', {
-                        time: formatTime(props.nextEscalationAt),
+                        time: formatDateTime(props.nextEscalationAt, {
+                            ...withZoneName,
+                            timeZone: props.escalationTimezone,
+                        }),
                     })
                 }}
             </p>

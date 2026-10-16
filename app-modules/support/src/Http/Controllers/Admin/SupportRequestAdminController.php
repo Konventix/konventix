@@ -38,6 +38,7 @@ use Konventix\Support\Data\SupportStateInputData;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Exceptions\InvalidSupportTransition;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Models\SupportRequest;
@@ -189,6 +190,7 @@ final class SupportRequestAdminController
         SupportLinks $links,
         TriageHolders $triageHolders,
         UserDirectory $directory,
+        EscalationTimezone $escalationTimezone,
     ): Response {
         Gate::authorize(Permission::ViewRequests->value);
 
@@ -233,6 +235,7 @@ final class SupportRequestAdminController
                 ))->all()),
                 nextEscalationAt: $model->next_escalation_at,
                 assignedToName: $assignedToName,
+                escalationTimezone: $escalationTimezone->for($model->filed_on_brand_id),
             ),
             'assignees' => array_values(array_filter($assignees, fn (SupportAssigneeOptionData $option): bool => in_array($option->id, $holders, true))),
             'currentUserId' => $this->actorId($request),

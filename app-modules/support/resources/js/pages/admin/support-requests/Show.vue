@@ -160,6 +160,7 @@ const assigneeLabel = computed(() =>
                 <SupportEscalationCard
                     :escalations="props.detail.escalations"
                     :next-escalation-at="props.detail.nextEscalationAt"
+                    :escalation-timezone="props.detail.escalationTimezone"
                 />
 
                 <SupportTriageCard

@@ -4484,6 +4484,7 @@ declare namespace Konventix {
                 readonly escalations: Konventix.Support.Data.SupportEscalationRowData[];
                 readonly nextEscalationAt: string | null;
                 readonly assignedToName: string | null;
+                readonly escalationTimezone: string;
             };
             export type SupportRequestInputData = {
                 readonly categories: string[];

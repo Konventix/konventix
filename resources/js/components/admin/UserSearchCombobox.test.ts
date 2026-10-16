@@ -116,6 +116,80 @@ describe('UserSearchCombobox', () => {
         wrapper.unmount();
     });
 
+    async function pickMarkus(props: Record<string, unknown> = {}) {
+        vi.useFakeTimers();
+        vi.stubGlobal(
+            'fetch',
+            vi.fn<typeof fetch>(
+                async () =>
+                    new Response(
+                        JSON.stringify({
+                            users: [
+                                {
+                                    id: '01hit',
+                                    name: 'Markus Kohn',
+                                    email: 'markus@example.test',
+                                    username: 'markus',
+                                },
+                            ],
+                        }),
+                        { status: 200 },
+                    ),
+            ),
+        );
+        Element.prototype.scrollIntoView = vi.fn();
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        );
+
+        const wrapper = mount(UserSearchCombobox, {
+            props: { id: 'who', modelValue: '', ...props },
+            attachTo: document.body,
+            global: { mocks: { $t: (key: string) => key } },
+        });
+        const input = wrapper.get('input#who');
+
+        await input.setValue('Markus');
+        await vi.advanceTimersByTimeAsync(300);
+        await flushPromises();
+
+        const option = Array.from(
+            document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+        ).find((node) => node.textContent?.includes('@markus'));
+
+        expect(option).toBeDefined();
+        option?.click();
+        await vi.advanceTimersByTimeAsync(300);
+        await flushPromises();
+
+        return { wrapper, input: input.element as HTMLInputElement };
+    }
+
+    it('empties the field after a pick when clearOnPick is set', async () => {
+        const { wrapper, input } = await pickMarkus({ clearOnPick: true });
+
+        expect(wrapper.emitted('pick')).toHaveLength(1);
+        expect(input.value).toBe('');
+        // Clearing is not an edit: no stray empty model value goes out.
+        expect(wrapper.emitted('update:modelValue')).toEqual([['01hit']]);
+
+        wrapper.unmount();
+    });
+
+    it('keeps the picked name without clearOnPick', async () => {
+        const { wrapper, input } = await pickMarkus();
+
+        expect(wrapper.emitted('pick')).toHaveLength(1);
+        expect(input.value).toBe('Markus Kohn');
+
+        wrapper.unmount();
+    });
+
     it('no combobox binds the search text to the root', () => {
         // Read raw (as `toasterOffset.test.ts` does): every component, shell
         // and modules alike.

@@ -15,6 +15,7 @@ import {
     moveStage,
     normaliseStages,
     rememberMember,
+    memberError,
     removeMember,
     toPayload,
 } from '../../../components/escalation/escalationStages';
@@ -128,7 +129,7 @@ function submit(): void {
                 :min="limits.minDelay"
                 :max="limits.maxDelay"
                 :delay-error="form.errors[`stages.${index}.delayMinutes`]"
-                :members-error="form.errors[`stages.${index}.userIds`]"
+                :members-error="memberError(form.errors, index)"
                 @move="
                     (direction) =>
                         (form.stages = normaliseStages(

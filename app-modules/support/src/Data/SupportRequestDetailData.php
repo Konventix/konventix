@@ -53,6 +53,7 @@ final class SupportRequestDetailData extends Data
         public readonly array $escalations = [],
         public readonly ?string $nextEscalationAt = null,
         public readonly ?string $assignedToName = null,
+        public readonly string $escalationTimezone = 'UTC',
     ) {}
 
     /**
@@ -69,6 +70,7 @@ final class SupportRequestDetailData extends Data
         array $escalations = [],
         ?CarbonInterface $nextEscalationAt = null,
         ?string $assignedToName = null,
+        string $escalationTimezone = 'UTC',
     ): self {
         return new self(
             request: SupportRequestData::fromModel($request, $messages),
@@ -80,6 +82,7 @@ final class SupportRequestDetailData extends Data
             escalations: $escalations,
             nextEscalationAt: $nextEscalationAt?->toIso8601String(),
             assignedToName: $assignedToName,
+            escalationTimezone: $escalationTimezone,
         );
     }
 }

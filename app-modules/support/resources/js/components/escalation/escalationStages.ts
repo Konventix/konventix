@@ -122,3 +122,24 @@ export function rememberMember(
         },
     };
 }
+
+/**
+ * The error to show under a stage's people: the stage-level one, or else the
+ * first per-person one (`stages.N.userIds.M`, e.g. a malformed id).
+ */
+export function memberError(
+    errors: Record<string, string | undefined>,
+    index: number,
+): string | undefined {
+    const key = `stages.${index}.userIds`;
+
+    if (errors[key] !== undefined) {
+        return errors[key];
+    }
+
+    const personKey = Object.keys(errors).find(
+        (name) => name.startsWith(`${key}.`) && errors[name] !== undefined,
+    );
+
+    return personKey === undefined ? undefined : errors[personKey];
+}
