@@ -807,13 +807,14 @@ function seatingClaim(
     int $quantity = 1,
     ClaimState $state = ClaimState::Unplaced,
     SeatingMode $seatingMode = SeatingMode::Pick,
+    ?string $amendmentId = null,
 ): ResourceClaim {
     $claim = new ResourceClaim;
     $claim->forceFill([
         'event_id' => $eventId,
         'registration_id' => $registrationId,
         'registrant_user_id' => $userId,
-        'amendment_id' => null,
+        'amendment_id' => $amendmentId,
         'resource_type_ids' => $resourceTypeIds,
         'seating_mode' => $seatingMode,
         'quantity' => $quantity,

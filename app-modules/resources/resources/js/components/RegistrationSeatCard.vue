@@ -40,7 +40,7 @@ const loading = ref(false);
 const loadFailed = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
-const placing = ref(false);
+const placingId = ref<string | null>(null);
 
 function reload(): void {
     router.reload({ only: ['slots'] });
@@ -122,137 +122,154 @@ async function release(seat: Seat): Promise<void> {
 }
 
 function onPlacedChange(open: boolean): void {
-    placing.value = open;
-
     if (!open) {
+        placingId.value = null;
         reload();
     }
 }
 </script>
 
 <template>
-    <Card v-if="props.card">
+    <Card v-if="props.card && props.card.claims.length > 0">
         <CardHeader>
             <CardTitle>{{ $t('Seat assignment') }}</CardTitle>
         </CardHeader>
-        <CardContent class="flex flex-col gap-4 text-sm">
-            <p v-if="props.card.seats.length === 0" class="text-text-muted">
-                {{ $t('No seat placed yet.') }}
-            </p>
+        <CardContent class="flex flex-col gap-6 text-sm">
+            <section
+                v-for="claim in props.card.claims"
+                :key="claim.claimId"
+                class="flex flex-col gap-4"
+            >
+                <h3 v-if="props.card.claims.length > 1" class="font-medium">
+                    {{
+                        claim.isAmendment
+                            ? $t('Seats from amendment')
+                            : $t('Seats')
+                    }}
+                </h3>
+                <p v-if="claim.seats.length === 0" class="text-text-muted">
+                    {{ $t('No seat placed yet.') }}
+                </p>
 
-            <ul v-else class="flex flex-col gap-3">
-                <li
-                    v-for="seat in props.card.seats"
-                    :key="seat.bookingId"
-                    class="flex flex-col gap-2"
-                >
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="font-medium tabular-nums">{{
-                            seat.ref
-                        }}</span>
-                        <span v-if="seat.zone" class="text-text-muted">{{
-                            seat.zone
-                        }}</span>
-                        <span v-if="seat.holderName" class="text-text-muted">{{
-                            seat.holderName
-                        }}</span>
-                        <span class="ms-auto flex gap-2">
-                            <Button
-                                v-if="props.card.canMove"
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                :disabled="busy"
-                                @click="startMove(seat)"
-                            >
-                                {{ $t('Move seat') }}
-                            </Button>
-                            <Button
-                                v-if="props.card.canRelease"
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                :disabled="busy"
-                                @click="release(seat)"
-                            >
-                                {{ $t('Release seat') }}
-                            </Button>
-                        </span>
-                    </div>
-
-                    <div
-                        v-if="movingId === seat.bookingId"
+                <ul v-else class="flex flex-col gap-3">
+                    <li
+                        v-for="seat in claim.seats"
+                        :key="seat.bookingId"
                         class="flex flex-col gap-2"
                     >
-                        <Label :for="`move-${seat.bookingId}`">{{
-                            $t('New seat')
-                        }}</Label>
-                        <p v-if="loading" class="text-text-muted">
-                            {{ $t('Loading free seats…') }}
-                        </p>
-                        <p
-                            v-else-if="loadFailed"
-                            role="alert"
-                            class="text-danger"
-                        >
-                            {{ $t('Could not load the free seats.') }}
-                        </p>
-                        <PlaceCombobox
-                            v-else
-                            :id="`move-${seat.bookingId}`"
-                            v-model="targetId"
-                            :places="places"
-                            :invalid="!!error"
-                        />
-                        <InputError :message="error ?? undefined" />
-                        <div class="flex justify-end gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                @click="cancelMove"
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-medium tabular-nums">{{
+                                seat.ref
+                            }}</span>
+                            <span v-if="seat.zone" class="text-text-muted">{{
+                                seat.zone
+                            }}</span>
+                            <span
+                                v-if="seat.holderName"
+                                class="text-text-muted"
+                                >{{ seat.holderName }}</span
                             >
-                                {{ $t('Cancel') }}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                :disabled="busy || targetId === ''"
-                                @click="confirmMove(seat)"
-                            >
-                                {{ $t('Confirm move') }}
-                            </Button>
+                            <span class="ms-auto flex gap-2">
+                                <Button
+                                    v-if="props.card.canMove"
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    :disabled="busy"
+                                    @click="startMove(seat)"
+                                >
+                                    {{ $t('Move seat') }}
+                                </Button>
+                                <Button
+                                    v-if="props.card.canRelease"
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    :disabled="busy"
+                                    @click="release(seat)"
+                                >
+                                    {{ $t('Release seat') }}
+                                </Button>
+                            </span>
                         </div>
-                    </div>
-                </li>
-            </ul>
 
-            <InputError
-                v-if="movingId === null"
-                :message="error ?? undefined"
-            />
+                        <div
+                            v-if="movingId === seat.bookingId"
+                            class="flex flex-col gap-2"
+                        >
+                            <Label :for="`move-${seat.bookingId}`">{{
+                                $t('New seat')
+                            }}</Label>
+                            <p v-if="loading" class="text-text-muted">
+                                {{ $t('Loading free seats…') }}
+                            </p>
+                            <p
+                                v-else-if="loadFailed"
+                                role="alert"
+                                class="text-danger"
+                            >
+                                {{ $t('Could not load the free seats.') }}
+                            </p>
+                            <PlaceCombobox
+                                v-else
+                                :id="`move-${seat.bookingId}`"
+                                v-model="targetId"
+                                :places="places"
+                                :invalid="!!error"
+                            />
+                            <InputError :message="error ?? undefined" />
+                            <div class="flex justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    @click="cancelMove"
+                                >
+                                    {{ $t('Cancel') }}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    :disabled="busy || targetId === ''"
+                                    @click="confirmMove(seat)"
+                                >
+                                    {{ $t('Confirm move') }}
+                                </Button>
+                            </div>
+                        </div>
+                    </li>
+                </ul>
 
-            <div
-                v-if="
-                    props.card.canPlace &&
-                    props.card.claimId &&
-                    props.card.seats.length < props.card.quantity
-                "
-            >
-                <Button type="button" size="sm" @click="placing = true">
-                    {{ $t('Place seats') }}
-                </Button>
-                <PlaceClaimDialog
-                    :open="placing"
-                    :claim="{
-                        id: props.card.claimId,
-                        registrantName: props.card.registrantName,
-                        quantity: props.card.quantity,
-                        admissions: props.card.admissions,
-                    }"
-                    @update:open="onPlacedChange"
+                <InputError
+                    v-if="movingId === null"
+                    :message="error ?? undefined"
                 />
-            </div>
+
+                <div
+                    v-if="
+                        props.card.canPlace &&
+                        claim.seats.length < claim.quantity
+                    "
+                >
+                    <Button
+                        type="button"
+                        size="sm"
+                        @click="placingId = claim.claimId"
+                    >
+                        {{ $t('Place seats') }}
+                    </Button>
+                    <PlaceClaimDialog
+                        :open="placingId === claim.claimId"
+                        :claim="{
+                            id: claim.claimId,
+                            registrantName: props.card.registrantName,
+                            quantity: claim.quantity,
+                            admissions: claim.admissions,
+                        }"
+                        @update:open="onPlacedChange"
+                    />
+                </div>
+            </section>
         </CardContent>
     </Card>
 </template>

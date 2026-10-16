@@ -3969,15 +3969,19 @@ declare namespace Konventix {
                 readonly message: string;
             };
             export type RegistrationSeatCardData = {
-                readonly claimId: string | null;
-                readonly claimState: string;
-                readonly quantity: number;
-                readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
-                readonly seats: Konventix.Resources.Data.RegistrationSeatRowData[];
+                readonly registrantName: string | null;
                 readonly canMove: boolean;
                 readonly canRelease: boolean;
                 readonly canPlace: boolean;
-                readonly registrantName: string | null;
+                readonly claims: Konventix.Resources.Data.RegistrationSeatClaimData[];
+            };
+            export type RegistrationSeatClaimData = {
+                readonly claimId: string;
+                readonly claimState: string;
+                readonly quantity: number;
+                readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
+                readonly isAmendment: boolean;
+                readonly seats: Konventix.Resources.Data.RegistrationSeatRowData[];
                 readonly admissions: Konventix.Resources.Data.RegistrationSeatTicketData[];
             };
             export type RegistrationSeatRowData = {

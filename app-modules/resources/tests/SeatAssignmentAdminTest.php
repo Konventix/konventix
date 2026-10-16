@@ -73,6 +73,27 @@ it('lists the unplaced claims of the event with names and categories, and no pla
             ->where('claims.0.admissions.0.holderName', 'Hans Halter'));
 });
 
+it('lists only the claim\'s own tickets on the unplaced page', function (): void {
+    $brand = $this->withBrand();
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources']);
+    $registrationId = (string) Str::ulid();
+    $original = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed);
+    $first = seatingAdmission($registrationId, $eventId);
+    $second = seatingAdmission($registrationId, $eventId);
+    $booking = seatingBooking($plan['places'][0], seatingWindow($eventId), $registrationId, $original);
+    $booking->forceFill(['admission_id' => $first->id])->save();
+    $amendment = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+
+    $this->actingAs($admin)->get(seatingAdminUrl("/events/{$eventId}/seating/unplaced"))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('claims', 1)
+            ->where('claims.0.id', $amendment->id)
+            ->has('claims.0.admissions', 1)
+            ->where('claims.0.admissions.0.id', $second->id));
+});
+
 it('lists a partially placed claim with the partial flag', function (): void {
     $brand = $this->withBrand();
     [$eventId, $type, $plan] = seatingAdminScene($brand);
