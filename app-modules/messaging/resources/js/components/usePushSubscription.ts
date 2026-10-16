@@ -121,8 +121,6 @@ async function syncOnce(subscription: PushSubscription): Promise<void> {
     try {
         // Keyed by endpoint: a subscription renewed in this session is a
         // new endpoint and gets registered too.
-        // Keyed by endpoint: a subscription renewed in this session is a
-        // new endpoint and gets registered too.
         if (
             window.sessionStorage.getItem(SYNCED_KEY) === subscription.endpoint
         ) {
