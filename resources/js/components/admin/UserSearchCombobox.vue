@@ -25,6 +25,7 @@ type Hit = {
     id: string;
     name: string;
     email: string;
+    username: string;
     /** Set by searches that warn about reach (escalation settings). */
     lacksAccess?: string[];
 };
@@ -35,8 +36,16 @@ const props = withDefaults(
         modelValue: string;
         /** Where to search; the role-assignment search by default. */
         searchUrl?: (term: string) => string;
+        /**
+         * Empty the field after a pick, for "add to a list" callers that
+         * take the hit through `pick`; the roles page keeps the name.
+         */
+        clearOnPick?: boolean;
     }>(),
-    { searchUrl: (term: string) => searchUsers({ query: { q: term } }).url },
+    {
+        clearOnPick: false,
+        searchUrl: (term: string) => searchUsers({ query: { q: term } }).url,
+    },
 );
 const emit = defineEmits<{
     'update:modelValue': [id: string];
@@ -142,8 +151,22 @@ function onPick(hit: unknown): void {
     picked.value = (hit as Hit | null) ?? null;
     emit('update:modelValue', picked.value?.id ?? '');
 
-    if (picked.value !== null) {
-        emit('pick', picked.value);
+    if (picked.value === null) {
+        return;
+    }
+
+    emit('pick', picked.value);
+
+    if (props.clearOnPick) {
+        // The root takes `picked` as `null`, never `undefined`: an undefined
+        // model leaves reka-ui uncontrolled and it would write the name back.
+        // `picked` first: the term watcher would read a changed term with a
+        // pick as an edit and emit an empty model value.
+        picked.value = null;
+        open.value = false;
+        searchTerm.value = '';
+        hits.value = [];
+        status.value = 'idle';
     }
 }
 
@@ -153,7 +176,7 @@ onBeforeUnmount(() => controller?.abort());
 <template>
     <Combobox
         v-model:open="open"
-        :model-value="picked ?? undefined"
+        :model-value="picked"
         by="id"
         ignore-filter
         @update:model-value="onPick"
@@ -162,7 +185,7 @@ onBeforeUnmount(() => controller?.abort());
             v-model="searchTerm"
             :display-value="(hit: Hit) => hit?.name ?? ''"
             :id="props.id"
-            :placeholder="$t('Search by name or email')"
+            :placeholder="$t('Search by name, email or username')"
             autocomplete="off"
         />
         <ComboboxContent>
@@ -187,7 +210,7 @@ onBeforeUnmount(() => controller?.abort());
                 <span class="flex min-w-0 flex-col">
                     <span class="truncate">{{ hit.name }}</span>
                     <span class="truncate text-xs text-text-muted">{{
-                        hit.email
+                        `@${hit.username} · ${hit.email}`
                     }}</span>
                 </span>
             </ComboboxItem>

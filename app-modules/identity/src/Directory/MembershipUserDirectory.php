@@ -25,26 +25,35 @@ final class MembershipUserDirectory implements UserDirectory
             return [];
         }
 
-        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+        $pattern = $this->likePattern($term);
+        $usernamePattern = $this->likePattern(str_starts_with($term, '@') ? substr($term, 1) : $term);
 
         return array_values(User::query()
             ->when($brandIds !== null, fn ($query) => $query->whereIn(
                 'id',
                 BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
             ))
-            ->where(function ($inner) use ($pattern): void {
-                $inner->where('name', 'ilike', $pattern)->orWhere('email', 'ilike', $pattern);
+            ->where(function ($inner) use ($pattern, $usernamePattern): void {
+                $inner->where('name', 'ilike', $pattern)
+                    ->orWhere('email', 'ilike', $pattern)
+                    ->orWhere('username', 'ilike', $usernamePattern);
             })
             ->orderBy('name')
             ->orderBy('id')
             ->limit($limit)
-            ->get(['id', 'name', 'email'])
+            ->get(['id', 'name', 'email', 'username'])
             ->map(static fn (User $user): array => [
                 'id' => (string) $user->getKey(),
                 'name' => (string) $user->name,
                 'email' => (string) $user->email,
+                'username' => (string) $user->username,
             ])
             ->all());
+    }
+
+    private function likePattern(string $term): string
+    {
+        return '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
     }
 
     public function namesFor(array $ids, ?array $brandIds = null): array

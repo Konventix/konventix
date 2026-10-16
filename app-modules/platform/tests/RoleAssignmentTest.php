@@ -288,7 +288,7 @@ it('finds only accounts of the brand user\'s own brand', function (): void {
     $this->actingAs($actor)
         ->getJson(searchUsersUrl('findme'))
         ->assertOk()
-        ->assertExactJson(['users' => [['id' => $inside->getKey(), 'name' => 'Zora Findme', 'email' => 'zora@example.test']]]);
+        ->assertExactJson(['users' => [['id' => $inside->getKey(), 'name' => 'Zora Findme', 'email' => 'zora@example.test', 'username' => $inside->username]]]);
 });
 
 it('lets an operator user find every account', function (): void {
@@ -312,6 +312,28 @@ it('matches by email, treats percent and underscore literally and caps the hits 
     $this->actingAs($admin)->getJson(searchUsersUrl('a_b@'))->assertJsonCount(1, 'users')->assertJsonPath('users.0.name', 'Literal');
     $this->actingAs($admin)->getJson(searchUsersUrl('%'))->assertJsonCount(0, 'users');
     $this->actingAs($admin)->getJson(searchUsersUrl('@crowd.test'))->assertJsonCount(10, 'users');
+});
+
+it('finds an account by its username, with or without the @', function (): void {
+    [, $admin] = rolesOperator();
+    User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'countess@example.test', 'username' => 'adal']);
+
+    foreach (['adal', '@adal'] as $term) {
+        $this->actingAs($admin)->getJson(searchUsersUrl($term))
+            ->assertOk()
+            ->assertJsonCount(1, 'users')
+            ->assertJsonPath('users.0.username', 'adal');
+    }
+});
+
+it('keeps % and _ literal in the username match', function (): void {
+    [, $admin] = rolesOperator();
+    User::factory()->create(['name' => 'Underscore', 'email' => 'u1@example.test', 'username' => 'a_b']);
+    User::factory()->create(['name' => 'Decoy', 'email' => 'u2@example.test', 'username' => 'axb']);
+
+    $this->actingAs($admin)->getJson(searchUsersUrl('a_b'))
+        ->assertJsonCount(1, 'users')
+        ->assertJsonPath('users.0.username', 'a_b');
 });
 
 it('answers nothing for a term shorter than two characters', function (): void {

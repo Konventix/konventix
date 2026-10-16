@@ -71,6 +71,73 @@ export function assignmentsOf(
         .map((row) => ({ admissionId: row.admissionId, placeId: row.placeId }));
 }
 
+/**
+ * The tickets whose seat the orga cleared: ticket rows left without a place
+ * that hold one in `current`. Extra-seat rows never count (dropping one is
+ * what a submission without it already does), nor do rows that had no place.
+ */
+export function releasesOf(
+    rows: readonly {
+        kind: 'ticket' | 'extra' | 'seat';
+        admissionId: string | null;
+        placeId: string;
+    }[],
+    current: readonly CurrentPlace[],
+): string[] {
+    return rows
+        .filter(
+            (row) =>
+                row.kind === 'ticket' &&
+                row.admissionId !== null &&
+                row.placeId === '' &&
+                current.some((c) => c.admissionId === row.admissionId),
+        )
+        .map((row) => row.admissionId as string);
+}
+
+/**
+ * Whether saving the rows would change anything: false when every placed row
+ * already holds its place (a ticket row on its own ticket's seat) and nothing
+ * else is booked. A cleared ticket row leaves fewer placed rows than current
+ * seats, so a release counts as a change too.
+ */
+export function hasChanges(
+    rows: readonly { admissionId: string | null; placeId: string }[],
+    current: readonly CurrentPlace[],
+): boolean {
+    const placed = rows.filter((row) => row.placeId !== '');
+
+    if (placed.length !== current.length) {
+        return true;
+    }
+
+    return placed.some(
+        (row) =>
+            !current.some(
+                (c) =>
+                    c.placeId === row.placeId &&
+                    (row.admissionId === null ||
+                        c.admissionId === row.admissionId),
+            ),
+    );
+}
+
+/**
+ * Whether a row's place may be emptied: not for a ticket row that holds a
+ * seat unless the viewer may release (blanking it would do nothing).
+ */
+export function mayBlank(
+    row: { kind: 'ticket' | 'extra' | 'seat'; admissionId: string | null },
+    current: readonly CurrentPlace[],
+    canRelease: boolean,
+): boolean {
+    return (
+        canRelease ||
+        row.kind !== 'ticket' ||
+        !current.some((c) => c.admissionId === row.admissionId)
+    );
+}
+
 export type CurrentPlace = {
     placeId: string;
     admissionId: string | null;

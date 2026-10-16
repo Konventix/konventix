@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,6 +25,7 @@ use Konventix\Support\Actions\PostSupportMessage;
 use Konventix\Support\Actions\SetExternalReference;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Data\SupportAssigneeInputData;
+use Konventix\Support\Data\SupportAssigneeOptionData;
 use Konventix\Support\Data\SupportEscalationPersonData;
 use Konventix\Support\Data\SupportEscalationRowData;
 use Konventix\Support\Data\SupportExternalReferenceInputData;
@@ -36,6 +38,7 @@ use Konventix\Support\Data\SupportStateInputData;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Exceptions\InvalidSupportTransition;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Models\SupportRequest;
@@ -96,7 +99,7 @@ final class SupportRequestAdminController
      * reports filed on the console itself, which belong to no brand and which
      * a selection cannot express.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, UserDirectory $directory): Response
     {
         Gate::authorize(Permission::ViewRequests->value);
 
@@ -125,6 +128,7 @@ final class SupportRequestAdminController
                 'known_issue' => ['yes', 'no'],
             ]),
             'brand' => in_array($brandFilter, $knownBrands, true) ? $brandFilter : null,
+            'assignee' => $this->resolveAssigneeFilter($request),
         ];
 
         $requests = $this->filteredQuery($request, $filters)
@@ -134,11 +138,24 @@ final class SupportRequestAdminController
 
         $brandNames = $brands->pluck('name', 'id');
 
+        // One directory call for the page: the page's assignees and the
+        // filter's options together.
+        $optionIds = $this->visibleRequests()
+            ->whereNotNull('assigned_to_user_id')
+            ->distinct()
+            ->pluck('assigned_to_user_id')
+            ->map(strval(...))
+            ->all();
+        $assigneeOptions = $this->assigneeOptions($directory, array_values($optionIds));
+        $assigneeNames = collect($assigneeOptions)->mapWithKeys(fn (SupportAssigneeOptionData $option): array => [$option->id => $option->name]);
+
         return Inertia::render('admin/support-requests/Index', [
             'requests' => $requests->through(fn (SupportRequest $row): SupportInboxRowData => SupportInboxRowData::ofRequest(
                 $row,
                 $this->brandLabel($row->filed_on_brand_id, $brandNames->all()),
+                $row->assigned_to_user_id === null ? null : $assigneeNames->get($row->assigned_to_user_id),
             )),
+            'assigneeOptions' => $assigneeOptions,
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
             'states' => SupportRequestState::values(),
             'categories' => SupportCategory::values(),
@@ -173,6 +190,7 @@ final class SupportRequestAdminController
         SupportLinks $links,
         TriageHolders $triageHolders,
         UserDirectory $directory,
+        EscalationTimezone $escalationTimezone,
     ): Response {
         Gate::authorize(Permission::ViewRequests->value);
 
@@ -197,6 +215,10 @@ final class SupportRequestAdminController
         $names = $directory->namesFor($ids);
         $person = fn (string $id): SupportEscalationPersonData => new SupportEscalationPersonData($id, $names[$id]['name'] ?? null);
 
+        $holders = $triageHolders->forBrand($model->filed_on_brand_id);
+        $assignees = $this->assigneeOptions($directory, [...$holders, ...($model->assigned_to_user_id === null ? [] : [$model->assigned_to_user_id])]);
+        $assignedToName = collect($assignees)->firstWhere('id', $model->assigned_to_user_id)?->name;
+
         return Inertia::render('admin/support-requests/Show', [
             'detail' => SupportRequestDetailData::ofRequest(
                 request: $model,
@@ -212,8 +234,15 @@ final class SupportRequestAdminController
                     array_map($person, $row->skipped_user_ids),
                 ))->all()),
                 nextEscalationAt: $model->next_escalation_at,
+                assignedToName: $assignedToName,
+                escalationTimezone: $escalationTimezone->for($model->filed_on_brand_id),
             ),
-            'assignees' => $triageHolders->forBrand($model->filed_on_brand_id),
+            'assignees' => array_values(array_filter($assignees, fn (SupportAssigneeOptionData $option): bool => in_array($option->id, $holders, true))),
+            // The assignee who no longer holds triage (deleted, role removed):
+            // the picker shows them as a disabled option, not as "Unassigned".
+            'formerAssignee' => $model->assigned_to_user_id === null || in_array($model->assigned_to_user_id, $holders, true)
+                ? null
+                : collect($assignees)->firstWhere('id', $model->assigned_to_user_id),
             'currentUserId' => $this->actorId($request),
             'canTriage' => Gate::allows(Permission::TriageRequests->value),
         ]);
@@ -404,6 +433,14 @@ final class SupportRequestAdminController
                     // and would never match their brand otherwise.
                     ->when(! app(ConsoleScope::class)->allBrandsAllowed(), fn (Builder $own) => $this->orOwnConsoleReport($own))),
             )
+            ->when($filters['assignee'] === 'me', fn (Builder $query) => $this->actorId($request) === null
+                ? $query->whereRaw('1 = 0')
+                : $query->where('assigned_to_user_id', $this->actorId($request)))
+            ->when($filters['assignee'] === 'none', fn (Builder $query) => $query->whereNull('assigned_to_user_id'))
+            ->when(
+                $filters['assignee'] !== null && $filters['assignee'] !== 'me' && $filters['assignee'] !== 'none',
+                fn (Builder $query) => $query->where('assigned_to_user_id', $filters['assignee']),
+            )
             ->when(
                 $filters['known_issue'] !== null,
                 fn (Builder $query) => $query->where('is_known_issue', $filters['known_issue'] === 'yes'),
@@ -421,6 +458,45 @@ final class SupportRequestAdminController
                     ->orWhere('message', 'ilike', $term)
                     ->orWhere('external_reference', 'ilike', $term));
             });
+    }
+
+    /**
+     * `me`, `none` or an account id; anything else is no filter, the way
+     * `resolveFilters()` drops a value outside its allowed list.
+     */
+    private function resolveAssigneeFilter(Request $request): ?string
+    {
+        $value = $request->string('assignee')->toString();
+
+        return in_array($value, ['me', 'none'], true) || Str::isUlid($value) ? $value : null;
+    }
+
+    /**
+     * The accounts named once, sorted by name with deleted accounts (null
+     * name) last. One directory call for the whole batch.
+     *
+     * @param  list<string>  $ids
+     * @return list<SupportAssigneeOptionData>
+     */
+    private function assigneeOptions(UserDirectory $directory, array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        $names = $directory->namesFor($ids);
+
+        $options = array_map(fn (string $id): SupportAssigneeOptionData => new SupportAssigneeOptionData(
+            $id,
+            $names[$id]['name'] ?? null,
+            $names[$id]['email'] ?? null,
+        ), $ids);
+
+        usort($options, fn (SupportAssigneeOptionData $a, SupportAssigneeOptionData $b): int => match (true) {
+            $a->name === null && $b->name === null => strcmp($a->id, $b->id),
+            $a->name === null => 1,
+            $b->name === null => -1,
+            default => strcasecmp($a->name, $b->name) ?: strcmp($a->id, $b->id),
+        });
+
+        return $options;
     }
 
     /**

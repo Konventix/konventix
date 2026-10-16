@@ -68,20 +68,81 @@ it('shows the seat on A-01 with its zone and ticket holder in the card props', f
     app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
     $card = registrationSeatCard($brand, $claim);
 
-    expect($card['claimId'])->toBe($claim->id)
-        ->and($card['claimState'])->toBe('placed')
-        ->and($card['quantity'])->toBe(1)
-        ->and($card['seatingMode'])->toBe('pick')
-        ->and($card['seats'])->toHaveCount(1)
-        ->and($card['seats'][0]['bookingId'])->toBe($booking->id)
-        ->and($card['seats'][0]['ref'])->toBe('A-01')
-        ->and($card['seats'][0]['zone'])->toBe('Hall')
-        ->and($card['seats'][0]['admissionId'])->toBe($admission->id)
-        ->and($card['seats'][0]['holderName'])->toBe('Hans Halter')
-        ->and($card['admissions'])->toBe([['id' => $admission->id, 'holderName' => 'Hans Halter']])
+    expect($card['claims'])->toHaveCount(1)
+        ->and($card['claims'][0]['claimId'])->toBe($claim->id)
+        ->and($card['claims'][0]['claimState'])->toBe('placed')
+        ->and($card['claims'][0]['quantity'])->toBe(1)
+        ->and($card['claims'][0]['seatingMode'])->toBe('pick')
+        ->and($card['claims'][0]['isAmendment'])->toBeFalse()
+        ->and($card['claims'][0]['seats'])->toHaveCount(1)
+        ->and($card['claims'][0]['seats'][0]['bookingId'])->toBe($booking->id)
+        ->and($card['claims'][0]['seats'][0]['ref'])->toBe('A-01')
+        ->and($card['claims'][0]['seats'][0]['zone'])->toBe('Hall')
+        ->and($card['claims'][0]['seats'][0]['admissionId'])->toBe($admission->id)
+        ->and($card['claims'][0]['seats'][0]['holderName'])->toBe('Hans Halter')
+        ->and($card['claims'][0]['admissions'])->toBe([['id' => $admission->id, 'holderName' => 'Hans Halter']])
         ->and($card['canMove'])->toBeTrue()
         ->and($card['canRelease'])->toBeTrue()
         ->and($card['canPlace'])->toBeTrue();
+});
+
+it('shows the original and the amendment claim with their own seats', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan, $claim] = registrationSeatScene($brand);
+    $amendment = seatingClaim($eventId, $claim->registration_id, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed, amendmentId: (string) Str::ulid());
+    seatingBooking($plan['places'][1], seatingWindow($eventId), $claim->registration_id, $amendment);
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+
+    $this->actingAs($admin);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $card = registrationSeatCard($brand, $claim);
+
+    expect($card['claims'])->toHaveCount(2)
+        ->and($card['claims'][0]['claimId'])->toBe($claim->id)
+        ->and($card['claims'][0]['isAmendment'])->toBeFalse()
+        ->and($card['claims'][0]['seats'][0]['ref'])->toBe('A-01')
+        ->and($card['claims'][1]['claimId'])->toBe($amendment->id)
+        ->and($card['claims'][1]['isAmendment'])->toBeTrue()
+        ->and($card['claims'][1]['seats'][0]['ref'])->toBe('A-02');
+});
+
+it('offers a ticket seated through the other claim to neither dialog twice', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan, $claim, $booking] = registrationSeatScene($brand);
+    $first = seatingAdmission($claim->registration_id, $eventId);
+    $second = seatingAdmission($claim->registration_id, $eventId);
+    $booking->forceFill(['admission_id' => $first->id])->save();
+    $amendment = seatingClaim($eventId, $claim->registration_id, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+
+    $this->actingAs($admin);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $card = registrationSeatCard($brand, $claim);
+
+    expect(collect($card['claims'][0]['admissions'])->pluck('id')->all())->toBe([$first->id, $second->id])
+        ->and(collect($card['claims'][1]['admissions'])->pluck('id')->all())->toBe([$second->id]);
+});
+
+it('orders the original first, then amendments by creation, even when the original was created last', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type] = registrationSeatScene($brand);
+    $registrationId = (string) Str::ulid();
+    $second = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+    $second->forceFill(['created_at' => now()->subHours(2)])->save();
+    $first = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+    $first->forceFill(['created_at' => now()->subHours(3)])->save();
+    $original = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced);
+    $original->forceFill(['created_at' => now()->subHour()])->save();
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+
+    $this->actingAs($admin);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $card = registrationSeatCard($brand, $original);
+
+    expect(collect($card['claims'])->pluck('claimId')->all())->toBe([$original->id, $first->id, $second->id]);
 });
 
 it('has no card for a registration without a live claim', function (): void {

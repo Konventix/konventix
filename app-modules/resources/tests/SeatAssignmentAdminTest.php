@@ -73,6 +73,27 @@ it('lists the unplaced claims of the event with names and categories, and no pla
             ->where('claims.0.admissions.0.holderName', 'Hans Halter'));
 });
 
+it('lists only the claim\'s own tickets on the unplaced page', function (): void {
+    $brand = $this->withBrand();
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources']);
+    $registrationId = (string) Str::ulid();
+    $original = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed);
+    $first = seatingAdmission($registrationId, $eventId);
+    $second = seatingAdmission($registrationId, $eventId);
+    $booking = seatingBooking($plan['places'][0], seatingWindow($eventId), $registrationId, $original);
+    $booking->forceFill(['admission_id' => $first->id])->save();
+    $amendment = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+
+    $this->actingAs($admin)->get(seatingAdminUrl("/events/{$eventId}/seating/unplaced"))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('claims', 1)
+            ->where('claims.0.id', $amendment->id)
+            ->has('claims.0.admissions', 1)
+            ->where('claims.0.admissions.0.id', $second->id));
+});
+
 it('lists a partially placed claim with the partial flag', function (): void {
     $brand = $this->withBrand();
     [$eventId, $type, $plan] = seatingAdminScene($brand);
@@ -275,4 +296,48 @@ it('offers a pre-binding unbound seat of a ticket-level claim as current, with z
 
     expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id')->all())
         ->toBe([$plan['places'][0]->id => $admission->id]);
+});
+
+it('posts a release-only placement', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed);
+    $ticket = seatingAdmission($registrationId, $eventId);
+    $booking = seatingBooking($plan['places'][0], seatingWindow($eventId), $registrationId, $claim);
+    $booking->forceFill(['admission_id' => $ticket->id])->save();
+
+    $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
+        'assignments' => [],
+        'releaseAdmissionIds' => [$ticket->id],
+    ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('inertia.flash_data.toast.message', 'Seat released.');
+
+    expect($booking->refresh()->state)->toBe(BookingState::Released)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced);
+});
+
+it('swaps the seats of a fully seated claim through the endpoint', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator();
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 2, ClaimState::Placed);
+    $t1 = seatingAdmission($registrationId, $eventId);
+    $t2 = seatingAdmission($registrationId, $eventId);
+    $window = seatingWindow($eventId);
+    seatingBooking($plan['places'][0], $window, $registrationId, $claim)->forceFill(['admission_id' => $t1->id])->save();
+    seatingBooking($plan['places'][1], $window, $registrationId, $claim)->forceFill(['admission_id' => $t2->id])->save();
+
+    $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
+        'assignments' => [
+            ['admissionId' => $t1->id, 'placeId' => $plan['places'][1]->id],
+            ['admissionId' => $t2->id, 'placeId' => $plan['places'][0]->id],
+        ],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id')->all())
+        ->toBe([$plan['places'][1]->id => $t1->id, $plan['places'][0]->id => $t2->id]);
 });

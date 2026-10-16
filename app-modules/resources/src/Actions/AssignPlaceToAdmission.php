@@ -25,6 +25,7 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
+use Konventix\Resources\Support\PlaceRef;
 
 /**
  * Seats one admission on one place (#292 §6.3) — the pick path behind the
@@ -128,7 +129,7 @@ final class AssignPlaceToAdmission
 
             if ($place === null) {
                 throw $this->refuse(__('Place :ref is not available for this registration.', [
-                    'ref' => $this->refOf($placeId, $locked->brand_id),
+                    'ref' => PlaceRef::of($placeId, $locked->brand_id),
                 ]));
             }
 
@@ -309,12 +310,5 @@ final class AssignPlaceToAdmission
     private function refuse(string $message): ValidationException
     {
         return ValidationException::withMessages(['placeIds' => $message]);
-    }
-
-    private function refOf(string $placeId, string $brandId): string
-    {
-        $place = Resource::withoutBrandScope()->whereKey($placeId)->where('brand_id', $brandId)->first();
-
-        return $place !== null ? ($place->ref ?? $place->label ?? $placeId) : $placeId;
     }
 }

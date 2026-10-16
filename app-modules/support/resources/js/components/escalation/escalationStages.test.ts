@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     addStage,
+    memberError,
     moveStage,
     normaliseStages,
     rememberMember,
@@ -96,5 +97,27 @@ describe('escalationStages', () => {
                 lacksAccess: [],
             }).x.name,
         ).toBe('New');
+    });
+});
+
+describe('memberError', () => {
+    it('reads a per-person error under the stage', () => {
+        const errors = { 'stages.1.userIds.0': 'The x must be a valid ULID.' };
+
+        expect(memberError(errors, 1)).toBe('The x must be a valid ULID.');
+        expect(memberError(errors, 0)).toBeUndefined();
+    });
+
+    it('lets the stage-level error win over a per-person one', () => {
+        expect(
+            memberError(
+                { 'stages.0.userIds.0': 'person', 'stages.0.userIds': 'stage' },
+                0,
+            ),
+        ).toBe('stage');
+    });
+
+    it('does not mistake stage 1 for stage 10', () => {
+        expect(memberError({ 'stages.10.userIds.0': 'x' }, 1)).toBeUndefined();
     });
 });

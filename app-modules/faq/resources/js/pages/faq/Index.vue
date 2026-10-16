@@ -6,6 +6,7 @@ import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { index as helpIndex } from '@/routes/faq';
 import FaqCategorySection from '../../components/FaqCategorySection.vue';
 import { countEntries, filterCategories } from '../../lib/accordion';
 import { useHashEntry } from '../../lib/useHashEntry';
@@ -33,7 +34,7 @@ const searched = computed(() => props.query !== '');
 async function copyLink(slug: string): Promise<void> {
     try {
         await navigator.clipboard.writeText(
-            `${window.location.origin}/help#${slug}`,
+            `${window.location.origin}${helpIndex().url}#${slug}`,
         );
         toast.success(trans('Link copied.'));
     } catch {
@@ -52,7 +53,7 @@ async function copyLink(slug: string): Promise<void> {
 
         <form
             method="get"
-            action="/help"
+            :action="helpIndex().url"
             role="search"
             class="flex flex-wrap items-end gap-2"
         >
@@ -89,7 +90,7 @@ async function copyLink(slug: string): Promise<void> {
         </p>
         <p v-else-if="total === 0" class="text-text-muted">
             {{ trans('Nothing found for this search.') }}
-            <a v-if="searched" href="/help" class="underline">
+            <a v-if="searched" :href="helpIndex().url" class="underline">
                 {{ trans('Show all questions') }}
             </a>
         </p>

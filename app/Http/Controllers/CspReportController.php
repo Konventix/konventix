@@ -14,11 +14,21 @@ use Illuminate\Support\Facades\Log;
  * API's (`application/reports+json`).
  *
  * Unauthenticated, outside the `web` group (no session, no CSRF — a browser
- * posts these by itself) and throttled by IP. Only the directive and two
- * URLs are logged, each without query string or fragment, so a report never
- * carries a token or an address out of a URL into the log. Everything else
- * in the payload is dropped, and a body that is not a report is answered like
- * one: a reporter gets no oracle.
+ * posts these by itself) and throttled by IP. Only the disposition, the
+ * directive, three URLs (blocked, document, source file) and the script
+ * sample are logged. The URLs lose query string and fragment, so a report
+ * never carries a token or an address out of a URL into the log. The sample
+ * is the start of the blocked inline script, which the browser sends only
+ * because the policy asks for `'report-sample'`: at most 40 characters as
+ * sent by the browser, capped again here at 64 printable characters, too
+ * short to carry a secret worth the name. Everything else in the payload is
+ * dropped, and a body that is not a report is answered like one: a reporter
+ * gets no oracle.
+ *
+ * A report whose source file or blocked URI has a browser-extension scheme
+ * is noise from the visitor's own browser, not from the application: it is
+ * logged at info (which the platform drops) with `origin` = `extension`;
+ * everything else stays a warning.
  */
 final class CspReportController extends Controller
 {
@@ -45,12 +55,25 @@ final class CspReportController extends Controller
         $decoded = json_decode($content, true);
 
         foreach ($this->reports($decoded) as $report) {
-            Log::warning('csp.violation', [
+            $blocked = $report['blocked-uri'] ?? $report['blockedURL'] ?? null;
+            $source = $report['source-file'] ?? $report['sourceFile'] ?? null;
+
+            $context = [
                 'disposition' => $this->disposition($report['disposition'] ?? null),
                 'directive' => $this->text($report['effective-directive'] ?? $report['effectiveDirective'] ?? $report['violated-directive'] ?? null),
-                'blocked_uri' => $this->url($report['blocked-uri'] ?? $report['blockedURL'] ?? null),
+                'blocked_uri' => $this->url($blocked),
                 'document_uri' => $this->url($report['document-uri'] ?? $report['documentURL'] ?? null),
-            ]);
+                'sample' => $this->text($report['script-sample'] ?? $report['sample'] ?? null),
+                'source_file' => $this->url($source),
+            ];
+
+            if ($this->isExtension($blocked) || $this->isExtension($source)) {
+                Log::info('csp.violation', $context + ['origin' => 'extension']);
+
+                continue;
+            }
+
+            Log::warning('csp.violation', $context);
         }
 
         return response()->noContent();
@@ -101,6 +124,19 @@ final class CspReportController extends Controller
         $content = stream_get_contents($stream, self::MAX_BYTES + 1, 0);
 
         return is_string($content) && preg_match('/"disposition"\s*:\s*"report"/', $content) === 1 ? 'report' : 'enforce';
+    }
+
+    /**
+     * Judged on the raw value, before url() shortens it.
+     */
+    private function isExtension(mixed $value): bool
+    {
+        if (! is_string($value)) {
+            return false;
+        }
+
+        // Chromium strips non-HTTP(S) URLs in reports to the bare scheme.
+        return preg_match('/^(chrome|moz|safari-web|safari)-extension(:|$)/i', $value) === 1;
     }
 
     private function text(mixed $value): ?string

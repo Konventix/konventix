@@ -66,7 +66,7 @@ it('carries the Resources contribution when the module is active for the registr
         ->assertInertia(function (AssertableInertia $page): void {
             expect(adminSlotComponents($page))->toBe(['resources/RegistrationSeatCard'])
                 ->and($page->toArray()['props']['slots'][0]['module'])->toBe('resources')
-                ->and($page->toArray()['props']['slots'][0]['props']['card']['claimState'])->toBe('unplaced');
+                ->and($page->toArray()['props']['slots'][0]['props']['card']['claims'][0]['claimState'])->toBe('unplaced');
         });
 });
 

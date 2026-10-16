@@ -92,15 +92,16 @@ export function supportRequestColumns(): ColumnDef<SupportRequestRow>[] {
             sortable: true,
             sortKey: 'created_at',
         }),
-        // A ULID, because the account's display name lives in Identity and
-        // this module may not read it (ADR-0004) — the same reason Platform's
-        // role editor prints them.
-        col.text<SupportRequestRow>('assignedToUserId', {
+        // Named by the server through the platform user directory; an id
+        // without a name is an account that has since been deleted.
+        col.text<SupportRequestRow>('assignedToName', {
             label: trans('Assignee'),
             muted: true,
-            mono: true,
             priority: 'low',
-            text: (row) => row.assignedToUserId ?? trans('Unassigned'),
+            text: (row) =>
+                row.assignedToUserId === null
+                    ? trans('Unassigned')
+                    : (row.assignedToName ?? trans('Deleted account')),
         }),
     ];
 }

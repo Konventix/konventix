@@ -161,7 +161,8 @@ it('refuses more than ten stages and keeps the previous list', function (): void
 
 it('searches accounts for the member picker', function (): void {
     $this->actingAs($this->manager)->getJson($this->url.'/members?q='.substr($this->a->email, 0, 6))
-        ->assertOk()->assertJsonStructure(['users' => [['id', 'name', 'email']]]);
+        ->assertOk()->assertJsonStructure(['users' => [['id', 'name', 'email', 'username']]])
+        ->assertJsonPath('users.0.username', fn ($username) => is_string($username) && $username !== '');
 });
 
 it('tells the picker which places a hit cannot open', function (): void {

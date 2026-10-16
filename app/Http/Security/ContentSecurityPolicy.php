@@ -68,7 +68,7 @@ final class ContentSecurityPolicy
 
         $directives = [
             "default-src 'self'",
-            $this->directive('script-src', ["'self'", $nonce, "'wasm-unsafe-eval'"], $dev, $this->list($this->extra['script'] ?? '')),
+            $this->directive('script-src', ["'self'", $nonce, "'wasm-unsafe-eval'", "'report-sample'"], $dev, $this->list($this->extra['script'] ?? '')),
             $this->directive('style-src', $strictStyles ? ["'self'", $nonce] : ["'self'", "'unsafe-inline'"], $dev, $this->list($this->extra['style'] ?? '')),
             $this->directive('font-src', ["'self'"], $dev),
             $this->directive('img-src', ["'self'", 'data:', 'blob:', 'https:'], $dev, $this->mediaOrigins, $this->list($this->extra['img'] ?? '')),

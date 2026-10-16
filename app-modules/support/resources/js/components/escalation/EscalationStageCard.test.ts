@@ -15,13 +15,19 @@ const stage = {
     userIds: ['u1'],
 };
 
-const mountCard = (index: number) =>
+const mountCard = (
+    index: number,
+    info: Record<
+        string,
+        { name: string | null; email: string | null; lacksAccess: string[] }
+    > = { u1: { name: 'Ada', email: 'a@x.test', lacksAccess: [] } },
+) =>
     mount(EscalationStageCard, {
         props: {
             stage,
             index,
             count: 3,
-            info: { u1: { name: 'Ada', email: 'a@x.test', lacksAccess: [] } },
+            info,
             min: 5,
             max: 10080,
         },
@@ -51,5 +57,19 @@ describe('EscalationStageCard', () => {
         expect(labels).toContain('Remove escalation stage 3');
         expect(labels).toContain('Remove Ada from stage 3');
         expect(labels.some((label) => label?.includes('stage 1'))).toBe(false);
+    });
+
+    it('asks to remove a deleted account before saving', () => {
+        const wrapper = mountCard(0, {
+            u1: { name: null, email: null, lacksAccess: [] },
+        });
+
+        expect(wrapper.text()).toContain(
+            'Deleted account: remove it before saving.',
+        );
+    });
+
+    it('does not nag about an account that still exists', () => {
+        expect(mountCard(0).text()).not.toContain('remove it before saving');
     });
 });

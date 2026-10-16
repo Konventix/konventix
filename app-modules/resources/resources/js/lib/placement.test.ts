@@ -5,6 +5,9 @@ import {
     chosenElsewhere,
     filterPlaces,
     groupByZone,
+    hasChanges,
+    mayBlank,
+    releasesOf,
 } from './placement';
 import type { PlaceOption } from './placement';
 
@@ -93,5 +96,116 @@ describe('buildRows', () => {
             ['seat', 'p1'],
             ['seat', ''],
         ]);
+    });
+});
+
+describe('releasesOf', () => {
+    const current = [
+        { placeId: 'p1', admissionId: 't1' },
+        { placeId: 'p2', admissionId: 't2' },
+        { placeId: 'p3', admissionId: null },
+    ];
+    const row = (
+        kind: 'ticket' | 'extra' | 'seat',
+        admissionId: string | null,
+        placeId: string,
+    ) => ({ kind, admissionId, placeId });
+
+    it('returns the cleared seated ticket rows only', () => {
+        expect(
+            releasesOf(
+                [row('ticket', 't1', ''), row('ticket', 't2', 'p2')],
+                current,
+            ),
+        ).toEqual(['t1']);
+    });
+
+    it('ignores extra-seat rows and rows that had no place', () => {
+        expect(
+            releasesOf(
+                [
+                    row('extra', null, ''),
+                    row('seat', null, ''),
+                    row('ticket', 't9', ''),
+                ],
+                current,
+            ),
+        ).toEqual([]);
+    });
+
+    it('does not release a ticket that moved to another place', () => {
+        expect(releasesOf([row('ticket', 't1', 'p9')], current)).toEqual([]);
+    });
+});
+
+describe('mayBlank', () => {
+    const current = [{ placeId: 'p1', admissionId: 't1' }];
+
+    it('forbids blanking a seated ticket row without the release capability', () => {
+        const row = { kind: 'ticket' as const, admissionId: 't1' };
+
+        expect(mayBlank(row, current, false)).toBe(false);
+        expect(mayBlank(row, current, true)).toBe(true);
+    });
+
+    it('allows blanking unseated ticket rows and other row kinds', () => {
+        expect(
+            mayBlank({ kind: 'ticket', admissionId: 't2' }, current, false),
+        ).toBe(true);
+        expect(
+            mayBlank({ kind: 'extra', admissionId: null }, current, false),
+        ).toBe(true);
+    });
+});
+
+describe('hasChanges', () => {
+    const current = [
+        { placeId: 'p1', admissionId: 't1' },
+        { placeId: 'p2', admissionId: 't2' },
+    ];
+
+    it('is false when every row holds its place', () => {
+        expect(
+            hasChanges(
+                [
+                    { admissionId: 't1', placeId: 'p1' },
+                    { admissionId: 't2', placeId: 'p2' },
+                ],
+                current,
+            ),
+        ).toBe(false);
+    });
+
+    it('is true for a swap, a clear or a new place', () => {
+        expect(
+            hasChanges(
+                [
+                    { admissionId: 't1', placeId: 'p2' },
+                    { admissionId: 't2', placeId: 'p1' },
+                ],
+                current,
+            ),
+        ).toBe(true);
+        expect(
+            hasChanges(
+                [
+                    { admissionId: 't1', placeId: 'p1' },
+                    { admissionId: 't2', placeId: '' },
+                ],
+                current,
+            ),
+        ).toBe(true);
+        expect(hasChanges([{ admissionId: null, placeId: 'p3' }], [])).toBe(
+            true,
+        );
+    });
+
+    it('treats an unbound row on a held place as unchanged', () => {
+        expect(
+            hasChanges(
+                [{ admissionId: null, placeId: 'p1' }],
+                [{ placeId: 'p1', admissionId: null }],
+            ),
+        ).toBe(false);
     });
 });

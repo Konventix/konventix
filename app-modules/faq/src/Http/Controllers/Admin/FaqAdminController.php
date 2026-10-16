@@ -165,6 +165,8 @@ final class FaqAdminController
 
         $dispatcher->dispatch(UpdateFaqCategory::class, $model, FaqCategoryInput::ofCategory($model, published: $published));
 
+        Inertia::flash('toast', ['type' => 'success', 'message' => $published ? __('Category published.') : __('Category unpublished.')]);
+
         return back();
     }
 

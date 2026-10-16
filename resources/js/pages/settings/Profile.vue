@@ -728,7 +728,7 @@ function submitBanner(event: Event): void {
             "
         />
 
-        <div class="grid gap-6 sm:grid-cols-2">
+        <div class="grid gap-6">
             <div ref="avatarBlock" class="grid gap-2">
                 <Label :for="imageFields.avatar.id">{{ $t('Avatar') }}</Label>
                 <div class="flex items-center gap-4">
@@ -751,6 +751,7 @@ function submitBanner(event: Event): void {
                                 )
                             "
                             type="file"
+                            class="max-w-sm"
                             accept="image/png,image/jpeg,image/gif,image/webp"
                             data-test="avatar-input"
                             @change="submitAvatar"
@@ -803,7 +804,7 @@ function submitBanner(event: Event): void {
                 <Label :for="imageFields.banner.id">{{ $t('Banner') }}</Label>
                 <div class="flex flex-col gap-2">
                     <div
-                        class="h-24 w-full max-w-sm overflow-hidden rounded-surfaces-panel edge-surfaces border-border bg-surface-muted"
+                        class="h-24 w-full max-w-md overflow-hidden rounded-surfaces-panel edge-surfaces border-border bg-surface-muted"
                         aria-hidden="true"
                     >
                         <img

@@ -30,6 +30,7 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Queries\ClaimAdmissions;
 use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Queries\UnplacedClaimsQuery;
 use Konventix\Resources\Support\PlanZoneLabels;
@@ -55,17 +56,12 @@ final class SeatAssignmentAdminController
 
         $claims = $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->get();
 
-        $admissions = ResourceAdmission::withoutBrandScope()
-            ->whereIn('registration_id', $claims->pluck('registration_id')->all())
-            ->where('state', '!=', ResourceAdmission::STATE_REVOKED)
-            ->orderBy('id')
-            ->get()
-            ->groupBy('registration_id');
+        $admissions = collect(ClaimAdmissions::forClaims($claims));
 
         $names = $directory->namesFor(
             array_values(array_unique(array_filter(array_merge(
                 $claims->pluck('registrant_user_id')->all(),
-                $admissions->flatten()->pluck('holder_user_id')->all(),
+                $admissions->flatten(1)->pluck('holder_user_id')->all(),
             )))),
             $scope->brandIds(),
         );
@@ -96,7 +92,7 @@ final class SeatAssignmentAdminController
                     ->values()->all(),
                 'createdAt' => $claim->created_at?->toIso8601String(),
                 'partial' => $claim->state === ClaimState::Placed && (int) ($held[$claim->id] ?? 0) < $claim->quantity,
-                'admissions' => ($admissions[$claim->registration_id] ?? collect())
+                'admissions' => $admissions[$claim->id]
                     ->map(fn (ResourceAdmission $admission): array => [
                         'id' => $admission->id,
                         'holderName' => $admission->holder_user_id === null
@@ -105,6 +101,7 @@ final class SeatAssignmentAdminController
                     ])->values()->all(),
             ])->values()->all(),
             'canPlace' => Gate::allows(Permission::BookOnBehalf->value),
+            'canRelease' => Gate::allows(Permission::ReleaseBookings->value),
         ]);
     }
 
@@ -236,7 +233,7 @@ final class SeatAssignmentAdminController
 
         $placeClaim->handle($model, $data, (string) $request->user()->getKey());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Place assigned.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $data->assignments === [] ? __('Seat released.') : __('Place assigned.')]);
 
         return back();
     }

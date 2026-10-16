@@ -294,7 +294,82 @@ it('offers the triage holders of the report brand as assignees', function (): vo
     $this->actingAs($admin)
         ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('assignees', [$triage->id]));
+        ->assertInertia(fn ($page) => $page->where('assignees', fn ($assignees): bool => collect($assignees)->pluck('id')->all() === [$triage->id]));
+});
+
+it('names a current assignee who no longer holds triage as a former assignee', function (): void {
+    $admin = supportConsoleUser($this->operator);
+    $triage = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Brand Desk');
+    $former = supportHolder($this->brand->id, [Permission::ViewRequests->value], 'Brand Readers');
+    $former->forceFill(['name' => 'Grace Hopper'])->save();
+
+    $assigned = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $former->id]);
+    $open = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $triage->id]);
+
+    $this->actingAs($admin)
+        ->get("http://admin.support-console.test/admin/support-requests/{$assigned->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('assignees', fn ($assignees): bool => collect($assignees)->pluck('id')->all() === [$triage->id])
+            ->where('formerAssignee.id', $former->id)
+            ->where('formerAssignee.name', 'Grace Hopper'));
+
+    $this->actingAs($admin)
+        ->get("http://admin.support-console.test/admin/support-requests/{$open->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('formerAssignee', null));
+});
+
+it('shows the assignee name in the inbox and the detail', function (): void {
+    $admin = supportConsoleUser($this->operator);
+    $holder = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Brand Desk');
+    $holder->forceFill(['name' => 'Ada Lovelace'])->save();
+
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $holder->id]);
+    SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    $this->actingAs($admin)
+        ->get('http://admin.support-console.test/admin/support-requests')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('requests.data', fn ($rows): bool => collect($rows)->pluck('assignedToName')->filter()->all() === ['Ada Lovelace']));
+
+    $this->actingAs($admin)
+        ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('detail.assignedToName', 'Ada Lovelace'));
+});
+
+it('filters the inbox by assignee: me, none and a person', function (): void {
+    $admin = supportConsoleUser($this->operator);
+    $other = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Brand Desk');
+
+    $mine = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $admin->id]);
+    $free = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $theirs = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $other->id]);
+
+    $ids = fn (string $assignee): array => collect($this->actingAs($admin)
+        ->get('http://admin.support-console.test/admin/support-requests?assignee='.$assignee)
+        ->assertOk()
+        ->viewData('page')['props']['requests']['data'])->pluck('id')->all();
+
+    expect($ids('me'))->toBe([$mine->id])
+        ->and($ids('none'))->toBe([$free->id])
+        ->and($ids($other->id))->toBe([$theirs->id]);
+});
+
+it('names a deleted assignee as null and still offers it in the filter', function (): void {
+    $admin = supportConsoleUser($this->operator);
+    $gone = '01K5MZ6V4N8YQ2W3J7R9T1X0ZZ';
+
+    SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $gone]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.support-console.test/admin/support-requests')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('requests.data.0.assignedToName', null)
+            ->where('requests.data.0.assignedToUserId', $gone)
+            ->where('assigneeOptions', fn ($options): bool => collect($options)->contains(fn ($option): bool => $option['id'] === $gone && $option['name'] === null)));
 });
 
 it('shows a brand user only their brand\'s reports and never a sibling\'s', function (): void {

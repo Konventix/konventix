@@ -27,7 +27,7 @@ import {
 /**
  * The support inbox (design §9.1).
  *
- * Four toolbar filters and no tab strip, the console's own convention
+ * Five toolbar filters and no tab strip, the console's own convention
  * (`.ai/rules/pages.md`). The state filter is the one that matters: it
  * defaults to the open pile on the server, and clearing it sends the
  * literal `all` so the cleared view survives the next sort — an inbox whose
@@ -54,10 +54,12 @@ const props = defineProps<{
         category: string | null;
         brand: string | null;
         known_issue: string | null;
+        assignee: string | null;
     };
     states: Konventix.Support.Enums.SupportRequestState[];
     categories: Konventix.Support.Enums.SupportCategory[];
     brands: { id: string; name: string }[];
+    assigneeOptions: Konventix.Support.Data.SupportAssigneeOptionData[];
     offersConsoleFilter: boolean;
     canTriage: boolean;
 }>();
@@ -128,6 +130,19 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
         })),
     },
     ...selectionDefs.value,
+    {
+        name: 'assignee',
+        label: trans('Assignee'),
+        value: props.filters.assignee,
+        options: [
+            { value: 'me', label: trans('Assigned to me') },
+            { value: 'none', label: trans('Unassigned') },
+            ...props.assigneeOptions.map((option) => ({
+                value: option.id,
+                label: option.name ?? trans('Deleted account'),
+            })),
+        ],
+    },
     {
         name: 'known_issue',
         label: trans('Known issue'),

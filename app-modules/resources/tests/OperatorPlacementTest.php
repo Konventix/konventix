@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\DeadlockException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Models\User;
@@ -17,10 +19,15 @@ use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Enums\SeatingMode;
+use Konventix\Resources\Events\ResourceBookingRefused;
+use Konventix\Resources\Events\SeatAssignedByOperator;
+use Konventix\Resources\Events\SeatClaimPlaced;
 use Konventix\Resources\Models\Plan;
+use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
 
 /**
@@ -41,10 +48,11 @@ function operatorScene(Brand $brand): array
 
 /**
  * @param  list<array{admissionId: ?string, placeId: string}>  $rows
+ * @param  list<string>  $releaseAdmissionIds
  */
-function operatorPlacement(array $rows): OperatorPlacementData
+function operatorPlacement(array $rows, array $releaseAdmissionIds = []): OperatorPlacementData
 {
-    return new OperatorPlacementData($rows);
+    return new OperatorPlacementData($rows, $releaseAdmissionIds);
 }
 
 function operatorClaim(string $eventId, ResourceType $type, int $quantity = 2, SeatingMode $mode = SeatingMode::Pick, ClaimState $state = ClaimState::Unplaced): ResourceClaim
@@ -216,7 +224,7 @@ it('refuses placing without book-on-behalf', function (): void {
     ]), (string) Str::ulid()))->toThrow(AuthorizationException::class);
 });
 
-it('validates the placement data: 1 row minimum, ulids, distinct places', function (): void {
+it('validates the placement data: present assignments, ulids, distinct places and releases', function (): void {
     $ulid = (string) Str::ulid();
     $rules = OperatorPlacementData::rules();
 
@@ -225,7 +233,10 @@ it('validates the placement data: 1 row minimum, ulids, distinct places', functi
     $validate = fn (array $payload): bool => ! validator($payload, $rules)->fails();
 
     expect($validate(['assignments' => [['placeId' => $ulid, 'admissionId' => null]]]))->toBeTrue()
-        ->and($validate(['assignments' => []]))->toBeFalse()
+        ->and($validate(['assignments' => []]))->toBeTrue()
+        ->and($validate([]))->toBeFalse()
+        ->and($validate(['assignments' => [], 'releaseAdmissionIds' => [$ulid, $ulid]]))->toBeFalse()
+        ->and($validate(['assignments' => [], 'releaseAdmissionIds' => ['nope']]))->toBeFalse()
         ->and($validate(['assignments' => [['placeId' => 'nope']]]))->toBeFalse()
         ->and($validate(['assignments' => [['placeId' => $ulid], ['placeId' => $ulid]]]))->toBeFalse();
 });
@@ -458,4 +469,277 @@ it('turns a deadlock while placing into a placeIds refusal naming the place', fu
 
     expect($errors['placeIds'][0])->toContain('A-01')
         ->and(AuditLogEntry::query()->where('action', 'resources.seat.assigned')->count())->toBe(0);
+});
+
+/**
+ * A ticket-level claim with the given tickets seated on the given places
+ * (one booking per ticket, admission bound).
+ *
+ * @param  list<Konventix\Resources\Models\Resource>  $places
+ * @return array{0: ResourceClaim, 1: list<ResourceAdmission>, 2: string, 3: ResourceEventWindow}
+ */
+function operatorSeatedTickets(string $eventId, ResourceType $type, Brand $brand, array $places, int $quantity): array
+{
+    $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id], quantity: $quantity)]);
+    $claim = seatingClaimFor($registrationId);
+    $window = seatingWindow($eventId);
+    $tickets = [];
+
+    foreach ($places as $place) {
+        $ticket = seatingAdmission($registrationId, $eventId);
+        $booking = seatingBooking($place, $window, $registrationId, $claim);
+        $booking->forceFill(['admission_id' => $ticket->id])->save();
+        $tickets[] = $ticket;
+    }
+
+    $claim->forceFill(['state' => ClaimState::Placed])->save();
+
+    return [$claim, $tickets, $registrationId, $window];
+}
+
+function operatorUserWithBookAndRelease(string $brandId): User
+{
+    $user = User::factory()->create();
+    $names = [Permission::BookOnBehalf->value, Permission::ReleaseBookings->value];
+
+    foreach ($names as $name) {
+        Konventix\Platform\Models\Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Seating release desk', 'guard_name' => 'web', 'brand_id' => $brandId]);
+    $role->givePermissionTo($names);
+
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $user->getMorphClass(),
+        'model_id' => $user->id,
+        'brand_id' => $brandId,
+    ]);
+
+    return $user;
+}
+
+/**
+ * @return Collection<string, ?string> resource id => admission id
+ */
+function operatorLive(ResourceClaim $claim): Collection
+{
+    return ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id');
+}
+
+it('swaps two tickets\' seats in one save', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, [$t1, $t2]] = operatorSeatedTickets($eventId, $type, $brand, [$a, $b], 2);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $b->id],
+        ['admissionId' => $t2->id, 'placeId' => $a->id],
+    ]), $desk->id);
+
+    $live = operatorLive($claim);
+
+    expect($live[$b->id])->toBe($t1->id)
+        ->and($live[$a->id])->toBe($t2->id)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Placed);
+});
+
+it('swaps while an extra seat stays put', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    $c = seatingPlaceRow($plan, $type, 'A-03');
+    [$claim, [$t1, $t2], , $window] = operatorSeatedTickets($eventId, $type, $brand, [$a, $b], 3);
+    $extra = seatingBooking($c, $window, $claim->registration_id, $claim);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $b->id],
+        ['admissionId' => $t2->id, 'placeId' => $a->id],
+        ['admissionId' => null, 'placeId' => $c->id],
+    ]), $desk->id);
+
+    $live = operatorLive($claim);
+
+    expect($live[$b->id])->toBe($t1->id)
+        ->and($live[$a->id])->toBe($t2->id)
+        ->and($extra->refresh()->state)->toBe(BookingState::Confirmed)
+        ->and(ResourceBooking::withoutBrandScope()->where('resource_id', $c->id)->count())->toBe(1)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Placed);
+});
+
+it('rolls a swap back when the third row is taken', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    $c = seatingPlaceRow($plan, $type, 'A-03');
+    seatingOccupy($c);
+    [$claim, [$t1, $t2]] = operatorSeatedTickets($eventId, $type, $brand, [$a, $b], 3);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $b->id],
+        ['admissionId' => $t2->id, 'placeId' => $a->id],
+        ['admissionId' => null, 'placeId' => $c->id],
+    ]), $desk->id));
+
+    $live = operatorLive($claim);
+
+    expect($errors)->toHaveKey('placeIds')
+        ->and($live[$a->id])->toBe($t1->id)
+        ->and($live[$b->id])->toBe($t2->id)
+        ->and($live)->toHaveCount(2);
+});
+
+it('frees a cleared ticket\'s seat', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 1);
+    $desk = operatorUserWithBookAndRelease($brand->id);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([], [$t1->id]), $desk->id);
+
+    expect(operatorLive($claim))->toHaveCount(0)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced)
+        ->and($claim->operator_changed_at)->not->toBeNull();
+});
+
+it('refuses to free a ticket\'s seat without the release capability', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 1);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([], [$t1->id]), $desk->id));
+
+    expect($errors)->toHaveKey('placeIds')
+        ->and(operatorLive($claim))->toHaveCount(1)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Placed);
+});
+
+it('refuses a ticket that sits through the other live claim', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$original, [$t1], $registrationId] = operatorSeatedTickets($eventId, $type, $brand, [$a], 1);
+    $amendment = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, amendmentId: (string) Str::ulid());
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($amendment, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $b->id],
+    ]), $desk->id));
+
+    expect($errors['placeIds'][0])->toContain('another booking')
+        ->and(operatorLive($amendment))->toHaveCount(0)
+        ->and(operatorLive($original)[$a->id])->toBe($t1->id);
+});
+
+it('names the place ref when an unbound place is not allowed', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02', ['blocked' => true]);
+    [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 2);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $a->id],
+        ['admissionId' => null, 'placeId' => $b->id],
+    ]), $desk->id));
+
+    expect($errors['placeIds'][0])->toContain('A-02')->not->toContain($b->id);
+});
+
+it('announces unbound holds as SeatClaimPlaced', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 2);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+    Event::fake([SeatClaimPlaced::class]);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $a->id],
+        ['admissionId' => null, 'placeId' => $b->id],
+    ]), $desk->id);
+
+    Event::assertDispatched(SeatClaimPlaced::class, fn (SeatClaimPlaced $event): bool => $event->claimId === $claim->id && $event->placeIds === [$b->id]);
+});
+
+it('refuses to drop a ticket\'s seat by submitting only an unbound row', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 2);
+    $desk = operatorUserWithBookAndRelease($brand->id);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => null, 'placeId' => $b->id],
+    ]), $desk->id));
+
+    expect($errors)->toHaveKey('placeIds')
+        ->and(operatorLive($claim)->all())->toBe([$a->id => $t1->id]);
+});
+
+it('does nothing, stamps nothing and announces nothing when the placement changes nothing', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, [$t1, $t2]] = operatorSeatedTickets($eventId, $type, $brand, [$a, $b], 2);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+    Event::fake([SeatAssignedByOperator::class]);
+
+    app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $a->id],
+        ['admissionId' => $t2->id, 'placeId' => $b->id],
+    ]), $desk->id);
+
+    Event::assertNotDispatched(SeatAssignedByOperator::class);
+
+    expect($claim->refresh()->operator_changed_at)->toBeNull()
+        ->and(operatorLive($claim))->toHaveCount(2);
+});
+
+it('refuses a move onto a place a non-moving sibling ticket holds, without a booking refusal', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, [$t1, $t2]] = operatorSeatedTickets($eventId, $type, $brand, [$a, $b], 2);
+    $desk = seatingUserWithBookOnBehalf($brand->id);
+    Event::fake([ResourceBookingRefused::class]);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => $t1->id, 'placeId' => $b->id],
+    ]), $desk->id));
+
+    Event::assertNotDispatched(ResourceBookingRefused::class);
+
+    $live = operatorLive($claim);
+
+    expect($errors['placeIds'][0])->toContain('A-02')->toContain('another ticket')
+        ->and($live[$a->id])->toBe($t1->id)
+        ->and($live[$b->id])->toBe($t2->id);
 });

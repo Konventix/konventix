@@ -150,6 +150,13 @@ const searchUrl = (term: string): string =>
                             >{{ info[userId]?.email }}</span
                         >
                         <span
+                            v-if="info[userId]?.name == null"
+                            class="text-xs text-destructive"
+                            >{{
+                                $t('Deleted account: remove it before saving.')
+                            }}</span
+                        >
+                        <span
                             v-if="info[userId]?.lacksAccess?.length"
                             class="text-xs text-warning"
                             >{{
@@ -185,6 +192,7 @@ const searchUrl = (term: string): string =>
                     :id="`stage-add-${stage.key}`"
                     :model-value="''"
                     :search-url="searchUrl"
+                    clear-on-pick
                     @pick="(hit) => emit('addMember', hit)"
                 />
                 <InputError :message="membersError" />

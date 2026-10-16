@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,10 +27,10 @@ import { supportStateLabel } from './supportConsole';
  * button nobody should be shown; the only way to reach the 422 is two
  * operators acting on the same report at once, which is honest.
  *
- * The assignee picker lists ULIDs, not names: the accounts live in Identity
- * and this module may not read them (ADR-0004), which is the same reason
- * Platform's own role editor prints them. "Assign to me" is what makes that
- * workable day to day.
+ * The assignee picker names each holder as "name (email)". The server
+ * resolves the names through the platform user directory, so this module
+ * never reads the accounts itself; an account that no longer exists arrives
+ * without a name and reads "Deleted account".
  *
  * The known-issue toggle is the one control here that changes what an
  * unrelated visitor sees — the notice becomes the banner in everybody
@@ -41,7 +42,9 @@ const props = defineProps<{
     state: Konventix.Support.Enums.SupportRequestState;
     allowedNext: Konventix.Support.Enums.SupportRequestState[];
     assignedToUserId: string | null;
-    assignees: string[];
+    assignees: Konventix.Support.Data.SupportAssigneeOptionData[];
+    /** The current assignee when they no longer hold triage. */
+    formerAssignee?: Konventix.Support.Data.SupportAssigneeOptionData | null;
     currentUserId: string | null;
     isKnownIssue: boolean;
     knownIssueNotice: string | null;
@@ -72,6 +75,19 @@ useUnsavedChanges(() => knownIssue.isDirty || reference.isDirty);
 function moveTo(next: Konventix.Support.Enums.SupportRequestState): void {
     transition.state = next;
     transition.patch(stateRoute(props.requestId).url, { preserveScroll: true });
+}
+
+function optionLabel(
+    candidate: Konventix.Support.Data.SupportAssigneeOptionData,
+): string {
+    const label =
+        candidate.name === null
+            ? trans('Deleted account')
+            : `${candidate.name} (${candidate.email})`;
+
+    return candidate.id === props.currentUserId
+        ? `${label} ${trans('(you)')}`
+        : label;
 }
 
 function assign(userId: string | null): void {
@@ -134,7 +150,6 @@ function saveReference(): void {
                 <Label for="support-assignee">{{ $t('Assignee') }}</Label>
                 <NativeSelect
                     id="support-assignee"
-                    class="font-mono text-xs"
                     :value="props.assignedToUserId ?? ''"
                     :aria-invalid="
                         assignment.errors.assignedToUserId ? 'true' : undefined
@@ -149,30 +164,32 @@ function saveReference(): void {
                     <option value="">{{ $t('Unassigned') }}</option>
                     <option
                         v-for="candidate in props.assignees"
-                        :key="candidate"
-                        :value="candidate"
+                        :key="candidate.id"
+                        :value="candidate.id"
                     >
-                        {{ candidate
-                        }}{{
-                            candidate === props.currentUserId
-                                ? ` ${$t('(you)')}`
-                                : ''
+                        {{ optionLabel(candidate) }}
+                    </option>
+                    <option
+                        v-if="props.formerAssignee"
+                        :value="props.formerAssignee.id"
+                        disabled
+                    >
+                        {{
+                            `${optionLabel(props.formerAssignee)} — ${$t('no longer triages')}`
                         }}
                     </option>
                 </NativeSelect>
                 <p id="support-assignee-hint" class="text-xs text-text-muted">
-                    {{
-                        $t(
-                            'Everyone who may triage reports filed here. Accounts are named by their id: the display name belongs to Identity, which this module does not read.',
-                        )
-                    }}
+                    {{ $t('Everyone who may triage reports filed here.') }}
                 </p>
                 <InputError :message="assignment.errors.assignedToUserId" />
                 <Button
                     v-if="
                         props.currentUserId &&
                         props.assignedToUserId !== props.currentUserId &&
-                        props.assignees.includes(props.currentUserId)
+                        props.assignees.some(
+                            (candidate) => candidate.id === props.currentUserId,
+                        )
                     "
                     type="button"
                     variant="outline"

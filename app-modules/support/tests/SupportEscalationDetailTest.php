@@ -42,3 +42,17 @@ it('carries the pending clock in the detail data', function (): void {
 
     expect($detail->nextEscalationAt)->toBe($request->next_escalation_at->toIso8601String());
 });
+
+it('carries the filing brand zone for the next-stage time', function (): void {
+    supportEscalationTimezone($this->brand->id, 'Pacific/Auckland');
+    $branded = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $console = SupportRequest::factory()->create(['filed_on_brand_id' => null]);
+
+    $this->actingAs($this->admin)
+        ->get('http://admin.escalation-detail.test/admin/support-requests/'.$branded->getKey())
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('detail.escalationTimezone', 'Pacific/Auckland'));
+
+    $this->actingAs($this->admin)
+        ->get('http://admin.escalation-detail.test/admin/support-requests/'.$console->getKey())
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('detail.escalationTimezone', config('app.timezone')));
+});

@@ -9,19 +9,24 @@ use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Resources\Data\OperatorPlacementData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
+use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\SeatAssignedByOperator;
+use Konventix\Resources\Events\SeatClaimPlaced;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Queries\ClaimAdmissions;
 use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
+use Konventix\Resources\Support\PlaceRef;
 
 /**
  * The orga seats a registration (#279). Two shapes, decided by the rows:
@@ -41,11 +46,23 @@ use Konventix\Resources\Support\OnBehalfCapability;
  *   claim holds and the submission drops are released, and unbound places
  *   it does not hold yet are held and confirmed.
  *
+ * Two things ride along with either shape (#488):
+ *
+ * - a swap: in the ticket path, every ticket whose submitted place differs
+ *   from its current one gives that seat up first, so two tickets can trade
+ *   seats in one save (the surrounding transaction restores them if a row
+ *   fails);
+ * - a clear: `releaseAdmissionIds` frees those tickets' seats of this claim
+ *   (needs `resources.release-bookings`), the claim settling to `placed` or
+ *   `unplaced` as `ReleaseSeatForOperator` does.
+ *
  * Nothing is mailed; the audit event is dispatched after the outermost commit.
  */
 final class PlaceClaimForOperator
 {
     public const string REASON_REPLACED = 'operator_replaced';
+
+    public const string REASON_MOVED = AssignPlaceToAdmission::REASON_REPICKED;
 
     public function __construct(
         private readonly AssignPlaceToAdmission $assignToAdmission,
@@ -68,33 +85,69 @@ final class PlaceClaimForOperator
         }
 
         $rows = $data->assignments;
+        $releaseIds = array_values(array_unique($data->releaseAdmissionIds));
 
-        if ($rows === [] || count($rows) > $claim->quantity) {
+        if ($releaseIds !== [] && ! $this->capability->holds($claim->brand_id, $actorUserId, Permission::ReleaseBookings)) {
+            throw $this->refuse(__('You may not free seats here.'));
+        }
+
+        if (($rows === [] && $releaseIds === []) || count($rows) > $claim->quantity) {
             throw $this->refuse(__('This registration has :count seats; the placement names :rows.', ['count' => $claim->quantity, 'rows' => count($rows)]));
         }
 
         $admissionIds = array_map(static fn (array $row): ?string => $row['admissionId'] ?? null, $rows);
         $bound = array_filter($admissionIds, static fn (?string $id): bool => $id !== null);
 
-        if (count(array_unique($bound)) !== count($bound)) {
+        if (count(array_unique($bound)) !== count($bound) || array_intersect($bound, $releaseIds) !== []) {
             throw $this->refuse(__('A ticket can have only one seat.'));
         }
 
-        $firstId = (string) $rows[0]['placeId'];
-        $first = BookableResource::withoutBrandScope()->withTrashed()->find($firstId);
-        $ref = $first === null ? $firstId : (string) ($first->ref ?? $first->label);
+        if ($rows !== []) {
+            $firstId = (string) $rows[0]['placeId'];
+            $first = BookableResource::withoutBrandScope()->withTrashed()->find($firstId);
+            $ref = $first === null ? $firstId : (string) ($first->ref ?? $first->label);
+        } else {
+            $ref = null;
+        }
+
+        // Set by a race-shaped catch in the unbound path, read once the
+        // transaction has unwound: the metrics listener's own query would
+        // fail inside an aborted transaction (as in `AssignPlacesToRegistration`).
+        $raceRefusalReason = null;
 
         try {
-            DB::transaction(function () use ($claim, $rows, $bound, $actorUserId, &$previousRefs): void {
+            DB::transaction(function () use ($claim, $rows, $bound, $releaseIds, $actorUserId, &$previousRefs, &$raceRefusalReason): void {
                 // Claim first: the order the pick Actions lock in.
                 $claim = ResourceClaim::withoutBrandScope()->whereKey($claim->getKey())->lockForUpdate()->firstOrFail();
                 $previousRefs = $this->refsHeld($claim);
 
+                if ($this->changesNothing($claim, $rows, $releaseIds)) {
+                    return;
+                }
+
+                $this->releaseCleared($claim, $releaseIds);
+
                 if ($bound !== []) {
+                    $ticketRows = array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null));
+
                     $this->releaseDroppedUnbound($claim, $rows);
-                    $this->placeTickets($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null)), $actorUserId);
-                    $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)));
-                } else {
+                    $this->releaseMoving($claim, $ticketRows);
+                    $this->placeTickets($claim, $ticketRows, $actorUserId);
+                    $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)), $raceRefusalReason);
+                } elseif ($rows !== []) {
+                    // The pick path replaces ALL of the claim's bookings, so a
+                    // ticket's seat missing from the submission would be freed
+                    // without the release check; only a clear (above) may do that.
+                    $keptTicketSeat = ResourceBooking::withoutBrandScope()
+                        ->where('claim_id', $claim->id)
+                        ->whereNotNull('admission_id')
+                        ->whereIn('state', BookingState::occupyingValues())
+                        ->exists();
+
+                    if ($keptTicketSeat) {
+                        throw $this->refuse(__('A ticket keeps its seat unless it is cleared; submit the ticket with its seat or clear it.'));
+                    }
+
                     $this->assignToRegistration->handle(
                         $claim,
                         array_map(static fn (array $row): string => $row['placeId'], $rows),
@@ -104,6 +157,11 @@ final class PlaceClaimForOperator
                 }
 
                 $claim->refresh();
+
+                if ($releaseIds !== []) {
+                    $this->settleState($claim);
+                }
+
                 $claim->forceFill(['operator_changed_at' => now()])->save();
 
                 $event = new SeatAssignedByOperator(
@@ -117,6 +175,17 @@ final class PlaceClaimForOperator
                 );
                 DB::afterCommit(static fn () => event($event));
             });
+        } catch (ValidationException $exception) {
+            if ($raceRefusalReason !== null) {
+                event(new ResourceBookingRefused(
+                    brandId: $claim->brand_id,
+                    eventId: $claim->event_id,
+                    registrationId: $claim->registration_id,
+                    reason: $raceRefusalReason,
+                ));
+            }
+
+            throw $exception;
         } catch (DeadlockException) {
             throw $this->changing($ref);
         } catch (QueryException $exception) {
@@ -129,10 +198,108 @@ final class PlaceClaimForOperator
     }
 
     /**
+     * A submission that releases nothing, names only places the claim already
+     * holds (a ticket row on its own ticket's place) and leaves no other
+     * booking of the claim behind is a save of what is already there: it
+     * neither stamps the claim nor announces a change.
+     *
+     * @param  list<array{admissionId: ?string, placeId: string}>  $rows
+     * @param  list<string>  $releaseIds
+     */
+    private function changesNothing(ResourceClaim $claim, array $rows, array $releaseIds): bool
+    {
+        if ($releaseIds !== [] || $rows === []) {
+            return false;
+        }
+
+        $live = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->pluck('admission_id', 'resource_id');
+
+        if ($live->count() !== count($rows)) {
+            return false;
+        }
+
+        foreach ($rows as $row) {
+            if (! $live->has($row['placeId'])) {
+                return false;
+            }
+
+            if (($row['admissionId'] ?? null) !== null && $live->get($row['placeId']) !== $row['admissionId']) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The cleared tickets' seats of this claim, freed the way "Freigeben" on
+     * the card frees one.
+     *
+     * @param  list<string>  $admissionIds
+     */
+    private function releaseCleared(ResourceClaim $claim, array $admissionIds): void
+    {
+        if ($admissionIds === []) {
+            return;
+        }
+
+        $bookings = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->whereIn('admission_id', $admissionIds)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($bookings as $booking) {
+            $this->release->handle($booking, BookingState::Released, ReleaseSeatForOperator::REASON);
+        }
+    }
+
+    /**
+     * Every ticket submitted on a different place than it holds gives its
+     * current seat up first, so tickets can trade seats: the new holds below
+     * then find the places free. A ticket submitted on the place it already
+     * holds is left alone.
+     *
+     * @param  list<array{admissionId: ?string, placeId: string}>  $ticketRows
+     */
+    private function releaseMoving(ResourceClaim $claim, array $ticketRows): void
+    {
+        foreach ($ticketRows as $row) {
+            $moving = ResourceBooking::withoutBrandScope()
+                ->where('claim_id', $claim->id)
+                ->where('admission_id', $row['admissionId'])
+                ->where('resource_id', '!=', $row['placeId'])
+                ->whereIn('state', BookingState::occupyingValues())
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($moving as $booking) {
+                $this->release->handle($booking, BookingState::Released, self::REASON_MOVED);
+            }
+        }
+    }
+
+    private function settleState(ResourceClaim $claim): void
+    {
+        $remaining = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->exists();
+
+        $claim->forceFill(['state' => $remaining ? ClaimState::Placed : ClaimState::Unplaced])->save();
+    }
+
+    /**
      * @param  list<array{admissionId: ?string, placeId: string}>  $rows
      */
     private function placeTickets(ResourceClaim $claim, array $rows, string $actorUserId): void
     {
+        $seatable = ClaimAdmissions::for($claim)->pluck('id')->all();
+
         foreach ($rows as $row) {
             $admission = ResourceAdmission::withoutBrandScope()
                 ->whereKey($row['admissionId'])
@@ -141,6 +308,33 @@ final class PlaceClaimForOperator
 
             if ($admission === null || $admission->isRevoked()) {
                 throw $this->refuse(__('This ticket cannot be seated on this registration.'));
+            }
+
+            if (! in_array($admission->getKey(), $seatable, true)) {
+                throw $this->refuse(__('This ticket already has a seat through another booking of this registration.'));
+            }
+
+            $siblingHolds = ResourceBooking::withoutBrandScope()
+                ->where('claim_id', $claim->id)
+                ->where('resource_id', $row['placeId'])
+                ->whereNotNull('admission_id')
+                ->where('admission_id', '!=', $admission->id)
+                ->whereIn('state', BookingState::occupyingValues())
+                ->exists();
+
+            if ($siblingHolds) {
+                throw $this->refuse(__('Place :ref is held by another ticket of this booking — change or clear that ticket too.', ['ref' => PlaceRef::of($row['placeId'], $claim->brand_id)]));
+            }
+
+            $holdsIt = ResourceBooking::withoutBrandScope()
+                ->where('claim_id', $claim->id)
+                ->where('admission_id', $admission->id)
+                ->where('resource_id', $row['placeId'])
+                ->whereIn('state', BookingState::occupyingValues())
+                ->exists();
+
+            if ($holdsIt) {
+                continue;
             }
 
             $this->assignToAdmission->handle($claim, $admission, $row['placeId'], AssignPlaceToAdmission::ACTOR_OPERATOR, $actorUserId);
@@ -173,7 +367,7 @@ final class PlaceClaimForOperator
     /**
      * @param  list<array{admissionId: ?string, placeId: string}>  $rows
      */
-    private function placeUnbound(ResourceClaim $claim, array $rows): void
+    private function placeUnbound(ResourceClaim $claim, array $rows, ?string &$raceRefusalReason): void
     {
         if ($rows === []) {
             return;
@@ -181,6 +375,8 @@ final class PlaceClaimForOperator
 
         $window = ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id)
             ?? throw $this->refuse(__('The event window is not projected yet; please try again later.'));
+
+        $newlyHeld = [];
 
         foreach ($rows as $row) {
             $placeId = $row['placeId'];
@@ -196,7 +392,7 @@ final class PlaceClaimForOperator
             }
 
             $place = $this->eligiblePlaces->forClaim($claim, [$placeId])->first();
-            $ref = $place === null ? $placeId : (string) ($place->ref ?? $place->label);
+            $ref = $place === null ? PlaceRef::of($placeId, $claim->brand_id) : (string) ($place->ref ?? $place->label);
 
             if ($place === null) {
                 throw $this->refuse(__('Place :ref is not available for this registration.', ['ref' => $ref]));
@@ -232,22 +428,63 @@ final class PlaceClaimForOperator
                     claimId: $claim->id,
                     admissionId: null,
                 ));
-            } catch (ResourceUnavailableException|DeadlockException) {
+            } catch (ResourceUnavailableException) {
+                $raceRefusalReason = 'unavailable';
+
+                throw $this->taken($ref);
+            } catch (DeadlockException) {
+                $raceRefusalReason = 'deadlock';
+
                 throw $this->taken($ref);
             } catch (QueryException $exception) {
                 if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+                    $raceRefusalReason = (string) $exception->getCode() === '40P01' ? 'deadlock' : 'unavailable';
+
                     throw $this->taken($ref);
                 }
 
                 throw $exception;
             }
+
+            $newlyHeld[] = $placeId;
         }
 
         $claim->forceFill(['state' => ClaimState::Placed])->save();
+
+        if ($newlyHeld === []) {
+            return;
+        }
+
+        $event = new SeatClaimPlaced(
+            claimId: $claim->id,
+            registrationId: $claim->registration_id,
+            eventId: $claim->event_id,
+            brandId: $claim->brand_id,
+            placeIds: $newlyHeld,
+        );
+        $brand = app(BrandContext::class)->current();
+
+        // The outermost commit, the ambient brand restored around it — as
+        // `AssignPlacesToRegistration` does.
+        DB::afterCommit(static function () use ($event, $brand): void {
+            if ($brand === null) {
+                event($event);
+
+                return;
+            }
+
+            app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
+                event($event);
+            });
+        });
     }
 
-    private function changing(string $ref): ValidationException
+    private function changing(?string $ref): ValidationException
     {
+        if ($ref === null) {
+            return $this->refuse(__('The seats are being changed right now; please try again.'));
+        }
+
         return $this->refuse(__('The seat on place :ref is being changed by someone else; please try again.', ['ref' => $ref]));
     }
 

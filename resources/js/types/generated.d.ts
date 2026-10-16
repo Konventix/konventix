@@ -3825,6 +3825,7 @@ declare namespace Konventix {
                     admissionId: string | null;
                     placeId: string;
                 }[];
+                readonly releaseAdmissionIds: string[];
             };
             export type PickPlacesData = {
                 readonly placeIds: string[];
@@ -3969,15 +3970,19 @@ declare namespace Konventix {
                 readonly message: string;
             };
             export type RegistrationSeatCardData = {
-                readonly claimId: string | null;
-                readonly claimState: string;
-                readonly quantity: number;
-                readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
-                readonly seats: Konventix.Resources.Data.RegistrationSeatRowData[];
+                readonly registrantName: string | null;
                 readonly canMove: boolean;
                 readonly canRelease: boolean;
                 readonly canPlace: boolean;
-                readonly registrantName: string | null;
+                readonly claims: Konventix.Resources.Data.RegistrationSeatClaimData[];
+            };
+            export type RegistrationSeatClaimData = {
+                readonly claimId: string;
+                readonly claimState: string;
+                readonly quantity: number;
+                readonly seatingMode: Konventix.Resources.Enums.SeatingMode;
+                readonly isAmendment: boolean;
+                readonly seats: Konventix.Resources.Data.RegistrationSeatRowData[];
                 readonly admissions: Konventix.Resources.Data.RegistrationSeatTicketData[];
             };
             export type RegistrationSeatRowData = {
@@ -4359,6 +4364,11 @@ declare namespace Konventix {
             export type SupportAssigneeInputData = {
                 readonly assignedToUserId: string | null;
             };
+            export type SupportAssigneeOptionData = {
+                readonly id: string;
+                readonly name: string | null;
+                readonly email: string | null;
+            };
             export type SupportClientContextData = {
                 readonly pageCorrelationId: string | null;
                 readonly url: string | null;
@@ -4412,6 +4422,7 @@ declare namespace Konventix {
                 readonly release: string | null;
                 readonly reporterLabel: string;
                 readonly assignedToUserId: string | null;
+                readonly assignedToName: string | null;
                 readonly isKnownIssue: boolean;
                 readonly createdAt: string | null;
             };
@@ -4477,6 +4488,8 @@ declare namespace Konventix {
                 readonly submitLogsUrl: string | null;
                 readonly escalations: Konventix.Support.Data.SupportEscalationRowData[];
                 readonly nextEscalationAt: string | null;
+                readonly assignedToName: string | null;
+                readonly escalationTimezone: string;
             };
             export type SupportRequestInputData = {
                 readonly categories: string[];

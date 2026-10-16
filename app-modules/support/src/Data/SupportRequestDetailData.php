@@ -52,6 +52,8 @@ final class SupportRequestDetailData extends Data
         public readonly ?string $submitLogsUrl,
         public readonly array $escalations = [],
         public readonly ?string $nextEscalationAt = null,
+        public readonly ?string $assignedToName = null,
+        public readonly string $escalationTimezone = 'UTC',
     ) {}
 
     /**
@@ -67,6 +69,8 @@ final class SupportRequestDetailData extends Data
         ?string $submitLogsUrl,
         array $escalations = [],
         ?CarbonInterface $nextEscalationAt = null,
+        ?string $assignedToName = null,
+        string $escalationTimezone = 'UTC',
     ): self {
         return new self(
             request: SupportRequestData::fromModel($request, $messages),
@@ -77,6 +81,8 @@ final class SupportRequestDetailData extends Data
             submitLogsUrl: $submitLogsUrl,
             escalations: $escalations,
             nextEscalationAt: $nextEscalationAt?->toIso8601String(),
+            assignedToName: $assignedToName,
+            escalationTimezone: $escalationTimezone,
         );
     }
 }
