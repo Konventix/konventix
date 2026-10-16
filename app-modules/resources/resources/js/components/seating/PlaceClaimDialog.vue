@@ -21,6 +21,7 @@ import {
     assignmentsOf,
     buildRows,
     chosenElsewhere,
+    mayBlank,
     releasesOf,
 } from '../../lib/placement';
 import type { CurrentPlace, DialogRow, PlaceOption } from '../../lib/placement';
@@ -85,6 +86,15 @@ const releases = computed(() =>
 const nothingToSave = computed(
     () => assignmentsOf(rows.value).length === 0 && releases.value.length === 0,
 );
+
+/** A blanked seated ticket row would do nothing without release rights: keep its seat. */
+function onPick(row: DialogRow, placeId: string): void {
+    if (placeId === '' && !mayBlank(row, current.value, props.canRelease)) {
+        return;
+    }
+
+    row.placeId = placeId;
+}
 
 /** A ticket row that holds a seat and may be cleared by this viewer. */
 function clearable(row: DialogRow): boolean {
@@ -193,7 +203,8 @@ function submit(): void {
                     <div class="flex items-center gap-2">
                         <PlaceCombobox
                             :id="`place-${row.key}`"
-                            v-model="row.placeId"
+                            :model-value="row.placeId"
+                            @update:model-value="onPick(row, $event)"
                             class="min-w-0 flex-1"
                             :places="places"
                             :disabled-ids="chosenElsewhere(chosen, index)"

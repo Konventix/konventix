@@ -680,3 +680,20 @@ it('announces unbound holds as SeatClaimPlaced', function (): void {
 
     Event::assertDispatched(SeatClaimPlaced::class, fn (SeatClaimPlaced $event): bool => $event->claimId === $claim->id && $event->placeIds === [$b->id]);
 });
+
+it('refuses to drop a ticket\'s seat by submitting only an unbound row', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = operatorScene($brand);
+    $a = seatingPlaceRow($plan, $type, 'A-01');
+    $b = seatingPlaceRow($plan, $type, 'A-02');
+    [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 2);
+    $desk = operatorUserWithBookAndRelease($brand->id);
+
+    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+        ['admissionId' => null, 'placeId' => $b->id],
+    ]), $desk->id));
+
+    expect($errors)->toHaveKey('placeIds')
+        ->and(operatorLive($claim)->all())->toBe([$a->id => $t1->id]);
+});

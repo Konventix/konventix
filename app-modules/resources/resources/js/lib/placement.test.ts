@@ -5,6 +5,7 @@ import {
     chosenElsewhere,
     filterPlaces,
     groupByZone,
+    mayBlank,
     releasesOf,
 } from './placement';
 import type { PlaceOption } from './placement';
@@ -133,5 +134,25 @@ describe('releasesOf', () => {
 
     it('does not release a ticket that moved to another place', () => {
         expect(releasesOf([row('ticket', 't1', 'p9')], current)).toEqual([]);
+    });
+});
+
+describe('mayBlank', () => {
+    const current = [{ placeId: 'p1', admissionId: 't1' }];
+
+    it('forbids blanking a seated ticket row without the release capability', () => {
+        const row = { kind: 'ticket' as const, admissionId: 't1' };
+
+        expect(mayBlank(row, current, false)).toBe(false);
+        expect(mayBlank(row, current, true)).toBe(true);
+    });
+
+    it('allows blanking unseated ticket rows and other row kinds', () => {
+        expect(
+            mayBlank({ kind: 'ticket', admissionId: 't2' }, current, false),
+        ).toBe(true);
+        expect(
+            mayBlank({ kind: 'extra', admissionId: null }, current, false),
+        ).toBe(true);
     });
 });

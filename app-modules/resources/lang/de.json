@@ -145,6 +145,8 @@
     "Place :ref has just been taken by someone else.": "Platz :ref wurde gerade von jemand anderem belegt.",
     "Place :ref is already taken.": "Platz :ref ist bereits belegt.",
     "Place :ref is not available for this registration.": "Platz :ref ist für diese Anmeldung nicht verfügbar.",
+    "A ticket keeps its seat unless it is cleared; submit the ticket with its seat or clear it.": "Ein Ticket behält seinen Platz, solange es nicht geleert wird; sende das Ticket mit seinem Platz mit oder leere es.",
+    "The seats are being changed right now; please try again.": "Die Plätze werden gerade geändert; versuch es bitte gleich noch einmal.",
     "You may not free seats here.": "Du darfst hier keine Plätze freigeben.",
     "This ticket already has a seat through another booking of this registration.": "Dieses Ticket hat schon einen Platz über eine andere Buchung dieser Registrierung.",
     "Place :ref lies outside every zone.": "Platz :ref liegt außerhalb aller Zonen.",

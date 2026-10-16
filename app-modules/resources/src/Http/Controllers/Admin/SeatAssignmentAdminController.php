@@ -233,7 +233,7 @@ final class SeatAssignmentAdminController
 
         $placeClaim->handle($model, $data, (string) $request->user()->getKey());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Place assigned.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $data->assignments === [] ? __('Seat released.') : __('Place assigned.')]);
 
         return back();
     }

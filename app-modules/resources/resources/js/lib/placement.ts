@@ -95,6 +95,22 @@ export function releasesOf(
         .map((row) => row.admissionId as string);
 }
 
+/**
+ * Whether a row's place may be emptied: not for a ticket row that holds a
+ * seat unless the viewer may release (blanking it would do nothing).
+ */
+export function mayBlank(
+    row: { kind: 'ticket' | 'extra' | 'seat'; admissionId: string | null },
+    current: readonly CurrentPlace[],
+    canRelease: boolean,
+): boolean {
+    return (
+        canRelease ||
+        row.kind !== 'ticket' ||
+        !current.some((c) => c.admissionId === row.admissionId)
+    );
+}
+
 export type CurrentPlace = {
     placeId: string;
     admissionId: string | null;

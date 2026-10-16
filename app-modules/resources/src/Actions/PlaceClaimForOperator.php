@@ -107,7 +107,7 @@ final class PlaceClaimForOperator
             $first = BookableResource::withoutBrandScope()->withTrashed()->find($firstId);
             $ref = $first === null ? $firstId : (string) ($first->ref ?? $first->label);
         } else {
-            $ref = $this->refsHeld($claim)[0] ?? '';
+            $ref = null;
         }
 
         // Set by a race-shaped catch in the unbound path, read once the
@@ -131,6 +131,19 @@ final class PlaceClaimForOperator
                     $this->placeTickets($claim, $ticketRows, $actorUserId);
                     $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)), $raceRefusalReason);
                 } elseif ($rows !== []) {
+                    // The pick path replaces ALL of the claim's bookings, so a
+                    // ticket's seat missing from the submission would be freed
+                    // without the release check; only a clear (above) may do that.
+                    $keptTicketSeat = ResourceBooking::withoutBrandScope()
+                        ->where('claim_id', $claim->id)
+                        ->whereNotNull('admission_id')
+                        ->whereIn('state', BookingState::occupyingValues())
+                        ->exists();
+
+                    if ($keptTicketSeat) {
+                        throw $this->refuse(__('A ticket keeps its seat unless it is cleared; submit the ticket with its seat or clear it.'));
+                    }
+
                     $this->assignToRegistration->handle(
                         $claim,
                         array_map(static fn (array $row): string => $row['placeId'], $rows),
@@ -413,8 +426,12 @@ final class PlaceClaimForOperator
         });
     }
 
-    private function changing(string $ref): ValidationException
+    private function changing(?string $ref): ValidationException
     {
+        if ($ref === null) {
+            return $this->refuse(__('The seats are being changed right now; please try again.'));
+        }
+
         return $this->refuse(__('The seat on place :ref is being changed by someone else; please try again.', ['ref' => $ref]));
     }
 

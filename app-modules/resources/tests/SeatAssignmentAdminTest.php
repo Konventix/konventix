@@ -312,7 +312,7 @@ it('posts a release-only placement', function (): void {
     $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
         'assignments' => [],
         'releaseAdmissionIds' => [$ticket->id],
-    ])->assertRedirect()->assertSessionHasNoErrors();
+    ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('inertia.flash_data.toast.message', 'Seat released.');
 
     expect($booking->refresh()->state)->toBe(BookingState::Released)
         ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced);
