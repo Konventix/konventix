@@ -240,18 +240,17 @@ function onPlacedChange(open: boolean): void {
                     </li>
                 </ul>
 
-                <div
-                    v-if="
-                        props.card.canPlace &&
-                        claim.seats.length < claim.quantity
-                    "
-                >
+                <div v-if="props.card.canPlace">
                     <Button
                         type="button"
                         size="sm"
                         @click="placingId = claim.claimId"
                     >
-                        {{ $t('Place seats') }}
+                        {{
+                            claim.seats.length < claim.quantity
+                                ? $t('Place seats')
+                                : $t('Change seats')
+                        }}
                     </Button>
                     <PlaceClaimDialog
                         :open="placingId === claim.claimId"

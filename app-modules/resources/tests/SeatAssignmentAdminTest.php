@@ -317,3 +317,27 @@ it('posts a release-only placement', function (): void {
     expect($booking->refresh()->state)->toBe(BookingState::Released)
         ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced);
 });
+
+it('swaps the seats of a fully seated claim through the endpoint', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator();
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 2, ClaimState::Placed);
+    $t1 = seatingAdmission($registrationId, $eventId);
+    $t2 = seatingAdmission($registrationId, $eventId);
+    $window = seatingWindow($eventId);
+    seatingBooking($plan['places'][0], $window, $registrationId, $claim)->forceFill(['admission_id' => $t1->id])->save();
+    seatingBooking($plan['places'][1], $window, $registrationId, $claim)->forceFill(['admission_id' => $t2->id])->save();
+
+    $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
+        'assignments' => [
+            ['admissionId' => $t1->id, 'placeId' => $plan['places'][1]->id],
+            ['admissionId' => $t2->id, 'placeId' => $plan['places'][0]->id],
+        ],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id')->all())
+        ->toBe([$plan['places'][1]->id => $t1->id, $plan['places'][0]->id => $t2->id]);
+});

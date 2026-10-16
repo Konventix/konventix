@@ -121,6 +121,10 @@ final class PlaceClaimForOperator
                 $claim = ResourceClaim::withoutBrandScope()->whereKey($claim->getKey())->lockForUpdate()->firstOrFail();
                 $previousRefs = $this->refsHeld($claim);
 
+                if ($this->changesNothing($claim, $rows, $releaseIds)) {
+                    return;
+                }
+
                 $this->releaseCleared($claim, $releaseIds);
 
                 if ($bound !== []) {
@@ -191,6 +195,43 @@ final class PlaceClaimForOperator
 
             throw $exception;
         }
+    }
+
+    /**
+     * A submission that releases nothing, names only places the claim already
+     * holds (a ticket row on its own ticket's place) and leaves no other
+     * booking of the claim behind is a save of what is already there: it
+     * neither stamps the claim nor announces a change.
+     *
+     * @param  list<array{admissionId: ?string, placeId: string}>  $rows
+     * @param  list<string>  $releaseIds
+     */
+    private function changesNothing(ResourceClaim $claim, array $rows, array $releaseIds): bool
+    {
+        if ($releaseIds !== [] || $rows === []) {
+            return false;
+        }
+
+        $live = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->pluck('admission_id', 'resource_id');
+
+        if ($live->count() !== count($rows)) {
+            return false;
+        }
+
+        foreach ($rows as $row) {
+            if (! $live->has($row['placeId'])) {
+                return false;
+            }
+
+            if (($row['admissionId'] ?? null) !== null && $live->get($row['placeId']) !== $row['admissionId']) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -271,6 +312,18 @@ final class PlaceClaimForOperator
 
             if (! in_array($admission->getKey(), $seatable, true)) {
                 throw $this->refuse(__('This ticket already has a seat through another booking of this registration.'));
+            }
+
+            $siblingHolds = ResourceBooking::withoutBrandScope()
+                ->where('claim_id', $claim->id)
+                ->where('resource_id', $row['placeId'])
+                ->whereNotNull('admission_id')
+                ->where('admission_id', '!=', $admission->id)
+                ->whereIn('state', BookingState::occupyingValues())
+                ->exists();
+
+            if ($siblingHolds) {
+                throw $this->refuse(__('Place :ref is held by another ticket of this booking — change or clear that ticket too.', ['ref' => PlaceRef::of($row['placeId'], $claim->brand_id)]));
             }
 
             $holdsIt = ResourceBooking::withoutBrandScope()

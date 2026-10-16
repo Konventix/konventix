@@ -21,6 +21,7 @@ import {
     assignmentsOf,
     buildRows,
     chosenElsewhere,
+    hasChanges,
     mayBlank,
     releasesOf,
 } from '../../lib/placement';
@@ -84,7 +85,10 @@ const releases = computed(() =>
     props.canRelease ? releasesOf(rows.value, current.value) : [],
 );
 const nothingToSave = computed(
-    () => assignmentsOf(rows.value).length === 0 && releases.value.length === 0,
+    () =>
+        (assignmentsOf(rows.value).length === 0 &&
+            releases.value.length === 0) ||
+        !hasChanges(rows.value, current.value),
 );
 
 /** A blanked seated ticket row would do nothing without release rights: keep its seat. */

@@ -96,6 +96,33 @@ export function releasesOf(
 }
 
 /**
+ * Whether saving the rows would change anything: false when every placed row
+ * already holds its place (a ticket row on its own ticket's seat) and nothing
+ * else is booked. A cleared ticket row leaves fewer placed rows than current
+ * seats, so a release counts as a change too.
+ */
+export function hasChanges(
+    rows: readonly { admissionId: string | null; placeId: string }[],
+    current: readonly CurrentPlace[],
+): boolean {
+    const placed = rows.filter((row) => row.placeId !== '');
+
+    if (placed.length !== current.length) {
+        return true;
+    }
+
+    return placed.some(
+        (row) =>
+            !current.some(
+                (c) =>
+                    c.placeId === row.placeId &&
+                    (row.admissionId === null ||
+                        c.admissionId === row.admissionId),
+            ),
+    );
+}
+
+/**
  * Whether a row's place may be emptied: not for a ticket row that holds a
  * seat unless the viewer may release (blanking it would do nothing).
  */
