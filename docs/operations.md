@@ -1181,7 +1181,9 @@ deleted.
 Content-Security-Policy on every HTML response; `SecurityHeaders` mints a
 fresh nonce per request and the two inline scripts of the root template and
 every Vite tag carry it. Scripts: `'self'`, the nonce and
-`'wasm-unsafe-eval'` (the door scanner's QR decoder); styles keep
+`'wasm-unsafe-eval'` (the door scanner's QR decoder) and `'report-sample'`
+(the browser then sends the first 40 characters of a blocked script with the
+report); styles keep
 `'unsafe-inline'` (server-rendered `style` attributes). `img-src` allows any HTTPS host (imported Eventula content and
 markdown embed pictures from anywhere; an image cannot run script, so
 `CSP_EXTRA_IMG_SRC` is only needed for plain-http hosts), and `img-src` and
@@ -1193,7 +1195,12 @@ answers get `default-src 'none'`. Pulse, Horizon, Telescope and
 views carry inline scripts). Violations are POSTed to `/csp-report` and
 appear in the log as `csp.violation` (`disposition` `enforce` = blocked by the
 enforced policy, `report` = only measured; directive, blocked-uri,
-document-uri, query strings stripped); the browser console shows them too.
+document-uri, source_file, sample, query strings stripped, the sample capped
+at 64 printable characters); the browser console shows them too. A report
+whose source file or blocked URI is a browser-extension URL
+(`chrome-extension://`, `moz-extension://`, `safari-web-extension://`,
+`safari-extension://`) is logged at info with `origin=extension` instead of
+warning, so the platform drops it.
 The endpoint throttles per IP in two buckets (300/min enforced, 30/min
 Report-Only), so a LAN event behind one NAT address cannot starve the
 enforced reports with measurement noise.

@@ -408,7 +408,7 @@ it('names the media origins of every brand the console may reach', function (): 
 it('builds the document policy as a pure function of its inputs', function (): void {
     $policy = (new ContentSecurityPolicy('abc', true, 'shop.example', ['https://cdn.example']))->document();
 
-    expect($policy)->toContain("script-src 'self' 'nonce-abc' 'wasm-unsafe-eval'")
+    expect($policy)->toContain("script-src 'self' 'nonce-abc' 'wasm-unsafe-eval' 'report-sample'")
         ->toContain('img-src \'self\' data: blob: https: https://cdn.example')
         ->toContain('connect-src \'self\' wss://shop.example')
         ->toContain('upgrade-insecure-requests');
@@ -417,7 +417,7 @@ it('builds the document policy as a pure function of its inputs', function (): v
 /*
  * The /csp-report endpoint: a browser posts these on its own.
  */
-it('accepts a legacy csp report without a csrf token and logs the directive only', function (): void {
+it('accepts a legacy csp report without a csrf token and logs the directive, urls and sample', function (): void {
     Log::spy();
 
     $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode([
@@ -435,6 +435,8 @@ it('accepts a legacy csp report without a csrf token and logs the directive only
         'directive' => 'script-src-elem',
         'blocked_uri' => 'https://evil.example/x.js',
         'document_uri' => 'https://shop.example/orders/1',
+        'sample' => 'alert(document.cookie)',
+        'source_file' => null,
     ]);
 });
 
@@ -456,7 +458,67 @@ it('accepts a Reporting API payload', function (): void {
         'directive' => 'img-src',
         'blocked_uri' => 'https://cdn.example/a.png',
         'document_uri' => 'https://shop.example/',
+        'sample' => null,
+        'source_file' => null,
     ]);
+});
+
+it('asks browsers for a sample of blocked scripts', function (): void {
+    $policy = (new ContentSecurityPolicy('abc', true, 'shop.example'))->document();
+
+    expect(cspDirectives($policy)['script-src'])->toContain("'report-sample'");
+});
+
+it('logs the sample and the source file of a reporting api report', function (): void {
+    Log::spy();
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/reports+json'], json_encode([
+        ['type' => 'csp-violation', 'body' => [
+            'effectiveDirective' => 'script-src',
+            'blockedURL' => 'inline',
+            'documentURL' => 'https://shop.example/',
+            'sample' => "var x =\n1;",
+            'sourceFile' => 'https://shop.example/assets/app.js?v=3',
+        ]],
+    ], JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('warning')->once()->with('csp.violation', Mockery::subset([
+        'sample' => 'var x =1;',
+        'source_file' => 'https://shop.example/assets/app.js',
+    ]));
+});
+
+it('logs a report from a browser extension at info, not warning', function (): void {
+    Log::spy();
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode([
+        'csp-report' => ['effective-directive' => 'script-src', 'blocked-uri' => 'inline', 'source-file' => 'Chrome-Extension://abc/inject.js', 'document-uri' => 'https://shop.example/'],
+    ], JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('info')->with('csp.violation', Mockery::subset(['origin' => 'extension']));
+    Log::shouldNotHaveReceived('warning');
+});
+
+it('treats an extension blocked-uri as extension noise', function (): void {
+    Log::spy();
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/reports+json'], json_encode([
+        ['type' => 'csp-violation', 'body' => ['effectiveDirective' => 'script-src', 'blockedURL' => 'moz-extension://x/y.js', 'documentURL' => 'https://shop.example/']],
+    ], JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('info')->with('csp.violation', Mockery::subset(['origin' => 'extension']));
+    Log::shouldNotHaveReceived('warning');
+});
+
+it('keeps an inline violation without an extension url a warning', function (): void {
+    Log::spy();
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => 'application/csp-report'], json_encode([
+        'csp-report' => ['effective-directive' => 'script-src', 'blocked-uri' => 'inline', 'source-file' => 'https://shop.example/', 'document-uri' => 'https://shop.example/'],
+    ], JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('warning')->once()->with('csp.violation', Mockery::on(fn (array $context): bool => ! array_key_exists('origin', $context)));
+    Log::shouldNotHaveReceived('info', ['csp.violation', Mockery::any()]);
 });
 
 it('answers 204 to garbage without logging', function (): void {
@@ -565,6 +627,8 @@ it('never logs a token carried in a path', function (): void {
         'directive' => 'img-srcFAKE',
         'blocked_uri' => 'https://pay.example/pay/:id/x',
         'document_uri' => 'https://shop.example/privacy/request/:id',
+        'sample' => null,
+        'source_file' => null,
     ]);
 });
 
