@@ -18,14 +18,15 @@ namespace Konventix\Platform\Users;
 interface UserDirectory
 {
     /**
-     * Accounts whose name or email contains the term, in name order.
+     * Accounts whose name, email or username contains the term, in name order.
+     * A leading @ is ignored for the username.
      *
      * `$brandIds` is the searcher's reach: only accounts holding a
      * membership of one of those brands are answered; `null` means every
      * account (an operator user). An empty list answers nothing.
      *
      * @param  list<string>|null  $brandIds
-     * @return list<array{id: string, name: string, email: string}>
+     * @return list<array{id: string, name: string, email: string, username: string}>
      */
     public function search(string $term, ?array $brandIds, int $limit = 10): array;
 

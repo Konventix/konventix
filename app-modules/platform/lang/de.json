@@ -306,7 +306,7 @@
     "{1} :count file currently lives in this brand’s bucket. It stays readable from there; turning own storage off is refused until it is migrated.|[2,*] :count files currently live in this brand’s bucket. They stay readable from there; turning own storage off is refused until they are migrated.": "{1} :count Datei liegt derzeit im Bucket dieser Brand. Diese bleibt von dort lesbar; der eigene Speicher lässt sich erst abschalten, wenn sie migriert ist.|[2,*] :count Dateien liegen derzeit im Bucket dieser Brand. Diese bleiben von dort lesbar; der eigene Speicher lässt sich erst abschalten, wenn sie migriert sind.",
     "{1} Role of :brand — :count capability granted|[0,*] Role of :brand — :count capabilities granted": "{1} Rolle von :brand — :count Berechtigung vergeben|[0,*] Rolle von :brand — :count Berechtigungen vergeben",
     "Assign to an account": "Einem Konto zuweisen",
-    "Search by name or email": "Nach Name oder E-Mail suchen",
+    "Search by name, email or username": "Nach Name, E-Mail oder Benutzername suchen",
     "No matching accounts": "Keine passenden Konten",
     "Type at least two characters": "Mindestens zwei Zeichen eingeben",
     "Searching…": "Suche läuft…",

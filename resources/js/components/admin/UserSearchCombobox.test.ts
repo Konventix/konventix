@@ -33,6 +33,7 @@ describe('UserSearchCombobox', () => {
                                 id: '01hit',
                                 name: 'Markus Kohn',
                                 email: 'markus@example.test',
+                                username: 'markus',
                             },
                         ],
                     }),
@@ -65,6 +66,52 @@ describe('UserSearchCombobox', () => {
             '/admin/roles/users?q=Markus',
         );
         expect(document.body.textContent).toContain('markus@example.test');
+
+        wrapper.unmount();
+    });
+
+    it('shows the username next to the email', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal(
+            'fetch',
+            vi.fn<typeof fetch>(
+                async () =>
+                    new Response(
+                        JSON.stringify({
+                            users: [
+                                {
+                                    id: '01hit',
+                                    name: 'Markus Kohn',
+                                    email: 'markus@example.test',
+                                    username: 'markus',
+                                },
+                            ],
+                        }),
+                        { status: 200 },
+                    ),
+            ),
+        );
+        Element.prototype.scrollIntoView = vi.fn();
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        );
+
+        const wrapper = mount(UserSearchCombobox, {
+            props: { id: 'who', modelValue: '' },
+            attachTo: document.body,
+            global: { mocks: { $t: (key: string) => key } },
+        });
+
+        await wrapper.get('input#who').setValue('Markus');
+        await vi.advanceTimersByTimeAsync(300);
+        await flushPromises();
+
+        expect(document.body.textContent).toContain('@markus');
 
         wrapper.unmount();
     });

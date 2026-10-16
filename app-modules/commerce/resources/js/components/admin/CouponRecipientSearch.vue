@@ -21,7 +21,12 @@ import { users as couponUsers } from '@/routes/admin/coupons';
  * Emits each picked account; the parent keeps the list. Same guard and
  * debounce as Platform's `UserSearchCombobox` (#377).
  */
-export type RecipientHit = { id: string; name: string; email: string };
+export type RecipientHit = {
+    id: string;
+    name: string;
+    email: string;
+    username: string;
+};
 
 const props = defineProps<{ id: string; couponId: string }>();
 const emit = defineEmits<{ pick: [hit: RecipientHit] }>();
@@ -121,7 +126,7 @@ onBeforeUnmount(() => controller?.abort());
         <ComboboxInput
             v-model="searchTerm"
             :id="props.id"
-            :placeholder="$t('Search by name or email')"
+            :placeholder="$t('Search by name, email or username')"
             autocomplete="off"
         />
         <ComboboxContent>
@@ -146,7 +151,7 @@ onBeforeUnmount(() => controller?.abort());
                 <span class="flex min-w-0 flex-col">
                     <span class="truncate">{{ hit.name }}</span>
                     <span class="truncate text-xs text-text-muted">{{
-                        hit.email
+                        `@${hit.username} · ${hit.email}`
                     }}</span>
                 </span>
             </ComboboxItem>

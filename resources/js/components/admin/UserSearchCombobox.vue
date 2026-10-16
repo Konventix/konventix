@@ -25,6 +25,7 @@ type Hit = {
     id: string;
     name: string;
     email: string;
+    username: string;
     /** Set by searches that warn about reach (escalation settings). */
     lacksAccess?: string[];
 };
@@ -162,7 +163,7 @@ onBeforeUnmount(() => controller?.abort());
             v-model="searchTerm"
             :display-value="(hit: Hit) => hit?.name ?? ''"
             :id="props.id"
-            :placeholder="$t('Search by name or email')"
+            :placeholder="$t('Search by name, email or username')"
             autocomplete="off"
         />
         <ComboboxContent>
@@ -187,7 +188,7 @@ onBeforeUnmount(() => controller?.abort());
                 <span class="flex min-w-0 flex-col">
                     <span class="truncate">{{ hit.name }}</span>
                     <span class="truncate text-xs text-text-muted">{{
-                        hit.email
+                        `@${hit.username} · ${hit.email}`
                     }}</span>
                 </span>
             </ComboboxItem>
