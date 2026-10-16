@@ -61,8 +61,9 @@ final class RegistrationSeatCardQuery
             ->get()
             ->keyBy('id');
 
-        $tickets = $claims->mapWithKeys(fn (ResourceClaim $claim): array => [(string) $claim->getKey() => ClaimAdmissions::for($claim)]);
+        $tickets = collect(ClaimAdmissions::forClaims($claims));
 
+        // The buyer is the original claim's registrant (the list puts it first).
         $registrantId = $claims->first()->registrant_user_id;
 
         $names = $this->directory->namesFor(

@@ -125,6 +125,26 @@ it('offers a ticket seated through the other claim to neither dialog twice', fun
         ->and(collect($card['claims'][1]['admissions'])->pluck('id')->all())->toBe([$second->id]);
 });
 
+it('orders the original first, then amendments by creation, even when the original was created last', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type] = registrationSeatScene($brand);
+    $registrationId = (string) Str::ulid();
+    $second = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+    $second->forceFill(['created_at' => now()->subHours(2)])->save();
+    $first = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
+    $first->forceFill(['created_at' => now()->subHours(3)])->save();
+    $original = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced);
+    $original->forceFill(['created_at' => now()->subHour()])->save();
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+
+    $this->actingAs($admin);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $card = registrationSeatCard($brand, $original);
+
+    expect(collect($card['claims'])->pluck('claimId')->all())->toBe([$original->id, $first->id, $second->id]);
+});
+
 it('has no card for a registration without a live claim', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources');

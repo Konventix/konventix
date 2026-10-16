@@ -24,27 +24,61 @@ final class ClaimAdmissions
      */
     public static function for(ResourceClaim $claim): Collection
     {
-        $otherClaimIds = ResourceClaim::withoutBrandScope()
-            ->where('registration_id', $claim->registration_id)
+        return self::forClaims(new Collection([$claim]))[(string) $claim->getKey()] ?? new Collection;
+    }
+
+    /**
+     * The same answer for many claims in a bounded number of queries (three,
+     * whatever the number of claims), keyed by claim id.
+     *
+     * @param  Collection<int, ResourceClaim>  $claims
+     * @return array<string, Collection<int, ResourceAdmission>>
+     */
+    public static function forClaims(Collection $claims): array
+    {
+        if ($claims->isEmpty()) {
+            return [];
+        }
+
+        $registrationIds = $claims->pluck('registration_id')->unique()->values()->all();
+        $brandIds = $claims->pluck('brand_id')->unique()->values()->all();
+
+        $live = ResourceClaim::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
+            ->whereIn('registration_id', $registrationIds)
             ->where('state', '!=', ClaimState::Released)
-            ->whereKeyNot($claim->getKey())
-            ->pluck('id')
-            ->all();
+            ->get(['id', 'registration_id']);
 
-        $seatedElsewhere = $otherClaimIds === []
-            ? []
-            : ResourceBooking::withoutBrandScope()
-                ->whereIn('claim_id', $otherClaimIds)
-                ->whereIn('state', BookingState::occupyingValues())
-                ->whereNotNull('admission_id')
-                ->pluck('admission_id')
-                ->all();
+        $seatedBy = ResourceBooking::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
+            ->whereIn('claim_id', $live->modelKeys())
+            ->whereIn('state', BookingState::occupyingValues())
+            ->whereNotNull('admission_id')
+            ->get(['claim_id', 'admission_id'])
+            ->groupBy('claim_id');
 
-        return ResourceAdmission::withoutBrandScope()
-            ->where('registration_id', $claim->registration_id)
+        $tickets = ResourceAdmission::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
+            ->whereIn('registration_id', $registrationIds)
             ->where('state', '!=', ResourceAdmission::STATE_REVOKED)
-            ->whereNotIn('id', $seatedElsewhere)
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->groupBy('registration_id');
+
+        $result = [];
+
+        foreach ($claims as $claim) {
+            $elsewhere = $live
+                ->where('registration_id', $claim->registration_id)
+                ->where('id', '!=', $claim->getKey())
+                ->flatMap(fn (ResourceClaim $other) => ($seatedBy[$other->getKey()] ?? new Collection)->pluck('admission_id'))
+                ->flip();
+
+            $result[(string) $claim->getKey()] = ($tickets[$claim->registration_id] ?? new Collection)
+                ->reject(fn (ResourceAdmission $ticket): bool => $elsewhere->has($ticket->getKey()))
+                ->values();
+        }
+
+        return $result;
     }
 }

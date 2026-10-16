@@ -240,11 +240,6 @@ function onPlacedChange(open: boolean): void {
                     </li>
                 </ul>
 
-                <InputError
-                    v-if="movingId === null"
-                    :message="error ?? undefined"
-                />
-
                 <div
                     v-if="
                         props.card.canPlace &&
@@ -270,6 +265,11 @@ function onPlacedChange(open: boolean): void {
                     />
                 </div>
             </section>
+
+            <InputError
+                v-if="movingId === null"
+                :message="error ?? undefined"
+            />
         </CardContent>
     </Card>
 </template>

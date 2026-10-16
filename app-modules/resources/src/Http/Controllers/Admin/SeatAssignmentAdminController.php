@@ -56,7 +56,7 @@ final class SeatAssignmentAdminController
 
         $claims = $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->get();
 
-        $admissions = $claims->mapWithKeys(fn (ResourceClaim $claim): array => [$claim->id => ClaimAdmissions::for($claim)]);
+        $admissions = collect(ClaimAdmissions::forClaims($claims));
 
         $names = $directory->namesFor(
             array_values(array_unique(array_filter(array_merge(
