@@ -17,8 +17,13 @@ import {
     options as claimOptions,
     place as placeClaim,
 } from '@/routes/admin/seating/claims';
-import { assignmentsOf, buildRows, chosenElsewhere } from '../../lib/placement';
-import type { DialogRow, PlaceOption } from '../../lib/placement';
+import {
+    assignmentsOf,
+    buildRows,
+    chosenElsewhere,
+    releasesOf,
+} from '../../lib/placement';
+import type { CurrentPlace, DialogRow, PlaceOption } from '../../lib/placement';
 import PlaceCombobox from './PlaceCombobox.vue';
 
 /**
@@ -28,6 +33,9 @@ import PlaceCombobox from './PlaceCombobox.vue';
  * dialog submits the full set, because the registration-level pick path
  * replaces every booking of the claim. The claim's own current places are
  * selectable in addition to the free ones. Reused by the reseat dialog.
+ *
+ * A seated ticket row can be cleared (`canRelease` only): the ticket goes out
+ * as `releaseAdmissionIds` and the backend frees its seat in the same save.
  */
 type Claim = {
     id: string;
@@ -44,7 +52,7 @@ type Current = {
     admissionId: string | null;
 };
 
-const props = defineProps<{ claim: Claim | null }>();
+const props = defineProps<{ claim: Claim | null; canRelease: boolean }>();
 const open = defineModel<boolean>('open', { default: false });
 
 const http = useHttp<
@@ -56,10 +64,13 @@ const loading = ref(false);
 const loadFailed = ref(false);
 
 const rows = ref<(DialogRow & { label: string })[]>([]);
+const current = ref<Current[]>([]);
 const form = useForm<{
     assignments: { admissionId: string | null; placeId: string }[];
+    releaseAdmissionIds: string[];
 }>({
     assignments: [],
+    releaseAdmissionIds: [],
 });
 
 // The refusal is keyed `placeIds`, which is no field of the form.
@@ -68,6 +79,24 @@ const placeIdsError = computed(
 );
 
 const chosen = computed(() => rows.value.map((row) => row.placeId));
+const releases = computed(() =>
+    props.canRelease ? releasesOf(rows.value, current.value) : [],
+);
+const nothingToSave = computed(
+    () => assignmentsOf(rows.value).length === 0 && releases.value.length === 0,
+);
+
+/** A ticket row that holds a seat and may be cleared by this viewer. */
+function clearable(row: DialogRow): boolean {
+    return (
+        props.canRelease &&
+        row.kind === 'ticket' &&
+        row.placeId !== '' &&
+        current.value.some(
+            (c: CurrentPlace) => c.admissionId === row.admissionId,
+        )
+    );
+}
 
 async function load(claim: Claim): Promise<void> {
     loading.value = true;
@@ -76,10 +105,10 @@ async function load(claim: Claim): Promise<void> {
 
     try {
         const body = await http.get(claimOptions(claim.id).url);
-        const current = body.current;
+        current.value = body.current;
 
         // The claim's own seats are offered too, ahead of the free ones.
-        const own: PlaceOption[] = current
+        const own: PlaceOption[] = body.current
             .filter((c) => !body.places.some((p) => p.id === c.placeId))
             .map((c) => ({
                 id: c.placeId,
@@ -90,7 +119,7 @@ async function load(claim: Claim): Promise<void> {
             }));
         places.value = [...own, ...body.places];
 
-        rows.value = buildRows(claim, current).map((row) => ({
+        rows.value = buildRows(claim, current.value).map((row) => ({
             ...row,
             label:
                 row.kind === 'ticket'
@@ -124,6 +153,7 @@ function submit(): void {
     }
 
     form.assignments = assignmentsOf(rows.value);
+    form.releaseAdmissionIds = releases.value;
     form.post(placeClaim(props.claim.id).url, {
         preserveScroll: true,
         onSuccess: () => {
@@ -160,13 +190,25 @@ function submit(): void {
                     class="flex flex-col gap-1.5"
                 >
                     <Label :for="`place-${row.key}`">{{ row.label }}</Label>
-                    <PlaceCombobox
-                        :id="`place-${row.key}`"
-                        v-model="row.placeId"
-                        :places="places"
-                        :disabled-ids="chosenElsewhere(chosen, index)"
-                        :invalid="!!placeIdsError"
-                    />
+                    <div class="flex items-center gap-2">
+                        <PlaceCombobox
+                            :id="`place-${row.key}`"
+                            v-model="row.placeId"
+                            class="min-w-0 flex-1"
+                            :places="places"
+                            :disabled-ids="chosenElsewhere(chosen, index)"
+                            :invalid="!!placeIdsError"
+                        />
+                        <Button
+                            v-if="clearable(row)"
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            @click="row.placeId = ''"
+                        >
+                            {{ $t('Release seat') }}
+                        </Button>
+                    </div>
                 </div>
                 <InputError :message="placeIdsError" />
 
@@ -180,9 +222,7 @@ function submit(): void {
                     </Button>
                     <Button
                         type="submit"
-                        :disabled="
-                            form.processing || chosen.every((id) => id === '')
-                        "
+                        :disabled="form.processing || nothingToSave"
                     >
                         {{ $t('Assign seats') }}
                     </Button>

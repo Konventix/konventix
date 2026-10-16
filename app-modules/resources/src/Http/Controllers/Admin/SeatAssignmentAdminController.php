@@ -101,6 +101,7 @@ final class SeatAssignmentAdminController
                     ])->values()->all(),
             ])->values()->all(),
             'canPlace' => Gate::allows(Permission::BookOnBehalf->value),
+            'canRelease' => Gate::allows(Permission::ReleaseBookings->value),
         ]);
     }
 

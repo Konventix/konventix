@@ -27,6 +27,7 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
+use Konventix\Resources\Support\PlaceRef;
 
 /**
  * Places a seat claim on concrete places (seating design §7.3) — the one
@@ -167,7 +168,7 @@ final class AssignPlacesToRegistration
 
             if ($ineligible !== []) {
                 throw $this->refuse(__('Place :ref is not available for this registration.', [
-                    'ref' => $this->refOf($ineligible[0], $locked->brand_id),
+                    'ref' => PlaceRef::of($ineligible[0], $locked->brand_id),
                 ]));
             }
 
@@ -359,27 +360,5 @@ final class AssignPlacesToRegistration
     private function refuse(string $message): ValidationException
     {
         return ValidationException::withMessages(['placeIds' => $message]);
-    }
-
-    /**
-     * The human key of a place the claim may not take, for the error text —
-     * or the id when the row is gone or belongs to another brand.
-     *
-     * Brand-filtered from the claim (item 3 of the 2026-09-10 fix wave,
-     * #278): a registrant reaches this path by posting a place id, and an
-     * id belonging to another brand entirely was previously still looked
-     * up `withoutBrandScope()` with no brand re-filter, handing that
-     * brand's own place ref back in the error text.
-     */
-    private function refOf(string $placeId, string $brandId): string
-    {
-        $place = Resource::withoutBrandScope()->whereKey($placeId)->where('brand_id', $brandId)->first();
-
-        // Not `$place?->ref ?? ...`: Larastan mistypes `Builder::first()`
-        // here as never-null, which makes the nullsafe form a phpstan
-        // false positive (`nullsafe.neverNull`) — an explicit null check
-        // sidesteps it without changing the behaviour. A cross-brand id
-        // legitimately finds nothing here now, unlike before the fix.
-        return $place !== null ? ($place->ref ?? $place->label ?? $placeId) : $placeId;
     }
 }

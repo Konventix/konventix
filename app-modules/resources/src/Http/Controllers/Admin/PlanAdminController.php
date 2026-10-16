@@ -78,6 +78,9 @@ class PlanAdminController
 {
     use HasDataTableQuery;
 
+    /** Registration's permission (its `Permission::ViewRegistrations`); ADR-0004 keeps its enum out of this module. */
+    private const string VIEW_REGISTRATIONS = 'registration.view-registrations';
+
     public function index(Request $request): Response
     {
         Gate::authorize(Permission::ManagePlans->value);
@@ -550,6 +553,8 @@ class PlanAdminController
             ->where('plan_id', $plan->getKey())
             ->get(['id', 'blocked']);
 
+        $mayOpenRegistrations = Gate::allows(self::VIEW_REGISTRATIONS);
+
         $occupying = ResourceBooking::withoutBrandScope()
             ->whereIn('resource_id', $places->pluck('id'))
             ->whereIn('state', BookingState::occupyingValues())
@@ -591,7 +596,7 @@ class PlanAdminController
                 registrationId: $booking?->registration_id,
                 bookingId: $booking === null ? null : (string) $booking->getKey(),
                 holderName: $booking === null ? null : ($names[$userIdFor($booking) ?? '']['name'] ?? null),
-                registrationUrl: $booking?->registration_id === null ? null : route('admin.registrations.show', $booking->registration_id),
+                registrationUrl: $booking?->registration_id === null || ! $mayOpenRegistrations ? null : route('admin.registrations.show', $booking->registration_id),
             );
         }
 

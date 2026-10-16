@@ -297,3 +297,23 @@ it('offers a pre-binding unbound seat of a ticket-level claim as current, with z
     expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id')->all())
         ->toBe([$plan['places'][0]->id => $admission->id]);
 });
+
+it('posts a release-only placement', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources');
+    [$eventId, $type, $plan] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed);
+    $ticket = seatingAdmission($registrationId, $eventId);
+    $booking = seatingBooking($plan['places'][0], seatingWindow($eventId), $registrationId, $claim);
+    $booking->forceFill(['admission_id' => $ticket->id])->save();
+
+    $this->actingAs($admin)->post(seatingAdminUrl("/seating/claims/{$claim->id}/place"), [
+        'assignments' => [],
+        'releaseAdmissionIds' => [$ticket->id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($booking->refresh()->state)->toBe(BookingState::Released)
+        ->and($claim->refresh()->state)->toBe(ClaimState::Unplaced);
+});

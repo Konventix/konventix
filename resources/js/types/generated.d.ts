@@ -3825,6 +3825,7 @@ declare namespace Konventix {
                     admissionId: string | null;
                     placeId: string;
                 }[];
+                readonly releaseAdmissionIds: string[];
             };
             export type PickPlacesData = {
                 readonly placeIds: string[];

@@ -255,6 +255,7 @@ function onPlacedChange(open: boolean): void {
                     </Button>
                     <PlaceClaimDialog
                         :open="placingId === claim.claimId"
+                        :can-release="props.card.canRelease"
                         :claim="{
                             id: claim.claimId,
                             registrantName: props.card.registrantName,

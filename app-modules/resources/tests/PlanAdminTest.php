@@ -260,7 +260,13 @@ it('answers occupancy per place from the bookings', function (): void {
 it('names the occupant and links the registration in the occupancy', function (): void {
     $brand = $this->withBrand();
     $eventId = seatingEventWindow($brand);
-    [, $admin] = seatingOperator();
+    [, $admin] = seatingOperator([
+        'platform.access-admin',
+        'resources.manage-resource-types',
+        'resources.manage-plans',
+        'resources.book-on-behalf',
+        'registration.view-registrations',
+    ]);
 
     $type = ResourceType::factory()->forEvent($eventId)->create();
     $plan = Plan::factory()->create(['event_id' => $eventId]);
@@ -309,6 +315,26 @@ it('names the occupant and links the registration in the occupancy', function ()
         ->assertJsonPath('places.'.$outsidePlace->getKey().'.registrationUrl', route('admin.registrations.show', $third))
         ->assertJsonPath('places.'.$reservedPlace->getKey().'.holderName', null)
         ->assertJsonPath('places.'.$reservedPlace->getKey().'.registrationUrl', null);
+});
+
+it('links the registration only for viewers who may open it', function (): void {
+    $brand = $this->withBrand();
+    $eventId = seatingEventWindow($brand);
+    [, $admin] = seatingOperator();
+
+    $type = ResourceType::factory()->forEvent($eventId)->create();
+    $plan = Plan::factory()->create(['event_id' => $eventId]);
+    $window = seatingWindow($eventId, $brand->getKey());
+    $place = seatingPlaceRow($plan, $type, 'B-01');
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id]);
+    seatingBooking($place, $window, $registrationId, $claim);
+
+    $this->actingAs($admin)
+        ->getJson('http://admin.seating.test/admin/plans/'.$plan->getKey().'/occupancy')
+        ->assertOk()
+        ->assertJsonPath('places.'.$place->getKey().'.registrationId', $registrationId)
+        ->assertJsonPath('places.'.$place->getKey().'.registrationUrl', null);
 });
 
 it('reserves a place for the operator and refuses the same place twice', function (): void {

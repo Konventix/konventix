@@ -71,6 +71,30 @@ export function assignmentsOf(
         .map((row) => ({ admissionId: row.admissionId, placeId: row.placeId }));
 }
 
+/**
+ * The tickets whose seat the orga cleared: ticket rows left without a place
+ * that hold one in `current`. Extra-seat rows never count (dropping one is
+ * what a submission without it already does), nor do rows that had no place.
+ */
+export function releasesOf(
+    rows: readonly {
+        kind: 'ticket' | 'extra' | 'seat';
+        admissionId: string | null;
+        placeId: string;
+    }[],
+    current: readonly CurrentPlace[],
+): string[] {
+    return rows
+        .filter(
+            (row) =>
+                row.kind === 'ticket' &&
+                row.admissionId !== null &&
+                row.placeId === '' &&
+                current.some((c) => c.admissionId === row.admissionId),
+        )
+        .map((row) => row.admissionId as string);
+}
+
 export type CurrentPlace = {
     placeId: string;
     admissionId: string | null;

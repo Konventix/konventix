@@ -5,6 +5,7 @@ import {
     chosenElsewhere,
     filterPlaces,
     groupByZone,
+    releasesOf,
 } from './placement';
 import type { PlaceOption } from './placement';
 
@@ -93,5 +94,44 @@ describe('buildRows', () => {
             ['seat', 'p1'],
             ['seat', ''],
         ]);
+    });
+});
+
+describe('releasesOf', () => {
+    const current = [
+        { placeId: 'p1', admissionId: 't1' },
+        { placeId: 'p2', admissionId: 't2' },
+        { placeId: 'p3', admissionId: null },
+    ];
+    const row = (
+        kind: 'ticket' | 'extra' | 'seat',
+        admissionId: string | null,
+        placeId: string,
+    ) => ({ kind, admissionId, placeId });
+
+    it('returns the cleared seated ticket rows only', () => {
+        expect(
+            releasesOf(
+                [row('ticket', 't1', ''), row('ticket', 't2', 'p2')],
+                current,
+            ),
+        ).toEqual(['t1']);
+    });
+
+    it('ignores extra-seat rows and rows that had no place', () => {
+        expect(
+            releasesOf(
+                [
+                    row('extra', null, ''),
+                    row('seat', null, ''),
+                    row('ticket', 't9', ''),
+                ],
+                current,
+            ),
+        ).toEqual([]);
+    });
+
+    it('does not release a ticket that moved to another place', () => {
+        expect(releasesOf([row('ticket', 't1', 'p9')], current)).toEqual([]);
     });
 });

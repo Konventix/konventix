@@ -29,6 +29,7 @@ const props = defineProps<{
     event: { id: string; name: string | null };
     claims: ClaimRow[];
     canPlace: boolean;
+    canRelease: boolean;
 }>();
 
 const dialogOpen = ref(false);
@@ -102,6 +103,10 @@ const columns: ColumnDef<ClaimRow>[] = [
             :empty="{ message: $t('Every claim has a seat.') }"
         />
 
-        <PlaceClaimDialog v-model:open="dialogOpen" :claim="selected" />
+        <PlaceClaimDialog
+            v-model:open="dialogOpen"
+            :claim="selected"
+            :can-release="props.canRelease"
+        />
     </div>
 </template>
