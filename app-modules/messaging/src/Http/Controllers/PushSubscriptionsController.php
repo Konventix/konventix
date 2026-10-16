@@ -40,7 +40,7 @@ class PushSubscriptionsController
                 'host' => $request->getHost(),
                 // Null on the admin host: the console runs as the operator.
                 'brand_id' => $brands->id(),
-                'device_key' => self::deviceKey($request),
+                'device_key' => self::deviceKey($request, $data->device),
             ],
         );
 
@@ -48,15 +48,26 @@ class PushSubscriptionsController
     }
 
     /**
-     * Groups the origins of one browser: the same agent string on the brand
-     * site and the console is one device. Only the hash is kept — the agent
-     * string itself is not needed and not stored.
+     * Groups the origins of one browser: the same agent string and machine
+     * hint on the brand site and the console is one device. Only the hash
+     * is kept — neither the agent nor the hint is stored.
+     *
+     * A heuristic, and it errs the safe way where it can: a hint that
+     * changes (another screen, a browser update) splits one browser into
+     * two devices, which costs a duplicate notification until both origins
+     * re-register. Two machines alike in every hinted value would merge
+     * into one device and one of them could miss a push — which is why the
+     * hint carries more than the agent.
      */
-    private static function deviceKey(Request $request): ?string
+    private static function deviceKey(Request $request, ?string $hint): ?string
     {
         $agent = (string) $request->userAgent();
 
-        return $agent === '' ? null : hash('sha256', $agent);
+        if ($agent === '') {
+            return null;
+        }
+
+        return hash('sha256', $hint === null || $hint === '' ? $agent : $agent.'|'.$hint);
     }
 
     public function destroy(Request $request): JsonResponse

@@ -109,7 +109,9 @@ final class PushChannel implements MessageChannel
      * 1. the origin the message links to — a console link reaches the
      *    console's worker, a brand link that brand's;
      * 2. the brand the message was sent for;
-     * 3. every origin of that device — better twice than not at all.
+     * 3. the console, which belongs to no brand — another brand's worker
+     *    never shows this brand's message while the console can;
+     * 4. every origin of that device — better twice than not at all.
      *
      * Rows without a host predate #485 and know neither origin nor device:
      * they all stay in, until the browser re-registers them.
@@ -135,10 +137,12 @@ final class PushChannel implements MessageChannel
                 ? new Collection
                 : $endpoints->filter(fn (PushSubscription $subscription): bool => $subscription->host === $linkHost);
             $branded = $endpoints->filter(fn (PushSubscription $subscription): bool => $subscription->brand_id === $brandId);
+            $console = $endpoints->filter(fn (PushSubscription $subscription): bool => $subscription->host !== null && $subscription->brand_id === null);
 
             $chosen = match (true) {
                 $linked->isNotEmpty() => $linked,
                 $branded->isNotEmpty() => $branded,
+                $console->isNotEmpty() => $console,
                 default => $endpoints,
             };
 

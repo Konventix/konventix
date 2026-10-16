@@ -75,6 +75,27 @@ async function pushRequest(
     }
 }
 
+/**
+ * What this machine looks like beyond its user agent (#485): Chrome sends
+ * the same agent on every machine with the same OS and version, and the
+ * backend groups one browser's origins by agent plus this hint. Values that
+ * are the same on every origin of one browser — not the zoom level, which is
+ * per site. The screen's sides are sorted so a rotated phone stays one
+ * device. The backend stores only a hash.
+ */
+export function deviceHint(): string {
+    const sides = [window.screen.width, window.screen.height].sort(
+        (a, b) => a - b,
+    );
+
+    return [
+        sides.join('x'),
+        navigator.hardwareConcurrency ?? '',
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+        navigator.language,
+    ].join('|');
+}
+
 async function storeSubscription(
     subscription: PushSubscription,
 ): Promise<void> {
@@ -83,6 +104,7 @@ async function storeSubscription(
         endpoint: json.endpoint,
         p256dh: json.keys?.p256dh,
         auth: json.keys?.auth,
+        device: deviceHint(),
     });
 }
 
@@ -97,12 +119,18 @@ const SYNCED_KEY = 'konventix.push.synced';
  */
 async function syncOnce(subscription: PushSubscription): Promise<void> {
     try {
-        if (window.sessionStorage.getItem(SYNCED_KEY) !== null) {
+        // Keyed by endpoint: a subscription renewed in this session is a
+        // new endpoint and gets registered too.
+        // Keyed by endpoint: a subscription renewed in this session is a
+        // new endpoint and gets registered too.
+        if (
+            window.sessionStorage.getItem(SYNCED_KEY) === subscription.endpoint
+        ) {
             return;
         }
 
         await storeSubscription(subscription);
-        window.sessionStorage.setItem(SYNCED_KEY, '1');
+        window.sessionStorage.setItem(SYNCED_KEY, subscription.endpoint);
     } catch (failure) {
         console.warn(failure);
     }

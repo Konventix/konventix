@@ -10,7 +10,7 @@ vi.mock('@/routes/push-subscriptions', () => ({
     destroy: () => ({ url: '/push-subscriptions' }),
 }));
 
-import { usePushSubscription } from './usePushSubscription';
+import { deviceHint, usePushSubscription } from './usePushSubscription';
 
 const key = 'BAUDQkVHSUo';
 
@@ -69,6 +69,7 @@ describe('usePushSubscription', () => {
     it('re-registers a live subscription once per session (#485)', async () => {
         window.sessionStorage.clear();
         const subscription = {
+            endpoint: 'https://push.example.test/abc',
             toJSON: () => ({
                 endpoint: 'https://push.example.test/abc',
                 keys: { p256dh: 'p', auth: 'a' },
@@ -97,6 +98,7 @@ describe('usePushSubscription', () => {
             endpoint: 'https://push.example.test/abc',
             p256dh: 'p',
             auth: 'a',
+            device: deviceHint(),
         });
     });
 });

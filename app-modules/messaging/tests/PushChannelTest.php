@@ -339,3 +339,50 @@ it('still reaches subscriptions that predate the host column', function (): void
         'https://push.example.test/phone-admin',
     ]);
 });
+
+it('keys the device by agent and machine hint, so alike browsers on two machines stay apart', function (): void {
+    $brand = Brand::factory()->withDomain('brand-a.push.test')->create();
+    $this->withBrand($brand);
+    $user = User::factory()->create();
+    $agent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+    foreach (['laptop' => '1200x1920|8|Europe/Berlin|de-DE', 'desktop' => '1440x2560|16|Europe/Berlin|de-DE'] as $endpoint => $hint) {
+        $this->actingAs($user)
+            ->withHeader('User-Agent', $agent)
+            ->postJson('http://brand-a.push.test/push-subscriptions', [
+                'endpoint' => "https://push.example.test/send/{$endpoint}",
+                'p256dh' => base64_encode(random_bytes(65)),
+                'auth' => base64_encode(random_bytes(16)),
+                'device' => $hint,
+            ])
+            ->assertCreated();
+    }
+
+    expect(PushSubscription::query()->distinct()->pluck('device_key')->all())->toHaveCount(2);
+});
+
+it('prefers the console over another brand\'s worker when the brand has none on that device', function (): void {
+    $brand = $this->withBrand();
+    [$userId, $sender] = pushChannelSetup();
+    $other = Brand::factory()->create();
+
+    PushSubscription::factory()->onBrandHost('other.push.test', $other->id)
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/other']);
+    PushSubscription::factory()->onAdminHost('admin.push.test')
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/admin']);
+
+    pushChannelSend($userId, url: 'https://own.push.test/page');
+
+    expect(pushChannelEndpoints($sender))->toBe(['https://push.example.test/admin']);
+});
+
+it('matches the link host regardless of case', function (): void {
+    [$userId, $sender] = pushChannelTwoOrigins();
+
+    pushChannelSend($userId, url: 'https://ADMIN.Push.Test/admin/support-requests/1');
+
+    expect(pushChannelEndpoints($sender))->toBe([
+        'https://push.example.test/laptop-admin',
+        'https://push.example.test/phone-admin',
+    ]);
+});

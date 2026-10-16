@@ -31,5 +31,15 @@ final class PushSubscriptionData extends Data
 
         #[In(['aesgcm', 'aes128gcm'])]
         public readonly string $contentEncoding = 'aes128gcm',
+
+        /**
+         * What the browser can say about the machine it runs on (#485) —
+         * screen size, cores, timezone, language. Chrome sends the same
+         * user agent on every machine with the same OS and version, so the
+         * agent alone would make two of a person's computers one device.
+         * Only ever stored hashed, together with the agent.
+         */
+        #[StringType, Max(255)]
+        public readonly ?string $device = null,
     ) {}
 }
