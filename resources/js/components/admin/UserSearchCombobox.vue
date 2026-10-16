@@ -152,15 +152,15 @@ onBeforeUnmount(() => controller?.abort());
 
 <template>
     <Combobox
-        v-model:search-term="searchTerm"
         v-model:open="open"
         :model-value="picked ?? undefined"
         by="id"
         ignore-filter
-        :display-value="(hit: Hit) => hit?.name ?? ''"
         @update:model-value="onPick"
     >
         <ComboboxInput
+            v-model="searchTerm"
+            :display-value="(hit: Hit) => hit?.name ?? ''"
             :id="props.id"
             :placeholder="$t('Search by name or email')"
             autocomplete="off"

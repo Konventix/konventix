@@ -29,4 +29,20 @@ class PushSubscriptionFactory extends Factory
             'content_encoding' => 'aes128gcm',
         ];
     }
+
+    /**
+     * Made on a brand host by the browser `$device` (#485).
+     */
+    public function onBrandHost(string $host, string $brandId, string $device = 'browser'): static
+    {
+        return $this->state(['host' => $host, 'brand_id' => $brandId, 'device_key' => hash('sha256', $device)]);
+    }
+
+    /**
+     * Made on the operator's admin host by the browser `$device` (#485): no brand.
+     */
+    public function onAdminHost(string $host, string $device = 'browser'): static
+    {
+        return $this->state(['host' => $host, 'brand_id' => null, 'device_key' => hash('sha256', $device)]);
+    }
 }

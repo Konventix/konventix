@@ -112,7 +112,6 @@ onBeforeUnmount(() => controller?.abort());
 
 <template>
     <Combobox
-        v-model:search-term="searchTerm"
         v-model:open="open"
         :model-value="undefined"
         by="id"
@@ -120,6 +119,7 @@ onBeforeUnmount(() => controller?.abort());
         @update:model-value="onPick"
     >
         <ComboboxInput
+            v-model="searchTerm"
             :id="props.id"
             :placeholder="$t('Search by name or email')"
             autocomplete="off"

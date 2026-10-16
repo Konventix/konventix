@@ -96,3 +96,19 @@ def test_review_flags_name_what_pandoc_drops_silently(extract):
 def test_a_table_without_pipes_in_the_markdown_is_flagged(extract):
     flags = extract.review_flags("<table><tr><td>1</td></tr></table>", "1\n")
     assert any("table lost" in flag for flag in flags)
+
+
+def test_the_converter_loads_without_the_mysql_password_variable():
+    # --convert-help runs without the throwaway MySQL; only extracting needs
+    # EVENTULA_MYSQL_PW_FILE (staging import of 2026-10-16 tripped on this).
+    import subprocess
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if k != "EVENTULA_MYSQL_PW_FILE"}
+    script = (
+        "import importlib.util, sys;"
+        f"spec = importlib.util.spec_from_file_location('eh', {str(HERE / 'extract-help.py')!r});"
+        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)"
+    )
+    result = subprocess.run([sys.executable, "-I", "-c", script], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
