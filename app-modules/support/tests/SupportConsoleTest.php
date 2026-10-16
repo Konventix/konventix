@@ -297,6 +297,29 @@ it('offers the triage holders of the report brand as assignees', function (): vo
         ->assertInertia(fn ($page) => $page->where('assignees', fn ($assignees): bool => collect($assignees)->pluck('id')->all() === [$triage->id]));
 });
 
+it('names a current assignee who no longer holds triage as a former assignee', function (): void {
+    $admin = supportConsoleUser($this->operator);
+    $triage = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Brand Desk');
+    $former = supportHolder($this->brand->id, [Permission::ViewRequests->value], 'Brand Readers');
+    $former->forceFill(['name' => 'Grace Hopper'])->save();
+
+    $assigned = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $former->id]);
+    $open = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['assigned_to_user_id' => $triage->id]);
+
+    $this->actingAs($admin)
+        ->get("http://admin.support-console.test/admin/support-requests/{$assigned->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('assignees', fn ($assignees): bool => collect($assignees)->pluck('id')->all() === [$triage->id])
+            ->where('formerAssignee.id', $former->id)
+            ->where('formerAssignee.name', 'Grace Hopper'));
+
+    $this->actingAs($admin)
+        ->get("http://admin.support-console.test/admin/support-requests/{$open->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('formerAssignee', null));
+});
+
 it('shows the assignee name in the inbox and the detail', function (): void {
     $admin = supportConsoleUser($this->operator);
     $holder = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Brand Desk');

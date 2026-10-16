@@ -238,6 +238,11 @@ final class SupportRequestAdminController
                 escalationTimezone: $escalationTimezone->for($model->filed_on_brand_id),
             ),
             'assignees' => array_values(array_filter($assignees, fn (SupportAssigneeOptionData $option): bool => in_array($option->id, $holders, true))),
+            // The assignee who no longer holds triage (deleted, role removed):
+            // the picker shows them as a disabled option, not as "Unassigned".
+            'formerAssignee' => $model->assigned_to_user_id === null || in_array($model->assigned_to_user_id, $holders, true)
+                ? null
+                : collect($assignees)->firstWhere('id', $model->assigned_to_user_id),
             'currentUserId' => $this->actorId($request),
             'canTriage' => Gate::allows(Permission::TriageRequests->value),
         ]);

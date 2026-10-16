@@ -35,7 +35,7 @@ import SupportTriageCard from './SupportTriageCard.vue';
 const ada = '01k5mz6v4n8yq2w3j7r9t1x0ab';
 const gone = '01k5mz6v4n8yq2w3j7r9t1x0zz';
 
-function mountCard() {
+function mountCard(extra: Record<string, unknown> = {}) {
     return mount(SupportTriageCard, {
         props: {
             requestId: 'r1',
@@ -50,6 +50,7 @@ function mountCard() {
             isKnownIssue: false,
             knownIssueNotice: null,
             externalReference: null,
+            ...extra,
         },
         global: { mocks: { $t: (key: string) => key } },
     });
@@ -65,5 +66,27 @@ describe('the assignee picker', () => {
         expect(texts).toContain('Deleted account');
         expect(texts).not.toContain(ada);
         expect(texts).not.toContain(gone);
+    });
+});
+
+describe('a former assignee', () => {
+    it('stays selected as a disabled option instead of showing Unassigned', () => {
+        const wrapper = mountCard({
+            assignedToUserId: 'former',
+            formerAssignee: {
+                id: 'former',
+                name: 'Grace Hopper',
+                email: 'grace@example.test',
+            },
+        });
+        const select = wrapper.get('#support-assignee')
+            .element as HTMLSelectElement;
+        const option = wrapper
+            .findAll('#support-assignee option')
+            .find((o) => o.attributes('value') === 'former');
+
+        expect(option?.text()).toContain('Grace Hopper');
+        expect(option?.attributes('disabled')).toBeDefined();
+        expect(select.value).toBe('former');
     });
 });

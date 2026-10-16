@@ -43,6 +43,8 @@ const props = defineProps<{
     allowedNext: Konventix.Support.Enums.SupportRequestState[];
     assignedToUserId: string | null;
     assignees: Konventix.Support.Data.SupportAssigneeOptionData[];
+    /** The current assignee when they no longer hold triage. */
+    formerAssignee?: Konventix.Support.Data.SupportAssigneeOptionData | null;
     currentUserId: string | null;
     isKnownIssue: boolean;
     knownIssueNotice: string | null;
@@ -166,6 +168,15 @@ function saveReference(): void {
                         :value="candidate.id"
                     >
                         {{ optionLabel(candidate) }}
+                    </option>
+                    <option
+                        v-if="props.formerAssignee"
+                        :value="props.formerAssignee.id"
+                        disabled
+                    >
+                        {{
+                            `${optionLabel(props.formerAssignee)} — ${$t('no longer triages')}`
+                        }}
                     </option>
                 </NativeSelect>
                 <p id="support-assignee-hint" class="text-xs text-text-muted">

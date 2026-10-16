@@ -38,6 +38,7 @@ import SupportTriageCard from '../../../components/requests/SupportTriageCard.vu
 const props = defineProps<{
     detail: Konventix.Support.Data.SupportRequestDetailData;
     assignees: Konventix.Support.Data.SupportAssigneeOptionData[];
+    formerAssignee: Konventix.Support.Data.SupportAssigneeOptionData | null;
     currentUserId: string | null;
     canTriage: boolean;
 }>();
@@ -170,6 +171,7 @@ const assigneeLabel = computed(() =>
                     :allowed-next="props.detail.allowedNext"
                     :assigned-to-user-id="request.assignedToUserId"
                     :assignees="props.assignees"
+                    :former-assignee="props.formerAssignee"
                     :current-user-id="props.currentUserId"
                     :is-known-issue="request.isKnownIssue"
                     :known-issue-notice="request.knownIssueNotice"
