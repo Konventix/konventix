@@ -4359,6 +4359,11 @@ declare namespace Konventix {
             export type SupportAssigneeInputData = {
                 readonly assignedToUserId: string | null;
             };
+            export type SupportAssigneeOptionData = {
+                readonly id: string;
+                readonly name: string | null;
+                readonly email: string | null;
+            };
             export type SupportClientContextData = {
                 readonly pageCorrelationId: string | null;
                 readonly url: string | null;
@@ -4412,6 +4417,7 @@ declare namespace Konventix {
                 readonly release: string | null;
                 readonly reporterLabel: string;
                 readonly assignedToUserId: string | null;
+                readonly assignedToName: string | null;
                 readonly isKnownIssue: boolean;
                 readonly createdAt: string | null;
             };
@@ -4477,6 +4483,7 @@ declare namespace Konventix {
                 readonly submitLogsUrl: string | null;
                 readonly escalations: Konventix.Support.Data.SupportEscalationRowData[];
                 readonly nextEscalationAt: string | null;
+                readonly assignedToName: string | null;
             };
             export type SupportRequestInputData = {
                 readonly categories: string[];

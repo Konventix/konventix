@@ -46,11 +46,12 @@ final class SupportInboxRowData extends Data
         public readonly ?string $release,
         public readonly string $reporterLabel,
         public readonly ?string $assignedToUserId,
+        public readonly ?string $assignedToName,
         public readonly bool $isKnownIssue,
         public readonly ?string $createdAt,
     ) {}
 
-    public static function ofRequest(SupportRequest $request, string $brandLabel): self
+    public static function ofRequest(SupportRequest $request, string $brandLabel, ?string $assignedToName = null): self
     {
         return new self(
             id: (string) $request->getKey(),
@@ -61,6 +62,7 @@ final class SupportInboxRowData extends Data
             release: $request->context->release,
             reporterLabel: $request->maskedReporter(),
             assignedToUserId: $request->assigned_to_user_id,
+            assignedToName: $assignedToName,
             isKnownIssue: $request->is_known_issue,
             createdAt: $request->created_at?->toIso8601String(),
         );

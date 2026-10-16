@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
@@ -36,12 +37,19 @@ import SupportTriageCard from '../../../components/requests/SupportTriageCard.vu
  */
 const props = defineProps<{
     detail: Konventix.Support.Data.SupportRequestDetailData;
-    assignees: string[];
+    assignees: Konventix.Support.Data.SupportAssigneeOptionData[];
     currentUserId: string | null;
     canTriage: boolean;
 }>();
 
 const request = computed(() => props.detail.request);
+
+// Read-only, so a reader without the triage capability still sees who has it.
+const assigneeLabel = computed(() =>
+    request.value.assignedToUserId === null
+        ? trans('Unassigned')
+        : (props.detail.assignedToName ?? trans('Deleted account')),
+);
 </script>
 
 <template>
@@ -133,6 +141,12 @@ const request = computed(() => props.detail.request);
                             >
                                 {{ supportStateLabel(request.state) }}
                             </span>
+                        </p>
+                        <p>
+                            <span class="text-text-muted">{{
+                                $t('Assignee:')
+                            }}</span>
+                            {{ assigneeLabel }}
                         </p>
                         <p v-if="request.externalReference" class="text-xs">
                             <span class="text-text-muted">{{

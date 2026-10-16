@@ -253,3 +253,17 @@ it('demands a visibility rather than defaulting to one', function (): void {
 
     expect(SupportRequestMessage::query()->count())->toBe(0);
 });
+
+it('names the triage holders in the assignee picker', function (): void {
+    // A report filed on the console is triaged by the operator's console
+    // accounts, which includes the acting admin.
+    $consoleReport = SupportRequest::factory()->create();
+
+    $this->actingAs($this->admin)
+        ->get('http://admin.support-triage.test/admin/support-requests/'.$consoleReport->id)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('assignees.0.id', $this->admin->id)
+            ->where('assignees.0.name', $this->admin->name)
+            ->where('assignees.0.email', $this->admin->email));
+});
