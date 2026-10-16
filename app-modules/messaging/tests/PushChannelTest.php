@@ -18,6 +18,8 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Spatie\LaravelData\Data;
 
 /**
@@ -213,4 +215,127 @@ it('requires authentication for subscription management', function (): void {
     $this->withBrand();
 
     $this->postJson('/push-subscriptions', [])->assertUnauthorized();
+});
+
+/**
+ * #485: one browser holds one endpoint per origin. A person signed in on the
+ * brand site and the admin console got every push twice.
+ */
+it('records the host, brand and browser a subscription was made on', function (): void {
+    $brand = Brand::factory()->withDomain('brand-a.push.test')->create();
+    $this->withBrand($brand);
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.push.test'])->save();
+    $user = User::factory()->create();
+    $agent = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+
+    foreach (['brand-a.push.test' => 'brand', 'admin.push.test' => 'admin'] as $host => $endpoint) {
+        $this->actingAs($user)
+            ->withHeader('User-Agent', $agent)
+            ->postJson("http://{$host}/push-subscriptions", [
+                'endpoint' => "https://push.example.test/send/{$endpoint}",
+                'p256dh' => base64_encode(random_bytes(65)),
+                'auth' => base64_encode(random_bytes(16)),
+            ])
+            ->assertCreated();
+    }
+
+    $rows = PushSubscription::query()->get()->keyBy('host');
+
+    expect($rows['brand-a.push.test']->brand_id)->toBe($brand->id)
+        ->and($rows['admin.push.test']->brand_id)->toBeNull()
+        ->and($rows['brand-a.push.test']->device_key)->toBe(hash('sha256', $agent))
+        ->and($rows['admin.push.test']->device_key)->toBe(hash('sha256', $agent));
+});
+
+/**
+ * Laptop: brand site + console in one browser. Phone: console only.
+ *
+ * @return array{0: string, 1: PushChannelTestFakeSender, 2: Brand}
+ */
+function pushChannelTwoOrigins(): array
+{
+    $brand = test()->withBrand();
+    [$userId, $sender] = pushChannelSetup();
+
+    PushSubscription::factory()->onBrandHost('brand.push.test', $brand->id, 'laptop')
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/laptop-brand']);
+    PushSubscription::factory()->onAdminHost('admin.push.test', 'laptop')
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/laptop-admin']);
+    PushSubscription::factory()->onAdminHost('admin.push.test', 'phone')
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/phone-admin']);
+
+    return [$userId, $sender, $brand];
+}
+
+function pushChannelEndpoints(PushChannelTestFakeSender $sender): array
+{
+    $endpoints = array_map(fn (array $sent): string => $sent['endpoint'], $sender->sent);
+    sort($endpoints);
+
+    return $endpoints;
+}
+
+it('sends a brand link once per device, through the brand site where there is one', function (): void {
+    [$userId, $sender] = pushChannelTwoOrigins();
+
+    pushChannelSend($userId, url: 'https://brand.push.test/announcements/1');
+
+    // The phone never subscribed on the brand site: it still gets the
+    // message, through the console's worker.
+    expect(pushChannelEndpoints($sender))->toBe([
+        'https://push.example.test/laptop-brand',
+        'https://push.example.test/phone-admin',
+    ]);
+});
+
+it('sends a console link through the console on every device', function (): void {
+    [$userId, $sender] = pushChannelTwoOrigins();
+
+    pushChannelSend($userId, url: 'https://admin.push.test/admin/support-requests/1');
+
+    expect(pushChannelEndpoints($sender))->toBe([
+        'https://push.example.test/laptop-admin',
+        'https://push.example.test/phone-admin',
+    ]);
+});
+
+it('sends a message without a link through its own brand', function (): void {
+    [$userId, $sender] = pushChannelTwoOrigins();
+
+    pushChannelSend($userId);
+
+    expect(pushChannelEndpoints($sender))->toBe([
+        'https://push.example.test/laptop-brand',
+        'https://push.example.test/phone-admin',
+    ]);
+});
+
+it('keeps one brand out of another brand\'s worker in the same browser', function (): void {
+    $brand = $this->withBrand();
+    [$userId, $sender] = pushChannelSetup();
+    $other = Brand::factory()->create();
+
+    PushSubscription::factory()->onBrandHost('own.push.test', $brand->id)
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/own']);
+    PushSubscription::factory()->onBrandHost('other.push.test', $other->id)
+        ->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/other']);
+
+    pushChannelSend($userId, url: 'https://elsewhere.test/page');
+
+    expect(pushChannelEndpoints($sender))->toBe(['https://push.example.test/own']);
+});
+
+it('still reaches subscriptions that predate the host column', function (): void {
+    [$userId, $sender] = pushChannelTwoOrigins();
+
+    PushSubscription::factory()->create(['recipient_id' => $userId, 'endpoint' => 'https://push.example.test/legacy']);
+
+    pushChannelSend($userId, url: 'https://brand.push.test/announcements/1');
+
+    expect(pushChannelEndpoints($sender))->toBe([
+        'https://push.example.test/laptop-brand',
+        'https://push.example.test/legacy',
+        'https://push.example.test/phone-admin',
+    ]);
 });

@@ -65,4 +65,38 @@ describe('usePushSubscription', () => {
         expect(push.error.value).toBeNull();
         expect(push.permission.value).toBe('denied');
     });
+
+    it('re-registers a live subscription once per session (#485)', async () => {
+        window.sessionStorage.clear();
+        const subscription = {
+            toJSON: () => ({
+                endpoint: 'https://push.example.test/abc',
+                keys: { p256dh: 'p', auth: 'a' },
+            }),
+        };
+        Object.defineProperty(navigator, 'serviceWorker', {
+            configurable: true,
+            value: {
+                getRegistration: async () => ({
+                    pushManager: { getSubscription: async () => subscription },
+                }),
+            },
+        });
+        const fetchMock = vi.fn<typeof fetch>(
+            async () => new Response('{}', { status: 201 }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        const push = usePushSubscription();
+
+        await push.refresh();
+        await push.refresh();
+
+        expect(push.enabled.value).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+            endpoint: 'https://push.example.test/abc',
+            p256dh: 'p',
+            auth: 'a',
+        });
+    });
 });

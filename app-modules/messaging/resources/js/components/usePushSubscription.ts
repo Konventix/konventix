@@ -75,6 +75,39 @@ async function pushRequest(
     }
 }
 
+async function storeSubscription(
+    subscription: PushSubscription,
+): Promise<void> {
+    const json = subscription.toJSON();
+    await pushRequest(pushStore().url, 'POST', {
+        endpoint: json.endpoint,
+        p256dh: json.keys?.p256dh,
+        auth: json.keys?.auth,
+    });
+}
+
+const SYNCED_KEY = 'konventix.push.synced';
+
+/**
+ * Re-registers a live subscription once per browser session (#485). The
+ * backend keeps the host, brand and browser each endpoint was made on, and
+ * rows from before it did know none of them; the store is idempotent per
+ * endpoint, so this also refreshes rotated keys. Quiet on failure: nothing
+ * the person did is at stake, and the next session tries again.
+ */
+async function syncOnce(subscription: PushSubscription): Promise<void> {
+    try {
+        if (window.sessionStorage.getItem(SYNCED_KEY) !== null) {
+            return;
+        }
+
+        await storeSubscription(subscription);
+        window.sessionStorage.setItem(SYNCED_KEY, '1');
+    } catch (failure) {
+        console.warn(failure);
+    }
+}
+
 function reasonOf(failure: unknown): string {
     return failure instanceof Error && failure.message !== ''
         ? failure.message
@@ -100,7 +133,12 @@ export function usePushSubscription() {
 
         const registration =
             await navigator.serviceWorker.getRegistration('/push-sw.js');
-        enabled.value = !!(await registration?.pushManager.getSubscription());
+        const subscription = await registration?.pushManager.getSubscription();
+        enabled.value = !!subscription;
+
+        if (subscription && permission.value === 'granted') {
+            await syncOnce(subscription);
+        }
     }
 
     onMounted(async () => {
@@ -157,12 +195,7 @@ export function usePushSubscription() {
                 applicationServerKey: urlBase64ToUint8Array(publicKey),
             });
 
-            const json = subscription.toJSON();
-            await pushRequest(pushStore().url, 'POST', {
-                endpoint: json.endpoint,
-                p256dh: json.keys?.p256dh,
-                auth: json.keys?.auth,
-            });
+            await storeSubscription(subscription);
 
             enabled.value = true;
         } catch (failure) {
