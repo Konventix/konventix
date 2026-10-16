@@ -510,6 +510,19 @@ it('treats an extension blocked-uri as extension noise', function (): void {
     Log::shouldNotHaveReceived('warning');
 });
 
+it('treats a bare chromium extension scheme as extension noise', function (string $contentType, array|string $payload): void {
+    Log::spy();
+
+    $this->call('POST', '/csp-report', [], [], [], ['CONTENT_TYPE' => $contentType], json_encode($payload, JSON_THROW_ON_ERROR))->assertNoContent();
+
+    Log::shouldHaveReceived('info')->with('csp.violation', Mockery::subset(['origin' => 'extension']));
+    Log::shouldNotHaveReceived('warning');
+})->with([
+    'legacy' => ['application/csp-report', ['csp-report' => ['effective-directive' => 'script-src', 'blocked-uri' => 'inline', 'source-file' => 'chrome-extension', 'document-uri' => 'https://shop.example/']]],
+    'reporting api' => ['application/reports+json', [['type' => 'csp-violation', 'body' => ['effectiveDirective' => 'script-src', 'blockedURL' => 'inline', 'sourceFile' => 'chrome-extension', 'documentURL' => 'https://shop.example/']]]],
+    'safari web' => ['application/csp-report', ['csp-report' => ['effective-directive' => 'script-src', 'blocked-uri' => 'safari-web-extension://x/y.js', 'document-uri' => 'https://shop.example/']]],
+]);
+
 it('keeps an inline violation without an extension url a warning', function (): void {
     Log::spy();
 

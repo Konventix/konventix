@@ -135,13 +135,8 @@ final class CspReportController extends Controller
             return false;
         }
 
-        foreach (['chrome-extension://', 'moz-extension://', 'safari-web-extension://', 'safari-extension://'] as $scheme) {
-            if (str_starts_with(strtolower($value), $scheme)) {
-                return true;
-            }
-        }
-
-        return false;
+        // Chromium strips non-HTTP(S) URLs in reports to the bare scheme.
+        return preg_match('/^(chrome|moz|safari-web|safari)-extension(:|$)/i', $value) === 1;
     }
 
     private function text(mixed $value): ?string
