@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import UserSearchCombobox from './UserSearchCombobox.vue';
+
+vi.mock('@/routes/admin/roles', () => ({
+    users: ({ query }: { query: { q: string } }) => ({
+        url: `/admin/roles/users?q=${encodeURIComponent(query.q)}`,
+    }),
+}));
+
+/**
+ * The search text lives on `ComboboxInput` in reka-ui v2. Bound to the root as
+ * `v-model:search-term`, it was silently dropped: typing never reached the
+ * component and no search went out (escalation stages, role assignment,
+ * coupon recipients, seat placing).
+ */
+describe('UserSearchCombobox', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+        document.body.innerHTML = '';
+    });
+
+    it('searches for what is typed into the input', async () => {
+        vi.useFakeTimers();
+        const fetchMock = vi.fn<typeof fetch>(
+            async () =>
+                new Response(
+                    JSON.stringify({
+                        users: [
+                            {
+                                id: '01hit',
+                                name: 'Markus Kohn',
+                                email: 'markus@example.test',
+                            },
+                        ],
+                    }),
+                    { status: 200 },
+                ),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        Element.prototype.scrollIntoView = vi.fn();
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        );
+
+        const wrapper = mount(UserSearchCombobox, {
+            props: { id: 'who', modelValue: '' },
+            attachTo: document.body,
+            global: { mocks: { $t: (key: string) => key } },
+        });
+
+        await wrapper.get('input#who').setValue('Markus');
+        await vi.advanceTimersByTimeAsync(300);
+        await flushPromises();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+            '/admin/roles/users?q=Markus',
+        );
+        expect(document.body.textContent).toContain('markus@example.test');
+
+        wrapper.unmount();
+    });
+
+    it('no combobox binds the search text to the root', () => {
+        // Read raw (as `toasterOffset.test.ts` does): every component, shell
+        // and modules alike.
+        const sources = import.meta.glob<string>(
+            ['/resources/js/**/*.vue', '/app-modules/*/resources/js/**/*.vue'],
+            { query: '?raw', import: 'default', eager: true },
+        );
+        const offenders = Object.entries(sources)
+            .filter(([, source]) => source.includes('v-model:search-term'))
+            .map(([path]) => path);
+
+        expect(Object.keys(sources).length).toBeGreaterThan(100);
+        expect(offenders).toEqual([]);
+    });
+});

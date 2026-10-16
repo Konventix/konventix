@@ -41,14 +41,14 @@ function onPick(value: unknown): void {
 
 <template>
     <Combobox
-        v-model:search-term="searchTerm"
         :model-value="picked ?? undefined"
         by="id"
         ignore-filter
-        :display-value="(place: PlaceOption) => place?.ref ?? ''"
         @update:model-value="onPick"
     >
         <ComboboxInput
+            v-model="searchTerm"
+            :display-value="(place: PlaceOption) => place?.ref ?? ''"
             :id="props.id"
             :placeholder="$t('Search by seat or zone')"
             :aria-invalid="props.invalid ? 'true' : undefined"
