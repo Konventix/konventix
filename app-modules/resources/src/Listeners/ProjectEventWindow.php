@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Resources\Actions\ShiftEventBookings;
 use Konventix\Resources\Models\ResourceEventWindow;
 
 /**
@@ -30,12 +31,17 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * under. Details only ever *name* a row that exists: without times there
  * is no window to create.
  *
+ * A reschedule also moves the event's occupying bookings from the old to the
+ * new window (ShiftEventBookings, #28).
+ *
  * Deliberately **not** short-circuited on the Pennant gate, unlike claim
  * fulfilment: a brand that switches Resources on mid-event must find the
  * window already there, or its first booking would have no interval to use.
  */
 final class ProjectEventWindow
 {
+    public function __construct(private readonly ShiftEventBookings $shift) {}
+
     public function handleCreated(EventCreated $event): void
     {
         $this->upsert($event->eventId, $event->brandId, [
@@ -56,10 +62,20 @@ final class ProjectEventWindow
             return;
         }
 
-        $this->upsert($event->eventId, $brandId, [
-            'starts_at' => $this->instant($event->startsAt, $event->timezone),
-            'ends_at' => $this->instant($event->endsAt, $event->timezone),
-        ]);
+        $old = ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $event->eventId)
+            ->first(['starts_at', 'ends_at']);
+
+        $startsAt = $this->instant($event->startsAt, $event->timezone);
+        $endsAt = $this->instant($event->endsAt, $event->timezone);
+
+        $this->upsert($event->eventId, $brandId, ['starts_at' => $startsAt, 'ends_at' => $endsAt]);
+
+        // No old window (a replay creating it) or an unchanged one: nothing to move.
+        if ($old !== null && ($old->starts_at->utc()->format('Y-m-d H:i:s') !== $startsAt || $old->ends_at->utc()->format('Y-m-d H:i:s') !== $endsAt)) {
+            $this->shift->handle($brandId, $event->eventId, $old->starts_at, $old->ends_at, $startsAt, $endsAt);
+        }
     }
 
     public function handleDetailsUpdated(EventDetailsUpdated $event): void
