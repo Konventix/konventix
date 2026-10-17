@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
@@ -257,4 +258,31 @@ it('still records consent to the operator-wide text every brand inherits', funct
         ->assertRedirect();
 
     expect(Consent::query()->where('policy_version_id', $version->id)->count())->toBe(1);
+});
+
+it('shares the privacy policy link with the cookie dialog only when the brand has a readable one', function (): void {
+    $this->withBrand();
+
+    $this->get('http://localhost/')->assertInertia(fn ($page) => $page->where('cookies.privacyUrl', null));
+
+    $policy = Policy::factory()->create(['slug' => 'privacy', 'name' => 'Privacy policy']);
+    PolicyVersion::factory()->for($policy)->create(['version' => 'draft', 'state' => 'draft']);
+
+    // A draft is not readable, so no link.
+    $this->app->forgetScopedInstances();
+    Cache::flush();
+    $this->get('http://localhost/')->assertInertia(fn ($page) => $page->where('cookies.privacyUrl', null));
+
+    PolicyVersion::factory()->for($policy)->published()->create(['version' => '2026-01']);
+
+    Cache::flush();
+    $this->get('http://localhost/')->assertInertia(fn ($page) => $page->where('cookies.privacyUrl', '/policies/privacy'));
+});
+
+it('shares no privacy policy link on the operator admin host', function (): void {
+    [, $admin] = complianceOperator();
+
+    $this->actingAs($admin)
+        ->get('http://admin.compliance.test/admin')
+        ->assertInertia(fn ($page) => $page->where('cookies.privacyUrl', null));
 });

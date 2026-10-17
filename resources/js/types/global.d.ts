@@ -79,6 +79,7 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             cookies: {
                 functional: boolean | null;
+                privacyUrl: string | null;
                 declared: {
                     necessary: Konventix.Platform.Data.CookieDeclarationData[];
                     functional: Konventix.Platform.Data.CookieDeclarationData[];

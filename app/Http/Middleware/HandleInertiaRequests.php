@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Konventix\Commerce\Cart\CartSummary;
+use Konventix\Compliance\Support\PrivacyPolicyLink;
 use Konventix\Identity\Profile\AvatarUrlResolver;
 use Konventix\Messaging\Support\SupportAddress;
 use Konventix\Platform\Blocks\BlockCompositionRenderer;
@@ -261,6 +262,9 @@ class HandleInertiaRequests extends Middleware
             'cookies' => [
                 'functional' => CookiePreferences::fromRequest($request),
                 'declared' => app(CookieRegistry::class)->grouped(),
+                // Null on the admin host and for a brand with no readable
+                // privacy policy: the dialog then shows no link.
+                'privacyUrl' => app(PrivacyPolicyLink::class)->forBrand(app(BrandContext::class)->id()),
             ],
         ];
     }

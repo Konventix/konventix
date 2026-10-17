@@ -15,7 +15,6 @@ import {
 import { Label } from '@/components/ui/label';
 import { clearFunctionalStorage } from '@/lib/cookiePreferences';
 import { store as storePreferences } from '@/routes/platform/cookie-preferences';
-import { show as showPolicy } from '@/routes/policies';
 
 /**
  * The footer's `cookie-settings` dialog (slice 21b). Two groups from the
@@ -30,6 +29,7 @@ const emit = defineEmits<{ close: [] }>();
 
 const page = usePage();
 const declared = computed(() => page.props.cookies.declared);
+const privacyUrl = computed(() => page.props.cookies.privacyUrl);
 
 const form = useForm({ functional: page.props.cookies.functional !== false });
 
@@ -62,7 +62,8 @@ function save(): void {
                     }}
                 </DialogDescription>
                 <Link
-                    :href="showPolicy('privacy').url"
+                    v-if="privacyUrl"
+                    :href="privacyUrl"
                     class="text-sm underline underline-offset-4"
                     >{{ $t('Read the privacy policy') }}</Link
                 >
