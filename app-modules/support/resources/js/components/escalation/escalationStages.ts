@@ -8,6 +8,8 @@ export type StageDraft = {
     delayMinutes: number;
     pauseAtNight: boolean;
     userIds: string[];
+    groupIds: string[];
+    roleKeys: string[];
 };
 
 export type StagePayload = {
@@ -15,8 +17,13 @@ export type StagePayload = {
         delayMinutes: number;
         pauseAtNight: boolean;
         userIds: string[];
+        groupIds: string[];
+        roleKeys: string[];
     }[];
 };
+
+/** The three kinds of target a stage can hold. */
+export type TargetKind = 'userIds' | 'groupIds' | 'roleKeys';
 
 const MIN_DELAY = 5;
 const FIRST_DEFAULT = 0;
@@ -39,6 +46,8 @@ export function addStage(stages: readonly StageDraft[]): StageDraft[] {
             delayMinutes: defaultDelayAt(stages.length),
             pauseAtNight: stages.length > 0,
             userIds: [],
+            groupIds: [],
+            roleKeys: [],
         },
     ];
 }
@@ -66,19 +75,81 @@ export function moveStage<T>(
     return next;
 }
 
+export function addTarget(
+    stages: readonly StageDraft[],
+    stageIndex: number,
+    kind: TargetKind,
+    value: string,
+): StageDraft[] {
+    return stages.map((stage, index) =>
+        index === stageIndex && !stage[kind].includes(value)
+            ? { ...stage, [kind]: [...stage[kind], value] }
+            : stage,
+    );
+}
+
+export function removeTarget(
+    stages: readonly StageDraft[],
+    stageIndex: number,
+    kind: TargetKind,
+    value: string,
+): StageDraft[] {
+    return stages.map((stage, index) =>
+        index === stageIndex
+            ? { ...stage, [kind]: stage[kind].filter((item) => item !== value) }
+            : stage,
+    );
+}
+
 export function removeMember(
     stages: readonly StageDraft[],
     stageIndex: number,
     userId: string,
 ): StageDraft[] {
-    return stages.map((stage, index) =>
-        index === stageIndex
-            ? {
-                  ...stage,
-                  userIds: stage.userIds.filter((id) => id !== userId),
-              }
-            : stage,
+    return removeTarget(stages, stageIndex, 'userIds', userId);
+}
+
+/** Takes a deleted group out of every stage. */
+export function dropGroup(
+    stages: readonly StageDraft[],
+    groupId: string,
+): StageDraft[] {
+    return stages.map((stage) => ({
+        ...stage,
+        groupIds: stage.groupIds.filter((id) => id !== groupId),
+    }));
+}
+
+/** How many stages use the group. */
+export function groupUsage(
+    stages: readonly StageDraft[],
+    groupId: string,
+): number {
+    return stages.filter((stage) => stage.groupIds.includes(groupId)).length;
+}
+
+/**
+ * True when nobody would be paged: no people, every listed group unknown or
+ * empty, every listed role unknown or without holders.
+ */
+export function reachesNobody(
+    stage: Pick<StageDraft, 'userIds' | 'groupIds' | 'roleKeys'>,
+    groups: { id: string; members: unknown[] }[],
+    roles: { key: string; holderCount: number }[],
+): boolean {
+    if (stage.userIds.length > 0) {
+        return false;
+    }
+
+    const groupReaches = stage.groupIds.some(
+        (id) =>
+            (groups.find((group) => group.id === id)?.members.length ?? 0) > 0,
     );
+    const roleReaches = stage.roleKeys.some(
+        (key) => (roles.find((role) => role.key === key)?.holderCount ?? 0) > 0,
+    );
+
+    return !groupReaches && !roleReaches;
 }
 
 /**
@@ -106,6 +177,8 @@ export function toPayload(stages: readonly StageDraft[]): StagePayload {
             delayMinutes: stage.delayMinutes,
             pauseAtNight: stage.pauseAtNight,
             userIds: stage.userIds,
+            groupIds: stage.groupIds,
+            roleKeys: stage.roleKeys,
         })),
     };
 }
@@ -149,4 +222,13 @@ export function memberError(
     );
 
     return personKey === undefined ? undefined : errors[personKey];
+}
+
+/** The error under one field of a stage (`stages.N.field`). */
+export function stageError(
+    errors: Record<string, string | undefined>,
+    index: number,
+    field: 'delayMinutes' | 'groupIds' | 'roleKeys' | 'targets',
+): string | undefined {
+    return errors[`stages.${index}.${field}`];
 }

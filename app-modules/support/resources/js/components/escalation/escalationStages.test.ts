@@ -5,7 +5,12 @@ import {
     moveStage,
     normaliseStages,
     rememberMember,
+    addTarget,
+    dropGroup,
+    groupUsage,
+    reachesNobody,
     removeMember,
+    removeTarget,
     toPayload,
 } from './escalationStages';
 import type { StageDraft } from './escalationStages';
@@ -19,6 +24,8 @@ const stage = (
     delayMinutes: delay,
     pauseAtNight: true,
     userIds: users,
+    groupIds: [],
+    roleKeys: [],
 });
 
 describe('escalationStages', () => {
@@ -79,10 +86,79 @@ describe('escalationStages', () => {
         expect(removeMember(list, 0, 'x')[0].userIds).toEqual(['y']);
     });
 
-    it('builds the payload without client keys', () => {
-        expect(toPayload([stage('a', 0)])).toEqual({
-            stages: [{ delayMinutes: 0, pauseAtNight: true, userIds: ['u'] }],
+    it('builds the payload with people, groups and roles', () => {
+        expect(
+            toPayload([
+                {
+                    ...stage('a', 0),
+                    groupIds: ['g'],
+                    roleKeys: ['name:Technik'],
+                },
+            ]),
+        ).toEqual({
+            stages: [
+                {
+                    delayMinutes: 0,
+                    pauseAtNight: true,
+                    userIds: ['u'],
+                    groupIds: ['g'],
+                    roleKeys: ['name:Technik'],
+                },
+            ],
         });
+    });
+
+    it('adds a target once and removes only that one', () => {
+        let list = [stage('a', 0)];
+        list = addTarget(list, 0, 'groupIds', 'g1');
+        list = addTarget(list, 0, 'groupIds', 'g1');
+        expect(list[0].groupIds).toEqual(['g1']);
+
+        list = addTarget(
+            addTarget(list, 0, 'roleKeys', 'name:A'),
+            0,
+            'roleKeys',
+            'name:B',
+        );
+        expect(removeTarget(list, 0, 'roleKeys', 'name:A')[0].roleKeys).toEqual(
+            ['name:B'],
+        );
+    });
+
+    it('drops a deleted group from every stage', () => {
+        const list = [
+            { ...stage('a', 0), groupIds: ['g', 'h'] },
+            { ...stage('b', 30), groupIds: ['g'] },
+        ];
+
+        expect(groupUsage(list, 'g')).toBe(2);
+
+        const after = dropGroup(list, 'g');
+
+        expect(groupUsage(after, 'g')).toBe(0);
+        expect(after[0].groupIds).toEqual(['h']);
+    });
+
+    it('knows a stage that reaches nobody', () => {
+        const target = { userIds: [], groupIds: ['g'], roleKeys: ['name:R'] };
+        const roles = [{ key: 'name:R', holderCount: 0 }];
+
+        expect(reachesNobody(target, [{ id: 'g', members: [] }], roles)).toBe(
+            true,
+        );
+        expect(reachesNobody(target, [{ id: 'g', members: [{}] }], roles)).toBe(
+            false,
+        );
+        expect(
+            reachesNobody(
+                { userIds: [], groupIds: [], roleKeys: ['x'] },
+                [],
+                [],
+            ),
+        ).toBe(true);
+        expect(reachesNobody({ ...target, userIds: ['u'] }, [], [])).toBe(
+            false,
+        );
     });
 
     it('remembers a picked hit with its access warning without overwriting', () => {

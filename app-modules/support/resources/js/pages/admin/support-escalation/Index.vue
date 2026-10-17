@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { update as updateEscalation } from '@/routes/admin/support/escalation';
+import EscalationGroupsCard from '../../../components/escalation/EscalationGroupsCard.vue';
 import EscalationStageCard from '../../../components/escalation/EscalationStageCard.vue';
 import type { MemberInfo } from '../../../components/escalation/EscalationStageCard.vue';
 import {
     addStage,
+    addTarget,
+    dropGroup,
+    groupUsage,
     moveStage,
     normaliseStages,
     rememberMember,
     memberError,
-    removeMember,
+    stageError,
+    removeTarget,
     toPayload,
 } from '../../../components/escalation/escalationStages';
 import type { StageDraft } from '../../../components/escalation/escalationStages';
@@ -28,6 +33,8 @@ import type { StageDraft } from '../../../components/escalation/escalationStages
  */
 type Props = {
     stages: Konventix.Support.Data.EscalationStageData[];
+    groups: Konventix.Support.Data.EscalationGroupData[];
+    roles: Konventix.Support.Data.EscalationRoleData[];
     limits: {
         firstMinDelay: number;
         minDelay: number;
@@ -59,6 +66,8 @@ const form = useForm<{ stages: StageDraft[] }>({
         delayMinutes: stage.delayMinutes,
         pauseAtNight: stage.pauseAtNight,
         userIds: stage.members.map((member) => member.id),
+        groupIds: [...stage.groupIds],
+        roleKeys: [...stage.roleKeys],
     })),
 });
 
@@ -72,6 +81,25 @@ function addMember(
 
     if (!form.stages[index].userIds.includes(hit.id)) {
         form.stages[index].userIds.push(hit.id);
+    }
+}
+
+const usage = computed<Record<string, number>>(() =>
+    Object.fromEntries(
+        props.groups.map((group) => [
+            group.id,
+            groupUsage(form.stages, group.id),
+        ]),
+    ),
+);
+
+function onGroupDeleted(id: string): void {
+    const wasClean = !form.isDirty;
+
+    form.stages = dropGroup(form.stages, id);
+
+    if (wasClean) {
+        form.defaults();
     }
 }
 
@@ -130,8 +158,13 @@ function submit(): void {
                 :first-min="limits.firstMinDelay"
                 :min="limits.minDelay"
                 :max="limits.maxDelay"
-                :delay-error="form.errors[`stages.${index}.delayMinutes`]"
+                :delay-error="stageError(form.errors, index, 'delayMinutes')"
                 :members-error="memberError(form.errors, index)"
+                :groups="groups"
+                :roles="roles"
+                :groups-error="stageError(form.errors, index, 'groupIds')"
+                :roles-error="stageError(form.errors, index, 'roleKeys')"
+                :targets-error="stageError(form.errors, index, 'targets')"
                 @move="
                     (direction) =>
                         (form.stages = normaliseStages(
@@ -141,7 +174,48 @@ function submit(): void {
                 @remove="removeStage(index)"
                 @remove-member="
                     (userId) =>
-                        (form.stages = removeMember(form.stages, index, userId))
+                        (form.stages = removeTarget(
+                            form.stages,
+                            index,
+                            'userIds',
+                            userId,
+                        ))
+                "
+                @add-group="
+                    (id) =>
+                        (form.stages = addTarget(
+                            form.stages,
+                            index,
+                            'groupIds',
+                            id,
+                        ))
+                "
+                @remove-group="
+                    (id) =>
+                        (form.stages = removeTarget(
+                            form.stages,
+                            index,
+                            'groupIds',
+                            id,
+                        ))
+                "
+                @add-role="
+                    (key) =>
+                        (form.stages = addTarget(
+                            form.stages,
+                            index,
+                            'roleKeys',
+                            key,
+                        ))
+                "
+                @remove-role="
+                    (key) =>
+                        (form.stages = removeTarget(
+                            form.stages,
+                            index,
+                            'roleKeys',
+                            key,
+                        ))
                 "
                 @add-member="(hit) => addMember(index, hit)"
                 @update:delay-minutes="
@@ -176,5 +250,11 @@ function submit(): void {
                 >
             </div>
         </form>
+
+        <EscalationGroupsCard
+            :groups="groups"
+            :usage="usage"
+            @deleted="onGroupDeleted"
+        />
     </div>
 </template>

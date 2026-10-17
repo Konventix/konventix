@@ -8,7 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { members as membersRoute } from '@/routes/admin/support/escalation';
+import { reachesNobody } from './escalationStages';
 import type { StageDraft } from './escalationStages';
 
 /**
@@ -31,6 +33,11 @@ const props = defineProps<{
     max: number;
     delayError?: string;
     membersError?: string;
+    groups: Konventix.Support.Data.EscalationGroupData[];
+    roles: Konventix.Support.Data.EscalationRoleData[];
+    groupsError?: string;
+    rolesError?: string;
+    targetsError?: string;
 }>();
 
 const emit = defineEmits<{
@@ -45,6 +52,10 @@ const emit = defineEmits<{
             lacksAccess?: string[];
         },
     ];
+    addGroup: [id: string];
+    removeGroup: [id: string];
+    addRole: [key: string];
+    removeRole: [key: string];
     'update:delayMinutes': [value: number];
     'update:pauseAtNight': [value: boolean];
 }>();
@@ -52,6 +63,36 @@ const emit = defineEmits<{
 const n = computed(() => props.index + 1);
 const searchUrl = (term: string): string =>
     membersRoute({ query: { q: term } }).url;
+
+const groupOptions = computed(() =>
+    props.groups.filter((group) => !props.stage.groupIds.includes(group.id)),
+);
+const roleOptions = computed(() =>
+    props.roles.filter((role) => !props.stage.roleKeys.includes(role.key)),
+);
+const nobody = computed(() =>
+    reachesNobody(props.stage, props.groups, props.roles),
+);
+
+/**
+ * The picker stays on its placeholder: a pick is reported and the select is
+ * put back by hand, because the bound value never changes (so Vue would not
+ * touch the DOM).
+ */
+function pick(event: Event, report: (value: string) => void): void {
+    const select = event.target as HTMLSelectElement;
+    const value = select.value;
+
+    select.value = '';
+
+    if (value !== '') {
+        report(value);
+    }
+}
+
+const groupOf = (id: string) => props.groups.find((group) => group.id === id);
+const roleOf = (key: string) => props.roles.find((role) => role.key === key);
+const rawRole = (key: string): string => key.replace(/^(name|default):/, '');
 </script>
 
 <template>
@@ -99,6 +140,13 @@ const searchUrl = (term: string): string =>
             </div>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
+            <p v-if="nobody" role="status" class="text-sm text-warning">
+                {{
+                    $t(
+                        'This stage notifies nobody. Add a person, group or role, or remove the stage.',
+                    )
+                }}
+            </p>
             <div class="grid gap-2">
                 <Label :for="`stage-delay-${stage.key}`">{{
                     index === 0
@@ -134,6 +182,7 @@ const searchUrl = (term: string): string =>
                 }}</Label>
             </div>
 
+            <h3 class="text-sm font-medium">{{ $t('People') }}</h3>
             <ul class="flex flex-col gap-2">
                 <li
                     v-for="userId in stage.userIds"
@@ -197,6 +246,167 @@ const searchUrl = (term: string): string =>
                 />
                 <InputError :message="membersError" />
             </div>
+
+            <h3 class="text-sm font-medium">{{ $t('Groups') }}</h3>
+            <ul class="flex flex-col gap-2">
+                <li
+                    v-for="groupId in stage.groupIds"
+                    :key="groupId"
+                    class="flex items-start justify-between gap-2"
+                >
+                    <div class="flex min-w-0 flex-col">
+                        <span class="truncate">{{
+                            groupOf(groupId)?.name ?? $t('Deleted group')
+                        }}</span>
+                        <span
+                            v-if="groupOf(groupId)"
+                            class="text-xs text-text-muted"
+                            >{{
+                                $t('People: :count', {
+                                    count: String(
+                                        groupOf(groupId)?.members.length ?? 0,
+                                    ),
+                                })
+                            }}</span
+                        >
+                        <span
+                            v-if="groupOf(groupId)?.members.length === 0"
+                            class="text-xs text-warning"
+                            >{{ $t('Empty group') }}</span
+                        >
+                    </div>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="
+                            $t('Remove :name from stage :n', {
+                                name:
+                                    groupOf(groupId)?.name ??
+                                    $t('Deleted group'),
+                                n: String(n),
+                            })
+                        "
+                        @click="emit('removeGroup', groupId)"
+                    >
+                        <X class="size-4" />
+                    </Button>
+                </li>
+            </ul>
+            <div class="grid gap-2">
+                <NativeSelect
+                    :id="`stage-group-${stage.key}`"
+                    :model-value="''"
+                    @change="
+                        (event: Event) =>
+                            pick(event, (id) => emit('addGroup', id))
+                    "
+                    :aria-label="$t('Add a group')"
+                    :disabled="groupOptions.length === 0"
+                >
+                    <option value="">{{ $t('Add a group') }}</option>
+                    <option
+                        v-for="group in groupOptions"
+                        :key="group.id"
+                        :value="group.id"
+                    >
+                        {{ group.name }}
+                    </option>
+                </NativeSelect>
+                <InputError :message="groupsError" />
+            </div>
+
+            <h3 class="text-sm font-medium">{{ $t('Roles') }}</h3>
+            <ul class="flex flex-col gap-2">
+                <li
+                    v-for="roleKey in stage.roleKeys"
+                    :key="roleKey"
+                    class="flex items-start justify-between gap-2"
+                >
+                    <div class="flex min-w-0 flex-col">
+                        <span class="truncate">{{
+                            roleOf(roleKey)?.label ?? rawRole(roleKey)
+                        }}</span>
+                        <template v-if="roleOf(roleKey)">
+                            <span class="text-xs text-text-muted">{{
+                                roleOf(roleKey)?.presentOn.join(', ')
+                            }}</span>
+                            <span
+                                v-if="roleOf(roleKey)?.missingOn.length"
+                                class="text-xs text-warning"
+                                >{{
+                                    $t('Not on: :brands', {
+                                        brands:
+                                            roleOf(roleKey)?.missingOn.join(
+                                                ', ',
+                                            ) ?? '',
+                                    })
+                                }}</span
+                            >
+                            <span
+                                v-if="roleOf(roleKey)?.lacksAccess.length"
+                                class="text-xs text-warning"
+                                >{{
+                                    $t('No access to: :brands', {
+                                        brands:
+                                            roleOf(roleKey)?.lacksAccess.join(
+                                                ', ',
+                                            ) ?? '',
+                                    })
+                                }}</span
+                            >
+                            <span
+                                v-if="roleOf(roleKey)?.holderCount === 0"
+                                class="text-xs text-warning"
+                                >{{ $t('Nobody holds this role yet.') }}</span
+                            >
+                        </template>
+                        <span v-else class="text-xs text-destructive">{{
+                            $t(
+                                'Role no longer exists: remove it before saving.',
+                            )
+                        }}</span>
+                    </div>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="
+                            $t('Remove :name from stage :n', {
+                                name:
+                                    roleOf(roleKey)?.label ?? rawRole(roleKey),
+                                n: String(n),
+                            })
+                        "
+                        @click="emit('removeRole', roleKey)"
+                    >
+                        <X class="size-4" />
+                    </Button>
+                </li>
+            </ul>
+            <div class="grid gap-2">
+                <NativeSelect
+                    :id="`stage-role-${stage.key}`"
+                    :model-value="''"
+                    @change="
+                        (event: Event) =>
+                            pick(event, (key) => emit('addRole', key))
+                    "
+                    :aria-label="$t('Add a role')"
+                    :disabled="roleOptions.length === 0"
+                >
+                    <option value="">{{ $t('Add a role') }}</option>
+                    <option
+                        v-for="role in roleOptions"
+                        :key="role.key"
+                        :value="role.key"
+                    >
+                        {{ role.label }}
+                    </option>
+                </NativeSelect>
+                <InputError :message="rolesError" />
+            </div>
+            <InputError :message="targetsError" />
         </CardContent>
     </Card>
 </template>
