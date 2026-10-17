@@ -48,10 +48,11 @@ it('lists the stages with names and the per-brand access warning', function (): 
         ->where('stages.1.members', fn ($members): bool => collect($members)->contains(
             fn ($m): bool => $m['id'] === $ghost && $m['name'] === null,
         ))
-        ->where('limits.maxStages', 10));
+        ->where('limits.maxStages', 10)
+        ->where('limits.firstMinDelay', 0));
 });
 
-it('saves a list as a whole, forces stage one to zero without a pause, and audits it', function (): void {
+it('saves a list as a whole, keeps stage one\'s delay and night pause, and audits it', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->b->id]);
 
     $this->actingAs($this->manager)->put($this->url, ['stages' => [
@@ -63,10 +64,27 @@ it('saves a list as a whole, forces stage one to zero without a pause, and audit
     $rows = DB::table('support_escalation_stages')->where('operator_id', $this->operator->getKey())->orderBy('position')->get();
 
     expect($rows->pluck('position')->all())->toBe([1, 2, 3])
-        ->and($rows->pluck('delay_minutes')->all())->toBe([0, 30, 240])
-        ->and($rows->pluck('pause_at_night')->map(fn ($v): bool => (bool) $v)->all())->toBe([false, true, false])
+        ->and($rows->pluck('delay_minutes')->all())->toBe([99, 30, 240])
+        ->and($rows->pluck('pause_at_night')->map(fn ($v): bool => (bool) $v)->all())->toBe([true, true, false])
         ->and(DB::table('support_escalation_stage_members')->count())->toBe(4)
         ->and(AuditLogEntry::query()->where('action', 'support.escalation.saved')->count())->toBe(1);
+});
+
+it('accepts 0 for stage one and refuses it for a later stage', function (): void {
+    $this->actingAs($this->manager)->put($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+    ]])->assertRedirect();
+
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+        ['delayMinutes' => 0, 'pauseAtNight' => true, 'userIds' => [$this->a->id]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.1.delayMinutes');
+});
+
+it('refuses a stage one delay above a week', function (): void {
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 10081, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.0.delayMinutes');
 });
 
 it('records the audit entry in the same transaction as the save', function (): void {

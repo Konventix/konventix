@@ -200,6 +200,12 @@ class SupportRequest extends Model
             ->exists();
     }
 
+    /** A stage 1 with a delay or a night pause is armed but has not fired yet. */
+    public function awaitsFirstStage(): bool
+    {
+        return $this->escalation_stage === 0 && $this->next_escalation_at !== null;
+    }
+
     /**
      * Requests whose next stage is due. State is deliberately not filtered:
      * the Action clears the clock of one that gained a reaction, which is

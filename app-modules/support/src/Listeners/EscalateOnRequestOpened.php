@@ -12,7 +12,8 @@ use Throwable;
 
 /**
  * The operators' half of `SupportRequestOpened` (design §7): stage 1 of the
- * escalation, immediately. Who stage 1 is - configured people or the
+ * escalation: at once, or armed for the tick when it has a delay or is inside
+ * its night pause. Who stage 1 is - configured people or the
  * fallback - is the Action's business (D-ESC-08); this listener replaced
  * `NotifyOperatorsOnRequestOpened` and its inline copy of the recipient rule.
  *
@@ -31,7 +32,7 @@ final class EscalateOnRequestOpened
         }
 
         try {
-            app(EscalateSupportRequest::class)->handle($request, 1);
+            app(EscalateSupportRequest::class)->opened($request);
         } catch (Throwable $exception) {
             // Stage 1 rolled back, so the clock is still null and the tick
             // would never see this request. Arm it for the next minute;

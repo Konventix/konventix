@@ -17,6 +17,7 @@ use Throwable;
  * and iterates, so a request that gained a reaction since it was selected
  * is skipped and its clock cleared there.
  *
+ * A delayed stage 1, and a stage 1 whose listener failed, come from here too.
  * One request failing never stops the others. A failure before the stage
  * is committed (including building the notice) rolls it back and the next
  * minute retries it (for stage 1 the opening listener arms the clock); a failure after the commit (audit event, one send) is

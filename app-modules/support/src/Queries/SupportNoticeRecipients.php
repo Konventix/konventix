@@ -14,6 +14,9 @@ use Konventix\Support\Models\SupportRequest;
  * who lost access since is left out, and an assignee who no longer qualifies
  * hands the reply to the reached stages.
  *
+ * While a delayed stage 1 is still pending nobody has been notified yet, and
+ * nobody is paged early: the reply waits for the stage like the request does.
+ *
  * A request with no escalation row at all predates the release (it already
  * notified every triage holder when it opened). Silence there would lose the
  * reporter's reply, so stage 1's members who can still see it stand in - the
@@ -40,6 +43,10 @@ final class SupportNoticeRecipients
         $rows = $request->escalations()->get(['notified_user_ids']);
 
         if ($rows->isEmpty()) {
+            if ($request->awaitsFirstStage()) {
+                return [];
+            }
+
             $stageOne = $this->stages->stageFor($request, 1);
 
             return $stageOne === null

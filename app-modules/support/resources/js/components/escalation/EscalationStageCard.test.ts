@@ -28,6 +28,7 @@ const mountCard = (
             index,
             count: 3,
             info,
+            firstMin: 0,
             min: 5,
             max: 10080,
         },
@@ -57,6 +58,22 @@ describe('EscalationStageCard', () => {
         expect(labels).toContain('Remove escalation stage 3');
         expect(labels).toContain('Remove Ada from stage 3');
         expect(labels.some((label) => label?.includes('stage 1'))).toBe(false);
+    });
+
+    it('lets stage one edit its delay from 0 and its night pause', () => {
+        const wrapper = mountCard(0);
+
+        expect(wrapper.find('input#stage-delay-k').attributes('min')).toBe('0');
+        expect(wrapper.find('#stage-pause-k').exists()).toBe(true);
+        expect(wrapper.text()).toContain('Minutes after the request arrived');
+        expect(wrapper.text()).toContain('0 means immediately.');
+    });
+
+    it('keeps the minimum for a later stage', () => {
+        const wrapper = mountCard(1);
+
+        expect(wrapper.find('input#stage-delay-k').attributes('min')).toBe('5');
+        expect(wrapper.text()).toContain('Minutes after the previous stage');
     });
 
     it('asks to remove a deleted account before saving', () => {

@@ -83,6 +83,10 @@ final class NotifyOperatorsOnReporterReply
         $recipients = app(SupportNoticeRecipients::class)->for($request);
         $messageBrandId = $this->messagingBrandId($request->filed_on_brand_id, $this->consoleOperatorId());
 
+        if ($recipients === [] && $request->awaitsFirstStage()) {
+            return;
+        }
+
         if ($recipients === [] || $messageBrandId === null) {
             Log::warning('A support reply reached nobody: no holder or no brand to send on.', [
                 'request_id' => $request->getKey(),

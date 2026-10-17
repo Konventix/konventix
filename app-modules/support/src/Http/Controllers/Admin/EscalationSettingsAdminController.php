@@ -62,6 +62,7 @@ final class EscalationSettingsAdminController
                 ), $stage->userIds),
             ), $configured),
             'limits' => [
+                'firstMinDelay' => EscalationStage::FIRST_MIN_DELAY,
                 'minDelay' => EscalationStage::MIN_DELAY,
                 'maxDelay' => EscalationStage::MAX_DELAY,
                 'maxStages' => SaveEscalationStages::MAX_STAGES,

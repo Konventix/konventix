@@ -54,15 +54,22 @@ describe('escalationStages', () => {
         ]);
     });
 
-    it('normalises: stage one is immediate and never paused; a moved zero-delay stage gets a default', () => {
+    it('adds a first stage at once without a pause', () => {
+        expect(addStage([])[0]).toMatchObject({
+            delayMinutes: 0,
+            pauseAtNight: false,
+        });
+    });
+
+    it('normalises: stage one keeps its delay and pause; a moved zero-delay stage gets a default', () => {
         const swapped = normaliseStages(
             moveStage([stage('a', 0), stage('b', 30)], 0, 1),
         );
 
         expect(swapped[0]).toMatchObject({
             key: 'b',
-            delayMinutes: 0,
-            pauseAtNight: false,
+            delayMinutes: 30,
+            pauseAtNight: true,
         });
         expect(swapped[1]).toMatchObject({ key: 'a', delayMinutes: 30 });
     });
@@ -74,7 +81,7 @@ describe('escalationStages', () => {
 
     it('builds the payload without client keys', () => {
         expect(toPayload([stage('a', 0)])).toEqual({
-            stages: [{ delayMinutes: 0, pauseAtNight: false, userIds: ['u'] }],
+            stages: [{ delayMinutes: 0, pauseAtNight: true, userIds: ['u'] }],
         });
     });
 

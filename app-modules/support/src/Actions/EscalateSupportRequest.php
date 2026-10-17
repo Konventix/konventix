@@ -36,8 +36,11 @@ use Throwable;
  * affected" report also raises `KonventixSupportPurchaseAffected`. This is
  * the in-application process, on Support's own topic (D-SUP-06).
  *
- * Stage 1 ignores reactions (it is the notice of the opening itself). A
- * stage with no recipient left is recorded, warned about and still counts:
+ * Every stage, stage 1 included, stops at a reaction (D-ESC-05): a delayed
+ * stage 1 that somebody beat to the request is not sent. A fresh request has
+ * no reaction (no seen, no assignee, state received, no staff message), so an
+ * immediate stage 1 is unaffected. `OpenSupportRequest` writes the message
+ * into the request row and creates no message row, which is why. A stage with no recipient left is recorded, warned about and still counts:
  * the chain goes on, because a stale member must not silence it.
  *
  * The notice payload is built inside the transaction, so a failure before
@@ -60,6 +63,44 @@ final class EscalateSupportRequest
         private readonly RequestNotices $notices,
         private readonly EscalationTimezone $timezone,
     ) {}
+
+    /**
+     * Stage 1 at the opening (#494): sent at once when it is due now, otherwise
+     * the clock is armed and `support:escalate` runs it as `escalation_stage + 1`.
+     * The delay counts from the request's creation ("ab Eingang"), in the filing
+     * brand's zone; delay 0 with a night pause is immediate by day and 08:00 at
+     * night. Without a resolvable stage `handle()` keeps its warning path.
+     */
+    public function opened(SupportRequest $request): ?SupportRequestEscalation
+    {
+        $stage = $this->stages->stageFor($request, 1);
+
+        if ($stage === null) {
+            return $this->handle($request, 1);
+        }
+
+        $now = CarbonImmutable::now();
+        $due = EscalationClock::dueAt(
+            $request->created_at ?? $now,
+            $stage->delayMinutes,
+            $stage->pauseAtNight,
+            $this->timezone->for($request->filed_on_brand_id),
+        );
+
+        if ($due->lessThanOrEqualTo($now)) {
+            return $this->handle($request, 1);
+        }
+
+        // Guarded like the listener's retry arm: never overwrite a clock or a
+        // stage another writer already set.
+        SupportRequest::query()
+            ->whereKey($request->getKey())
+            ->where('escalation_stage', 0)
+            ->whereNull('next_escalation_at')
+            ->update(['next_escalation_at' => $due]);
+
+        return null;
+    }
 
     public function handle(SupportRequest $request, int $position): ?SupportRequestEscalation
     {
@@ -149,7 +190,7 @@ final class EscalateSupportRequest
             return null;
         }
 
-        if ($position > 1 && $locked->hasReaction()) {
+        if ($locked->hasReaction()) {
             $this->clearClock($locked);
 
             return null;

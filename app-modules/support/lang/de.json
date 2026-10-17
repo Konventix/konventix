@@ -1,4 +1,5 @@
 {
+    "0 means immediately.": "0 heißt sofort.",
     "#306, ticket number, anything": "#306, Vorgangsnummer, beliebiger Text",
     "(you)": "(du)",
     ":count of :max": ":count von :max",
@@ -51,7 +52,6 @@
     "Guest": "Gast",
     "Help": "Hilfe",
     "If that reference belongs to a report, we have sent a fresh link to the address it was filed with. It can take a few minutes to arrive.": "Wenn diese Referenz zu einer Meldung gehört, haben wir einen neuen Link an die Adresse geschickt, mit der sie eingereicht wurde. Es kann ein paar Minuten dauern, bis er ankommt.",
-    "Immediately": "Sofort",
     "In progress": "In Bearbeitung",
     "Internal note": "Interne Notiz",
     "Internal note added.": "Interne Notiz hinzugefügt.",
@@ -64,6 +64,7 @@
     "Marked as a known issue": "Als bekanntes Problem markiert",
     "Marked as a known issue; the report dialog will say so.": "Als bekanntes Problem markiert; der Meldedialog weist darauf hin.",
     "Message": "Nachricht",
+    "Minutes after the request arrived": "Minuten nach Eingang der Anfrage",
     "Minutes after the previous stage": "Minuten nach der vorherigen Stufe",
     "Move escalation stage :n down": "Stufe :n nach unten verschieben",
     "Move escalation stage :n up": "Stufe :n nach oben verschieben",

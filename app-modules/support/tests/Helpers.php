@@ -204,18 +204,18 @@ function supportQueuedSends(string $templateKey): Collection
 }
 
 /**
- * A configured escalation stage with its members (#464). Stage 1 is always
- * immediate and never paused at night, whatever the arguments say.
+ * A configured escalation stage with its members (#464). Stage 1 defaults
+ * to immediate without a pause, later stages to 30 minutes with one.
  *
  * @param  list<string>  $userIds
  */
-function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, bool $pause = true): SupportEscalationStage
+function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, ?bool $pause = null): SupportEscalationStage
 {
     $stage = SupportEscalationStage::factory()->create([
         'operator_id' => $operatorId,
         'position' => $position,
-        'delay_minutes' => $position === 1 ? 0 : ($delay ?? 30),
-        'pause_at_night' => $position === 1 ? false : $pause,
+        'delay_minutes' => $delay ?? ($position === 1 ? 0 : 30),
+        'pause_at_night' => $pause ?? $position !== 1,
     ]);
 
     foreach (array_values(array_unique($userIds)) as $userId) {

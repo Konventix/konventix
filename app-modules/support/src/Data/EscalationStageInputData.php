@@ -13,7 +13,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * One stage of `PUT /admin/support/escalation` (#464). Only the shape is
  * validated here; the delay range and whether the ids are accounts are
- * `SaveEscalationStages`' questions, because stage one ignores its delay.
+ * `SaveEscalationStages`' questions: stage one's delay is a range too (0 up).
  */
 #[TypeScript]
 final class EscalationStageInputData extends Data

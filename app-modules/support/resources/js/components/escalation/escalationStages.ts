@@ -19,10 +19,15 @@ export type StagePayload = {
 };
 
 const MIN_DELAY = 5;
+const FIRST_DEFAULT = 0;
 const SECOND_DEFAULT = 30;
 const LATER_DEFAULT = 240;
 
 function defaultDelayAt(index: number): number {
+    if (index === 0) {
+        return FIRST_DEFAULT;
+    }
+
     return index === 1 ? SECOND_DEFAULT : LATER_DEFAULT;
 }
 
@@ -32,7 +37,7 @@ export function addStage(stages: readonly StageDraft[]): StageDraft[] {
         {
             key: crypto.randomUUID(),
             delayMinutes: defaultDelayAt(stages.length),
-            pauseAtNight: true,
+            pauseAtNight: stages.length > 0,
             userIds: [],
         },
     ];
@@ -77,14 +82,16 @@ export function removeMember(
 }
 
 /**
- * Stage one is immediate and never paused; a later stage whose delay is
- * below the minimum (a former stage one that was moved down) gets the
- * default for its position.
+ * Stage one keeps its own delay (0 = at once) and night pause; a later stage
+ * whose delay is below the minimum (a former stage one that was moved down)
+ * gets the default for its position.
  */
 export function normaliseStages(stages: readonly StageDraft[]): StageDraft[] {
     return stages.map((stage, index) => {
         if (index === 0) {
-            return { ...stage, delayMinutes: 0, pauseAtNight: false };
+            return stage.delayMinutes < 0
+                ? { ...stage, delayMinutes: 0 }
+                : stage;
         }
 
         return stage.delayMinutes < MIN_DELAY

@@ -29,6 +29,7 @@ import type { StageDraft } from '../../../components/escalation/escalationStages
 type Props = {
     stages: Konventix.Support.Data.EscalationStageData[];
     limits: {
+        firstMinDelay: number;
         minDelay: number;
         maxDelay: number;
         maxStages: number;
@@ -126,6 +127,7 @@ function submit(): void {
                 :index="index"
                 :count="form.stages.length"
                 :info="info"
+                :first-min="limits.firstMinDelay"
                 :min="limits.minDelay"
                 :max="limits.maxDelay"
                 :delay-error="form.errors[`stages.${index}.delayMinutes`]"

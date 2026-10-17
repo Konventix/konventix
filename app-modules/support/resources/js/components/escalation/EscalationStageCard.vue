@@ -27,6 +27,7 @@ const props = defineProps<{
     count: number;
     info: Record<string, MemberInfo>;
     min: number;
+    firstMin: number;
     max: number;
     delayError?: string;
     membersError?: string;
@@ -98,41 +99,40 @@ const searchUrl = (term: string): string =>
             </div>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
-            <div v-if="index === 0" class="text-sm">
-                {{ $t('Immediately') }}
+            <div class="grid gap-2">
+                <Label :for="`stage-delay-${stage.key}`">{{
+                    index === 0
+                        ? $t('Minutes after the request arrived')
+                        : $t('Minutes after the previous stage')
+                }}</Label>
+                <Input
+                    :id="`stage-delay-${stage.key}`"
+                    type="number"
+                    :min="index === 0 ? firstMin : min"
+                    :max="max"
+                    :model-value="stage.delayMinutes"
+                    @update:model-value="
+                        (value) => emit('update:delayMinutes', Number(value))
+                    "
+                />
+                <p v-if="index === 0" class="text-xs text-text-muted">
+                    {{ $t('0 means immediately.') }}
+                </p>
+                <InputError :message="delayError" />
             </div>
-            <template v-else>
-                <div class="grid gap-2">
-                    <Label :for="`stage-delay-${stage.key}`">{{
-                        $t('Minutes after the previous stage')
-                    }}</Label>
-                    <Input
-                        :id="`stage-delay-${stage.key}`"
-                        type="number"
-                        :min="min"
-                        :max="max"
-                        :model-value="stage.delayMinutes"
-                        @update:model-value="
-                            (value) =>
-                                emit('update:delayMinutes', Number(value))
-                        "
-                    />
-                    <InputError :message="delayError" />
-                </div>
-                <div class="flex items-center gap-2">
-                    <Checkbox
-                        :id="`stage-pause-${stage.key}`"
-                        :model-value="stage.pauseAtNight"
-                        @update:model-value="
-                            (value: boolean | 'indeterminate') =>
-                                emit('update:pauseAtNight', value === true)
-                        "
-                    />
-                    <Label :for="`stage-pause-${stage.key}`">{{
-                        $t('Do not count 22:00-08:00')
-                    }}</Label>
-                </div>
-            </template>
+            <div class="flex items-center gap-2">
+                <Checkbox
+                    :id="`stage-pause-${stage.key}`"
+                    :model-value="stage.pauseAtNight"
+                    @update:model-value="
+                        (value: boolean | 'indeterminate') =>
+                            emit('update:pauseAtNight', value === true)
+                    "
+                />
+                <Label :for="`stage-pause-${stage.key}`">{{
+                    $t('Do not count 22:00-08:00')
+                }}</Label>
+            </div>
 
             <ul class="flex flex-col gap-2">
                 <li

@@ -130,3 +130,11 @@ it('selects only requests whose next stage is due', function (): void {
 
     expect(SupportRequest::query()->escalationDue(now())->count())->toBe(1);
 });
+
+it('knows when a request awaits its first stage', function (): void {
+    $request = SupportRequest::factory()->create();
+
+    expect($request->forceFill(['escalation_stage' => 0, 'next_escalation_at' => now()->addMinutes(5)])->awaitsFirstStage())->toBeTrue()
+        ->and($request->forceFill(['escalation_stage' => 0, 'next_escalation_at' => null])->awaitsFirstStage())->toBeFalse()
+        ->and($request->forceFill(['escalation_stage' => 1, 'next_escalation_at' => now()->addMinutes(5)])->awaitsFirstStage())->toBeFalse();
+});

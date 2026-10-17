@@ -16,8 +16,8 @@ use Konventix\Support\Escalation\EscalationStage;
  * 2026-10-15 §6), the way `SyncEventSponsors` replaces a selection: the
  * position is the order of the list, so a reorder is a save.
  *
- * Stage 1 is immediate and never paused whatever arrives (D-ESC-03/04); every
- * later delay must lie in 5-10 080 minutes. Every member must be an account
+ * Stage 1's delay may be 0 (immediate) up to a week; later delays 5-10 080
+ * minutes. Every member must be an account
  * the directory knows - the id arrives from a browser. A refusal leaves the
  * previous list untouched. Requests already in flight read the new list at
  * their next tick (design §4); nothing is migrated.
@@ -44,10 +44,12 @@ final class SaveEscalationStages
         $errors = [];
 
         foreach ($stages as $index => $stage) {
-            if ($index > 0 && ($stage['delayMinutes'] < EscalationStage::MIN_DELAY || $stage['delayMinutes'] > EscalationStage::MAX_DELAY)) {
+            [$min, $max] = [$index === 0 ? EscalationStage::FIRST_MIN_DELAY : EscalationStage::MIN_DELAY, EscalationStage::MAX_DELAY];
+
+            if ($stage['delayMinutes'] < $min || $stage['delayMinutes'] > $max) {
                 $errors["stages.{$index}.delayMinutes"] = __('Choose between :min and :max minutes.', [
-                    'min' => EscalationStage::MIN_DELAY,
-                    'max' => EscalationStage::MAX_DELAY,
+                    'min' => $min,
+                    'max' => $max,
                 ]);
             }
 
@@ -76,8 +78,8 @@ final class SaveEscalationStages
                     'id' => $id,
                     'operator_id' => $operatorId,
                     'position' => $index + 1,
-                    'delay_minutes' => $index === 0 ? 0 : $stage['delayMinutes'],
-                    'pause_at_night' => $index === 0 ? false : $stage['pauseAtNight'],
+                    'delay_minutes' => $stage['delayMinutes'],
+                    'pause_at_night' => $stage['pauseAtNight'],
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
