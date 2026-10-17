@@ -85,6 +85,22 @@ final class EscalationStages
     }
 
     /**
+     * The operator's brands by id, the same set `brandIdsOf()` names: the
+     * settings page labels role warnings with it, so the page offers exactly
+     * the roles the save accepts.
+     *
+     * @return array<string, string>
+     */
+    public function brandNamesOf(string $operatorId): array
+    {
+        return Brand::query()
+            ->whereIn('id', $this->brandIdsOf($operatorId))
+            ->pluck('name', 'id')
+            ->mapWithKeys(fn (mixed $name, mixed $id): array => [(string) $id => (string) $name])
+            ->all();
+    }
+
+    /**
      * @return list<string>
      */
     public function brandIdsOf(string $operatorId): array

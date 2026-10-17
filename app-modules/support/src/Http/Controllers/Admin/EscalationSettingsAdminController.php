@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -136,11 +135,7 @@ final class EscalationSettingsAdminController
     private function roles(string $operatorId, EscalationStages $stages, RequestViewers $viewers, RoleHolders $roleHolders): array
     {
         // The brand set the save validates role keys against, not the scope's.
-        $brandNames = Brand::query()
-            ->whereIn('id', $stages->brandIdsOf($operatorId))
-            ->pluck('name', 'id')
-            ->mapWithKeys(fn (mixed $name, mixed $id): array => [(string) $id => (string) $name])
-            ->all();
+        $brandNames = $stages->brandNamesOf($operatorId);
 
         ksort($brandNames);
         $consoleViewers = $viewers->forBrand(null);
