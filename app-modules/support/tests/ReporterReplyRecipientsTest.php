@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
@@ -50,6 +51,16 @@ it('falls back to stage one for a request that predates escalation (no rows)', f
     expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
 });
 
+it('falls back to stage one resolved through its group and role', function (): void {
+    $grouped = supportEscalationDesk($this->brand->id, 'Grouped');
+    $holder = supportRoleMember($this->brand->id, 'Technik');
+    $triageOnly = supportRoleMember($this->brand->id, 'Triage only', ['support.triage-requests']);
+    $group = supportEscalationGroup($this->operator->getKey(), 'G', [$grouped->id, $triageOnly->id]);
+    supportEscalationStage($this->operator->getKey(), 1, [], groupIds: [$group->id], roleKeys: ['name:Technik']);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toEqualCanonicalizing([$grouped->id, $holder->id]);
+});
+
 it('is empty when stage one reached nobody and nothing else did', function (): void {
     supportEscalationRow($this->request, 1, [], skipped: [(string) Str::ulid()]);
 
@@ -79,6 +90,33 @@ it('falls back to the notified people when the assignee can no longer see the re
 it('leaves out a notified person who lost access to the brand', function (): void {
     $lost = User::factory()->create();
     supportEscalationRow($this->request, 1, [$this->a->id, $lost->id]);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
+});
+
+it('pages nobody early while a delayed stage one is pending', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id], delay: 15, pause: false);
+    $this->request->refresh()->forceFill(['next_escalation_at' => now()->addMinutes(15)])->save();
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([]);
+});
+
+it('mails no reply and logs no warning while stage one is pending', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id], delay: 15, pause: false);
+    $request = SupportRequest::factory()->byGuest('visitor@example.test')->filedOnBrand($this->brand->id)
+        ->create(['contact_consent' => true, 'next_escalation_at' => now()->addMinutes(15)]);
+    Queue::fake();
+    Log::spy();
+
+    app(PostReporterReply::class)->handle($request, 'Still broken.', null);
+
+    expect(supportQueuedSends('support.request-notice'))->toHaveCount(0);
+    Log::shouldNotHaveReceived('warning', fn (string $message): bool => str_contains($message, 'A support reply reached nobody'));
+});
+
+it('falls back to stage one after a reaction stopped the chain before it', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id], delay: 15, pause: false);
+    $this->request->forceFill(['next_escalation_at' => null, 'seen_at' => now()])->save();
 
     expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
 });

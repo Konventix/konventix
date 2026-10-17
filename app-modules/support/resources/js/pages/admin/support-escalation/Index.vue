@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { update as updateEscalation } from '@/routes/admin/support/escalation';
+import EscalationGroupsCard from '../../../components/escalation/EscalationGroupsCard.vue';
 import EscalationStageCard from '../../../components/escalation/EscalationStageCard.vue';
 import type { MemberInfo } from '../../../components/escalation/EscalationStageCard.vue';
 import {
     addStage,
+    addTarget,
+    dropGroup,
+    groupUsage,
     moveStage,
     normaliseStages,
     rememberMember,
     memberError,
-    removeMember,
+    stageError,
+    removeTarget,
     toPayload,
 } from '../../../components/escalation/escalationStages';
 import type { StageDraft } from '../../../components/escalation/escalationStages';
@@ -28,7 +33,10 @@ import type { StageDraft } from '../../../components/escalation/escalationStages
  */
 type Props = {
     stages: Konventix.Support.Data.EscalationStageData[];
+    groups: Konventix.Support.Data.EscalationGroupData[];
+    roles: Konventix.Support.Data.EscalationRoleData[];
     limits: {
+        firstMinDelay: number;
         minDelay: number;
         maxDelay: number;
         maxStages: number;
@@ -58,8 +66,21 @@ const form = useForm<{ stages: StageDraft[] }>({
         delayMinutes: stage.delayMinutes,
         pauseAtNight: stage.pauseAtNight,
         userIds: stage.members.map((member) => member.id),
+        groupIds: [...stage.groupIds],
+        roleKeys: [...stage.roleKeys],
     })),
 });
+
+/**
+ * What the form was last saved (or loaded) as: the form's own defaults cannot
+ * be read back, and a group deleted behind a dirty draft has to leave them
+ * too, or reverting the edits never makes the form clean again.
+ */
+let baseline: StageDraft[] = cloneStages(form.stages);
+
+function cloneStages(stages: readonly StageDraft[]): StageDraft[] {
+    return JSON.parse(JSON.stringify(stages)) as StageDraft[];
+}
 
 useUnsavedChanges(() => form.isDirty);
 
@@ -73,6 +94,36 @@ function addMember(
         form.stages[index].userIds.push(hit.id);
     }
 }
+
+const usage = computed<Record<string, number>>(() =>
+    Object.fromEntries(
+        props.groups.map((group) => [
+            group.id,
+            groupUsage(form.stages, group.id),
+        ]),
+    ),
+);
+
+function onGroupDeleted(id: string): void {
+    baseline = dropGroup(baseline, id);
+    form.stages = dropGroup(form.stages, id);
+    form.defaults('stages', cloneStages(baseline));
+}
+
+/**
+ * Inertia swaps the page before a delete's `onSuccess` runs, so the editor
+ * that asked is already gone and cannot report it: watch the list instead.
+ */
+watch(
+    () => props.groups.map((group) => group.id),
+    (ids, before) => {
+        for (const id of before) {
+            if (!ids.includes(id)) {
+                onGroupDeleted(id);
+            }
+        }
+    },
+);
 
 async function removeStage(index: number): Promise<void> {
     const confirmed = await ask({
@@ -91,6 +142,9 @@ async function removeStage(index: number): Promise<void> {
 function submit(): void {
     form.transform(() => toPayload(form.stages)).put(updateEscalation().url, {
         preserveScroll: true,
+        onSuccess: () => {
+            baseline = cloneStages(form.stages);
+        },
     });
 }
 </script>
@@ -126,10 +180,16 @@ function submit(): void {
                 :index="index"
                 :count="form.stages.length"
                 :info="info"
+                :first-min="limits.firstMinDelay"
                 :min="limits.minDelay"
                 :max="limits.maxDelay"
-                :delay-error="form.errors[`stages.${index}.delayMinutes`]"
+                :delay-error="stageError(form.errors, index, 'delayMinutes')"
                 :members-error="memberError(form.errors, index)"
+                :groups="groups"
+                :roles="roles"
+                :groups-error="stageError(form.errors, index, 'groupIds')"
+                :roles-error="stageError(form.errors, index, 'roleKeys')"
+                :targets-error="stageError(form.errors, index, 'targets')"
                 @move="
                     (direction) =>
                         (form.stages = normaliseStages(
@@ -139,7 +199,48 @@ function submit(): void {
                 @remove="removeStage(index)"
                 @remove-member="
                     (userId) =>
-                        (form.stages = removeMember(form.stages, index, userId))
+                        (form.stages = removeTarget(
+                            form.stages,
+                            index,
+                            'userIds',
+                            userId,
+                        ))
+                "
+                @add-group="
+                    (id) =>
+                        (form.stages = addTarget(
+                            form.stages,
+                            index,
+                            'groupIds',
+                            id,
+                        ))
+                "
+                @remove-group="
+                    (id) =>
+                        (form.stages = removeTarget(
+                            form.stages,
+                            index,
+                            'groupIds',
+                            id,
+                        ))
+                "
+                @add-role="
+                    (key) =>
+                        (form.stages = addTarget(
+                            form.stages,
+                            index,
+                            'roleKeys',
+                            key,
+                        ))
+                "
+                @remove-role="
+                    (key) =>
+                        (form.stages = removeTarget(
+                            form.stages,
+                            index,
+                            'roleKeys',
+                            key,
+                        ))
                 "
                 @add-member="(hit) => addMember(index, hit)"
                 @update:delay-minutes="
@@ -174,5 +275,7 @@ function submit(): void {
                 >
             </div>
         </form>
+
+        <EscalationGroupsCard :groups="groups" :usage="usage" />
     </div>
 </template>

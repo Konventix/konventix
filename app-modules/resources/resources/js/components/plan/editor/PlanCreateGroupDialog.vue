@@ -92,7 +92,7 @@ function submit(): void {
 
 <template>
     <Dialog :open="open" @update:open="(value) => emit('update:open', value)">
-        <DialogContent class="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{ $t('Add a group') }}</DialogTitle>
                 <DialogDescription>{{

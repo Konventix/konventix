@@ -39,6 +39,17 @@ describe('SupportEscalationCard', () => {
         expect(wrapper.text()).toMatch(/MEZ|CET|GMT\+1/);
     });
 
+    it('shows when a pending stage one is due before any stage fired', () => {
+        const wrapper = mountCard({
+            escalations: [],
+            nextEscalationAt: '2026-11-20T13:30:00Z',
+            escalationTimezone: 'Europe/Berlin',
+        });
+
+        expect(wrapper.text()).toContain('Next stage at');
+        expect(wrapper.text()).toContain('14:30');
+    });
+
     it('names deleted people "Deleted account"', () => {
         const wrapper = mountCard({
             escalations: [

@@ -66,7 +66,7 @@ defineProps<{
             </Button>
         </AdminPageHeader>
 
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card class="lg:col-span-2">
                 <CardHeader>
                     <CardTitle>{{ $t('Entry conditions') }}</CardTitle>
@@ -88,7 +88,7 @@ defineProps<{
                 <CardContent class="flex flex-col gap-2 text-sm">
                     <p
                         v-if="registration.registrantEmail"
-                        class="text-text-muted"
+                        class="wrap-anywhere text-text-muted"
                     >
                         {{ registration.registrantEmail }}
                     </p>

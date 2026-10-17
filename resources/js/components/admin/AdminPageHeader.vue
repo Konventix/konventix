@@ -19,7 +19,7 @@ defineProps<{
                 {{ description }}
             </p>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
+        <div class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
             <slot />
         </div>
     </div>

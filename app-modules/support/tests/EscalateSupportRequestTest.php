@@ -3,15 +3,18 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorSettings;
+use Konventix\Support\Actions\DeleteEscalationGroup;
 use Konventix\Support\Actions\EscalateSupportRequest;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Enums\MessageVisibility;
@@ -55,6 +58,7 @@ it('notifies only stage one when a request opens and schedules stage two', funct
     supportEscalationStage($this->operator->getKey(), 1, [$first->id]);
     supportEscalationStage($this->operator->getKey(), 2, [$second->id], delay: 30);
     $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    expect($request->hasReaction())->toBeFalse();
 
     supportEscalationOpen($request);
 
@@ -84,7 +88,7 @@ it('keeps the notice payload and topic unchanged (D-ESC-07)', function (): void 
         ->and($message->brandId)->toBe($this->brand->id);
 });
 
-it('never pauses stage one: a request at 23:30 is announced at once', function (): void {
+it('announces a stage one without a night pause at once, even at 23:30', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-14 23:30:00', 'UTC'));
     $desk = supportEscalationDesk($this->brand->id, 'Desk A');
     $later = supportEscalationDesk($this->brand->id, 'Desk B');
@@ -97,6 +101,163 @@ it('never pauses stage one: a request at 23:30 is announced at once', function (
     expect(supportEscalationRecipients())->toBe([$desk->id])
         // The pause applies to the delay of stage two: 08:00 + 30 minutes.
         ->and($request->refresh()->next_escalation_at->toIso8601String())->toBe('2026-10-15T08:30:00+00:00');
+});
+
+it('sends an immediate stage one for a guest, an account and a console filing', function (string $kind): void {
+    $desk = $kind === 'console' ? $this->admin : supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id]);
+    $factory = SupportRequest::factory();
+    $request = match ($kind) {
+        'guest' => $factory->filedOnBrand($this->brand->id)->byGuest('guest@example.test')->create(),
+        'account' => $factory->filedOnBrand($this->brand->id)->byUser(User::factory()->create()->id)->create(),
+        'console' => $factory->create(),
+    };
+
+    supportEscalationOpen($request);
+
+    expect(supportEscalationRecipients())->toBe([$desk->id])
+        ->and($request->refresh()->escalation_stage)->toBe(1);
+})->with(['guest', 'account', 'console']);
+
+it('arms a delayed stage one and lets the tick send it after the delay', function (): void {
+    $first = supportEscalationDesk($this->brand->id, 'Desk A');
+    $second = supportEscalationDesk($this->brand->id, 'Desk B');
+    supportEscalationStage($this->operator->getKey(), 1, [$first->id], delay: 15, pause: false);
+    supportEscalationStage($this->operator->getKey(), 2, [$second->id], delay: 30, pause: false);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    supportEscalationOpen($request);
+
+    expect(supportEscalationRecipients())->toBe([])
+        ->and(SupportRequestEscalation::query()->count())->toBe(0)
+        ->and($request->refresh()->escalation_stage)->toBe(0)
+        ->and($request->next_escalation_at->equalTo(now()->addMinutes(15)))->toBeTrue();
+
+    $this->travelTo(now()->addMinutes(14));
+    $this->artisan('support:escalate')->expectsOutputToContain('0 request(s) escalated')->assertSuccessful();
+    $this->travelTo(now()->addMinute());
+    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
+
+    expect(supportEscalationRecipients())->toBe([$first->id])
+        ->and($request->refresh()->escalation_stage)->toBe(1)
+        // Stage 2 counts from stage 1's notice (D-ESC-03), not from the opening.
+        ->and($request->next_escalation_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
+
+it('counts the stage one delay from the opening, not from when the listener ran', function (): void {
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 15, pause: false);
+    $this->travelTo(CarbonImmutable::parse('2026-10-14 10:00:00', 'UTC'));
+    $late = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $old = SupportRequest::factory()->filedOnBrand($this->brand->id)->create(['created_at' => CarbonImmutable::parse('2026-10-14 09:40:00', 'UTC')]);
+    $this->travelTo(CarbonImmutable::parse('2026-10-14 10:05:00', 'UTC'));
+
+    app(EscalateSupportRequest::class)->opened($late);
+    expect($late->refresh()->next_escalation_at->toIso8601String())->toBe('2026-10-14T10:15:00+00:00');
+
+    app(EscalateSupportRequest::class)->opened($old);
+    expect($old->refresh()->escalation_stage)->toBe(1)
+        ->and(supportEscalationRecipients())->toBe([$desk->id]);
+});
+
+it('does not send a delayed stage one after a reaction', function (string $reaction): void {
+    $first = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$first->id], delay: 15, pause: false);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    supportEscalationOpen($request);
+
+    // forceFill keeps the armed clock: this proves the Action's own check
+    // (D-ESC-05), not only the clearing done by the reacting Actions.
+    match ($reaction) {
+        'seen' => $request->forceFill(['seen_at' => now()])->save(),
+        'assigned' => $request->forceFill(['assigned_to_user_id' => $first->id])->save(),
+        'state' => $request->forceFill(['state' => SupportRequestState::InProgress])->save(),
+        'staff message' => SupportRequestMessage::query()->create([
+            'support_request_id' => $request->getKey(), 'author_user_id' => $first->id,
+            'visibility' => MessageVisibility::Internal, 'body' => 'on it',
+        ]),
+    };
+
+    $this->travelTo(now()->addMinutes(16));
+    $this->artisan('support:escalate')->assertSuccessful();
+
+    expect(supportEscalationRecipients())->toBe([])
+        ->and(SupportRequestEscalation::query()->count())->toBe(0)
+        ->and($request->refresh()->next_escalation_at)->toBeNull();
+})->with(['seen', 'assigned', 'state', 'staff message']);
+
+it('holds a stage one with a night pause until 08:00 in the brand zone', function (): void {
+    supportEscalationTimezone($this->brand->id, 'Europe/Berlin');
+    $this->travelTo(CarbonImmutable::parse('2026-10-14 21:00:00', 'UTC')); // 23:00 CEST
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 0, pause: true);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    supportEscalationOpen($request);
+
+    expect(supportEscalationRecipients())->toBe([])
+        ->and($request->refresh()->next_escalation_at->toIso8601String())->toBe('2026-10-15T06:00:00+00:00');
+
+    $this->travelTo(CarbonImmutable::parse('2026-10-15 06:00:00', 'UTC'));
+    $this->artisan('support:escalate')->assertSuccessful();
+
+    expect(supportEscalationRecipients())->toBe([$desk->id]);
+});
+
+it('sends a stage one with delay 0 and a night pause at once during the day', function (): void {
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 0, pause: true);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    supportEscalationOpen($request);
+
+    expect(supportEscalationRecipients())->toBe([$desk->id])
+        ->and($request->refresh()->escalation_stage)->toBe(1);
+});
+
+it('arms the retry of a failed opening at the stage one due time, not one minute ahead', function (): void {
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 15, pause: false);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $failures = 0;
+    // Fails the first stage lookup (inside `opened()`) only; the retry arm's own lookup works.
+    DB::listen(function ($query) use (&$failures): void {
+        if ($failures === 0 && str_contains($query->sql, 'support_escalation_stages')) {
+            $failures++;
+
+            throw new RuntimeException('stages down');
+        }
+    });
+
+    supportEscalationOpen($request);
+
+    expect($failures)->toBe(1)
+        ->and($request->refresh()->next_escalation_at->toIso8601String())->toBe('2026-10-14T10:15:00+00:00');
+});
+
+it('does not send a delayed stage one early when the opening and its retry arm both fail', function (): void {
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 60, pause: false);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $stagesDown = true;
+    DB::listen(function ($query) use (&$stagesDown): void {
+        if ($stagesDown && str_contains($query->sql, 'support_escalation_stages')) {
+            throw new RuntimeException('stages down');
+        }
+    });
+
+    supportEscalationOpen($request);
+    $stagesDown = false;
+
+    // Both lookups failed: the clock is now + 1 minute, ahead of nothing.
+    expect($request->refresh()->next_escalation_at->equalTo(now()->addMinute()))->toBeTrue();
+
+    $this->travelTo(now()->addMinute());
+    $this->artisan('support:escalate')->assertSuccessful();
+
+    expect(supportEscalationRecipients())->toBe([])
+        ->and($request->refresh()->escalation_stage)->toBe(0)
+        ->and($request->next_escalation_at->toIso8601String())->toBe('2026-10-14T11:00:00+00:00');
 });
 
 it('notifies stage two later, once, and schedules nothing after the last stage', function (): void {
@@ -216,6 +377,79 @@ it('notifies a person in two stages once, at the earlier one', function (): void
     expect($two->notified_user_ids)->toBe([$b->id])->and($three->notified_user_ids)->toBe([$c->id]);
 });
 
+describe('stages naming roles and groups (#495)', function (): void {
+    it('notifies a role stage and records the resolved people', function (): void {
+        $viewer = supportRoleMember($this->brand->id, 'Technik');
+        $second = supportRoleMember($this->brand->id, 'Technik');
+        // A holder of a role of another name, which cannot view: reached through a group.
+        $triageOnly = supportRoleMember($this->brand->id, 'Triage only', ['support.triage-requests']);
+        $group = supportEscalationGroup($this->operator->getKey(), 'Triagers', [$triageOnly->id]);
+        supportEscalationStage($this->operator->getKey(), 1, [], groupIds: [$group->id], roleKeys: ['name:Technik']);
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+        supportEscalationOpen($request);
+
+        $row = SupportRequestEscalation::query()->sole();
+
+        expect($row->notified_user_ids)->toEqualCanonicalizing([$viewer->id, $second->id])
+            ->and($row->skipped_user_ids)->toBe([$triageOnly->id])
+            ->and(supportEscalationRecipients())->toEqualCanonicalizing([$viewer->id, $second->id]);
+    });
+
+    it('notifies a person reached by name, by group and by role once, at the earliest stage', function (): void {
+        $person = supportRoleMember($this->brand->id, 'Technik');
+        $group = supportEscalationGroup($this->operator->getKey(), 'G', [$person->id]);
+        supportEscalationStage($this->operator->getKey(), 1, [$person->id], groupIds: [$group->id]);
+        supportEscalationStage($this->operator->getKey(), 2, [], delay: 30, roleKeys: ['name:Technik']);
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+        supportEscalationOpen($request);
+        Queue::fake();
+
+        $this->travelTo(now()->addMinutes(31));
+        $two = app(EscalateSupportRequest::class)->handle($request->refresh(), 2);
+
+        expect(SupportRequestEscalation::query()->where('stage_position', 1)->sole()->notified_user_ids)->toBe([$person->id])
+            ->and($two?->notified_user_ids)->toBe([])
+            ->and(supportEscalationRecipients())->toBe([]);
+    });
+
+    it('records a stage whose only group was deleted and goes on to the next stage', function (): void {
+        Log::spy();
+        $first = supportEscalationDesk($this->brand->id, 'Desk A');
+        $member = supportEscalationDesk($this->brand->id, 'Desk B');
+        $group = supportEscalationGroup($this->operator->getKey(), 'Doomed', [$member->id]);
+        supportEscalationStage($this->operator->getKey(), 1, [$first->id]);
+        supportEscalationStage($this->operator->getKey(), 2, [], delay: 30, groupIds: [$group->id]);
+        supportEscalationStage($this->operator->getKey(), 3, [$first->id], delay: 30);
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+        supportEscalationOpen($request);
+        app(DeleteEscalationGroup::class)->handle($group);
+
+        $this->travelTo(now()->addMinutes(31));
+        $two = app(EscalateSupportRequest::class)->handle($request->refresh(), 2);
+
+        expect($two?->notified_user_ids)->toBe([])
+            ->and($request->refresh()->escalation_stage)->toBe(2)
+            ->and($request->next_escalation_at)->not->toBeNull();
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $m): bool => str_contains($m, 'reached nobody'))->once();
+    });
+
+    it('skips and records role holders who cannot open a console filing', function (): void {
+        $other = Brand::factory()->for($this->operator)->create();
+        $deskA = supportRoleMember($this->brand->id, 'Support Desk', defaultKey: 'support.desk');
+        $deskB = supportRoleMember($other->id, 'Support Desk', defaultKey: 'support.desk');
+        supportEscalationStage($this->operator->getKey(), 1, [$this->admin->id], roleKeys: ['default:support.desk']);
+        $request = SupportRequest::factory()->create(); // console filing
+
+        supportEscalationOpen($request);
+
+        $row = SupportRequestEscalation::query()->sole();
+
+        expect($row->notified_user_ids)->toBe([$this->admin->id])
+            ->and($row->skipped_user_ids)->toEqualCanonicalizing([$deskA->id, $deskB->id]);
+    });
+});
+
 describe('recipient guard (D-ESC-09)', function (): void {
     it('skips and records members who cannot see the request, and still counts the stage as reached', function (): void {
         $viewer = supportEscalationDesk($this->brand->id, 'Desk A');
@@ -286,6 +520,15 @@ describe('fallback without stages (D-ESC-08)', function (): void {
 
         expect($row->notified_user_ids)->toBe([$desk->id])
             ->and($request->refresh()->next_escalation_at)->toBeNull();
+    });
+
+    it('keeps the fallback stage one immediate', function (): void {
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+        supportEscalationOpen($request);
+
+        expect(supportEscalationRecipients())->toBe([$this->admin->id])
+            ->and($request->refresh()->escalation_stage)->toBe(1);
     });
 
     it('has stage one only for a console filing', function (): void {

@@ -5,7 +5,13 @@ import {
     moveStage,
     normaliseStages,
     rememberMember,
+    addTarget,
+    dropGroup,
+    groupUsage,
+    reachesNobody,
+    stageError,
     removeMember,
+    removeTarget,
     toPayload,
 } from './escalationStages';
 import type { StageDraft } from './escalationStages';
@@ -19,6 +25,8 @@ const stage = (
     delayMinutes: delay,
     pauseAtNight: true,
     userIds: users,
+    groupIds: [],
+    roleKeys: [],
 });
 
 describe('escalationStages', () => {
@@ -54,15 +62,22 @@ describe('escalationStages', () => {
         ]);
     });
 
-    it('normalises: stage one is immediate and never paused; a moved zero-delay stage gets a default', () => {
+    it('adds a first stage at once without a pause', () => {
+        expect(addStage([])[0]).toMatchObject({
+            delayMinutes: 0,
+            pauseAtNight: false,
+        });
+    });
+
+    it('normalises: stage one keeps its delay and pause; a moved zero-delay stage gets a default', () => {
         const swapped = normaliseStages(
             moveStage([stage('a', 0), stage('b', 30)], 0, 1),
         );
 
         expect(swapped[0]).toMatchObject({
             key: 'b',
-            delayMinutes: 0,
-            pauseAtNight: false,
+            delayMinutes: 30,
+            pauseAtNight: true,
         });
         expect(swapped[1]).toMatchObject({ key: 'a', delayMinutes: 30 });
     });
@@ -72,10 +87,79 @@ describe('escalationStages', () => {
         expect(removeMember(list, 0, 'x')[0].userIds).toEqual(['y']);
     });
 
-    it('builds the payload without client keys', () => {
-        expect(toPayload([stage('a', 0)])).toEqual({
-            stages: [{ delayMinutes: 0, pauseAtNight: false, userIds: ['u'] }],
+    it('builds the payload with people, groups and roles', () => {
+        expect(
+            toPayload([
+                {
+                    ...stage('a', 0),
+                    groupIds: ['g'],
+                    roleKeys: ['name:Technik'],
+                },
+            ]),
+        ).toEqual({
+            stages: [
+                {
+                    delayMinutes: 0,
+                    pauseAtNight: true,
+                    userIds: ['u'],
+                    groupIds: ['g'],
+                    roleKeys: ['name:Technik'],
+                },
+            ],
         });
+    });
+
+    it('adds a target once and removes only that one', () => {
+        let list = [stage('a', 0)];
+        list = addTarget(list, 0, 'groupIds', 'g1');
+        list = addTarget(list, 0, 'groupIds', 'g1');
+        expect(list[0].groupIds).toEqual(['g1']);
+
+        list = addTarget(
+            addTarget(list, 0, 'roleKeys', 'name:A'),
+            0,
+            'roleKeys',
+            'name:B',
+        );
+        expect(removeTarget(list, 0, 'roleKeys', 'name:A')[0].roleKeys).toEqual(
+            ['name:B'],
+        );
+    });
+
+    it('drops a deleted group from every stage', () => {
+        const list = [
+            { ...stage('a', 0), groupIds: ['g', 'h'] },
+            { ...stage('b', 30), groupIds: ['g'] },
+        ];
+
+        expect(groupUsage(list, 'g')).toBe(2);
+
+        const after = dropGroup(list, 'g');
+
+        expect(groupUsage(after, 'g')).toBe(0);
+        expect(after[0].groupIds).toEqual(['h']);
+    });
+
+    it('knows a stage that reaches nobody', () => {
+        const target = { userIds: [], groupIds: ['g'], roleKeys: ['name:R'] };
+        const roles = [{ key: 'name:R', holderCount: 0 }];
+
+        expect(reachesNobody(target, [{ id: 'g', members: [] }], roles)).toBe(
+            true,
+        );
+        expect(reachesNobody(target, [{ id: 'g', members: [{}] }], roles)).toBe(
+            false,
+        );
+        expect(
+            reachesNobody(
+                { userIds: [], groupIds: [], roleKeys: ['x'] },
+                [],
+                [],
+            ),
+        ).toBe(true);
+        expect(reachesNobody({ ...target, userIds: ['u'] }, [], [])).toBe(
+            false,
+        );
     });
 
     it('remembers a picked hit with its access warning without overwriting', () => {
@@ -119,5 +203,21 @@ describe('memberError', () => {
 
     it('does not mistake stage 1 for stage 10', () => {
         expect(memberError({ 'stages.10.userIds.0': 'x' }, 1)).toBeUndefined();
+    });
+});
+
+describe('stageError', () => {
+    it('reads a per-entry error under groups and roles', () => {
+        const errors = {
+            'stages.1.groupIds.0': 'bad group',
+            'stages.2.roleKeys.1': 'bad role',
+        };
+
+        expect(stageError(errors, 1, 'groupIds')).toBe('bad group');
+        expect(stageError(errors, 2, 'roleKeys')).toBe('bad role');
+        expect(stageError(errors, 1, 'roleKeys')).toBeUndefined();
+        expect(
+            stageError({ 'stages.10.groupIds.0': 'x' }, 1, 'groupIds'),
+        ).toBeUndefined();
     });
 });

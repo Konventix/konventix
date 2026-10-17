@@ -93,7 +93,7 @@ const validity = computed(() => {
 
         <section class="grid gap-4 md:grid-cols-2">
             <dl
-                class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm"
+                class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm wrap-anywhere"
             >
                 <dt class="text-text-muted">{{ $t('State') }}</dt>
                 <dd>
@@ -139,7 +139,7 @@ const validity = computed(() => {
             </dl>
 
             <dl
-                class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm"
+                class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm wrap-anywhere"
             >
                 <template v-if="ticket.registrationId !== null">
                     <dt class="text-text-muted">{{ $t('Registration') }}</dt>

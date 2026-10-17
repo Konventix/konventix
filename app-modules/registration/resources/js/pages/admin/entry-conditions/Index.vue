@@ -246,7 +246,7 @@ function submit(): void {
                             {{ $t('New condition') }}
                         </Button>
                     </DialogTrigger>
-                    <DialogContent class="max-h-[85vh] overflow-y-auto">
+                    <DialogContent>
                         <DialogHeader>
                             <DialogTitle>{{
                                 $t('Create entry condition')

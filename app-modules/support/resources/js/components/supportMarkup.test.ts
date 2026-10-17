@@ -125,13 +125,9 @@ describe('SupportRequestDialog.vue', () => {
         expect(markup).not.toMatch(/\b(bg|text|border)-(zinc|gray|slate)-\d/);
     });
 
-    it('stays reachable on a phone: bounded by the visible viewport and scrollable', () => {
-        expect(markup).toContain('max-h-[85dvh]');
-        expect(markup).toContain('overflow-y-auto');
-
-        // `vh` is the viewport with the browser chrome hidden, so it leaves
-        // the footer below the fold on a first load — the bug this replaced.
-        expect(markup).not.toMatch(/max-h-\[\d+vh]/);
+    it('stays reachable on a phone through the shared dialog cap', () => {
+        expect(markup).not.toMatch(/<DialogContent[^>]*\bmax-h-/);
+        expect(markup).not.toMatch(/<DialogContent[^>]*\boverflow-/);
 
         // An unprefixed max-width here beats the primitive's mobile gutter
         // through tailwind-merge; the primitive caps the width at `sm:` up.

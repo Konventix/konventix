@@ -1844,12 +1844,17 @@ Until stages are configured the fallback applies on every instance: the
 operator admins immediately, the filing brand's triage holders after four
 hours with night pause (22:00 to 08:00 in the brand's timezone), and for a
 console filing the operator admins only. After the release configure the
-stages on production (suggested: operator admin first, the technical people
-after 30 minutes, all brand admins after 240 minutes), then file one test
+stages on production (suggested: stage 1, the operator admin or a group
+"Bereitschaft", at once; stage 2 after 30 minutes, the role "Support Desk";
+stage 3 after 240 minutes, all brand admins through their role), then file one test
 report from a brand host and one from the console and check the mails and the
 "Benachrichtigt" card on the request. Requests open at deploy time do not
 escalate, and a request filed before stages were configured is not picked up
-later. `KonventixScheduleStale` only fires when the whole scheduler is
+later. A role or a group changes who is paged without editing the stages; a
+role renamed on a brand stops matching until the stage is updated (the page
+says so). Stage 1 can carry a delay of its own, counted from the opening, and
+its own night pause; a stage-1 notice that is still pending when someone
+reacts is dropped, like the later stages. `KonventixScheduleStale` only fires when the whole scheduler is
 down; a `support:escalate` that runs but fails or reaches nobody raises no
 alert, so watch the panel "Escalations per hour by stage" (a flat line while
 reports arrive is the sign) and the scheduler log.
@@ -1869,7 +1874,7 @@ see the report, the technical context and the **external** thread only; an
 internal note never leaves the console, and a reporter's reply arrives as an
 external message that notifies the request's assignee, or without one the
 people the reached escalation stages have notified (only those who can still
-see the request).
+see the request; nobody while a delayed stage 1 is still pending).
 
 Mails after the receipt are gated on `contact_consent` — the "you may
 contact me" checkbox. Without it, state changes and replies are readable on

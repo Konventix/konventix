@@ -10,6 +10,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Support\Actions\DeleteEscalationGroup;
 use Konventix\Support\Enums\Permission;
 
 beforeEach(function (): void {
@@ -48,10 +49,11 @@ it('lists the stages with names and the per-brand access warning', function (): 
         ->where('stages.1.members', fn ($members): bool => collect($members)->contains(
             fn ($m): bool => $m['id'] === $ghost && $m['name'] === null,
         ))
-        ->where('limits.maxStages', 10));
+        ->where('limits.maxStages', 10)
+        ->where('limits.firstMinDelay', 0));
 });
 
-it('saves a list as a whole, forces stage one to zero without a pause, and audits it', function (): void {
+it('saves a list as a whole, keeps stage one\'s delay and night pause, and audits it', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->b->id]);
 
     $this->actingAs($this->manager)->put($this->url, ['stages' => [
@@ -63,10 +65,27 @@ it('saves a list as a whole, forces stage one to zero without a pause, and audit
     $rows = DB::table('support_escalation_stages')->where('operator_id', $this->operator->getKey())->orderBy('position')->get();
 
     expect($rows->pluck('position')->all())->toBe([1, 2, 3])
-        ->and($rows->pluck('delay_minutes')->all())->toBe([0, 30, 240])
-        ->and($rows->pluck('pause_at_night')->map(fn ($v): bool => (bool) $v)->all())->toBe([false, true, false])
+        ->and($rows->pluck('delay_minutes')->all())->toBe([99, 30, 240])
+        ->and($rows->pluck('pause_at_night')->map(fn ($v): bool => (bool) $v)->all())->toBe([true, true, false])
         ->and(DB::table('support_escalation_stage_members')->count())->toBe(4)
         ->and(AuditLogEntry::query()->where('action', 'support.escalation.saved')->count())->toBe(1);
+});
+
+it('accepts 0 for stage one and refuses it for a later stage', function (): void {
+    $this->actingAs($this->manager)->put($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+    ]])->assertRedirect();
+
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+        ['delayMinutes' => 0, 'pauseAtNight' => true, 'userIds' => [$this->a->id]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.1.delayMinutes');
+});
+
+it('refuses a stage one delay above a week', function (): void {
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 10081, 'pauseAtNight' => false, 'userIds' => [$this->a->id]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.0.delayMinutes');
 });
 
 it('records the audit entry in the same transaction as the save', function (): void {
@@ -125,14 +144,108 @@ it('refuses a delay above the range and keeps the previous list', function (): v
     expect(DB::table('support_escalation_stages')->count())->toBe(1);
 });
 
-it('refuses a stage without people and keeps the previous list', function (): void {
+it('refuses a stage with no person, group or role and keeps the previous list', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->a->id]);
 
     $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
         ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => []],
-    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.0.userIds');
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.0.targets');
 
     expect(DB::table('support_escalation_stages')->count())->toBe(1);
+});
+
+it('saves groups and role keys with a stage and audits the layout', function (): void {
+    supportRoleMember($this->brand->id, 'Support Desk', defaultKey: 'support.desk');
+    $group = supportEscalationGroup($this->operator->getKey(), 'Night shift', [$this->a->id]);
+
+    $this->actingAs($this->manager)->put($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [], 'groupIds' => [$group->id], 'roleKeys' => ['default:support.desk']],
+    ]])->assertRedirect();
+
+    $stage = DB::table('support_escalation_stages')->sole();
+
+    expect(DB::table('support_escalation_stage_groups')->where('stage_id', $stage->id)->pluck('group_id')->all())->toBe([$group->id])
+        ->and(DB::table('support_escalation_stage_roles')->where('stage_id', $stage->id)->pluck('role_key')->all())->toBe(['default:support.desk'])
+        ->and(AuditLogEntry::query()->where('action', 'support.escalation.saved')->firstOrFail()->context['layout'])->toBe('0m 0p 1g 1r');
+});
+
+it('saves a stage with only a role', function (): void {
+    $this->actingAs($this->manager)->put($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [], 'roleKeys' => ['name:Desk A']],
+    ]])->assertRedirect();
+
+    expect(DB::table('support_escalation_stage_roles')->count())->toBe(1);
+});
+
+it('refuses a group of another operator', function (): void {
+    $foreign = supportEscalationGroup((string) Str::ulid(), 'Foreign', [$this->a->id]);
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id]);
+
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [], 'groupIds' => [$foreign->id]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.0.groupIds');
+
+    expect(DB::table('support_escalation_stage_groups')->count())->toBe(0);
+});
+
+it('refuses an unknown or malformed role key', function (string $key, string $errorKey): void {
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [], 'roleKeys' => [$key]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors($errorKey);
+})->with([
+    'unknown' => ['name:Nobody', 'stages.0.roleKeys'],
+    'malformed' => ['Nobody', 'stages.0.roleKeys.0'],
+]);
+
+it('refuses a group deleted just before the save with a validation error, not a server error', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [$this->a->id]);
+    $group = supportEscalationGroup($this->operator->getKey(), 'Doomed', [$this->a->id]);
+    app(DeleteEscalationGroup::class)->handle($group);
+
+    $this->actingAs($this->manager)->putJson($this->url, ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [$this->b->id], 'groupIds' => [$group->id]],
+    ]])->assertUnprocessable()->assertJsonValidationErrors('stages.0.groupIds');
+
+    expect(DB::table('support_escalation_stage_members')->pluck('user_id')->all())->toBe([$this->a->id]);
+});
+
+it('lists the operator brands\' roles with their access warning', function (): void {
+    Brand::factory()->for($this->operator)->create(['name' => 'Lanparty']);
+    supportRoleMember($this->brand->id, 'Technik', ['support.triage-requests']); // no view on Sxlan
+
+    $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('roles', fn ($roles): bool => collect($roles)->contains(fn ($role): bool => $role['key'] === 'name:Technik'
+            && $role['presentOn'] === ['Sxlan']
+            && $role['missingOn'] === ['Lanparty']
+            && in_array('Sxlan', $role['lacksAccess'], true)
+            && in_array('Console', $role['lacksAccess'], true)
+            && $role['holderCount'] === 1)));
+});
+
+it('shows a stale role key in the stage but not among the roles', function (): void {
+    $stage = supportEscalationStage($this->operator->getKey(), 1, [$this->a->id]);
+    DB::table('support_escalation_stage_roles')->insert(['stage_id' => $stage->getKey(), 'role_key' => 'name:Gone']);
+
+    $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('stages.0.roleKeys', ['name:Gone'])
+        ->where('roles', fn ($roles): bool => ! collect($roles)->contains(fn ($role): bool => $role['key'] === 'name:Gone')));
+});
+
+it('flags a role key that went stale after it was stored and refuses to save it again', function (): void {
+    supportRoleMember($this->brand->id, 'Tech Old');
+    $payload = ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [], 'roleKeys' => ['name:Tech Old']],
+    ]];
+
+    $this->actingAs($this->manager)->put($this->url, $payload)->assertRedirect();
+    DB::table('roles')->where('name', 'Tech Old')->update(['name' => 'Tech New']);
+
+    $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('stages.0.roleKeys', ['name:Tech Old'])
+        ->where('roles', fn ($roles): bool => ! collect($roles)->contains(fn ($role): bool => $role['key'] === 'name:Tech Old')));
+
+    $this->actingAs($this->manager)->putJson($this->url, $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors('stages.0.roleKeys');
 });
 
 it('refuses an id that is not a known account and keeps the previous list', function (): void {
@@ -190,4 +303,17 @@ it('adds an Escalation entry to the console navigation for the permission only',
 
 it('keeps the capability out of brand roles', function (): void {
     expect(Permission::operatorOnly())->toBe([Permission::ManageEscalation]);
+});
+
+it('lists the groups with member names, deleted accounts and the access warning', function (): void {
+    $noView = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Triage only');
+    supportEscalationGroup($this->operator->getKey(), 'Technik', [$this->a->id, $noView->id, $ghost = (string) Str::ulid()]);
+
+    $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('groups.0.name', 'Technik')
+        ->where('groups.0.members', fn ($members): bool => collect($members)->contains(fn ($m): bool => $m['id'] === $this->a->id && $m['name'] === $this->a->name))
+        ->where('groups.0.members', fn ($members): bool => collect($members)->contains(fn ($m): bool => $m['id'] === $ghost && $m['name'] === null))
+        ->where('groups.0.members', fn ($members): bool => collect($members)->contains(
+            fn ($m): bool => $m['id'] === $noView->id && in_array('Sxlan', $m['lacksAccess'], true),
+        )));
 });

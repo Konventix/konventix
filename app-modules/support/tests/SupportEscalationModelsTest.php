@@ -130,3 +130,34 @@ it('selects only requests whose next stage is due', function (): void {
 
     expect(SupportRequest::query()->escalationDue(now())->count())->toBe(1);
 });
+
+it('knows when a request awaits its first stage', function (): void {
+    $request = SupportRequest::factory()->create();
+
+    expect($request->forceFill(['escalation_stage' => 0, 'next_escalation_at' => now()->addMinutes(5)])->awaitsFirstStage())->toBeTrue()
+        ->and($request->forceFill(['escalation_stage' => 0, 'next_escalation_at' => null])->awaitsFirstStage())->toBeFalse()
+        ->and($request->forceFill(['escalation_stage' => 1, 'next_escalation_at' => now()->addMinutes(5)])->awaitsFirstStage())->toBeFalse();
+});
+
+it('deletes a group\'s members and stage links with the group, and keeps the stage', function (): void {
+    $operator = (string) Str::ulid();
+    $stage = supportEscalationStage($operator, 1, [$person = (string) Str::ulid()]);
+    $group = supportEscalationGroup($operator, 'Technik', [(string) Str::ulid()]);
+    DB::table('support_escalation_stage_groups')->insert(['stage_id' => $stage->getKey(), 'group_id' => $group->getKey()]);
+
+    $group->delete();
+
+    expect(DB::table('support_escalation_group_members')->count())->toBe(0)
+        ->and(DB::table('support_escalation_stage_groups')->count())->toBe(0)
+        ->and(SupportEscalationStage::query()->whereKey($stage->getKey())->exists())->toBeTrue()
+        ->and(DB::table('support_escalation_stage_members')->where('stage_id', $stage->getKey())->pluck('user_id')->all())->toBe([$person]);
+});
+
+it('keeps group names unique per operator', function (): void {
+    $operator = (string) Str::ulid();
+    supportEscalationGroup($operator, 'Technik');
+
+    supportEscalationGroup((string) Str::ulid(), 'Technik');
+
+    expect(fn () => supportEscalationGroup($operator, 'Technik'))->toThrow(UniqueConstraintViolationException::class);
+});

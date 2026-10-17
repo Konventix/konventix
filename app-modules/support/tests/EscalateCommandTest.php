@@ -148,3 +148,14 @@ it('arms the clock when stage one fails on opening, and the tick then sends it e
         ->and(supportQueuedSends('support.request-notice')->pluck('message.recipientId')->all())->toContain($this->desks[1]->id)
         ->and($request->refresh()->escalation_stage)->toBe(1);
 });
+
+it('runs a pending stage one as stage 1 (escalation_stage 0)', function (): void {
+    SupportRequestEscalation::query()->delete();
+    $pending = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $this->request->forceFill(['escalation_stage' => 0, 'next_escalation_at' => null])->save();
+    $pending->forceFill(['escalation_stage' => 0, 'next_escalation_at' => now()])->save();
+
+    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
+
+    expect(SupportRequestEscalation::query()->where('support_request_id', $pending->getKey())->sole()->stage_position)->toBe(1);
+});

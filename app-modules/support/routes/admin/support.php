@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Support\Http\Controllers\Admin\EscalationGroupAdminController;
 use Konventix\Support\Http\Controllers\Admin\EscalationSettingsAdminController;
 use Konventix\Support\Http\Controllers\Admin\SupportRequestAdminController;
 use Konventix\Support\Http\Controllers\SupportRequestController;
@@ -64,7 +65,8 @@ Route::post('/support-requests/{supportRequest}/messages', [SupportRequestAdminC
  * Escalation stages (#464): who is paged, in which order, after how long.
  * Operator-only (`support.manage-escalation`), authorized in the controller
  * like every other Support console route. The member search is the same
- * account search the role assignment uses, with operator reach.
+ * account search the role assignment uses, with operator reach. The groups
+ * (#495) are saved one at a time, under the same permission.
  */
 Route::get('/support/escalation', [EscalationSettingsAdminController::class, 'index'])
     ->name('admin.support.escalation.index');
@@ -73,3 +75,9 @@ Route::put('/support/escalation', [EscalationSettingsAdminController::class, 'up
 Route::get('/support/escalation/members', [EscalationSettingsAdminController::class, 'members'])
     ->middleware('throttle:platform-user-search')
     ->name('admin.support.escalation.members');
+Route::post('/support/escalation/groups', [EscalationGroupAdminController::class, 'store'])
+    ->name('admin.support.escalation.groups.store');
+Route::put('/support/escalation/groups/{escalationGroup}', [EscalationGroupAdminController::class, 'update'])
+    ->name('admin.support.escalation.groups.update');
+Route::delete('/support/escalation/groups/{escalationGroup}', [EscalationGroupAdminController::class, 'destroy'])
+    ->name('admin.support.escalation.groups.destroy');

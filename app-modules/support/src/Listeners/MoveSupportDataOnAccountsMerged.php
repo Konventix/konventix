@@ -23,7 +23,8 @@ use Konventix\Support\Models\SupportRequestMessage;
  * #464: the escalation stages' member lists and the id lists of the reached
  * stages (`notified_user_ids`, `skipped_user_ids`) name people too, so they
  * follow the merge: a stage that already lists the survivor just drops the
- * closed account's row, and a list that holds both ids keeps one.
+ * closed account's row, and a list that holds both ids keeps one. The
+ * escalation groups' member lists (#495) follow the same way.
  */
 final class MoveSupportDataOnAccountsMerged
 {
@@ -43,6 +44,8 @@ final class MoveSupportDataOnAccountsMerged
 
         $report->record(self::MODULE, 'Escalation stage memberships', $this->moveStageMembers($event));
 
+        $report->record(self::MODULE, 'Escalation group memberships', $this->moveGroupMembers($event));
+
         $report->record(self::MODULE, 'Escalation notices', $this->moveEscalationLists($event));
     }
 
@@ -58,6 +61,24 @@ final class MoveSupportDataOnAccountsMerged
             ->update(['user_id' => $event->survivingUserId]);
 
         // What is left is a stage that lists both people: the survivor is
+        // already a member there, so the closed account's row is redundant.
+        $dropped = (clone $members)->where('user_id', $event->mergedUserId)->delete();
+
+        return $moved + $dropped;
+    }
+
+    private function moveGroupMembers(AccountsMerged $event): int
+    {
+        $members = DB::table('support_escalation_group_members');
+
+        $moved = (clone $members)
+            ->where('user_id', $event->mergedUserId)
+            ->whereNotIn('group_id', DB::table('support_escalation_group_members')
+                ->select('group_id')
+                ->where('user_id', $event->survivingUserId))
+            ->update(['user_id' => $event->survivingUserId]);
+
+        // What is left is a group that lists both people: the survivor is
         // already a member there, so the closed account's row is redundant.
         $dropped = (clone $members)->where('user_id', $event->mergedUserId)->delete();
 

@@ -36,14 +36,23 @@ use Throwable;
  * affected" report also raises `KonventixSupportPurchaseAffected`. This is
  * the in-application process, on Support's own topic (D-SUP-06).
  *
- * Stage 1 ignores reactions (it is the notice of the opening itself). A
- * stage with no recipient left is recorded, warned about and still counts:
- * the chain goes on, because a stale member must not silence it.
+ * Every stage, stage 1 included, stops at a reaction (D-ESC-05): a delayed
+ * stage 1 that somebody beat to the request is not sent. A fresh request has
+ * no reaction (no seen, no assignee, state received, no staff message), so an
+ * immediate stage 1 is unaffected. `OpenSupportRequest` writes the message
+ * into the request row and creates no message row, which is why. A stage
+ * with no recipient left is recorded, warned about and still counts: the
+ * chain goes on, because a stale member must not silence it.
+ *
+ * The stage's people are resolved at stage time (`EscalationStages::stageFor`):
+ * named accounts, group members and role holders on the filing brand, so the
+ * dedupe against earlier stages and the viewer guard below work on the same
+ * list whatever kind of target reached a person.
  *
  * The notice payload is built inside the transaction, so a failure before
- * the commit rolls the stage back; the tick retries a stage 2+ by itself, and a stage 1
- * is retried because `EscalateOnRequestOpened` arms the clock when it fails. After the
- * commit the audit event goes first, then the sends; each is guarded on its
+ * the commit rolls the stage back; the tick retries a stage 2+ by itself,
+ * and a stage 1 is retried because `EscalateOnRequestOpened` arms the clock
+ * when it fails. After the commit the audit event goes first, then the sends; each is guarded on its
  * own and a failure is logged and not retried - one hard-bounced address
  * costs nobody else their notice, and no failure here ever fails the report
  * that caused it. Scoped bindings are resolved at call time
@@ -60,6 +69,44 @@ final class EscalateSupportRequest
         private readonly RequestNotices $notices,
         private readonly EscalationTimezone $timezone,
     ) {}
+
+    /**
+     * Stage 1 at the opening (#494): sent at once when it is due now, otherwise
+     * the clock is armed and `support:escalate` runs it as `escalation_stage + 1`.
+     * The delay counts from the request's creation ("ab Eingang"), in the filing
+     * brand's zone; delay 0 with a night pause is immediate by day and 08:00 at
+     * night. Without a resolvable stage `handle()` keeps its warning path.
+     */
+    public function opened(SupportRequest $request): ?SupportRequestEscalation
+    {
+        $timing = $this->stages->timingFor($request, 1);
+
+        if ($timing === null) {
+            return $this->handle($request, 1);
+        }
+
+        $now = CarbonImmutable::now();
+        $due = EscalationClock::dueAt(
+            $request->created_at ?? $now,
+            $timing['delay'],
+            $timing['pause'],
+            $this->timezone->for($request->filed_on_brand_id),
+        );
+
+        if ($due->lessThanOrEqualTo($now)) {
+            return $this->handle($request, 1);
+        }
+
+        // Guarded like the listener's retry arm: never overwrite a clock or a
+        // stage another writer already set.
+        SupportRequest::query()
+            ->whereKey($request->getKey())
+            ->where('escalation_stage', 0)
+            ->whereNull('next_escalation_at')
+            ->update(['next_escalation_at' => $due]);
+
+        return null;
+    }
 
     public function handle(SupportRequest $request, int $position): ?SupportRequestEscalation
     {
@@ -149,9 +196,15 @@ final class EscalateSupportRequest
             return null;
         }
 
-        if ($position > 1 && $locked->hasReaction()) {
+        if ($locked->hasReaction()) {
             $this->clearClock($locked);
 
+            return null;
+        }
+
+        // A clock armed too early (a failed opening falls back to now + 1 minute)
+        // must not page people before a delayed stage 1 is due: re-arm it.
+        if ($position === 1 && $locked->escalation_stage === 0 && $this->rearmedForLaterDue($locked)) {
             return null;
         }
 
@@ -190,19 +243,45 @@ final class EscalateSupportRequest
             'escalated_at' => now(),
         ]);
 
-        $next = $this->stages->stageFor($locked, $position + 1);
+        $next = $this->stages->timingFor($locked, $position + 1);
 
         $locked->forceFill([
             'escalation_stage' => max($locked->escalation_stage, $position),
             'next_escalation_at' => $next === null ? null : EscalationClock::dueAt(
                 CarbonImmutable::now(),
-                $next->delayMinutes,
-                $next->pauseAtNight,
+                $next['delay'],
+                $next['pause'],
                 $this->timezone->for($locked->filed_on_brand_id),
             ),
         ])->save();
 
         return [$escalation, $locked, $messageBrandId, count($stage->userIds), $payload];
+    }
+
+    private function rearmedForLaterDue(SupportRequest $request): bool
+    {
+        $timing = $this->stages->timingFor($request, 1);
+
+        if ($timing === null) {
+            return false;
+        }
+
+        $due = EscalationClock::dueAt(
+            $request->created_at ?? CarbonImmutable::now(),
+            $timing['delay'],
+            $timing['pause'],
+            $this->timezone->for($request->filed_on_brand_id),
+        );
+
+        if ($due->lessThanOrEqualTo(CarbonImmutable::now())) {
+            return false;
+        }
+
+        $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => $due]);
+        $request->next_escalation_at = $due;
+        $request->syncOriginalAttribute('next_escalation_at');
+
+        return true;
     }
 
     /**
