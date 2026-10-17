@@ -54,16 +54,21 @@ const props = defineProps<{
         </h2>
 
         <!-- Set by the orga's move/placement, cleared by the registrant's own
-             pick (#279). -->
+             pick (#279). A claim the orga released down to no seat reads
+             "released", not "changed" (#482). -->
         <p
             v-if="props.summary.operatorChangedAt"
             class="text-sm text-text-muted"
             role="status"
         >
             {{
-                $t('The orga changed your seat on :date.', {
-                    date: formatDate(props.summary.operatorChangedAt),
-                })
+                props.summary.claimState === 'unplaced'
+                    ? $t('The orga released your seat on :date.', {
+                          date: formatDate(props.summary.operatorChangedAt),
+                      })
+                    : $t('The orga changed your seat on :date.', {
+                          date: formatDate(props.summary.operatorChangedAt),
+                      })
             }}
         </p>
 

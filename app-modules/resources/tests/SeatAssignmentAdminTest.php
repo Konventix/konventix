@@ -65,12 +65,26 @@ it('lists the unplaced claims of the event with names and categories, and no pla
             ->has('claims', 1)
             ->where('claims.0.id', $claim->id)
             ->where('claims.0.registrantName', 'Berta Beispiel')
+            ->where('claims.0.registrationUrl', null)
             ->where('claims.0.quantity', 2)
             ->where('claims.0.seatingMode', 'pick')
             ->where('claims.0.categoryNames', ['Standard'])
             ->where('claims.0.partial', false)
             ->has('claims.0.admissions', 1)
             ->where('claims.0.admissions.0.holderName', 'Hans Halter'));
+});
+
+it('links the person to the registration only for a viewer who may open registrations', function (): void {
+    $brand = $this->withBrand();
+    [$eventId, $type] = seatingAdminScene($brand);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'registration.view-registrations']);
+    $registrationId = (string) Str::ulid();
+    seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1);
+
+    $this->actingAs($admin)->get(seatingAdminUrl("/events/{$eventId}/seating/unplaced"))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('claims.0.registrationUrl', route('admin.registrations.show', $registrationId)));
 });
 
 it('lists only the claim\'s own tickets on the unplaced page', function (): void {

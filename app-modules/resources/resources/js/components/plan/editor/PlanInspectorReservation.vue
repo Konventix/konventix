@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useHttp } from '@inertiajs/vue3';
+import { Link, useHttp } from '@inertiajs/vue3';
 import { Bookmark, BookmarkX } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
@@ -83,11 +83,11 @@ function releasePlace(): void {
                     ? $t('Held by registration')
                     : $t('Booked by registration')
             }}
-            <a
+            <Link
                 v-if="entry?.registrationUrl"
                 :href="entry.registrationUrl"
                 class="font-medium text-text underline underline-offset-4 hover:no-underline"
-                >{{ entry.holderName ?? entry.registrationId }}</a
+                >{{ entry.holderName ?? entry.registrationId }}</Link
             >
             <span v-else class="font-mono text-xs">{{
                 entry?.holderName ?? entry?.registrationId

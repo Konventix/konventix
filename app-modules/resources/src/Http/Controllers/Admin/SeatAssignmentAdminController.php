@@ -45,6 +45,8 @@ use Konventix\Resources\Support\PlanZoneLabels;
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class SeatAssignmentAdminController
 {
+    private const string VIEW_REGISTRATIONS = 'registration.view-registrations';
+
     public function index(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $directory): Response
     {
         Gate::authorize(Permission::ViewResources->value);
@@ -77,11 +79,16 @@ final class SeatAssignmentAdminController
             ->groupBy('claim_id')
             ->pluck('held', 'claim_id');
 
+        // The person column links to the registration only for a viewer who
+        // may open it (as the plan inspector decides).
+        $mayOpenRegistrations = Gate::allows(self::VIEW_REGISTRATIONS);
+
         return Inertia::render('admin/seating/Unplaced', [
             'event' => ['id' => $window->event_id, 'name' => $window->name],
             'claims' => $claims->map(fn (ResourceClaim $claim): array => [
                 'id' => $claim->id,
                 'registrationId' => $claim->registration_id,
+                'registrationUrl' => $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
                 'registrantName' => $claim->registrant_user_id === null
                     ? null
                     : ($names[$claim->registrant_user_id]['name'] ?? substr($claim->registrant_user_id, -8)),
@@ -128,19 +135,10 @@ final class SeatAssignmentAdminController
             ->keyBy('id');
 
         $shown = $free->concat($currentPlaces);
-        $zones = PlanZoneLabels::forPlans(array_values(array_unique(array_filter($shown->pluck('plan_id')->all()))));
-        $typeNames = ResourceType::withoutBrandScope()
-            ->whereIn('id', $shown->pluck('resource_type_id')->unique()->all())
-            ->pluck('name', 'id');
+        [$zones, $typeNames] = $this->placeLookups($shown);
 
         return response()->json([
-            'places' => $free->values()->map(fn (BookableResource $place): array => [
-                'id' => $place->id,
-                'ref' => (string) ($place->ref ?? $place->label),
-                'label' => $place->label,
-                'zone' => $place->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
-                'category' => (string) ($typeNames[$place->resource_type_id] ?? ''),
-            ])->all(),
+            'places' => $free->values()->map(fn (BookableResource $place): array => $this->placeOption($place, $zones, $typeNames))->all(),
             'current' => $current->map(function (ResourceBooking $booking) use ($currentPlaces, $zones, $typeNames): array {
                 $place = $currentPlaces->get($booking->resource_id);
 
@@ -172,20 +170,52 @@ final class SeatAssignmentAdminController
 
         $free = $this->freePlacesFor($claim, $eligible)
             ->reject(fn (BookableResource $place): bool => $place->id === $model->resource_id);
-        $zones = PlanZoneLabels::forPlans(array_values(array_unique(array_filter($free->pluck('plan_id')->all()))));
+
+        return response()->json(['places' => $this->placeOptions($free->values())]);
+    }
+
+    /**
+     * The zone labels per plan and the category names per type for the given
+     * places — the preamble every place option needs.
+     *
+     * @param  Collection<array-key, BookableResource>  $places
+     * @return array{0: array<string, array<string, string>>, 1: Collection<string, string>}
+     */
+    private function placeLookups(Collection $places): array
+    {
+        $zones = PlanZoneLabels::forPlans(array_values(array_unique(array_filter($places->pluck('plan_id')->all()))));
         $typeNames = ResourceType::withoutBrandScope()
-            ->whereIn('id', $free->pluck('resource_type_id')->unique()->all())
+            ->whereIn('id', $places->pluck('resource_type_id')->unique()->all())
             ->pluck('name', 'id');
 
-        return response()->json([
-            'places' => $free->values()->map(fn (BookableResource $place): array => [
-                'id' => $place->id,
-                'ref' => (string) ($place->ref ?? $place->label),
-                'label' => $place->label,
-                'zone' => $place->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
-                'category' => (string) ($typeNames[$place->resource_type_id] ?? ''),
-            ])->all(),
-        ]);
+        return [$zones, $typeNames];
+    }
+
+    /**
+     * @param  Collection<array-key, BookableResource>  $places
+     * @return array<int, array{id: string, ref: string, label: string, zone: ?string, category: string}>
+     */
+    private function placeOptions(Collection $places): array
+    {
+        [$zones, $typeNames] = $this->placeLookups($places);
+
+        return $places->map(fn (BookableResource $place): array => $this->placeOption($place, $zones, $typeNames))->values()->all();
+    }
+
+    /**
+     * @param  array<string, array<string, string>>  $zones
+     * @param  Collection<string, string>  $typeNames
+     * @return array{id: string, ref: string, label: string, zone: ?string, category: string}
+     */
+    private function placeOption(BookableResource $place, array $zones, Collection $typeNames): array
+    {
+        return [
+            'id' => $place->id,
+            'ref' => (string) ($place->ref ?? $place->label),
+            'label' => $place->label,
+            'zone' => $place->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
+            'category' => (string) ($typeNames[$place->resource_type_id] ?? ''),
+        ];
     }
 
     public function transfer(Request $request, string $booking, ConsoleScope $scope, TransferResourceBooking $transfer): RedirectResponse

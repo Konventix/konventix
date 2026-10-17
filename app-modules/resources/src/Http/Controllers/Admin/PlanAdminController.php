@@ -573,8 +573,10 @@ class PlanAdminController
             ->pluck('holder_user_id', 'id');
         $userIdFor = static fn (ResourceBooking $booking): ?string => ($booking->admission_id === null ? null : $admissions->get($booking->admission_id))
             ?? ($booking->claim_id === null ? null : $claims->get($booking->claim_id));
+        // Once per booking: the batch lookup below and `holderName` share it.
+        $userIds = $occupying->map($userIdFor);
         $names = app(UserDirectory::class)->namesFor(
-            array_values(array_unique(array_filter($occupying->map($userIdFor)->all()))),
+            array_values(array_unique(array_filter($userIds->all()))),
             [$plan->brand_id],
         );
 
@@ -595,7 +597,7 @@ class PlanAdminController
                 holderType: $booking?->holder_type,
                 registrationId: $booking?->registration_id,
                 bookingId: $booking === null ? null : (string) $booking->getKey(),
-                holderName: $booking === null ? null : ($names[$userIdFor($booking) ?? '']['name'] ?? null),
+                holderName: $booking === null ? null : ($names[$userIds->get($place->getKey()) ?? '']['name'] ?? null),
                 registrationUrl: $booking?->registration_id === null || ! $mayOpenRegistrations ? null : route('admin.registrations.show', $booking->registration_id),
             );
         }

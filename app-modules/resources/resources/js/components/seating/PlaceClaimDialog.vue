@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { focusFirstInvalid } from '@/composables/useFormField';
 import {
     options as claimOptions,
     place as placeClaim,
@@ -67,6 +68,8 @@ const loadFailed = ref(false);
 
 const rows = ref<(DialogRow & { label: string })[]>([]);
 const current = ref<Current[]>([]);
+// The dialog is portalled; the form is the root that holds the invalid combobox.
+const formRoot = ref<HTMLFormElement | null>(null);
 const form = useForm<{
     assignments: { admissionId: string | null; placeId: string }[];
     releaseAdmissionIds: string[];
@@ -173,6 +176,7 @@ function submit(): void {
         onSuccess: () => {
             open.value = false;
         },
+        onError: () => void focusFirstInvalid(formRoot.value ?? undefined),
     });
 }
 </script>
@@ -194,6 +198,7 @@ function submit(): void {
 
             <form
                 v-else
+                ref="formRoot"
                 class="flex flex-col gap-4"
                 novalidate
                 @submit.prevent="submit"

@@ -2,10 +2,9 @@
 import { Head } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { h, ref } from 'vue';
+import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
-import { Badge } from '@/components/ui/badge';
 import PlaceClaimDialog from '../../../components/seating/PlaceClaimDialog.vue';
 
 /**
@@ -16,6 +15,7 @@ import PlaceClaimDialog from '../../../components/seating/PlaceClaimDialog.vue';
 type ClaimRow = {
     id: string;
     registrationId: string;
+    registrationUrl: string | null;
     registrantName: string | null;
     quantity: number;
     seatingMode: 'pick' | 'assign';
@@ -41,15 +41,11 @@ function openDialog(claim: ClaimRow): void {
 }
 
 const columns: ColumnDef<ClaimRow>[] = [
-    col.custom<ClaimRow>('registrantName', {
+    col.primary<ClaimRow>('registrantName', {
         label: trans('Person'),
-        cell: (claim) =>
-            h('span', { class: 'inline-flex items-center gap-2' }, [
-                h('span', claim.registrantName ?? '—'),
-                claim.partial
-                    ? h(Badge, { variant: 'outline' }, () => trans('partial'))
-                    : null,
-            ]),
+        href: (claim) => claim.registrationUrl,
+        text: (claim) => claim.registrantName ?? '—',
+        sub: (claim) => (claim.partial ? trans('partial') : null),
     }),
     col.text<ClaimRow>('categoryNames', {
         label: trans('Categories'),
