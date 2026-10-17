@@ -9,6 +9,12 @@ vi.mock('@inertiajs/vue3', () => ({
     Link: { template: '<a><slot /></a>' },
 }));
 
+// The real registry imports every module dialog; resolving none keeps a lazy
+// import from finishing after the environment is torn down.
+vi.mock('@/lib/moduleComponents', () => ({
+    resolveRegisteredComponent: () => null,
+}));
+
 import AppFooter from './AppFooter.vue';
 
 const mountFooter = () =>
