@@ -281,6 +281,7 @@ it('refuses an entry for a category deleted meanwhile with a 422 on categoryId',
     }
 
     expect($thrown)->toBeInstanceOf(ValidationException::class)->and($thrown->errors())->toHaveKey('categoryId')
+        ->and($thrown->errors()['categoryId'][0])->toBe('This category was deleted meanwhile. Reload the page and try again.')
         ->and($entry->refresh()->category_id)->toBe($other->getKey());
 });
 
