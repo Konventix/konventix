@@ -155,8 +155,13 @@ class EntrantAdminController
 
         // The account e-mail lives in Identity, not here (#486): ask the
         // directory, scoped to the competition's brand, and let the
-        // eligibility filter decide who of them may be offered.
-        $alsoUserIds = array_column($users->search($term, [$competition->brand_id], 50), 'id');
+        // eligibility filter decide who of them may be offered. Only the
+        // e-mail leg counts: a hit on the account name alone would link a
+        // real name to a pseudonymous profile.
+        $alsoUserIds = array_column(array_filter(
+            $users->search($term, [$competition->brand_id], 50),
+            fn (array $hit): bool => mb_stripos($hit['email'], $term) !== false,
+        ), 'id');
 
         return array_values(ParticipantProfile::searchEligible($competition->brand_id, $competition->event_id, $term, 10, $alsoUserIds)
             ->map(fn (ParticipantProfile $profile): PersonOptionData => new PersonOptionData(

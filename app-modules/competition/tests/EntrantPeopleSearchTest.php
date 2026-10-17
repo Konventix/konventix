@@ -76,3 +76,35 @@ it('finds an entrant on the desk by e-mail, and not an ineligible person', funct
         ['userId' => (string) $tina->getKey(), 'displayName' => 'Tina T.', 'username' => 'tina'],
     ]);
 });
+
+it('does not find a pseudonymous profile by its real account name, only by e-mail', function (): void {
+    $brand = $this->withBrand();
+    $eventId = competitionConsoleEvent($brand);
+    $competition = Competition::factory()->forEvent($eventId)->create();
+
+    $zelda = peopleSearchMember($brand->id, 'quiet@lan.test');
+    $zelda->forceFill(['name' => 'Zelda Realname'])->save();
+    competitionEligibleUser($eventId, $brand->id, (string) $zelda->getKey());
+    competitionParticipantName((string) $zelda->getKey(), 'Pixel P.', 'pixel');
+
+    [, $admin] = competitionOperator([
+        'platform.access-admin',
+        'competition.view-competitions',
+        'competition.manage-entrants',
+    ]);
+
+    $search = function (string $term) use ($admin, $competition) {
+        $url = 'http://admin.tournaments.test/admin/competitions/'.$competition->getKey().'/entrants?search='.$term;
+        $first = $this->actingAs($admin)->get($url);
+
+        return $this->actingAs($admin)->get($url, [
+            Header::INERTIA => 'true',
+            Header::VERSION => (string) $first->viewData('page')['version'],
+            Header::PARTIAL_COMPONENT => 'admin/competitions/Entrants',
+            Header::PARTIAL_ONLY => 'people',
+        ])->json('props.people');
+    };
+
+    expect($search('Zelda'))->toBe([])
+        ->and(array_column($search('QUIET@lan'), 'userId'))->toBe([(string) $zelda->getKey()]);
+});
