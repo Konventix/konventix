@@ -296,12 +296,13 @@ const rawRole = (key: string): string => key.replace(/^(name|default):/, '');
             <div class="grid gap-2">
                 <NativeSelect
                     :id="`stage-group-${stage.key}`"
-                    :model-value="''"
                     @change="
                         (event: Event) =>
                             pick(event, (id) => emit('addGroup', id))
                     "
-                    :aria-label="$t('Add a group')"
+                    :aria-label="
+                        $t('Add a group to stage :n', { n: String(n) })
+                    "
                     :disabled="groupOptions.length === 0"
                 >
                     <option value="">{{ $t('Add a group') }}</option>
@@ -387,12 +388,11 @@ const rawRole = (key: string): string => key.replace(/^(name|default):/, '');
             <div class="grid gap-2">
                 <NativeSelect
                     :id="`stage-role-${stage.key}`"
-                    :model-value="''"
                     @change="
                         (event: Event) =>
                             pick(event, (key) => emit('addRole', key))
                     "
-                    :aria-label="$t('Add a role')"
+                    :aria-label="$t('Add a role to stage :n', { n: String(n) })"
                     :disabled="roleOptions.length === 0"
                 >
                     <option value="">{{ $t('Add a role') }}</option>

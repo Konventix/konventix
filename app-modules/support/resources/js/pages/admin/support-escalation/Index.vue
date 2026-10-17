@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -102,6 +102,21 @@ function onGroupDeleted(id: string): void {
         form.defaults();
     }
 }
+
+/**
+ * Inertia swaps the page before a delete's `onSuccess` runs, so the editor
+ * that asked is already gone and cannot report it: watch the list instead.
+ */
+watch(
+    () => props.groups.map((group) => group.id),
+    (ids, before) => {
+        for (const id of before) {
+            if (!ids.includes(id)) {
+                onGroupDeleted(id);
+            }
+        }
+    },
+);
 
 async function removeStage(index: number): Promise<void> {
     const confirmed = await ask({
@@ -251,10 +266,6 @@ function submit(): void {
             </div>
         </form>
 
-        <EscalationGroupsCard
-            :groups="groups"
-            :usage="usage"
-            @deleted="onGroupDeleted"
-        />
+        <EscalationGroupsCard :groups="groups" :usage="usage" />
     </div>
 </template>

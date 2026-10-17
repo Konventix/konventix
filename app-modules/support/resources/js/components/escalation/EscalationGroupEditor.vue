@@ -24,8 +24,6 @@ const props = defineProps<{
     usedBy: number;
 }>();
 
-const emit = defineEmits<{ deleted: [] }>();
-
 const ask = useConfirm();
 
 const form = useForm({
@@ -92,7 +90,6 @@ async function remove(): Promise<void> {
         router.delete(destroy(props.group.id).url, {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => emit('deleted'),
         });
     }
 }

@@ -20,8 +20,6 @@ defineProps<{
     usage: Record<string, number>;
 }>();
 
-const emit = defineEmits<{ deleted: [groupId: string] }>();
-
 const form = useForm({ name: '', userIds: [] as string[] });
 
 function create(): void {
@@ -66,7 +64,6 @@ function create(): void {
                 :key="group.id"
                 :group="group"
                 :used-by="usage[group.id] ?? 0"
-                @deleted="emit('deleted', group.id)"
             />
         </CardContent>
     </Card>

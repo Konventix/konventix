@@ -67,6 +67,8 @@ const mountEditor = (
 
 describe('EscalationGroupEditor', () => {
     it('asks before deleting and reports the deletion', async () => {
+        inertia.delete.mockClear();
+        inertia.ask.mockClear();
         const wrapper = mountEditor([], 2);
         const button = wrapper
             .findAll('button')
@@ -82,11 +84,21 @@ describe('EscalationGroupEditor', () => {
 
         expect(inertia.delete).toHaveBeenCalledTimes(1);
         expect(inertia.delete.mock.calls[0][0]).toBe('/groups/g1');
-        (
-            inertia.delete.mock.calls[0][1] as { onSuccess: () => void }
-        ).onSuccess();
+    });
 
-        expect(wrapper.emitted('deleted')).toHaveLength(1);
+    it('deletes nothing when the confirmation is cancelled', async () => {
+        inertia.delete.mockClear();
+        inertia.ask.mockResolvedValueOnce(false);
+
+        const wrapper = mountEditor([], 0);
+        const button = wrapper
+            .findAll('button')
+            .find((b) => b.text() === 'Delete group');
+
+        await button?.trigger('click');
+        await flushPromises();
+
+        expect(inertia.delete).not.toHaveBeenCalled();
     });
 
     it('asks to remove a deleted account before saving', () => {

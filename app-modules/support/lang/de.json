@@ -221,8 +221,6 @@
     "People": "Personen",
     "Groups": "Gruppen",
     "Roles": "Rollen",
-    "Add a group": "Gruppe hinzufügen",
-    "Add a role": "Rolle hinzufügen",
     "People: :count": "Personen: :count",
     "Empty group": "Leere Gruppe",
     "Deleted group": "Gelöschte Gruppe",
@@ -241,5 +239,9 @@
     "Stages using it: :count": "Stufen, die sie verwenden: :count",
     "No groups yet.": "Noch keine Gruppen.",
     "Add a person to :group": "Person zu :group hinzufügen",
-    "Remove :name from group :group": ":name aus :group entfernen"
+    "Remove :name from group :group": ":name aus :group entfernen",
+    "Add a group to stage :n": "Gruppe zu Stufe :n hinzufügen",
+    "Add a role to stage :n": "Rolle zu Stufe :n hinzufügen",
+    "Add a group": "Gruppe hinzufügen",
+    "Add a role": "Rolle hinzufügen"
 }

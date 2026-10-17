@@ -224,11 +224,24 @@ export function memberError(
     return personKey === undefined ? undefined : errors[personKey];
 }
 
-/** The error under one field of a stage (`stages.N.field`). */
+/**
+ * The error under one field of a stage: the stage-level one, or else the
+ * first per-entry one (`stages.N.field.M`).
+ */
 export function stageError(
     errors: Record<string, string | undefined>,
     index: number,
     field: 'delayMinutes' | 'groupIds' | 'roleKeys' | 'targets',
 ): string | undefined {
-    return errors[`stages.${index}.${field}`];
+    const key = `stages.${index}.${field}`;
+
+    if (errors[key] !== undefined) {
+        return errors[key];
+    }
+
+    const entry = Object.keys(errors).find(
+        (name) => name.startsWith(`${key}.`) && errors[name] !== undefined,
+    );
+
+    return entry === undefined ? undefined : errors[entry];
 }

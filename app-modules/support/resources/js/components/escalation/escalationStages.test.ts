@@ -9,6 +9,7 @@ import {
     dropGroup,
     groupUsage,
     reachesNobody,
+    stageError,
     removeMember,
     removeTarget,
     toPayload,
@@ -202,5 +203,21 @@ describe('memberError', () => {
 
     it('does not mistake stage 1 for stage 10', () => {
         expect(memberError({ 'stages.10.userIds.0': 'x' }, 1)).toBeUndefined();
+    });
+});
+
+describe('stageError', () => {
+    it('reads a per-entry error under groups and roles', () => {
+        const errors = {
+            'stages.1.groupIds.0': 'bad group',
+            'stages.2.roleKeys.1': 'bad role',
+        };
+
+        expect(stageError(errors, 1, 'groupIds')).toBe('bad group');
+        expect(stageError(errors, 2, 'roleKeys')).toBe('bad role');
+        expect(stageError(errors, 1, 'roleKeys')).toBeUndefined();
+        expect(
+            stageError({ 'stages.10.groupIds.0': 'x' }, 1, 'groupIds'),
+        ).toBeUndefined();
     });
 });
