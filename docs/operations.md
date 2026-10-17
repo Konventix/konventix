@@ -2312,14 +2312,16 @@ role. Scaling web replicas helps only if CPU is the limit.
 The application logged error or worse in the last five minutes. Open the
 Logs dashboard "Latest error records". Known noise gets fixed at its
 source, not filtered here; this alert is the generic "something is
-wrong" and stays sensitive on purpose.
+wrong" and stays sensitive on purpose. A scheduled command's own records are
+in VictoriaLogs under `kubernetes.container_name:scheduler` (its output goes
+to the scheduler's stderr, #270).
 
 ### KonventixScheduleStale
 
 `health:schedule-check-heartbeat` has not run for five minutes: the
 scheduler pod is down or wedged. `kubectl -n konventix get pods -l
 app.kubernetes.io/component=scheduler`; its log shows `schedule.task`
-records when healthy. Without it: no waiting-room ticks, no cart expiry,
+records (level info) when healthy. Without it: no waiting-room ticks, no cart expiry,
 no health checks, no backups.
 
 ### KonventixResourceHoldSweepStale

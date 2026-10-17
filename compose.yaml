@@ -120,11 +120,11 @@ services:
                 condition: service_healthy
         restart: unless-stopped
 
-    # Role: scheduler. `schedule:work` runs in the foreground and ticks every
+    # Role: scheduler. `konventix:schedule-work` runs in the foreground and ticks every
     # minute — the container-native alternative to cron.
     scheduler:
         image: sail-8.5/app
-        command: ['php', 'artisan', 'schedule:work']
+        command: ['php', 'artisan', 'konventix:schedule-work']
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1

@@ -12,6 +12,7 @@ use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\Job;
@@ -381,6 +382,7 @@ class ObservabilityServiceProvider extends ServiceProvider
         $this->registerHostMetrics();
         $this->recordQueueAndLogMetrics();
         $this->scheduleHousekeeping();
+        $this->routeScheduledOutput();
         $this->correlateJobsAndCommands();
         $this->writeSummaryRecords();
     }
@@ -626,7 +628,7 @@ class ObservabilityServiceProvider extends ServiceProvider
         });
 
         Event::listen(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event): void {
-            $this->quietly(fn () => Log::debug('schedule.task', $this->scheduleTaskSummary($event->task)));
+            $this->quietly(fn () => Log::info('schedule.task', $this->scheduleTaskSummary($event->task)));
         });
 
         Event::listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
@@ -722,6 +724,32 @@ class ObservabilityServiceProvider extends ServiceProvider
         return ScheduleCheck::new()
             ->heartbeatMaxAgeInMinutes(5)
             ->useCacheStore((string) config('cache.persistent_store'));
+    }
+
+    /**
+     * `schedule:run` starts every command with `> /dev/null 2>&1` unless the
+     * event names an output, so a scheduled command's JSON records never
+     * reached the container log (#270). Routed here once, after every
+     * provider (and every module's `registerSchedule()` callback) has run:
+     * `>>` appends to the scheduler process's own stderr, which
+     * `konventix:schedule-work` relays line by line. Closures (`->call()`)
+     * have no shell output to route.
+     */
+    private function routeScheduledOutput(): void
+    {
+        if (! $this->app->runningInConsole()) {
+            return;
+        }
+
+        $this->app->booted(function (): void {
+            foreach ($this->app->make(Schedule::class)->events() as $event) {
+                if ($event instanceof CallbackEvent || $event->output !== $event->getDefaultOutput()) {
+                    continue;
+                }
+
+                $event->appendOutputTo('/dev/stderr');
+            }
+        });
     }
 
     /**

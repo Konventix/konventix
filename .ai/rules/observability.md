@@ -36,4 +36,4 @@ Edit the `.mjs` source, not the JSON; CI runs `npm run observability:check`. On 
 `RequestContext` sets release, route or job or command, brand and user_id; they ride into queue payloads with the correlation id. `http.request`, `queue.job` and `schedule.task` records are what the Logs dashboard reads; keep their field names. Never log a name, an e-mail address or a payload.
 
 ## The scheduler role must stay quiet
-`App\Console\Commands\ScheduleWorkQuietly` replaces `schedule:work`; the framework's version glues "Running [...]" console output onto JSON records. Scheduled task outcomes are `schedule.task` records.
+`App\Console\Commands\ScheduleWorkQuietly`, registered as `konventix:schedule-work`, replaces the framework's `schedule:work` (which glues "Running [...]" console output onto JSON records); the scheduler role runs it by that name. Scheduled task outcomes are `schedule.task` records. Scheduled commands write to the scheduler container's stderr (`appendOutputTo('/dev/stderr')`, #270); their records and the `schedule.task` summary (level info) are in VictoriaLogs under `kubernetes.container_name:scheduler`.

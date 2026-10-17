@@ -51,6 +51,11 @@ was approved on 2026-09-09.
    job (`queue.job`) and failed scheduled task (`schedule.task`). The
    application's own `schedule:work` runs `schedule:run --quiet` so console
    lines stop gluing themselves to JSON records.
+
+   Amended 2026-10-17 (#270): the worker is registered as
+   `konventix:schedule-work`; scheduled command output goes to the
+   scheduler's stderr.
+
 8. **A feature with operational state adds a metric, a panel and, where it
    can fail silently, an alert.** `ObservabilityCoverageTest` enforces the
    mechanical half: declared metrics appear on a dashboard, referenced

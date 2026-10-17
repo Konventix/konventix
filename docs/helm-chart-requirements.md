@@ -415,7 +415,7 @@ key itself.
 | `install` (Job, `post-install` hook, optional) | `konventix:install …` (B4) | 1 | — | Postgres, Redis |
 | `web` | `php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8000 --workers=N --max-requests=M` | 2+, HPA on CPU | HTTP `/up` on 8000 | Postgres, Redis, storage |
 | `horizon` | `php artisan horizon` | 1+ | exec `php artisan horizon:status` | Postgres, Redis, storage |
-| `scheduler` | `php artisan schedule:work` | **exactly 1**, `Recreate` | process | Postgres, Redis, storage (backup temp) |
+| `scheduler` | `php artisan konventix:schedule-work` | **exactly 1**, `Recreate` | process | Postgres, Redis, storage (backup temp) |
 | `pulse` | `php artisan pulse:work` | 1 | process | Postgres, Redis |
 | `reverb` | `php artisan reverb:start --host=0.0.0.0 --port=8080` | 1 (n with `REVERB_SCALING_ENABLED=true`) | HTTP `/up` on 8080 | Postgres, Redis |
 | `ssr` (optional, B3) | `node bootstrap/ssr/ssr.mjs` | 1+ | TCP 13714 | — |
