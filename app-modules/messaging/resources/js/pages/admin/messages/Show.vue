@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { RotateCcw } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
@@ -14,6 +14,7 @@ import {
     show as showMessage,
     resend as resendMessage,
 } from '@/routes/admin/messages';
+import MessageRecipient from '../../../components/MessageRecipient.vue';
 import {
     channelLabel,
     messageStatusLabel,
@@ -117,33 +118,13 @@ async function resend(): Promise<void> {
                         <dd>{{ message.topicKey ?? '—' }}</dd>
                         <dt class="text-text-muted">{{ $t('Recipient') }}</dt>
                         <dd>
-                            <template v-if="message.recipientName">
-                                <Link
-                                    v-if="message.recipientUrl"
-                                    :href="message.recipientUrl"
-                                    class="underline-offset-2 hover:underline"
-                                >
-                                    {{ message.recipientName }}
-                                </Link>
-                                <template v-else>{{
-                                    message.recipientName
-                                }}</template>
-                                <span
-                                    v-if="message.recipientUsername"
-                                    class="text-text-muted"
-                                >
-                                    @{{ message.recipientUsername }}
-                                </span>
-                            </template>
-                            <span
-                                :class="
-                                    message.recipientName
-                                        ? 'block text-xs text-text-muted'
-                                        : ''
-                                "
-                            >
-                                {{ message.recipientEmail }}
-                            </span>
+                            <MessageRecipient
+                                :recipient-name="message.recipientName"
+                                :recipient-username="message.recipientUsername"
+                                :recipient-url="message.recipientUrl"
+                                :recipient-email="message.recipientEmail"
+                                :recipient-id="message.recipientId"
+                            />
                         </dd>
                         <dt class="text-text-muted">{{ $t('Urgent') }}</dt>
                         <dd>{{ message.urgent ? $t('Yes') : $t('No') }}</dd>
