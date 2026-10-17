@@ -126,7 +126,7 @@
     "Rendered message body": "Gerenderter Nachrichtentext",
     "Replies to my comments": "Antworten auf meine Kommentare",
     "Support address (optional)": "Support-Adresse (optional)",
-    "Replies to this brand's mail go here, and the shop footer shows it. Empty: the operator's contact address.": "Antworten auf Mails dieser Brand landen hier, und der Shop-Footer zeigt sie. Leer: die Kontaktadresse des Betreibers.",
+    "Replies to this brand's mail go here, and the shop footer shows it. Empty: the operator's contact address is used instead, and shown publicly.": "Antworten auf Mails dieser Brand landen hier, und der Shop-Footer zeigt sie. Leer: Stattdessen wird die Kontaktadresse des Betreibers verwendet und öffentlich angezeigt.",
     "Resend": "Erneut senden",
     "Resend this message? A fresh copy is queued and sent to the same recipient.": "Diese Nachricht erneut senden? Eine neue Kopie wird eingereiht und an dieselbe Empfänger:in gesendet.",
     "Resends": "Erneute Sendungen",

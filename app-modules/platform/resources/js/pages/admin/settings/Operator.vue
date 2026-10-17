@@ -134,7 +134,7 @@ function submit(): void {
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'Where operator-facing notices go — a statutory deadline needs one owner, not a distribution list.',
+                                    'Where operator-facing notices go — a statutory deadline needs one owner, not a distribution list. Also shown publicly as the support address (footer, Reply-To) of every brand without its own.',
                                 )
                             }}
                         </p>

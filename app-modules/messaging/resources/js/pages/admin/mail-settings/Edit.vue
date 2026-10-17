@@ -128,7 +128,7 @@ function blankToNull(value: number | string | null): number | null {
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
-                                        "Replies to this brand's mail go here, and the shop footer shows it. Empty: the operator's contact address.",
+                                        "Replies to this brand's mail go here, and the shop footer shows it. Empty: the operator's contact address is used instead, and shown publicly.",
                                     )
                                 }}
                             </p>
