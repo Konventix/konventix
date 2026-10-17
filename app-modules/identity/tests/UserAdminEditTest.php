@@ -369,3 +369,21 @@ it('does not find a person of another brand for a brand user, but finds one of t
     $response->assertOk();
     expect(array_column($response->json('users'), 'id'))->toBe([$own->getKey()]);
 });
+
+it('does not find an account known only to another operator, for an operator user', function (): void {
+    $admin = userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $own = Brand::factory()->for($operator)->create(['slug' => 'us-own']);
+    $foreignBrand = Brand::factory()->for(Operator::factory()->create())->create(['slug' => 'us-foreign']);
+
+    $ours = User::factory()->create(['username' => 'ourcountess']);
+    BrandMembership::factory()->create(['user_id' => $ours->getKey(), 'brand_id' => $own->getKey()]);
+    $foreigner = User::factory()->create(['username' => 'foreigncountess']);
+    BrandMembership::factory()->create(['user_id' => $foreigner->getKey(), 'brand_id' => $foreignBrand->getKey()]);
+    $fresh = User::factory()->create(['username' => 'freshcountess']);
+
+    $response = $this->actingAs($admin)->get('http://admin.useredit.test/admin/users/search?q=countess');
+
+    $response->assertOk();
+    expect(array_column($response->json('users'), 'id'))->toEqualCanonicalizing([$ours->getKey(), $fresh->getKey()]);
+});

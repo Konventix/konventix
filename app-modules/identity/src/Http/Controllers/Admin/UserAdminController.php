@@ -63,11 +63,27 @@ class UserAdminController
             return response()->json(['users' => []]);
         }
 
-        return response()->json(['users' => $directory->search(
+        $hits = $directory->search(
             mb_substr($term, 0, 100),
             $scope->allBrandsAllowed() ? null : $scope->brandIds(),
             self::SEARCH_LIMIT,
-        )]);
+        );
+
+        // For an operator user the directory's reach is "everyone", but an
+        // account known only to another operator's brands does not exist for
+        // them (#370): the hits are the answer here, so they pass the same
+        // check as the merge they feed.
+        $inScope = User::query()
+            ->whereIn('id', array_column($hits, 'id'))
+            ->get()
+            ->filter(fn (User $user): bool => $this->accountInScope($user, $scope))
+            ->map(fn (User $user): string => (string) $user->getKey())
+            ->all();
+
+        return response()->json(['users' => array_values(array_filter(
+            $hits,
+            fn (array $hit): bool => in_array($hit['id'], $inScope, true),
+        ))]);
     }
 
     public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
