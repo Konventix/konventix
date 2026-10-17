@@ -51,6 +51,16 @@ it('falls back to stage one for a request that predates escalation (no rows)', f
     expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
 });
 
+it('falls back to stage one resolved through its group and role', function (): void {
+    $grouped = supportEscalationDesk($this->brand->id, 'Grouped');
+    $holder = supportRoleMember($this->brand->id, 'Technik');
+    $triageOnly = supportRoleMember($this->brand->id, 'Triage only', ['support.triage-requests']);
+    $group = supportEscalationGroup($this->operator->getKey(), 'G', [$grouped->id, $triageOnly->id]);
+    supportEscalationStage($this->operator->getKey(), 1, [], groupIds: [$group->id], roleKeys: ['name:Technik']);
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toEqualCanonicalizing([$grouped->id, $holder->id]);
+});
+
 it('is empty when stage one reached nobody and nothing else did', function (): void {
     supportEscalationRow($this->request, 1, [], skipped: [(string) Str::ulid()]);
 

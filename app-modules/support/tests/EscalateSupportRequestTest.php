@@ -14,6 +14,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorSettings;
+use Konventix\Support\Actions\DeleteEscalationGroup;
 use Konventix\Support\Actions\EscalateSupportRequest;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Enums\MessageVisibility;
@@ -349,6 +350,79 @@ it('notifies a person in two stages once, at the earlier one', function (): void
     $three = app(EscalateSupportRequest::class)->handle($request->refresh(), 3);
 
     expect($two->notified_user_ids)->toBe([$b->id])->and($three->notified_user_ids)->toBe([$c->id]);
+});
+
+describe('stages naming roles and groups (#495)', function (): void {
+    it('notifies a role stage and records the resolved people', function (): void {
+        $viewer = supportRoleMember($this->brand->id, 'Technik');
+        $second = supportRoleMember($this->brand->id, 'Technik');
+        // A holder of a role of another name, which cannot view: reached through a group.
+        $triageOnly = supportRoleMember($this->brand->id, 'Triage only', ['support.triage-requests']);
+        $group = supportEscalationGroup($this->operator->getKey(), 'Triagers', [$triageOnly->id]);
+        supportEscalationStage($this->operator->getKey(), 1, [], groupIds: [$group->id], roleKeys: ['name:Technik']);
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+        supportEscalationOpen($request);
+
+        $row = SupportRequestEscalation::query()->sole();
+
+        expect($row->notified_user_ids)->toEqualCanonicalizing([$viewer->id, $second->id])
+            ->and($row->skipped_user_ids)->toBe([$triageOnly->id])
+            ->and(supportEscalationRecipients())->toEqualCanonicalizing([$viewer->id, $second->id]);
+    });
+
+    it('notifies a person reached by name, by group and by role once, at the earliest stage', function (): void {
+        $person = supportRoleMember($this->brand->id, 'Technik');
+        $group = supportEscalationGroup($this->operator->getKey(), 'G', [$person->id]);
+        supportEscalationStage($this->operator->getKey(), 1, [$person->id], groupIds: [$group->id]);
+        supportEscalationStage($this->operator->getKey(), 2, [], delay: 30, roleKeys: ['name:Technik']);
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+        supportEscalationOpen($request);
+        Queue::fake();
+
+        $this->travelTo(now()->addMinutes(31));
+        $two = app(EscalateSupportRequest::class)->handle($request->refresh(), 2);
+
+        expect(SupportRequestEscalation::query()->where('stage_position', 1)->sole()->notified_user_ids)->toBe([$person->id])
+            ->and($two?->notified_user_ids)->toBe([])
+            ->and(supportEscalationRecipients())->toBe([]);
+    });
+
+    it('records a stage whose only group was deleted and goes on to the next stage', function (): void {
+        Log::spy();
+        $first = supportEscalationDesk($this->brand->id, 'Desk A');
+        $member = supportEscalationDesk($this->brand->id, 'Desk B');
+        $group = supportEscalationGroup($this->operator->getKey(), 'Doomed', [$member->id]);
+        supportEscalationStage($this->operator->getKey(), 1, [$first->id]);
+        supportEscalationStage($this->operator->getKey(), 2, [], delay: 30, groupIds: [$group->id]);
+        supportEscalationStage($this->operator->getKey(), 3, [$first->id], delay: 30);
+        $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+        supportEscalationOpen($request);
+        app(DeleteEscalationGroup::class)->handle($group);
+
+        $this->travelTo(now()->addMinutes(31));
+        $two = app(EscalateSupportRequest::class)->handle($request->refresh(), 2);
+
+        expect($two?->notified_user_ids)->toBe([])
+            ->and($request->refresh()->escalation_stage)->toBe(2)
+            ->and($request->next_escalation_at)->not->toBeNull();
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $m): bool => str_contains($m, 'reached nobody'))->once();
+    });
+
+    it('skips and records role holders who cannot open a console filing', function (): void {
+        $other = Brand::factory()->for($this->operator)->create();
+        $deskA = supportRoleMember($this->brand->id, 'Support Desk', defaultKey: 'support.desk');
+        $deskB = supportRoleMember($other->id, 'Support Desk', defaultKey: 'support.desk');
+        supportEscalationStage($this->operator->getKey(), 1, [$this->admin->id], roleKeys: ['default:support.desk']);
+        $request = SupportRequest::factory()->create(); // console filing
+
+        supportEscalationOpen($request);
+
+        $row = SupportRequestEscalation::query()->sole();
+
+        expect($row->notified_user_ids)->toBe([$this->admin->id])
+            ->and($row->skipped_user_ids)->toEqualCanonicalizing([$deskA->id, $deskB->id]);
+    });
 });
 
 describe('recipient guard (D-ESC-09)', function (): void {

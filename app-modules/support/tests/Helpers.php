@@ -209,8 +209,10 @@ function supportQueuedSends(string $templateKey): Collection
  * to immediate without a pause, later stages to 30 minutes with one.
  *
  * @param  list<string>  $userIds
+ * @param  list<string>  $groupIds
+ * @param  list<string>  $roleKeys
  */
-function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, ?bool $pause = null): SupportEscalationStage
+function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, ?bool $pause = null, array $groupIds = [], array $roleKeys = []): SupportEscalationStage
 {
     $stage = SupportEscalationStage::factory()->create([
         'operator_id' => $operatorId,
@@ -221,6 +223,14 @@ function supportEscalationStage(string $operatorId, int $position, array $userId
 
     foreach (array_values(array_unique($userIds)) as $userId) {
         DB::table('support_escalation_stage_members')->insert(['stage_id' => $stage->getKey(), 'user_id' => $userId]);
+    }
+
+    foreach (array_values(array_unique($groupIds)) as $groupId) {
+        DB::table('support_escalation_stage_groups')->insert(['stage_id' => $stage->getKey(), 'group_id' => $groupId]);
+    }
+
+    foreach (array_values(array_unique($roleKeys)) as $roleKey) {
+        DB::table('support_escalation_stage_roles')->insert(['stage_id' => $stage->getKey(), 'role_key' => $roleKey]);
     }
 
     return $stage;
@@ -265,6 +275,36 @@ function supportEscalationRow(SupportRequest $request, int $position, array $not
 function supportEscalationDesk(string $brandId, string $roleName): User
 {
     return supportHolder($brandId, ['support.view-requests', 'support.triage-requests'], $roleName);
+}
+
+/**
+ * A new holder of a brand's role of that name (the role is reused or created
+ * on the brand, with a default key when given), granted these permissions.
+ *
+ * @param  list<string>  $permissions
+ */
+function supportRoleMember(string $brandId, string $roleName, array $permissions = ['support.view-requests', 'support.triage-requests'], ?string $defaultKey = null): User
+{
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->firstOrCreate(
+        ['name' => $roleName, 'guard_name' => 'web', 'brand_id' => $brandId],
+        ['default_key' => $defaultKey],
+    );
+    $role->givePermissionTo($permissions);
+
+    $user = supportRecipient($brandId);
+
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $user->getMorphClass(),
+        'model_id' => $user->id,
+        'brand_id' => $brandId,
+    ]);
+
+    return $user;
 }
 
 /**

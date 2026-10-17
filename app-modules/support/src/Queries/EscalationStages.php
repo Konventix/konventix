@@ -6,13 +6,20 @@ namespace Konventix\Support\Queries;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Permissions\RoleHolders;
+use Konventix\Support\Escalation\ConfiguredEscalationStage;
 use Konventix\Support\Escalation\EscalationStage;
+use Konventix\Support\Escalation\EscalationTargets;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
 use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
 
 /**
  * Which stage is "stage N" for a request, right now (D-ESC-01, D-ESC-08).
+ *
+ * A stage names three kinds of target: accounts, escalation groups and
+ * roles. `configured()` returns them as stored; `stageFor()` resolves them
+ * into the people for one request (#495).
  *
  * Read fresh at every call and never snapshotted per request (design §4):
  * fixing a stage list helps requests already in flight. A position beyond
@@ -25,39 +32,66 @@ final class EscalationStages
 {
     use ResolvesConsoleFallbacks;
 
-    public function __construct(private readonly TriageHolders $triageHolders) {}
+    public function __construct(
+        private readonly TriageHolders $triageHolders,
+        private readonly EscalationGroups $groups,
+        private readonly RoleHolders $roleHolders,
+    ) {}
 
     /**
-     * @return list<EscalationStage>
+     * @return list<ConfiguredEscalationStage>
      */
     public function configured(string $operatorId): array
     {
-        $stages = SupportEscalationStage::query()
-            ->where('operator_id', $operatorId)
-            ->orderBy('position')
-            ->get();
+        $stages = SupportEscalationStage::query()->where('operator_id', $operatorId)->orderBy('position')->get();
 
         if ($stages->isEmpty()) {
             return [];
         }
 
-        $members = DB::table('support_escalation_stage_members')
-            ->whereIn('stage_id', $stages->modelKeys())
-            ->orderBy('user_id')
-            ->get()
-            ->groupBy('stage_id');
+        $ids = $stages->modelKeys();
+        $users = $this->byStage('support_escalation_stage_members', 'user_id', $ids);
+        $groups = $this->byStage('support_escalation_stage_groups', 'group_id', $ids);
+        $roles = $this->byStage('support_escalation_stage_roles', 'role_key', $ids);
 
-        return array_values($stages
-            ->map(fn (SupportEscalationStage $stage): EscalationStage => new EscalationStage(
-                position: $stage->position,
-                delayMinutes: $stage->delay_minutes,
-                pauseAtNight: $stage->pause_at_night,
-                userIds: array_values(($members->get($stage->getKey()) ?? collect())
-                    ->pluck('user_id')
-                    ->map(fn (mixed $id): string => (string) $id)
-                    ->all()),
-            ))
-            ->all());
+        return array_values($stages->map(fn (SupportEscalationStage $stage): ConfiguredEscalationStage => new ConfiguredEscalationStage(
+            position: $stage->position,
+            delayMinutes: $stage->delay_minutes,
+            pauseAtNight: $stage->pause_at_night,
+            targets: new EscalationTargets(
+                userIds: $users[$stage->getKey()] ?? [],
+                groupIds: $groups[$stage->getKey()] ?? [],
+                roleKeys: $roles[$stage->getKey()] ?? [],
+            ),
+        ))->all());
+    }
+
+    /**
+     * The people a stage means for this request, right now: the named people,
+     * the members of its groups, and the holders of its roles on the filing
+     * brand (every operator brand for a console filing). Read at stage time, so
+     * a role change or a group edit applies without touching the stages.
+     */
+    public function resolve(ConfiguredEscalationStage $stage, SupportRequest $request, string $operatorId): EscalationStage
+    {
+        $brandIds = $request->filed_on_brand_id !== null ? [$request->filed_on_brand_id] : $this->brandIdsOf($operatorId);
+        $ids = [...$stage->targets->userIds, ...$this->groups->memberIdsOf($stage->targets->groupIds)];
+
+        foreach ($stage->targets->roleKeys as $key) {
+            foreach ($brandIds as $brandId) {
+                $ids = [...$ids, ...$this->roleHolders->userIdsWithRoleKey($brandId, $key)];
+            }
+        }
+
+        return new EscalationStage($stage->position, $stage->delayMinutes, $stage->pauseAtNight, array_values(array_unique($ids)));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function brandIdsOf(string $operatorId): array
+    {
+        return array_values(Brand::query()->where('operator_id', $operatorId)->orderBy('created_at')->orderBy('id')->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
     }
 
     public function operatorIdFor(SupportRequest $request): ?string
@@ -84,7 +118,7 @@ final class EscalationStages
         if ($configured !== []) {
             foreach ($configured as $stage) {
                 if ($stage->position === $position) {
-                    return $stage;
+                    return $this->resolve($stage, $request, $operatorId);
                 }
             }
 
@@ -102,5 +136,20 @@ final class EscalationStages
             ),
             default => null,
         };
+    }
+
+    /**
+     * @param  array<int, int|string>  $stageIds
+     * @return array<string, list<string>>
+     */
+    private function byStage(string $table, string $column, array $stageIds): array
+    {
+        $byStage = [];
+
+        foreach (DB::table($table)->whereIn('stage_id', $stageIds)->orderBy($column)->get(['stage_id', $column]) as $row) {
+            $byStage[(string) $row->stage_id][] = (string) $row->{$column};
+        }
+
+        return $byStage;
     }
 }

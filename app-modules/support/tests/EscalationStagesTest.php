@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Support\Enums\Permission;
+use Konventix\Support\Escalation\ConfiguredEscalationStage;
 use Konventix\Support\Escalation\EscalationStage;
+use Konventix\Support\Escalation\EscalationTargets;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Queries\EscalationStages;
 use Konventix\Support\Queries\RequestViewers;
@@ -30,8 +33,8 @@ it('returns the configured stages in order with their members', function (): voi
     $configured = $this->stages->configured($this->operator->getKey());
 
     expect($configured)->toHaveCount(2)
-        ->and($configured[0])->toEqual(new EscalationStage(1, 0, false, [$a]))
-        ->and($configured[1])->toEqual(new EscalationStage(2, 45, false, [$b]));
+        ->and($configured[0])->toEqual(new ConfiguredEscalationStage(1, 0, false, new EscalationTargets([$a])))
+        ->and($configured[1])->toEqual(new ConfiguredEscalationStage(2, 45, false, new EscalationTargets([$b])));
 });
 
 it('answers a configured stage for a request, whichever brand of the operator it was filed on', function (): void {
@@ -53,6 +56,64 @@ it('answers null beyond the configured list (a list that shrank)', function (): 
 
     expect($this->stages->stageFor($request, 2))->toBeNull()
         ->and($this->stages->stageFor($request, 0))->toBeNull();
+});
+
+it('resolves people, group members and role holders into one deduplicated list', function (): void {
+    $named = supportEscalationDesk($this->brand->id, 'Desk A');
+    $grouped = supportEscalationDesk($this->brand->id, 'Desk B');
+    $holder = supportRoleMember($this->brand->id, 'Technik');
+    $group = supportEscalationGroup($this->operator->getKey(), 'Night shift', [$grouped->id, $named->id]);
+    supportEscalationStage($this->operator->getKey(), 1, [$named->id], groupIds: [$group->id], roleKeys: ['name:Technik']);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    expect($this->stages->stageFor($request, 1)?->userIds)
+        ->toEqualCanonicalizing([$named->id, $grouped->id, $holder->id]);
+});
+
+it('reaches the role holders of the filing brand only', function (): void {
+    $other = Brand::factory()->for($this->operator)->create();
+    $onA = supportRoleMember($this->brand->id, 'Technik');
+    $onB = supportRoleMember($other->id, 'Technik');
+    supportEscalationStage($this->operator->getKey(), 1, [], roleKeys: ['name:Technik']);
+
+    $requestA = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $requestB = SupportRequest::factory()->filedOnBrand($other->id)->create();
+
+    expect($this->stages->stageFor($requestA, 1)?->userIds)->toBe([$onA->id])
+        ->and($this->stages->stageFor($requestB, 1)?->userIds)->toBe([$onB->id]);
+});
+
+it('reaches the role holders of every operator brand for a console filing', function (): void {
+    $other = Brand::factory()->for($this->operator)->create();
+    $foreign = Brand::factory()->create(); // another operator
+    $onA = supportRoleMember($this->brand->id, 'Technik');
+    $onB = supportRoleMember($other->id, 'Technik');
+    $stranger = supportRoleMember($foreign->id, 'Technik');
+    supportEscalationStage($this->operator->getKey(), 1, [], roleKeys: ['name:Technik']);
+
+    $userIds = $this->stages->stageFor(SupportRequest::factory()->create(), 1)?->userIds;
+
+    expect($userIds)->toEqualCanonicalizing([$onA->id, $onB->id])
+        ->and($userIds)->not->toContain($stranger->id);
+});
+
+it('follows a role change without touching the stages', function (): void {
+    supportRoleMember($this->brand->id, 'Support Desk', defaultKey: 'support.desk');
+    supportEscalationStage($this->operator->getKey(), 1, [], roleKeys: ['default:support.desk']);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    $added = supportRoleMember($this->brand->id, 'Support Desk', defaultKey: 'support.desk');
+    expect($this->stages->stageFor($request, 1)?->userIds)->toContain($added->id);
+
+    DB::table('model_has_roles')->where('model_id', $added->id)->delete();
+    expect($this->stages->stageFor($request, 1)?->userIds)->not->toContain($added->id);
+});
+
+it('resolves a stale role key to nobody', function (): void {
+    supportEscalationStage($this->operator->getKey(), 1, [], roleKeys: ['name:Gone']);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+
+    expect($this->stages->stageFor($request, 1)?->userIds)->toBe([]);
 });
 
 describe('fallback without stages (D-ESC-08)', function (): void {

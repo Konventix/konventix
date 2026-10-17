@@ -44,6 +44,11 @@ use Throwable;
  * with no recipient left is recorded, warned about and still counts: the
  * chain goes on, because a stale member must not silence it.
  *
+ * The stage's people are resolved at stage time (`EscalationStages::stageFor`):
+ * named accounts, group members and role holders on the filing brand, so the
+ * dedupe against earlier stages and the viewer guard below work on the same
+ * list whatever kind of target reached a person.
+ *
  * The notice payload is built inside the transaction, so a failure before
  * the commit rolls the stage back; the tick retries a stage 2+ by itself,
  * and a stage 1 is retried because `EscalateOnRequestOpened` arms the clock

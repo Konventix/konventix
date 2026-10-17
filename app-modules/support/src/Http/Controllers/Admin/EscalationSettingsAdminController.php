@@ -14,14 +14,17 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Permissions\RoleHolders;
 use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Actions\SaveEscalationStages;
 use Konventix\Support\Data\EscalationGroupData;
 use Konventix\Support\Data\EscalationMemberData;
+use Konventix\Support\Data\EscalationRoleData;
 use Konventix\Support\Data\EscalationStageData;
 use Konventix\Support\Data\EscalationStageInputData;
 use Konventix\Support\Data\EscalationStagesInputData;
 use Konventix\Support\Enums\Permission;
+use Konventix\Support\Escalation\ConfiguredEscalationStage;
 use Konventix\Support\Escalation\EscalationStage;
 use Konventix\Support\Queries\EscalationGroups;
 use Konventix\Support\Queries\EscalationStages;
@@ -39,7 +42,7 @@ final class EscalationSettingsAdminController
 
     private const int SEARCH_LIMIT = 10;
 
-    public function index(OperatorContext $operators, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, EscalationGroups $groupsQuery, RequestViewers $viewers): Response
+    public function index(OperatorContext $operators, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, EscalationGroups $groupsQuery, RequestViewers $viewers, RoleHolders $roleHolders): Response
     {
         Gate::authorize(Permission::ManageEscalation->value);
 
@@ -47,14 +50,14 @@ final class EscalationSettingsAdminController
         $groups = $groupsQuery->forOperator($this->operatorId($operators));
         $names = $directory->namesFor(array_values(array_unique(array_merge(
             [],
-            ...array_map(fn (EscalationStage $stage): array => $stage->userIds, $configured),
+            ...array_map(fn (ConfiguredEscalationStage $stage): array => $stage->targets->userIds, $configured),
             ...array_column($groups, 'userIds'),
         ))));
 
         $places = $this->places($scope, $viewers);
 
         return Inertia::render('admin/support-escalation/Index', [
-            'stages' => array_map(fn (EscalationStage $stage): EscalationStageData => new EscalationStageData(
+            'stages' => array_map(fn (ConfiguredEscalationStage $stage): EscalationStageData => new EscalationStageData(
                 position: $stage->position,
                 delayMinutes: $stage->delayMinutes,
                 pauseAtNight: $stage->pauseAtNight,
@@ -63,8 +66,11 @@ final class EscalationSettingsAdminController
                     name: $names[$id]['name'] ?? null,
                     email: $names[$id]['email'] ?? null,
                     lacksAccess: $this->lacksAccess($id, $places),
-                ), $stage->userIds),
+                ), $stage->targets->userIds),
+                groupIds: $stage->targets->groupIds,
+                roleKeys: $stage->targets->roleKeys,
             ), $configured),
+            'roles' => $this->roles($scope, $viewers, $roleHolders),
             'groups' => array_map(fn (array $group): EscalationGroupData => new EscalationGroupData(
                 id: $group['id'],
                 name: $group['name'],
@@ -97,6 +103,8 @@ final class EscalationSettingsAdminController
             'delayMinutes' => $stage->delayMinutes,
             'pauseAtNight' => $stage->pauseAtNight,
             'userIds' => $stage->userIds,
+            'groupIds' => $stage->groupIds ?? [],
+            'roleKeys' => $stage->roleKeys ?? [],
         ], $data->stages));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Escalation saved.')]);
@@ -124,6 +132,51 @@ final class EscalationSettingsAdminController
             fn (array $hit): array => [...$hit, 'lacksAccess' => $this->lacksAccess($hit['id'], $places)],
             $directory->search(mb_substr($term, 0, 100), null, self::SEARCH_LIMIT),
         )]);
+    }
+
+    /**
+     * The roles a stage can name, each with its access warning (D-ESC-09):
+     * where the operator's brands lack it, where it does not grant viewing
+     * requests, and the console when a current holder cannot open console
+     * filings. Brand ids go in sorted, so labels do not flip between loads.
+     *
+     * @return list<EscalationRoleData>
+     */
+    private function roles(ConsoleScope $scope, RequestViewers $viewers, RoleHolders $roleHolders): array
+    {
+        $brandNames = [];
+
+        foreach ($scope->brands() as $brand) {
+            $brandNames[(string) $brand->getKey()] = $brand->name;
+        }
+
+        ksort($brandNames);
+        $consoleViewers = $viewers->forBrand(null);
+
+        return array_map(function (array $role) use ($roleHolders, $brandNames, $consoleViewers): EscalationRoleData {
+            $granting = $roleHolders->brandIdsWhereRoleGrants($role['key'], $role['brandIds'], Permission::ViewRequests->value);
+            $holders = [];
+
+            foreach ($role['brandIds'] as $brandId) {
+                $holders = [...$holders, ...$roleHolders->userIdsWithRoleKey($brandId, $role['key'])];
+            }
+
+            $holders = array_values(array_unique($holders));
+            $lacks = array_values(array_map(fn (string $id): string => $brandNames[$id], array_diff($role['brandIds'], $granting)));
+
+            if (array_diff($holders, $consoleViewers) !== []) {
+                array_unshift($lacks, __('Console'));
+            }
+
+            return new EscalationRoleData(
+                key: $role['key'],
+                label: $role['label'],
+                presentOn: array_map(fn (string $id): string => $brandNames[$id], $role['brandIds']),
+                missingOn: array_values(array_diff_key($brandNames, array_flip($role['brandIds']))),
+                lacksAccess: $lacks,
+                holderCount: count($holders),
+            );
+        }, $roleHolders->rolesForBrands(array_keys($brandNames)));
     }
 
     /**

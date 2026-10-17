@@ -8,9 +8,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Permissions\RoleHolders;
 use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Actions\Concerns\SerialisesEscalationEdits;
 use Konventix\Support\Escalation\EscalationStage;
+use Konventix\Support\Queries\EscalationGroups;
+use Konventix\Support\Queries\EscalationStages;
 
 /**
  * Replaces an operator's stage list as a whole, in one transaction (design
@@ -18,8 +21,12 @@ use Konventix\Support\Escalation\EscalationStage;
  * position is the order of the list, so a reorder is a save.
  *
  * Stage 1's delay may be 0 (immediate) up to a week; later delays 5-10 080
- * minutes. Every member must be an account the directory knows - the id
- * arrives from a browser. A refusal leaves the previous list untouched.
+ * minutes. A stage names people, escalation groups and roles (#495): every
+ * account must be one the directory knows, every group one of the operator's
+ * and every role key one of its brands' roles - the ids arrive from a
+ * browser. All of that is checked inside the transaction, under the lock
+ * `DeleteEscalationGroup` shares, so a group deleted a moment ago is a
+ * validation error and never a foreign-key failure. A refusal leaves the previous list untouched.
  * Requests already in flight read the new list at their next tick (design
  * §4); nothing is migrated.
  */
@@ -32,10 +39,13 @@ final class SaveEscalationStages
     public function __construct(
         private readonly UserDirectory $directory,
         private readonly AuditRecorder $audit,
+        private readonly EscalationStages $escalationStages,
+        private readonly RoleHolders $roleHolders,
+        private readonly EscalationGroups $groups,
     ) {}
 
     /**
-     * @param  list<array{delayMinutes: int, pauseAtNight: bool, userIds: list<string>}>  $stages
+     * @param  list<array{delayMinutes: int, pauseAtNight: bool, userIds: list<string>, groupIds: list<string>, roleKeys: list<string>}>  $stages
      */
     public function handle(string $operatorId, array $stages): void
     {
@@ -43,32 +53,16 @@ final class SaveEscalationStages
             throw ValidationException::withMessages(['stages' => __('At most :max stages.', ['max' => self::MAX_STAGES])]);
         }
 
-        $known = $this->directory->namesFor(array_values(array_unique(array_merge([], ...array_column($stages, 'userIds')))));
-        $errors = [];
-
-        foreach ($stages as $index => $stage) {
-            [$min, $max] = [$index === 0 ? EscalationStage::FIRST_MIN_DELAY : EscalationStage::MIN_DELAY, EscalationStage::MAX_DELAY];
-
-            if ($stage['delayMinutes'] < $min || $stage['delayMinutes'] > $max) {
-                $errors["stages.{$index}.delayMinutes"] = __('Choose between :min and :max minutes.', [
-                    'min' => $min,
-                    'max' => $max,
-                ]);
-            }
-
-            if ($stage['userIds'] === []) {
-                $errors["stages.{$index}.userIds"] = __('A stage needs at least one person.');
-            } elseif (array_diff($stage['userIds'], array_keys($known)) !== []) {
-                $errors["stages.{$index}.userIds"] = __('Pick existing accounts.');
-            }
-        }
-
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
-        }
-
         DB::transaction(function () use ($operatorId, $stages): void {
             $this->serialiseEscalation($operatorId);
+
+            // Validated under the lock, before the first write: a group deleted
+            // a moment ago is a validation error here, not a foreign-key 500.
+            $errors = $this->errorsFor($operatorId, $stages);
+
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
 
             DB::table('support_escalation_stages')->where('operator_id', $operatorId)->delete();
 
@@ -87,10 +81,9 @@ final class SaveEscalationStages
                     'updated_at' => $now,
                 ]);
 
-                DB::table('support_escalation_stage_members')->insert(array_map(
-                    fn (string $userId): array => ['stage_id' => $id, 'user_id' => $userId],
-                    array_values(array_unique($stage['userIds'])),
-                ));
+                $this->link('support_escalation_stage_members', 'user_id', $id, $stage['userIds']);
+                $this->link('support_escalation_stage_groups', 'group_id', $id, $stage['groupIds']);
+                $this->link('support_escalation_stage_roles', 'role_key', $id, $stage['roleKeys']);
             }
 
             // Inside the transaction: a save that is not audited is rolled back.
@@ -100,11 +93,72 @@ final class SaveEscalationStages
                 context: [
                     'stages' => count($stages),
                     'layout' => implode(' | ', array_map(
-                        fn (array $stage): string => $stage['delayMinutes'].'m x'.count($stage['userIds']),
+                        fn (array $stage): string => sprintf(
+                            '%dm %dp %dg %dr',
+                            $stage['delayMinutes'],
+                            count($stage['userIds']),
+                            count($stage['groupIds']),
+                            count($stage['roleKeys']),
+                        ),
                         $stages,
                     )),
                 ],
             );
         });
+    }
+
+    /**
+     * @param  list<array{delayMinutes: int, pauseAtNight: bool, userIds: list<string>, groupIds: list<string>, roleKeys: list<string>}>  $stages
+     * @return array<string, string>
+     */
+    private function errorsFor(string $operatorId, array $stages): array
+    {
+        $known = $this->directory->namesFor(array_values(array_unique(array_merge([], ...array_column($stages, 'userIds')))));
+        $groupIds = array_column($this->groups->forOperator($operatorId), 'id');
+        $roleKeys = array_column($this->roleHolders->rolesForBrands($this->escalationStages->brandIdsOf($operatorId)), 'key');
+        $errors = [];
+
+        foreach ($stages as $index => $stage) {
+            [$min, $max] = [$index === 0 ? EscalationStage::FIRST_MIN_DELAY : EscalationStage::MIN_DELAY, EscalationStage::MAX_DELAY];
+
+            if ($stage['delayMinutes'] < $min || $stage['delayMinutes'] > $max) {
+                $errors["stages.{$index}.delayMinutes"] = __('Choose between :min and :max minutes.', [
+                    'min' => $min,
+                    'max' => $max,
+                ]);
+            }
+
+            if ($stage['userIds'] === [] && $stage['groupIds'] === [] && $stage['roleKeys'] === []) {
+                $errors["stages.{$index}.targets"] = __('A stage needs at least one person, group or role.');
+            }
+
+            if (array_diff($stage['userIds'], array_keys($known)) !== []) {
+                $errors["stages.{$index}.userIds"] = __('Pick existing accounts.');
+            }
+
+            if (array_diff($stage['groupIds'], $groupIds) !== []) {
+                $errors["stages.{$index}.groupIds"] = __('Pick existing groups.');
+            }
+
+            if (array_diff($stage['roleKeys'], $roleKeys) !== []) {
+                $errors["stages.{$index}.roleKeys"] = __('Pick existing roles.');
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param  list<string>  $values
+     */
+    private function link(string $table, string $column, string $stageId, array $values): void
+    {
+        $values = array_values(array_unique($values));
+
+        if ($values === []) {
+            return;
+        }
+
+        DB::table($table)->insert(array_map(fn (string $value): array => ['stage_id' => $stageId, $column => $value], $values));
     }
 }

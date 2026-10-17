@@ -23,7 +23,7 @@ final readonly class EscalationStage
     public const int MAX_DELAY = 10080;
 
     /**
-     * @param  list<string>  $userIds
+     * @param  list<string>  $userIds  the people this stage means for one request, already resolved from people, groups and roles
      */
     public function __construct(
         public int $position,

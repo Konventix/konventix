@@ -15,11 +15,15 @@ final class EscalationStageData extends Data
 {
     /**
      * @param  list<EscalationMemberData>  $members
+     * @param  list<string>  $groupIds
+     * @param  list<string>  $roleKeys
      */
     public function __construct(
         public readonly int $position,
         public readonly int $delayMinutes,
         public readonly bool $pauseAtNight,
         public readonly array $members,
+        public readonly array $groupIds,
+        public readonly array $roleKeys,
     ) {}
 }

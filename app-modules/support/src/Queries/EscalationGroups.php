@@ -49,6 +49,10 @@ final class EscalationGroups
     }
 
     /**
+     * Filters on the group ids alone: stages only ever link the operator's
+     * own groups (validated on save), so an id is never re-checked against
+     * an operator here.
+     *
      * @param  list<string>  $groupIds
      * @return list<string>
      */
