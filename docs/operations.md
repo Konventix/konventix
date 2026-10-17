@@ -2175,12 +2175,14 @@ use `export KUBECONFIG=~/.kube/config` and `NS=<instance namespace>`.
    SIGTERM plus the 90 s grace is enough.
 
     ```bash
-    kubectl -n $NS exec deploy/konventix-horizon -- php artisan horizon:pause
-    kubectl -n $NS exec deploy/konventix-horizon -- php artisan horizon:status
+    kubectl -n $NS exec deploy/konventix-horizon -c horizon -- php artisan horizon:pause
+    kubectl -n $NS exec deploy/konventix-horizon -c horizon -- php artisan horizon:status
     kubectl -n $NS scale deploy/konventix-scheduler --replicas=0
     ```
 
-    Wait until the Horizon UI shows no running jobs.
+    Wait until the Horizon UI shows no running jobs. With the scheduler at
+    0 replicas `KonventixScheduleStale` fires after 5 minutes; expect it, or
+    silence it for the window.
 
 4. **Pin back.** Open a fleet-workloads MR changing `version:` in
    `apps/<instance>-app/helmop.yaml` to the previous chart version, merge it
@@ -2191,14 +2193,23 @@ use `export KUBECONFIG=~/.kube/config` and `NS=<instance namespace>`.
     helm -n $NS history konventix
     ```
 
+    Never pin `image.tag` or a digest apart from the chart version. Chart
+    0.26.0 with a 0.25.3 image runs `konventix:schedule-work`, which does
+    not exist there, and the scheduler crash-loops. The opposite pair
+    (chart 0.25.3, image 0.26.0) is harmless: the framework's
+    `schedule:work` exists in the newer image.
+
 5. **Migrations.** None are rolled back; the migrate hook runs again with
    the older image and finds nothing to do.
-6. **Back up.** Resume the queues, restore the scheduler if scaled, leave
-   maintenance, then check `APP_VERSION`, `/up`, a shop page, the console
-   and the Errors dashboard.
+6. **Back up.** The pin-back's `helm upgrade` resets the scheduler to one
+   replica itself, and Horizon's pause is per master supervisor, so the pods
+   the rollback replaced come up unpaused; the two commands below are then
+   no-ops and only matter when nothing was replaced. Leave maintenance,
+   then check `APP_VERSION`, `/up`, a shop page, the console and the Errors
+   dashboard.
 
     ```bash
-    kubectl -n $NS exec deploy/konventix-horizon -- php artisan horizon:continue
+    kubectl -n $NS exec deploy/konventix-horizon -c horizon -- php artisan horizon:continue
     kubectl -n $NS scale deploy/konventix-scheduler --replicas=1
     kubectl -n $NS exec deploy/konventix-web -c web -- php artisan up
     ```
