@@ -36,6 +36,8 @@ import { requestStateLabel, requestTypeLabel } from '../../../lib/labels';
 type RequestRow = {
     id: string;
     subjectId: string;
+    subjectName: string | null;
+    subjectEmail: string | null;
     brandName: string;
     type: Konventix.Compliance.Enums.DataSubjectRequestType;
     state: Konventix.Compliance.Enums.DataSubjectRequestState;
@@ -134,7 +136,10 @@ const columns = computed<ColumnDef<RequestRow>[]>(() => [
         href: (request) => showRequest(request.id),
         text: (request) => requestTypeLabel(request.type),
         sortable: true,
-        sub: (request) => request.subjectId,
+        sub: (request) =>
+            request.subjectName
+                ? `${request.subjectName} · ${request.subjectEmail}`
+                : (request.subjectEmail ?? request.subjectId),
     }),
     col.badge<RequestRow>('state', {
         label: trans('State'),

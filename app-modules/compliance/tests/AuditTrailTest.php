@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Actions\PublishPolicyVersion;
@@ -12,6 +13,7 @@ use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -205,4 +207,99 @@ it('defaults the audit log to the console selection and lets it deviate (#379)',
     $this->get($url.'?brand='.$other->getKey())->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('entries.data', fn ($rows) => $actions($rows) === ['sel.other']));
+});
+
+/**
+ * Two people and the brand that holds them, for the name-resolution tests
+ * (#486): Ada (username `countess`) and Bob, both members of `$brand`.
+ *
+ * @return array{0: User, 1: User}
+ */
+function auditPeopleOf(Brand $brand): array
+{
+    $ada = User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@example.test', 'username' => 'countess']);
+    $bob = User::factory()->create(['name' => 'Bob Builder', 'email' => 'bob@example.test', 'username' => 'bobthebuilder']);
+
+    foreach ([$ada, $bob] as $user) {
+        BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $user->getKey()]);
+    }
+
+    return [$ada, $bob];
+}
+
+it('shows actors and subjects by name', function (): void {
+    [$operator, $admin] = complianceAuditOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    [$ada, $bob] = auditPeopleOf($brand);
+
+    AuditLogEntry::factory()->create([
+        'action' => 'names.shown',
+        'brand_id' => $brand->getKey(),
+        'actor_user_id' => $ada->getKey(),
+        'subject_id' => $bob->getKey(),
+    ]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.audit.test/admin/audit')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('entries.data.0.actorName', 'Ada Lovelace')
+            ->where('entries.data.0.actorUsername', 'countess')
+            ->where('entries.data.0.subjectName', 'Bob Builder')
+            ->where('entries.data.0.onBehalfOfName', null));
+});
+
+it('finds entries by a person\'s name, username or e-mail', function (): void {
+    [$operator, $admin] = complianceAuditOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    [$ada, $bob] = auditPeopleOf($brand);
+
+    AuditLogEntry::factory()->create(['action' => 'as.actor', 'brand_id' => $brand->getKey(), 'actor_user_id' => $ada->getKey(), 'subject_id' => null]);
+    AuditLogEntry::factory()->create(['action' => 'as.subject', 'brand_id' => $brand->getKey(), 'actor_user_id' => null, 'subject_id' => $bob->getKey()]);
+    AuditLogEntry::factory()->create(['action' => 'as.behalf', 'brand_id' => $brand->getKey(), 'actor_user_id' => null, 'on_behalf_of_user_id' => $ada->getKey(), 'subject_id' => null]);
+
+    $actions = fn (string $term): array => collect($this->actingAs($admin)
+        ->get('http://admin.audit.test/admin/audit?search='.urlencode($term))
+        ->assertOk()
+        ->viewData('page')['props']['entries']['data'])->pluck('action')->sort()->values()->all();
+
+    expect($actions('countess'))->toBe(['as.actor', 'as.behalf'])
+        ->and($actions('bob@'))->toBe(['as.subject'])
+        ->and($actions('Ada'))->toBe(['as.actor', 'as.behalf'])
+        // Nobody matches: an empty page, not an unfiltered one.
+        ->and($actions('nobody-by-that-name'))->toBe([]);
+});
+
+it('brand user does not resolve a foreign brand\'s person', function (): void {
+    [$operator] = complianceAuditOperator();
+    $mine = $this->withBrand(Brand::factory()->for($operator)->create());
+    $foreign = Brand::factory()->for($operator)->create();
+    [$ada] = auditPeopleOf($foreign);
+
+    $viewer = User::factory()->create();
+    $permission = PermissionModel::query()->firstOrCreate(['name' => 'compliance.view-audit-log', 'guard_name' => 'web']);
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.access-admin', 'guard_name' => 'web']);
+    $role = Role::query()->create(['name' => 'Audit brand team', 'guard_name' => 'web', 'brand_id' => $mine->getKey()]);
+    $role->givePermissionTo([$permission->name, 'platform.access-admin']);
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $viewer->getMorphClass(),
+        'model_id' => $viewer->id,
+        'brand_id' => $mine->getKey(),
+    ]);
+
+    AuditLogEntry::factory()->create(['action' => 'foreign.person', 'brand_id' => $mine->getKey(), 'actor_user_id' => $ada->getKey(), 'subject_id' => null]);
+
+    $this->actingAs($viewer)
+        ->get('http://admin.audit.test/admin/audit')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('entries.data', 1)
+            ->where('entries.data.0.actorName', null)
+            ->where('entries.data.0.actorUsername', null));
+
+    $this->actingAs($viewer)
+        ->get('http://admin.audit.test/admin/audit?search=Ada')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('entries.data', 0));
 });

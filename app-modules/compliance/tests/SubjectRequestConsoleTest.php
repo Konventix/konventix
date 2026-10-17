@@ -14,6 +14,7 @@ use Konventix\Compliance\Enums\ModuleResponseState;
 use Konventix\Compliance\Events\SubjectRequestRefused;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -353,4 +354,36 @@ it('defaults the request queue to the console selection and lets it deviate (#37
     $this->get($url.'?brand='.$other->getKey())->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('requests.data', fn ($rows) => $subjects($rows) === ['other@example.test']));
+});
+
+it('shows and finds a request by the person it concerns (#486)', function (): void {
+    [$operator, $admin] = complianceRequestOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    $ada = User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@example.test', 'username' => 'countess']);
+    BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $ada->getKey()]);
+
+    $byAda = DataSubjectRequest::factory()->create(['subject_id' => $ada->getKey()]);
+    $byMail = DataSubjectRequest::factory()->forEmail('only@example.de')->create();
+
+    $rows = fn (string $query = ''): array => $this->actingAs($admin)
+        ->get('http://admin.dsr.test/admin/subject-requests'.$query)
+        ->assertOk()
+        ->viewData('page')['props']['requests']['data'];
+
+    $all = collect($rows())->keyBy('id');
+
+    expect($all[$byAda->id]['subjectName'])->toBe('Ada Lovelace')
+        ->and($all[$byAda->id]['subjectEmail'])->toBe('ada@example.test')
+        ->and($all[$byMail->id]['subjectName'])->toBeNull()
+        ->and($all[$byMail->id]['subjectEmail'])->toBe('only@example.de')
+        ->and(collect($rows('?search=countess'))->pluck('id')->all())->toBe([$byAda->id])
+        ->and(collect($rows('?search=Lovelace'))->pluck('id')->all())->toBe([$byAda->id])
+        ->and($rows('?search=nobody-by-that-name'))->toBe([]);
+
+    $this->actingAs($admin)
+        ->get("http://admin.dsr.test/admin/subject-requests/{$byAda->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('request.subjectName', 'Ada Lovelace')
+            ->where('request.subjectEmail', 'ada@example.test'));
 });
