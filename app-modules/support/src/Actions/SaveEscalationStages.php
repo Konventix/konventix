@@ -17,10 +17,10 @@ use Konventix\Support\Escalation\EscalationStage;
  * position is the order of the list, so a reorder is a save.
  *
  * Stage 1's delay may be 0 (immediate) up to a week; later delays 5-10 080
- * minutes. Every member must be an account
- * the directory knows - the id arrives from a browser. A refusal leaves the
- * previous list untouched. Requests already in flight read the new list at
- * their next tick (design §4); nothing is migrated.
+ * minutes. Every member must be an account the directory knows - the id
+ * arrives from a browser. A refusal leaves the previous list untouched.
+ * Requests already in flight read the new list at their next tick (design
+ * §4); nothing is migrated.
  */
 final class SaveEscalationStages
 {

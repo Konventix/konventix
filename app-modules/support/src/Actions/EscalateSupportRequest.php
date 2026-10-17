@@ -40,12 +40,14 @@ use Throwable;
  * stage 1 that somebody beat to the request is not sent. A fresh request has
  * no reaction (no seen, no assignee, state received, no staff message), so an
  * immediate stage 1 is unaffected. `OpenSupportRequest` writes the message
- * into the request row and creates no message row, which is why. A stage with no recipient left is recorded, warned about and still counts:
- * the chain goes on, because a stale member must not silence it.
+ * into the request row and creates no message row, which is why. A stage
+ * with no recipient left is recorded, warned about and still counts: the
+ * chain goes on, because a stale member must not silence it.
  *
  * The notice payload is built inside the transaction, so a failure before
- * the commit rolls the stage back; the tick retries a stage 2+ by itself, and a stage 1
- * is retried because `EscalateOnRequestOpened` arms the clock when it fails. After the
+ * the commit rolls the stage back; the tick retries a stage 2+ by itself,
+ * and a stage 1 is retried because `EscalateOnRequestOpened` arms the clock
+ * when it fails. After the
  * commit the audit event goes first, then the sends; each is guarded on its
  * own and a failure is logged and not retried - one hard-bounced address
  * costs nobody else their notice, and no failure here ever fails the report

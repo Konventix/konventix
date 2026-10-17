@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -132,9 +133,9 @@ it('arms a delayed stage one and lets the tick send it after the delay', functio
         ->and($request->next_escalation_at->equalTo(now()->addMinutes(15)))->toBeTrue();
 
     $this->travelTo(now()->addMinutes(14));
-    $this->artisan('support:escalate')->expectsOutputToContain('0 request(s) escalated');
+    $this->artisan('support:escalate')->expectsOutputToContain('0 request(s) escalated')->assertSuccessful();
     $this->travelTo(now()->addMinute());
-    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated');
+    $this->artisan('support:escalate')->expectsOutputToContain('1 request(s) escalated')->assertSuccessful();
 
     expect(supportEscalationRecipients())->toBe([$first->id])
         ->and($request->refresh()->escalation_stage)->toBe(1)
@@ -211,6 +212,26 @@ it('sends a stage one with delay 0 and a night pause at once during the day', fu
 
     expect(supportEscalationRecipients())->toBe([$desk->id])
         ->and($request->refresh()->escalation_stage)->toBe(1);
+});
+
+it('arms the retry of a failed opening at the stage one due time, not one minute ahead', function (): void {
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 15, pause: false);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $failures = 0;
+    // Fails the first stage lookup (inside `opened()`) only; the retry arm's own lookup works.
+    DB::listen(function ($query) use (&$failures): void {
+        if ($failures === 0 && str_contains($query->sql, 'support_escalation_stages')) {
+            $failures++;
+
+            throw new RuntimeException('stages down');
+        }
+    });
+
+    supportEscalationOpen($request);
+
+    expect($failures)->toBe(1)
+        ->and($request->refresh()->next_escalation_at->toIso8601String())->toBe('2026-10-14T10:15:00+00:00');
 });
 
 it('notifies stage two later, once, and schedules nothing after the last stage', function (): void {
