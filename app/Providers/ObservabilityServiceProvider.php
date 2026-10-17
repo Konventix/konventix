@@ -740,12 +740,6 @@ class ObservabilityServiceProvider extends ServiceProvider
     public const SCHEDULED_OUTPUT_TARGET = '/proc/1/fd/2';
 
     /**
-     * Test seam: replaces the target (and the writability check) so a test
-     * can point the routing at a temporary file.
-     */
-    public static ?string $scheduledOutputTargetOverride = null;
-
-    /**
      * `schedule:run` starts every command with `> /dev/null 2>&1` unless the
      * event names an output, so a scheduled command's JSON records never
      * reached the container log (#270). Routed here once, after every
@@ -769,13 +763,11 @@ class ObservabilityServiceProvider extends ServiceProvider
 
     /**
      * The path scheduled output is appended to, or null to leave events alone.
+     * Null unless PID 1 passes the ownership guard (see
+     * {@see self::pidOneSharesOurUserAndHasStderr()}).
      */
     public static function scheduledOutputTarget(): ?string
     {
-        if (self::$scheduledOutputTargetOverride !== null) {
-            return self::$scheduledOutputTargetOverride;
-        }
-
         return self::pidOneSharesOurUserAndHasStderr(
             function_exists('posix_geteuid') ? posix_geteuid() : null,
             @fileowner('/proc/1'),

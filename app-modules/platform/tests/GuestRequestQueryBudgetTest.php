@@ -136,10 +136,12 @@ it('reads each brand-cache version key once per warm request', function (): void
     // a wall-clock memo that sometimes cost a third query); 16 with the
     // footer's block composition read (0.24.2 T18: one read replacing
     // per-request block rendering); 17 with the footer's cached support address
-    // (0.26.0 #97: one read, no query on a warm request). Lower is fine,
-    // higher fails.
+    // (0.26.0 #97: one read, no query on a warm request); 18 with the cookie
+    // dialog's privacy link (`PrivacyPolicyLink::forBrand`, shared
+    // `cookies.privacyUrl`, #11): one brand-cache read per warm brand-host
+    // request, no DB query. Lower is fine, higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(17);
+        ->and($cacheReads)->toBeLessThanOrEqual(18);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {
