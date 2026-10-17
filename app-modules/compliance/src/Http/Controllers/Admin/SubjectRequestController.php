@@ -111,8 +111,8 @@ class SubjectRequestController
                 // An email-only subject has no ULID (ADR-0050 §3) — the
                 // address is the only identity there is to show.
                 'subjectId' => $subjectRequest->subject_id ?? $subjectRequest->subject_email,
-                'subjectName' => $people[$subjectRequest->subject_id]['name'] ?? null,
-                'subjectEmail' => $subjectRequest->subject_email ?? ($people[$subjectRequest->subject_id]['email'] ?? null),
+                'subjectName' => $people[$subjectRequest->subject_id ?? '']['name'] ?? null,
+                'subjectEmail' => $subjectRequest->subject_email ?? ($people[$subjectRequest->subject_id ?? '']['email'] ?? null),
                 'brandName' => $brandNames[$subjectRequest->filed_on_brand_id] ?? '—',
                 'type' => $subjectRequest->type->value,
                 'state' => $subjectRequest->state->value,
