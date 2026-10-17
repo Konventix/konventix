@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
@@ -132,6 +134,100 @@ it('searches the log by recipient email', function (): void {
             ->component('admin/messages/Index')
             ->has('messages.data', 1)
             ->where('messages.data.0.recipientEmail', 'findme@example.test'));
+});
+
+/**
+ * Ada (username `countess`) as a member of `$brand`, for the person
+ * resolution tests (#486).
+ */
+function messageLogAda(Brand $brand): User
+{
+    $ada = User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@example.test', 'username' => 'countess']);
+    BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $ada->getKey()]);
+
+    return $ada;
+}
+
+it('searches the log by a recipient\'s name and username as well as the e-mail', function (): void {
+    [$operator, $admin] = messageLogOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ml-people']);
+    $ada = messageLogAda($brand);
+
+    messageLogOf($brand, ['recipient_id' => $ada->getKey(), 'recipient_email' => 'unrelated@example.test']);
+    messageLogOf($brand, ['recipient_email' => 'findme@example.test', 'recipient_id' => null]);
+
+    $emails = fn (string $term): array => collect($this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages?brand='.$brand->getKey().'&search='.urlencode($term))
+        ->assertOk()
+        ->viewData('page')['props']['messages']['data'])->pluck('recipientEmail')->all();
+
+    expect($emails('Lovelace'))->toBe(['unrelated@example.test'])
+        ->and($emails('countess'))->toBe(['unrelated@example.test'])
+        ->and($emails('findme'))->toBe(['findme@example.test'])
+        ->and($emails('nobody-by-that-name'))->toBe([]);
+});
+
+it('does not resolve a person outside the viewer\'s brands when searching', function (): void {
+    [$operator] = messageLogOperator();
+    $mine = Brand::factory()->for($operator)->create(['slug' => 'ml-mine']);
+    $foreign = Brand::factory()->for($operator)->create(['slug' => 'ml-foreign']);
+    $ada = messageLogAda($foreign);
+
+    $viewer = User::factory()->create();
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.access-admin', 'guard_name' => 'web']);
+    PermissionModel::query()->firstOrCreate(['name' => 'messaging.view-message-log', 'guard_name' => 'web']);
+    $role = Role::query()->create(['name' => 'Brand support', 'guard_name' => 'web', 'brand_id' => $mine->getKey()]);
+    $role->givePermissionTo(['platform.access-admin', 'messaging.view-message-log']);
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $viewer->getMorphClass(),
+        'model_id' => $viewer->id,
+        'brand_id' => $mine->getKey(),
+    ]);
+
+    messageLogOf($mine, ['recipient_id' => $ada->getKey(), 'recipient_email' => 'unrelated@example.test']);
+
+    $this->actingAs($viewer)
+        ->get('http://admin.messages.test/admin/messages?search=countess')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->has('messages.data', 0));
+
+    $this->actingAs($viewer)
+        ->get('http://admin.messages.test/admin/messages/'.MessageRecord::withoutBrandScope()->firstOrFail()->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('message.recipientName', null)
+            ->where('message.recipientUsername', null)
+            ->where('message.recipientUrl', null));
+});
+
+it('shows the recipient by name, username and a link to the person', function (): void {
+    [$operator, $admin] = messageLogOperator(['platform.access-admin', 'messaging.view-message-log', 'identity.view-users']);
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ml-show']);
+    $ada = messageLogAda($brand);
+    $record = messageLogOf($brand, ['recipient_id' => $ada->getKey()]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages/'.$record->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('message.recipientName', 'Ada Lovelace')
+            ->where('message.recipientUsername', 'countess')
+            ->where('message.recipientUrl', fn (string $url): bool => str_ends_with($url, '/admin/users/'.$ada->getKey().'/edit')));
+});
+
+it('gives no person link to a viewer who may not open users', function (): void {
+    [$operator, $admin] = messageLogOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ml-nolink']);
+    $ada = messageLogAda($brand);
+    $record = messageLogOf($brand, ['recipient_id' => $ada->getKey()]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages/'.$record->getKey())
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('message.recipientName', 'Ada Lovelace')
+            ->where('message.recipientUrl', null));
 });
 
 it('redacts the rendered body without view-message-content, and reveals it with', function (): void {

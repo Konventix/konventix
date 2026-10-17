@@ -2877,6 +2877,9 @@ declare namespace Konventix {
                 readonly resends: Konventix.Messaging.Data.MessageResendRowData[];
                 readonly correlationKey: string | null;
                 readonly statusReason: string | null;
+                readonly recipientName: string | null;
+                readonly recipientUsername: string | null;
+                readonly recipientUrl: string | null;
             };
             export type MessageLogRowData = {
                 readonly id: string;

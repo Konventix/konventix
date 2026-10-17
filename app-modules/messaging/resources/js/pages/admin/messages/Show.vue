@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { RotateCcw } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
@@ -117,12 +117,32 @@ async function resend(): Promise<void> {
                         <dd>{{ message.topicKey ?? '—' }}</dd>
                         <dt class="text-text-muted">{{ $t('Recipient') }}</dt>
                         <dd>
-                            {{ message.recipientEmail }}
+                            <template v-if="message.recipientName">
+                                <Link
+                                    v-if="message.recipientUrl"
+                                    :href="message.recipientUrl"
+                                    class="underline-offset-2 hover:underline"
+                                >
+                                    {{ message.recipientName }}
+                                </Link>
+                                <template v-else>{{
+                                    message.recipientName
+                                }}</template>
+                                <span
+                                    v-if="message.recipientUsername"
+                                    class="text-text-muted"
+                                >
+                                    @{{ message.recipientUsername }}
+                                </span>
+                            </template>
                             <span
-                                v-if="message.recipientId"
-                                class="block font-mono text-xs text-text-muted"
+                                :class="
+                                    message.recipientName
+                                        ? 'block text-xs text-text-muted'
+                                        : ''
+                                "
                             >
-                                {{ message.recipientId }}
+                                {{ message.recipientEmail }}
                             </span>
                         </dd>
                         <dt class="text-text-muted">{{ $t('Urgent') }}</dt>
