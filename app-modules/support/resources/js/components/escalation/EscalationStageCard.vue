@@ -93,6 +93,11 @@ function pick(event: Event, report: (value: string) => void): void {
 const groupOf = (id: string) => props.groups.find((group) => group.id === id);
 const roleOf = (key: string) => props.roles.find((role) => role.key === key);
 const rawRole = (key: string): string => key.replace(/^(name|default):/, '');
+/** The brands a role exists on, and the ones it is missing from, as one line each. */
+const brandsWithRole = (key: string): string =>
+    roleOf(key)?.presentOn.join(', ') ?? '';
+const brandsWithoutRole = (key: string): string =>
+    roleOf(key)?.missingOn.join(', ') ?? '';
 </script>
 
 <template>
@@ -330,17 +335,14 @@ const rawRole = (key: string): string => key.replace(/^(name|default):/, '');
                         }}</span>
                         <template v-if="roleOf(roleKey)">
                             <span class="text-xs text-text-muted">{{
-                                roleOf(roleKey)?.presentOn.join(', ')
+                                brandsWithRole(roleKey)
                             }}</span>
                             <span
-                                v-if="roleOf(roleKey)?.missingOn.length"
+                                v-if="brandsWithoutRole(roleKey) !== ''"
                                 class="text-xs text-warning"
                                 >{{
                                     $t('Not on: :brands', {
-                                        brands:
-                                            roleOf(roleKey)?.missingOn.join(
-                                                ', ',
-                                            ) ?? '',
+                                        brands: brandsWithoutRole(roleKey),
                                     })
                                 }}</span
                             >
