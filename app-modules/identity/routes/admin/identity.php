@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
 
 Route::get('/users', [UserAdminController::class, 'index'])->name('admin.users.index');
+Route::get('/users/search', [UserAdminController::class, 'search'])->middleware('throttle:platform-user-search')->name('admin.users.search');
 Route::get('/users/{user}/edit', [UserAdminController::class, 'edit'])->name('admin.users.edit');
 Route::put('/users/{user}', [UserAdminController::class, 'update'])->name('admin.users.update');
 Route::post('/users/{user}/lock', [UserAdminController::class, 'lock'])->name('admin.users.lock');

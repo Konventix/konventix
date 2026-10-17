@@ -291,7 +291,7 @@
     "What every brand speaks unless it picks its own language, and what a person reads unless they pick theirs.": "Die Sprache jeder Brand, die keine eigene wählt, und jeder Person, die keine eigene wählt.",
     "What this site stores on your device, and the one choice that is yours to make.": "Was diese Website auf deinem Gerät speichert, und die eine Entscheidung, die bei dir liegt.",
     "Where each brand’s media is kept — the deployment uses “:disk” unless a brand brings its own bucket": "Wo die Medien jeder Brand liegen — die Installation nutzt „:disk“, sofern eine Brand keinen eigenen Bucket mitbringt",
-    "Where operator-facing notices go — a statutory deadline needs one owner, not a distribution list.": "Wohin Hinweise an den Betreiber gehen — eine gesetzliche Frist braucht eine verantwortliche Stelle, keinen Verteiler.",
+    "Where operator-facing notices go — a statutory deadline needs one owner, not a distribution list. Also shown publicly as the support address (footer, Reply-To) of every brand without its own.": "Wohin Hinweise an den Betreiber gehen — eine gesetzliche Frist braucht eine verantwortliche Stelle, keinen Verteiler. Wird außerdem öffentlich als Support-Adresse (Footer, Reply-To) jeder Brand ohne eigene Adresse angezeigt.",
     "YYYY-MM-DD": "JJJJ-MM-TT",
     "customized": "angepasst",
     "default": "Standard",
@@ -419,5 +419,6 @@
     "These links open a program on the visitor's computer instead of a web page: :links. Save them only if you trust where they lead.": "Diese Links öffnen statt einer Webseite ein Programm auf dem Rechner der Besucher: :links. Speichere sie nur, wenn du dem Ziel vertraust.",
     "Save anyway": "Trotzdem speichern",
     "This link opens a program on the visitor's computer (:scheme), not a web page.": "Dieser Link öffnet ein Programm auf dem Rechner der Besucher (:scheme), keine Webseite.",
-    "Use a path starting with /, an http(s) or mailto: link, or a ts3server://, teamspeak://, discord://, steam:// or mumble:// link.": "Verwende einen Pfad, der mit / beginnt, einen http(s)- oder mailto:-Link oder einen ts3server://-, teamspeak://-, discord://-, steam://- oder mumble://-Link."
+    "Use a path starting with /, an http(s) or mailto: link, or a ts3server://, teamspeak://, discord://, steam:// or mumble:// link.": "Verwende einen Pfad, der mit / beginnt, einen http(s)- oder mailto:-Link oder einen ts3server://-, teamspeak://-, discord://-, steam://- oder mumble://-Link.",
+    "Read the privacy policy": "Datenschutzerklärung lesen"
 }

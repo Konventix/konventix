@@ -13,6 +13,7 @@ import AppContent from '@/components/AppContent.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import ConfirmHost from '@/components/ConfirmHost.vue';
 import EnvironmentRibbon from '@/components/EnvironmentRibbon.vue';
+import RouteAnnouncer from '@/components/RouteAnnouncer.vue';
 import SkipToContent from '@/components/SkipToContent.vue';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
@@ -51,6 +52,7 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
 <template>
     <SidebarProvider :default-open="isOpen">
         <SkipToContent />
+        <RouteAnnouncer />
         <EnvironmentRibbon />
         <AdminSidebar />
         <AppContent variant="sidebar" class="overflow-x-hidden">

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Http\Controllers\Admin;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Operator console: user administration (ADR-0029). Accounts are
@@ -38,6 +40,51 @@ use Konventix\Platform\Operators\SelectionClass;
 class UserAdminController
 {
     use HasDataTableQuery;
+
+    private const SEARCH_MIN_CHARACTERS = 2;
+
+    private const SEARCH_LIMIT = 10;
+
+    /**
+     * Type-ahead behind the merge card's "other account" field (#486): the
+     * same gate as the merge, and only accounts in the searcher's reach.
+     * It matches e-mail too, so a closed account is still findable.
+     */
+    public function search(Request $request, ConsoleScope $scope, UserDirectory $directory): JsonResponse
+    {
+        Gate::authorize(Permission::ManageUsers->value);
+
+        // `?q[]=x` is a validation error, not a 500.
+        $request->validate(['q' => ['nullable', 'string', 'max:100']]);
+
+        $term = trim($request->string('q')->toString());
+
+        if (mb_strlen($term) < self::SEARCH_MIN_CHARACTERS) {
+            return response()->json(['users' => []]);
+        }
+
+        $hits = $directory->search(
+            mb_substr($term, 0, 100),
+            $scope->allBrandsAllowed() ? null : $scope->brandIds(),
+            self::SEARCH_LIMIT,
+        );
+
+        // For an operator user the directory's reach is "everyone", but an
+        // account known only to another operator's brands does not exist for
+        // them (#370): the hits are the answer here, so they pass the same
+        // check as the merge they feed.
+        $inScope = User::query()
+            ->whereIn('id', array_column($hits, 'id'))
+            ->get()
+            ->filter(fn (User $user): bool => $this->accountInScope($user, $scope))
+            ->map(fn (User $user): string => (string) $user->getKey())
+            ->all();
+
+        return response()->json(['users' => array_values(array_filter(
+            $hits,
+            fn (array $hit): bool => in_array($hit['id'], $inScope, true),
+        ))]);
+    }
 
     public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
@@ -62,11 +109,14 @@ class UserAdminController
                     ->select('user_id'),
             ))
             ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
+                $search = $request->string('search')->trim();
+                $term = '%'.$search.'%';
+                $usernameTerm = '%'.ltrim((string) $search, '@').'%';
 
-                $query->where(function ($inner) use ($term): void {
+                $query->where(function ($inner) use ($term, $usernameTerm): void {
                     $inner->where('name', 'ilike', $term)
-                        ->orWhere('email', 'ilike', $term);
+                        ->orWhere('email', 'ilike', $term)
+                        ->orWhere('username', 'ilike', $usernameTerm);
                 });
             })
             ->orderBy($sort['column'], $sort['direction'])

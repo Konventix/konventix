@@ -24,6 +24,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 use LogicException;
 
 /**
@@ -40,7 +41,7 @@ class MessageLogAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, UserDirectory $users): Response
     {
         Gate::authorize(Permission::ViewMessageLog->value);
 
@@ -69,9 +70,15 @@ class MessageLogAdminController
             ->when($filters['channel'] !== null, fn ($query) => $query->where('channel', $filters['channel']))
             ->when($filters['template'] !== null, fn ($query) => $query->where('template_key', $filters['template']))
             ->when($filters['correlation'] !== null, fn ($query) => $query->where('correlation_key', $filters['correlation']))
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
-                $query->where('recipient_email', 'ilike', $term);
+            ->when($request->filled('search'), function ($query) use ($request, $users, $scope): void {
+                $search = $request->string('search')->trim()->toString();
+                $term = '%'.$search.'%';
+                // People are found within the reader's reach only (#486).
+                $personIds = array_column($users->search($search, $scope->allBrandsAllowed() ? null : $scope->brandIds(), 50), 'id');
+
+                $query->where(fn ($inner) => $inner
+                    ->where('recipient_email', 'ilike', $term)
+                    ->when($personIds !== [], fn ($people) => $people->orWhereIn('recipient_id', $personIds)));
             })
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
@@ -90,7 +97,7 @@ class MessageLogAdminController
         ]);
     }
 
-    public function show(string $message, ConsoleScope $scope): Response
+    public function show(string $message, ConsoleScope $scope, UserDirectory $users): Response
     {
         Gate::authorize(Permission::ViewMessageLog->value);
 
@@ -111,8 +118,25 @@ class MessageLogAdminController
             ->map(fn (MessageRecord $resend): MessageResendRowData => MessageResendRowData::ofModel($resend))
             ->all());
 
+        // The recipient as a person, within the reader's reach (#486); the
+        // link only for a reader who may open the users page.
+        $recipient = $record->recipient_id === null
+            ? null
+            : ($users->namesFor([$record->recipient_id], $scope->allBrandsAllowed() ? null : $scope->brandIds())[$record->recipient_id] ?? null);
+        $recipientUrl = $recipient !== null && Gate::allows('identity.view-users')
+            ? route('admin.users.edit', ['user' => $record->recipient_id], false)
+            : null;
+
         return Inertia::render('admin/messages/Show', [
-            'message' => MessageLogDetailData::ofModel($record, $brandName, $canViewContent, $resends)->toArray(),
+            'message' => MessageLogDetailData::ofModel(
+                $record,
+                $brandName,
+                $canViewContent,
+                $resends,
+                $recipient['name'] ?? null,
+                ($recipient['username'] ?? '') !== '' ? $recipient['username'] : null,
+                $recipientUrl,
+            )->toArray(),
         ]);
     }
 

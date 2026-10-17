@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+import { defineComponent } from 'vue';
 import MergeAccountsCard from './MergeAccountsCard.vue';
 
 vi.mock('@/routes/admin/users', () => ({
     merge: (id: string) => ({ url: `/admin/users/${id}/merge` }),
+    search: ({ query }: { query: { q: string } }) => ({
+        url: `/admin/users/search?q=${query.q}`,
+    }),
 }));
 vi.mock('@/routes/admin/users/merge', () => ({
     preview: (id: string) => ({ url: `/admin/users/${id}/merge/preview` }),
@@ -32,11 +36,33 @@ const preview: {
     conflicts: [],
 };
 
+type Hit = { id: string; name: string; email: string; username: string };
+
+/** Stands in for the real combobox: a button that "picks" the given hit. */
+const ComboboxStub = defineComponent({
+    props: { id: { type: String, required: true } },
+    emits: ['update:modelValue', 'pick'],
+    template: '<input :id="id" />',
+});
+
 function mountCard(props: { preview: typeof preview | null; result?: null }) {
     return mount(MergeAccountsCard, {
         props: { userId: 'u1', result: null, ...props },
-        global: { mocks: { $t: (key: string) => key } },
+        global: {
+            mocks: { $t: (key: string) => key },
+            stubs: { UserSearchCombobox: ComboboxStub },
+        },
     });
+}
+
+async function pickEmail(
+    wrapper: ReturnType<typeof mountCard>,
+    email: string,
+): Promise<void> {
+    wrapper
+        .findComponent(ComboboxStub)
+        .vm.$emit('pick', { id: 'u2', name: 'N', email, username: 'n' });
+    await wrapper.vm.$nextTick();
 }
 
 const mergeButton = (wrapper: ReturnType<typeof mountCard>) =>
@@ -88,12 +114,12 @@ describe('MergeAccountsCard confirm unlock', () => {
     it('locks again, and hides the list, when the address changes', async () => {
         const wrapper = mountCard({ preview });
 
-        await wrapper.find('#merge-email').setValue('another@example.test');
+        await pickEmail(wrapper, 'another@example.test');
 
         expect(mergeButton(wrapper)).toBeUndefined();
         expect(wrapper.text()).not.toContain('Brand memberships');
 
-        await wrapper.find('#merge-email').setValue(' other@example.test ');
+        await pickEmail(wrapper, ' other@example.test ');
 
         expect(mergeButton(wrapper)?.attributes('disabled')).toBeUndefined();
     });
@@ -101,7 +127,7 @@ describe('MergeAccountsCard confirm unlock', () => {
     it('matches the address exactly like the server, case included', async () => {
         const wrapper = mountCard({ preview });
 
-        await wrapper.find('#merge-email').setValue('Other@example.test');
+        await pickEmail(wrapper, 'Other@example.test');
 
         expect(mergeButton(wrapper)).toBeUndefined();
     });
@@ -116,12 +142,55 @@ describe('MergeAccountsCard confirm unlock', () => {
     it('disables the preview for a blank address', async () => {
         const wrapper = mountCard({ preview: null });
 
-        await wrapper.find('#merge-email').setValue('   ');
+        await pickEmail(wrapper, '   ');
 
         const previewButton = wrapper
             .findAll('button')
             .find((button) => button.text() === 'Preview the merge');
 
         expect(previewButton?.attributes('disabled')).toBeDefined();
+    });
+});
+
+describe('MergeAccountsCard person pick', () => {
+    const ada: Hit = {
+        id: 'u2',
+        name: 'Ada Lovelace',
+        email: 'ada@x.test',
+        username: 'countess',
+    };
+
+    it('shows the picked name and username, and clears them when the field is edited', async () => {
+        const wrapper = mountCard({ preview: null });
+        const combobox = wrapper.findComponent(ComboboxStub);
+
+        combobox.vm.$emit('update:modelValue', 'u2');
+        combobox.vm.$emit('pick', ada);
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.text()).toContain('Ada Lovelace');
+        expect(wrapper.text()).toContain('@countess');
+
+        combobox.vm.$emit('update:modelValue', '');
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.text()).not.toContain('Ada Lovelace');
+        expect(
+            wrapper
+                .findAll('button')
+                .find((button) => button.text() === 'Preview the merge')
+                ?.attributes('disabled'),
+        ).toBeDefined();
+    });
+
+    it('previews the picked address', async () => {
+        const wrapper = mountCard({
+            preview: { ...preview, email: 'ada@x.test' },
+        });
+
+        wrapper.findComponent(ComboboxStub).vm.$emit('pick', ada);
+        await wrapper.vm.$nextTick();
+
+        expect(mergeButton(wrapper)?.attributes('disabled')).toBeUndefined();
     });
 });

@@ -57,12 +57,17 @@ final class MessageLogDetailData extends Data
         // refused (`suppressed`/`skipped`); null otherwise.
         public readonly ?string $correlationKey,
         public readonly ?string $statusReason,
+        // The recipient as a person (#486), resolved by the console within
+        // the reader's brands; the link only for a reader who may open users.
+        public readonly ?string $recipientName = null,
+        public readonly ?string $recipientUsername = null,
+        public readonly ?string $recipientUrl = null,
     ) {}
 
     /**
      * @param  list<MessageResendRowData>  $resends
      */
-    public static function ofModel(MessageRecord $record, string $brandName, bool $canViewContent, array $resends): self
+    public static function ofModel(MessageRecord $record, string $brandName, bool $canViewContent, array $resends, ?string $recipientName = null, ?string $recipientUsername = null, ?string $recipientUrl = null): self
     {
         $attachments = array_values(collect($record->attachments ?? [])
             ->map(function (array $attachment): string {
@@ -101,6 +106,9 @@ final class MessageLogDetailData extends Data
             resends: $resends,
             correlationKey: $record->correlation_key,
             statusReason: $record->status_reason,
+            recipientName: $recipientName,
+            recipientUsername: $recipientUsername,
+            recipientUrl: $recipientUrl,
         );
     }
 }

@@ -76,6 +76,10 @@ def main() -> int:
         else:
             ok(label)
 
+    extra_categories = set(target_categories) - {f"eventula:help-category:{c['legacy_id']}" for c in categories}
+    for reference in sorted(r for r in extra_categories if r and r.startswith("eventula:help-category:")):
+        fail(reference, "category on the target but not in the extract")
+
     extra = set(target_entries) - {f"eventula:help-entry:{e['legacy_id']}" for e in entries}
     for reference in sorted(r for r in extra if r and r.startswith("eventula:help-entry:")):
         fail(reference, "on the target but not in the extract")

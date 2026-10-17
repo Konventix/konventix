@@ -18,11 +18,20 @@ use Symfony\Component\Console\Output\OutputInterface;
  * record is no longer a record (ADR-0059). Structured schedule.task records
  * from ObservabilityServiceProvider replace the console lines.
  *
- * Registered under the same name; the application's command is added after
- * the framework's, and the later registration wins.
+ * Registered as `konventix:schedule-work` (#270): under the framework's
+ * name the deferred ArtisanServiceProvider's `schedule:work` won in the
+ * image, so the chart's scheduler role calls this name explicitly.
  */
 final class ScheduleWorkQuietly extends ScheduleWorkCommand
 {
+    /** @var string */
+    protected $signature = 'konventix:schedule-work
+        {--run-output-file= : The file to direct <info>schedule:run</info> output to}
+        {--whisper : Do not output message indicating that no jobs were ready to run}';
+
+    /** @var string */
+    protected $description = 'Start the schedule worker with a quiet schedule:run child (ADR-0059)';
+
     public function handle(): int
     {
         $this->components->info(

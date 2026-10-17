@@ -107,9 +107,14 @@ class ParticipantProfile extends Model
      * refuses anybody else, and a search that listed them would be a list of
      * refusals.
      *
+     * `$alsoUserIds` are people the caller already matched by something
+     * Competition does not hold, such as the account e-mail (#486); the
+     * eligibility filter still applies to them.
+     *
+     * @param  list<string>  $alsoUserIds
      * @return Collection<int, self>
      */
-    public static function searchEligible(string $brandId, string $eventId, string $term, int $limit = 10): Collection
+    public static function searchEligible(string $brandId, string $eventId, string $term, int $limit = 10, array $alsoUserIds = []): Collection
     {
         $pattern = '%'.addcslashes($term, '%_\\').'%';
 
@@ -128,7 +133,8 @@ class ParticipantProfile extends Model
                 ->orWhereIn('user_id', AdmissionPresence::holderIdsQuery($brandId, $eventId)))
             ->where(fn ($query) => $query
                 ->where('display_name', 'ilike', $pattern)
-                ->orWhere('username', 'ilike', $pattern))
+                ->orWhere('username', 'ilike', $pattern)
+                ->when($alsoUserIds !== [], fn ($query) => $query->orWhereIn('user_id', $alsoUserIds)))
             ->orderBy('display_name')
             ->limit($limit)
             ->get();

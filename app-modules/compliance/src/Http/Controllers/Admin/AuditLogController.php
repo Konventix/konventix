@@ -14,6 +14,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Operator console: the audit trail (ADR-0029).
@@ -34,7 +35,7 @@ class AuditLogController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleScope $scope, UserDirectory $users): Response
     {
         Gate::authorize(Permission::ViewAuditLog->value);
 
@@ -50,16 +51,28 @@ class AuditLogController
         // of a brand's view.
         $brand = $this->resolveBrandFilter($request);
 
+        // People are found and shown only within the reader's reach: a brand
+        // user never resolves someone who is not a member of their brands.
+        $reach = $scope->allBrandsAllowed() ? null : $scope->brandIds();
+
         $entries = AuditLogEntry::query()
             ->when($brand !== null, fn ($query) => $query->where('brand_id', $brand))
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
+            ->when($request->filled('search'), function ($query) use ($request, $users, $reach): void {
+                $search = $request->string('search')->trim()->toString();
+                $term = '%'.$search.'%';
+                $personIds = array_column($users->search($search, $reach, 50), 'id');
 
-                $query->where(function ($inner) use ($term): void {
+                $query->where(function ($inner) use ($term, $personIds): void {
                     $inner->where('action', 'ilike', $term)
                         ->orWhere('subject_id', 'ilike', $term)
                         ->orWhere('actor_user_id', 'ilike', $term)
-                        ->orWhere('actor_id', 'ilike', $term);
+                        ->orWhere('actor_id', 'ilike', $term)
+                        // No match means no extra legs, never "no filter":
+                        // the legs above stay inside the OR group.
+                        ->when($personIds !== [], fn ($people) => $people
+                            ->orWhereIn('actor_user_id', $personIds)
+                            ->orWhereIn('on_behalf_of_user_id', $personIds)
+                            ->orWhereIn('subject_id', $personIds));
                 });
             })
             ->when($request->filled('action'), fn ($query) => $query->where('action', $request->string('action')->toString()))
@@ -69,11 +82,26 @@ class AuditLogController
 
         $brandNames = $scope->brandNames();
 
+        // One lookup for the page; ids that are not users (api tokens, policy
+        // versions, …) simply miss.
+        $people = $users->namesFor(
+            array_values(array_unique(array_filter(
+                $entries->getCollection()
+                    ->flatMap(fn (AuditLogEntry $entry): array => [$entry->actor_user_id, $entry->on_behalf_of_user_id, $entry->subject_id])
+                    ->all(),
+            ))),
+            $reach,
+        );
+
         return Inertia::render('admin/audit/Index', [
             'entries' => $entries->through(fn (AuditLogEntry $entry): array => [
                 'id' => $entry->getKey(),
                 'action' => $entry->action,
                 'actorUserId' => $entry->actor_user_id,
+                'actorName' => $people[$entry->actor_user_id ?? '']['name'] ?? null,
+                'actorUsername' => $people[$entry->actor_user_id ?? '']['username'] ?? null,
+                'onBehalfOfName' => $people[$entry->on_behalf_of_user_id ?? '']['name'] ?? null,
+                'subjectName' => $people[$entry->subject_id ?? '']['name'] ?? null,
                 'actorType' => $entry->actor_type,
                 'actorId' => $entry->actor_id,
                 'onBehalfOfUserId' => $entry->on_behalf_of_user_id,

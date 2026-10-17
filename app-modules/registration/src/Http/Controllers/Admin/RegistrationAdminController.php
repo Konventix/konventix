@@ -581,15 +581,18 @@ class RegistrationAdminController
                 ),
             )
             ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
+                $search = $request->string('search')->trim();
+                $term = '%'.$search.'%';
+                $usernameTerm = '%'.ltrim((string) $search, '@').'%';
 
-                $query->where(function ($inner) use ($term): void {
+                $query->where(function ($inner) use ($term, $usernameTerm): void {
                     $inner->where('organization_name', 'ilike', $term)
                         ->orWhere('billing_recipient_name', 'ilike', $term)
                         ->orWhere('billing_email', 'ilike', $term)
                         ->orWhereIn('registrant_user_id', Registrant::query()
                             ->where('display_name', 'ilike', $term)
                             ->orWhere('email', 'ilike', $term)
+                            ->orWhere('username', 'ilike', $usernameTerm)
                             ->select('id'));
                 });
             });

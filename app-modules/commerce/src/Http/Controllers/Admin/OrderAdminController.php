@@ -154,14 +154,22 @@ class OrderAdminController
                     ->whereIn('id', $this->openReversals($dispatcher->query(OrderReversalsQuery::class, $brandIds))->select('order_id'))
                     ->orWhereIn('id', $dispatcher->query(OrderPaymentsQuery::class, $brandIds)->unapplied()->select('order_id')),
             ))
-            ->when($request->filled('search'), function ($query) use ($request, $dispatcher, $brandIds): void {
-                $term = '%'.$request->string('search')->trim().'%';
+            ->when($request->filled('search'), function ($query) use ($request, $dispatcher, $brandIds, $users, $scope): void {
+                $search = $request->string('search')->trim()->toString();
+                $term = '%'.$search.'%';
+                // The payer found by name, username or e-mail, within the
+                // reader's reach only (#486).
+                $personIds = array_column($users->search($search, $scope->allBrandsAllowed() ? null : $brandIds, 50), 'id');
 
-                $query->where(function ($inner) use ($term, $dispatcher, $brandIds): void {
+                $query->where(function ($inner) use ($term, $dispatcher, $brandIds, $personIds): void {
                     $inner->where('settles_id', 'ilike', $term)
                         ->orWhereIn('id', $dispatcher->query(OrderInvoicesQuery::class, $brandIds)
                             ->where('invoice_number', 'ilike', $term)
-                            ->select('order_id'));
+                            ->select('order_id'))
+                        ->orWhere('billing_party->recipientName', 'ilike', $term)
+                        ->orWhere('billing_party->organizationName', 'ilike', $term)
+                        ->orWhere('billing_party->email', 'ilike', $term)
+                        ->when($personIds !== [], fn ($people) => $people->orWhereIn('payer_user_id', $personIds));
                 });
             })
             ->when(

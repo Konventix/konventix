@@ -41,6 +41,8 @@ const props = defineProps<{
     request: {
         id: string;
         subjectId: string;
+        subjectName: string | null;
+        subjectEmail: string | null;
         brandName: string;
         type: Konventix.Compliance.Enums.DataSubjectRequestType;
         state: Konventix.Compliance.Enums.DataSubjectRequestState;
@@ -57,6 +59,10 @@ const props = defineProps<{
     canHandle: boolean;
     canDownload: boolean;
 }>();
+
+const subjectLabel = props.request.subjectName
+    ? `${props.request.subjectName} · ${props.request.subjectEmail}`
+    : (props.request.subjectEmail ?? props.request.subjectId);
 
 const responseClasses: Record<
     Konventix.Compliance.Enums.ModuleResponseState,
@@ -109,7 +115,7 @@ function acceptConsentWithdrawal(): void {
                     type: requestTypeLabel(props.request.type),
                 })
             "
-            :description="`${props.request.subjectId} · ${props.request.brandName}`"
+            :description="`${subjectLabel} · ${props.request.brandName}`"
         >
             <Button variant="outline" as-child>
                 <Link :href="requestsIndex().url">

@@ -56,8 +56,11 @@ final class DeleteFaqCategory implements AuthorizesRows, AuthorizingAction
                 ]);
             }
 
-            foreach (FaqEntry::withoutBrandScope()->where('category_id', $locked->getKey())->get() as $entry) {
+            foreach (FaqEntry::withoutBrandScope()->where('category_id', $locked->getKey())->lockForUpdate()->get() as $entry) {
                 $this->usages->releaseAll($entry);
+                $entry->delete();
+
+                $this->announce('entry', 'deleted', $entry);
             }
 
             $locked->delete();

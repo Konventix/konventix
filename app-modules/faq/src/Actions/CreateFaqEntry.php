@@ -6,6 +6,7 @@ namespace Konventix\Faq\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Faq\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Faq\Actions\Concerns\WritesFaqContent;
 use Konventix\Faq\Data\FaqEntryInput;
@@ -45,6 +46,9 @@ final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction
 
         return DB::transaction(function () use ($category, $input, $reference, $brandId): FaqEntry {
             $this->slugs->lock($brandId);
+
+            $category = FaqCategory::withoutBrandScope()->whereKey($category->getKey())->lockForUpdate()->first()
+                ?? throw ValidationException::withMessages(['categoryId' => __('This category was deleted meanwhile. Reload the page and try again.')]);
 
             $question = trim($input->question);
             $entry = new FaqEntry([

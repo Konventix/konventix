@@ -39,7 +39,7 @@ interface UserDirectory
      *
      * @param  list<string>  $ids
      * @param  list<string>|null  $brandIds
-     * @return array<string, array{name: string, email: string}>
+     * @return array<string, array{name: string, email: string, username: string}>
      */
     public function namesFor(array $ids, ?array $brandIds = null): array;
 

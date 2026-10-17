@@ -14,6 +14,7 @@ import {
     show as showMessage,
     resend as resendMessage,
 } from '@/routes/admin/messages';
+import MessageRecipient from '../../../components/MessageRecipient.vue';
 import {
     channelLabel,
     messageStatusLabel,
@@ -117,13 +118,13 @@ async function resend(): Promise<void> {
                         <dd>{{ message.topicKey ?? '—' }}</dd>
                         <dt class="text-text-muted">{{ $t('Recipient') }}</dt>
                         <dd>
-                            {{ message.recipientEmail }}
-                            <span
-                                v-if="message.recipientId"
-                                class="block font-mono text-xs text-text-muted"
-                            >
-                                {{ message.recipientId }}
-                            </span>
+                            <MessageRecipient
+                                :recipient-name="message.recipientName"
+                                :recipient-username="message.recipientUsername"
+                                :recipient-url="message.recipientUrl"
+                                :recipient-email="message.recipientEmail"
+                                :recipient-id="message.recipientId"
+                            />
                         </dd>
                         <dt class="text-text-muted">{{ $t('Urgent') }}</dt>
                         <dd>{{ message.urgent ? $t('Yes') : $t('No') }}</dd>

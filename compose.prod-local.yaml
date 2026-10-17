@@ -177,7 +177,7 @@ services:
 
     scheduler:
         image: 'konventix:local'
-        command: ['php', 'artisan', 'schedule:work']
+        command: ['php', 'artisan', 'konventix:schedule-work']
         env_file: ['./contrib/prod-local.env']
         networks:
             - konventix

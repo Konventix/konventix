@@ -111,3 +111,43 @@ it('does not record usages for media of another brand', function (): void {
     expect(DB::table('media_usages')->where('media_item_id', $foreign)->count())->toBe(0)
         ->and($entry->answer)->toContain($foreign);
 });
+
+it('keeps inline code and soft breaks in the alt text of an unusable image', function (): void {
+    $unknown = strtolower((string) Str::ulid());
+    $html = app(FaqMarkdown::class)->toHtml("![use `npm ci` now](media:{$unknown})", $this->brand->getKey());
+
+    expect($html)->toContain('use npm ci now')->not->toContain('<img')->not->toContain('<code>');
+});
+
+it('keeps https images and renders data, http and relative images as their escaped alt text', function (): void {
+    $markdown = app(FaqMarkdown::class);
+    $brand = $this->brand->getKey();
+
+    expect($markdown->toHtml('![ok](https://example.org/a.png)', $brand))->toContain('<img src="https://example.org/a.png"');
+
+    foreach (['data:image/png;base64,iVBORw0KGgo=', 'http://example.org/a.png', '/a.png', 'a.png', '//example.org/a.png'] as $url) {
+        $html = $markdown->toHtml("![Plan <b>x</b>]({$url})", $brand);
+
+        expect($html)->toContain('Plan')->not->toContain('<img')->not->toContain('<b>')->not->toContain($url);
+    }
+});
+
+it('resolves an upper-case media ULID like the lower-case one', function (): void {
+    $id = faqImage($this->brand);
+    $html = app(FaqMarkdown::class)->toHtml('![Plan](MEDIA:'.strtoupper($id).')', $this->brand->getKey());
+
+    expect($html)->toContain('<img')->toContain('src="/storage/');
+});
+
+it('renders the alt text for a library medium that is no image', function (): void {
+    $id = (string) app(StoreMediaUpload::class)->handle(
+        brandId: (string) $this->brand->getKey(),
+        file: UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf'),
+        altText: null,
+        uploadedByUserId: null,
+    )->getKey();
+
+    $html = app(FaqMarkdown::class)->toHtml("![Notizen](media:{$id})", $this->brand->getKey());
+
+    expect($html)->toContain('Notizen')->not->toContain('<img');
+});

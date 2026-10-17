@@ -34,6 +34,10 @@ type AuditRow = {
     id: string;
     action: string;
     actorUserId: string | null;
+    actorName: string | null;
+    actorUsername: string | null;
+    onBehalfOfName: string | null;
+    subjectName: string | null;
     actorType: 'user' | 'api_token' | 'system';
     actorId: string | null;
     onBehalfOfUserId: string | null;
@@ -160,7 +164,11 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
                     h(
                         'span',
                         { class: 'text-xs text-text-muted' },
-                        entry.actorId ?? entry.actorUserId ?? trans('system'),
+                        entry.actorName
+                            ? `${entry.actorName}${entry.actorUsername ? ` · @${entry.actorUsername}` : ''}`
+                            : (entry.actorId ??
+                                  entry.actorUserId ??
+                                  trans('system')),
                     ),
                 ]),
                 entry.actorType === 'api_token' &&
@@ -169,18 +177,28 @@ const columns = computed<ColumnDef<AuditRow>[]>(() => [
                           'span',
                           { class: 'text-xs text-text-muted' },
                           trans('on behalf of :user', {
-                              user: entry.onBehalfOfUserId,
+                              user:
+                                  entry.onBehalfOfName ??
+                                  entry.onBehalfOfUserId,
                           }),
                       )
                     : null,
             ]);
         },
     }),
-    col.text<AuditRow>('subjectId', {
+    col.custom<AuditRow>('subjectId', {
         label: trans('Data subject'),
-        muted: true,
-        mono: true,
-        text: (entry) => entry.subjectId ?? '—',
+        cell: (entry) =>
+            h(
+                'span',
+                {
+                    class: [
+                        'text-sm text-text-muted',
+                        entry.subjectName === null ? 'font-mono' : '',
+                    ],
+                },
+                entry.subjectName ?? entry.subjectId ?? '—',
+            ),
     }),
     col.text<AuditRow>('brandName', {
         label: trans('Brand'),

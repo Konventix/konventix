@@ -33,6 +33,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Operator console: the field of one competition (design §5.2, §5.4, §5.5).
@@ -61,7 +62,7 @@ class EntrantAdminController
 {
     use ScopesToOperator;
 
-    public function index(Request $request, string $competition): Response
+    public function index(Request $request, string $competition, UserDirectory $users): Response
     {
         Gate::authorize(Permission::ViewCompetitions->value);
 
@@ -137,14 +138,14 @@ class EntrantAdminController
             // `ManageEntrants` like the add it feeds, and empty below two
             // characters: a one-letter search over a whole LAN is a list,
             // not an answer.
-            'people' => Inertia::optional(fn (): array => $this->people($request, $model)),
+            'people' => Inertia::optional(fn (): array => $this->people($request, $model, $users)),
         ]);
     }
 
     /**
      * @return list<PersonOptionData>
      */
-    private function people(Request $request, Competition $competition): array
+    private function people(Request $request, Competition $competition, UserDirectory $users): array
     {
         $term = trim($request->string('search')->toString());
 
@@ -152,7 +153,17 @@ class EntrantAdminController
             return [];
         }
 
-        return array_values(ParticipantProfile::searchEligible($competition->brand_id, $competition->event_id, $term)
+        // The account e-mail lives in Identity, not here (#486): ask the
+        // directory, scoped to the competition's brand, and let the
+        // eligibility filter decide who of them may be offered. Only the
+        // e-mail leg counts: a hit on the account name alone would link a
+        // real name to a pseudonymous profile.
+        $alsoUserIds = array_column(array_filter(
+            $users->search($term, [$competition->brand_id], 50),
+            fn (array $hit): bool => mb_stripos($hit['email'], $term) !== false,
+        ), 'id');
+
+        return array_values(ParticipantProfile::searchEligible($competition->brand_id, $competition->event_id, $term, 10, $alsoUserIds)
             ->map(fn (ParticipantProfile $profile): PersonOptionData => new PersonOptionData(
                 userId: $profile->user_id,
                 displayName: $profile->display_name,

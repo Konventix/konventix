@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useForm, usePage } from '@inertiajs/vue3';
+import { Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import CookieDeclarationList from '@/components/CookieDeclarationList.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -28,6 +29,7 @@ const emit = defineEmits<{ close: [] }>();
 
 const page = usePage();
 const declared = computed(() => page.props.cookies.declared);
+const privacyUrl = computed(() => page.props.cookies.privacyUrl);
 
 const form = useForm({ functional: page.props.cookies.functional !== false });
 
@@ -59,6 +61,12 @@ function save(): void {
                         )
                     }}
                 </DialogDescription>
+                <Link
+                    v-if="privacyUrl"
+                    :href="privacyUrl"
+                    class="text-sm underline underline-offset-4"
+                    >{{ $t('Read the privacy policy') }}</Link
+                >
             </DialogHeader>
 
             <section class="flex flex-col gap-2">
@@ -72,18 +80,7 @@ function save(): void {
                         )
                     }}
                 </p>
-                <ul class="flex flex-col gap-1 text-sm">
-                    <li v-for="cookie in declared.necessary" :key="cookie.name">
-                        <code
-                            class="rounded-controls-xs bg-subtle px-1 text-xs"
-                            >{{ cookie.name }}</code
-                        >
-                        — {{ cookie.purpose }}
-                        <span class="text-text-muted"
-                            >({{ cookie.lifetime }})</span
-                        >
-                    </li>
-                </ul>
+                <CookieDeclarationList :cookies="declared.necessary" />
             </section>
 
             <section class="flex flex-col gap-2">
@@ -107,21 +104,7 @@ function save(): void {
                         )
                     }}
                 </p>
-                <ul class="flex flex-col gap-1 text-sm">
-                    <li
-                        v-for="cookie in declared.functional"
-                        :key="cookie.name"
-                    >
-                        <code
-                            class="rounded-controls-xs bg-subtle px-1 text-xs"
-                            >{{ cookie.name }}</code
-                        >
-                        — {{ cookie.purpose }}
-                        <span class="text-text-muted"
-                            >({{ cookie.lifetime }})</span
-                        >
-                    </li>
-                </ul>
+                <CookieDeclarationList :cookies="declared.functional" />
             </section>
 
             <DialogFooter>

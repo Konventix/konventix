@@ -14,7 +14,7 @@ Harte Stopps, jeweils Exit 1 (Exit 4 bei HTTP 404, Exit 5 ohne endgueltige Antwo
 
 Kommandos (Pfade relativ zu /v1, `{brand}` wird durch KONVENTIX_BRAND ersetzt, Standard `sxlan`):
 
-  api.py get   PATH [-q k=v ...] [--pick a.b[k=v].c] [--count] [--where k=v|k!=v|k~v|k:empty ...]
+  api.py get   PATH [-q k=v ...] [--pick a.b[k=v].c] [--count] [--where k=v|k!=v|k~v|k^=prefix|k:empty ...]
                     [--find key=value]
   api.py post  PATH [--body JSON | --body-file F] [-q k=v ...] [--dry-run] [--idem KEY]
                     [--pick PATH] [--require-in PATH=TEXT]
@@ -120,10 +120,12 @@ def retry_after(value: str | None, default: float) -> float:
 def matches(row: dict, expression: str) -> bool:
     if expression.endswith(":empty"):
         return not row.get(expression[:-len(":empty")])
-    for operator in ("!=", "~", "="):
+    for operator in ("^=", "!=", "~", "="):
         if operator in expression:
             key, want = expression.split(operator, 1)
             have = row.get(key)
+            if operator == "^=":
+                return text(have).startswith(want)
             if operator == "~":
                 return isinstance(have, list) and want in [text(x) for x in have]
             return (text(have) == want) == (operator == "=")

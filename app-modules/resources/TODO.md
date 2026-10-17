@@ -91,9 +91,8 @@
       (`resource_claims.operator_changed_at`, cleared by the registrant's own
       pick). The `assign_manual` resolution in the plan editor's conflict
       dialog is not part of it.
-- [ ] `EventRescheduled` must also *shift* existing whole-event bookings
-      (ADR-0020 assigns Resources that job); today it re-projects the window
-      and bookings made before a reschedule keep the old interval (#28).
+- [x] `EventRescheduled` also *shifts* the event's occupying whole-event
+      bookings from the old to the new window (`ShiftEventBookings`, #28).
 - [ ] Soft edit lock and deadline lock for the plan editor; audited override
       (#104). v1 has the version check plus conflict refusal only.
 - [ ] Platform CMS block type embedding a published plan on a brand page

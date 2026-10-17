@@ -8,6 +8,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Faq\Actions\CreateFaqCategory;
 use Konventix\Faq\Actions\CreateFaqEntry;
 use Konventix\Faq\Actions\DeleteFaqCategory;
+use Konventix\Faq\Actions\DeleteFaqEntry;
 use Konventix\Faq\Actions\ReorderFaqCategories;
 use Konventix\Faq\Actions\ReorderFaqEntries;
 use Konventix\Faq\Actions\UpdateFaqCategory;
@@ -224,4 +225,81 @@ it('refuses a brand user a brand outside their resolved reach', function (): voi
 it('refuses a typed slug of the reserved Inertia root id', function (): void {
     expect(fn () => faqSystem()->dispatch(CreateFaqCategory::class, $this->brand->getKey(), faqCategoryInput(['slug' => 'app'])))
         ->toThrow(ValidationException::class);
+});
+
+it('audits every entry a category deletion removes, the entries before the category', function (): void {
+    $category = faqCategory();
+    faqEntry($category, ['slug' => 'e1']);
+    faqEntry($category, ['slug' => 'e2', 'position' => 1]);
+
+    Event::fake([FaqContentChanged::class]);
+    faqSystem()->dispatch(DeleteFaqCategory::class, $category, true);
+
+    $actions = [];
+    Event::assertDispatched(FaqContentChanged::class, function (FaqContentChanged $e) use (&$actions): bool {
+        $actions[] = $e->auditEntry()->action;
+
+        return true;
+    });
+
+    expect($actions)->toBe(['faq.entry.deleted', 'faq.entry.deleted', 'faq.category.deleted']);
+});
+
+it('deletes an entry and announces it', function (): void {
+    $entry = faqEntry(faqCategory(), ['slug' => 'weg']);
+
+    Event::fake([FaqContentChanged::class]);
+    faqSystem()->dispatch(DeleteFaqEntry::class, $entry);
+
+    expect(FaqEntry::query()->count())->toBe(0);
+    Event::assertDispatched(FaqContentChanged::class, fn (FaqContentChanged $e): bool => $e->auditEntry()->action === 'faq.entry.deleted');
+});
+
+it('refuses an entry for a category deleted meanwhile with a 422 on categoryId', function (): void {
+    $category = faqCategory();
+    $other = faqCategory(['slug' => 'other']);
+    $entry = faqEntry($other, ['slug' => 'wandert']);
+    $stale = FaqCategory::query()->findOrFail($category->getKey());
+    FaqCategory::query()->whereKey($category->getKey())->delete();
+
+    $thrown = null;
+
+    try {
+        faqSystem()->dispatch(CreateFaqEntry::class, $stale, faqEntryInput());
+    } catch (Throwable $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->toBeInstanceOf(ValidationException::class)->and($thrown->errors())->toHaveKey('categoryId');
+
+    $thrown = null;
+
+    try {
+        faqSystem()->dispatch(UpdateFaqEntry::class, $entry, faqEntryInput(['slug' => 'wandert', 'categoryId' => $category->getKey()]));
+    } catch (Throwable $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->toBeInstanceOf(ValidationException::class)->and($thrown->errors())->toHaveKey('categoryId')
+        ->and($thrown->errors()['categoryId'][0])->toBe('This category was deleted meanwhile. Reload the page and try again.')
+        ->and($entry->refresh()->category_id)->toBe($other->getKey());
+});
+
+it('refuses a reorder list with a foreign id at the same length and one with a duplicate id', function (): void {
+    $category = faqCategory();
+    $a = faqEntry($category, ['slug' => 'a', 'position' => 0]);
+    faqEntry($category, ['slug' => 'b', 'position' => 1]);
+    $foreign = faqEntry(faqCategory(['slug' => 'x']), ['slug' => 'c']);
+
+    foreach ([[$a->getKey(), $foreign->getKey()], [$a->getKey(), $a->getKey()]] as $ids) {
+        $thrown = null;
+
+        try {
+            faqSystem()->dispatch(ReorderFaqEntries::class, $category, $ids);
+        } catch (ValidationException $e) {
+            $thrown = $e;
+        }
+
+        expect($thrown?->errors()['ids'][0] ?? null)->toContain('The list changed meanwhile');
+    }
 });

@@ -2149,6 +2149,90 @@ non-zero on a missing document. A restore rehearsal is a quarterly operator
 calendar item, the first one before the sale; `docs/restore.md`'s
 "Rehearsals" table is where each one is recorded.
 
+## Rolling back a release
+
+A rollback is a Fleet pin change back to the previous chart version, never
+`helm rollback` (Fleet reconciles it away). Migrations are forward-only
+(ADR-0049 section 9): the older code runs on the newer schema. All commands
+use `export KUBECONFIG=~/.kube/config` and `NS=<instance namespace>`.
+
+1. **Decide.** Criteria: 5xx above the alert threshold after a rollout, a
+   broken purchase or admission path, a failed migrate hook. The operator
+   decides, the on-call person executes.
+2. **Maintenance on (optional, for a user-visible break).** Cluster-wide,
+   because the chart sets `APP_MAINTENANCE_DRIVER=cache` on the `persistent`
+   store. Note the secret: `https://<host>/<secret>` bypasses the page.
+   `/up` stays exempt so pods stay ready; PSP webhooks get 503 and the
+   providers retry.
+
+    ```bash
+    S=$(openssl rand -hex 16); echo "Bypass: https://<host>/$S"
+    kubectl -n $NS exec deploy/konventix-web -c web -- \
+      php artisan down --render="errors::503" --retry=60 --secret="$S"
+    ```
+
+3. **Drain (only if the release changed queued job payloads).** Otherwise
+   SIGTERM plus the 90 s grace is enough.
+
+    ```bash
+    kubectl -n $NS exec deploy/konventix-horizon -c horizon -- php artisan horizon:pause
+    kubectl -n $NS exec deploy/konventix-horizon -c horizon -- php artisan horizon:status
+    kubectl -n $NS scale deploy/konventix-scheduler --replicas=0
+    ```
+
+    Wait until the Horizon UI shows no running jobs. With the scheduler at
+    0 replicas `KonventixScheduleStale` fires after 5 minutes; expect it, or
+    silence it for the window.
+
+4. **Pin back.** Open a fleet-workloads MR changing `version:` in
+   `apps/<instance>-app/helmop.yaml` to the previous chart version, merge it
+   with `glab mr merge --sha <full sha>`, bump `spec.forceSyncGeneration`,
+   and wait until the previous chart shows `deployed`:
+
+    ```bash
+    helm -n $NS history konventix
+    ```
+
+    Never pin `image.tag` or a digest apart from the chart version. Chart
+    0.26.0 with a 0.25.3 image runs `konventix:schedule-work`, which does
+    not exist there, and the scheduler crash-loops. The opposite pair
+    (chart 0.25.3, image 0.26.0) is harmless: the framework's
+    `schedule:work` exists in the newer image.
+
+5. **Migrations.** None are rolled back; the migrate hook runs again with
+   the older image and finds nothing to do.
+6. **Back up.** The pin-back's `helm upgrade` resets the scheduler to one
+   replica itself, and Horizon's pause is per master supervisor, so the pods
+   the rollback replaced come up unpaused; the two commands below are then
+   no-ops and only matter when nothing was replaced. Leave maintenance,
+   then check `APP_VERSION`, `/up`, a shop page, the console and the Errors
+   dashboard.
+
+    ```bash
+    kubectl -n $NS exec deploy/konventix-horizon -c horizon -- php artisan horizon:continue
+    kubectl -n $NS scale deploy/konventix-scheduler --replicas=1
+    kubectl -n $NS exec deploy/konventix-web -c web -- php artisan up
+    ```
+
+7. **Last resort.** When the app cannot start at all, route the hosts at
+   the reverse proxy to the static page from `maintenance-page-sxlan-de`
+   (503 plus `Retry-After: 3600`).
+
+### Rollback rehearsals
+
+Each rehearsal runs 0.26.0 to 0.25.3 and back, first on dev, then on staging.
+
+| Date | Instance | From → to | Duration | Findings |
+| ---- | -------- | --------- | -------- | -------- |
+
+## Deployment freeze
+
+From 2026-11-18 00:00 until 2026-11-22 24:00 (Europe/Berlin; SX31 runs
+2026-11-20 to 2026-11-22) no planned releases go to prod. The freeze is
+soft: hotfixes and urgent fixes still go to prod, each by the operator's
+explicit go, preferably as a patch release on the current minor and with the
+rollback path above at hand.
+
 ## Alerts
 
 ### KonventixMetricsDown
@@ -2312,14 +2396,16 @@ role. Scaling web replicas helps only if CPU is the limit.
 The application logged error or worse in the last five minutes. Open the
 Logs dashboard "Latest error records". Known noise gets fixed at its
 source, not filtered here; this alert is the generic "something is
-wrong" and stays sensitive on purpose.
+wrong" and stays sensitive on purpose. A scheduled command's own records are
+in VictoriaLogs under `kubernetes.container_name:scheduler` (its output goes
+to the scheduler container's stderr, `/proc/1/fd/2`, #270).
 
 ### KonventixScheduleStale
 
 `health:schedule-check-heartbeat` has not run for five minutes: the
 scheduler pod is down or wedged. `kubectl -n konventix get pods -l
 app.kubernetes.io/component=scheduler`; its log shows `schedule.task`
-records when healthy. Without it: no waiting-room ticks, no cart expiry,
+records (level info) when healthy. Without it: no waiting-room ticks, no cart expiry,
 no health checks, no backups.
 
 ### KonventixResourceHoldSweepStale

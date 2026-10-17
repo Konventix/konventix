@@ -38,11 +38,7 @@ const segments = computed(() => [
 </script>
 
 <template>
-    <div
-        class="grid grid-cols-2 gap-3 sm:grid-cols-4"
-        role="timer"
-        aria-live="polite"
-    >
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" role="timer">
         <div
             v-for="segment in segments"
             :key="segment.key"

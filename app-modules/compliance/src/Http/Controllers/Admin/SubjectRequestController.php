@@ -27,6 +27,7 @@ use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -49,7 +50,7 @@ class SubjectRequestController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleScope $scope, UserDirectory $users): Response
     {
         Gate::authorize(Permission::ViewSubjectRequests->value);
 
@@ -67,16 +68,21 @@ class SubjectRequestController
         // narrows by the brand the request was filed on.
         $brand = $this->resolveBrandFilter($request);
 
+        $reach = $scope->allBrandsAllowed() ? null : $scope->brandIds();
+
         $requests = DataSubjectRequest::query()
             ->when($brand !== null, fn ($query) => $query->where('filed_on_brand_id', $brand))
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
+            ->when($request->filled('search'), function ($query) use ($request, $users, $reach): void {
+                $search = $request->string('search')->trim()->toString();
+                $term = '%'.$search.'%';
+                $personIds = array_column($users->search($search, $reach, 50), 'id');
 
                 // Wrapped so the OR does not swallow the state/type filters
                 // below into its own boolean group.
-                $query->where(function ($inner) use ($term): void {
+                $query->where(function ($inner) use ($term, $personIds): void {
                     $inner->where('subject_id', 'ilike', $term)
-                        ->orWhere('subject_email', 'ilike', $term);
+                        ->orWhere('subject_email', 'ilike', $term)
+                        ->when($personIds !== [], fn ($people) => $people->orWhereIn('subject_id', $personIds));
                 });
             })
             ->when($state !== null, fn ($query) => $query->where('state', $state))
@@ -86,6 +92,11 @@ class SubjectRequestController
             ->withQueryString();
 
         $brandNames = $scope->brandNames();
+
+        $people = $users->namesFor(
+            array_values(array_unique(array_filter($requests->getCollection()->pluck('subject_id')->all()))),
+            $reach,
+        );
 
         $pending = DataSubjectRequestResponse::query()
             ->whereIn('data_subject_request_id', $requests->getCollection()->pluck('id'))
@@ -100,6 +111,8 @@ class SubjectRequestController
                 // An email-only subject has no ULID (ADR-0050 §3) — the
                 // address is the only identity there is to show.
                 'subjectId' => $subjectRequest->subject_id ?? $subjectRequest->subject_email,
+                'subjectName' => $people[$subjectRequest->subject_id ?? '']['name'] ?? null,
+                'subjectEmail' => $subjectRequest->subject_email ?? ($people[$subjectRequest->subject_id ?? '']['email'] ?? null),
                 'brandName' => $brandNames[$subjectRequest->filed_on_brand_id] ?? '—',
                 'type' => $subjectRequest->type->value,
                 'state' => $subjectRequest->state->value,
@@ -120,11 +133,15 @@ class SubjectRequestController
         ]);
     }
 
-    public function show(string $subjectRequest, GdprHandlerRegistry $registry, ConsoleScope $scope): Response
+    public function show(string $subjectRequest, GdprHandlerRegistry $registry, ConsoleScope $scope, UserDirectory $users): Response
     {
         Gate::authorize(Permission::ViewSubjectRequests->value);
 
         $model = $this->find($subjectRequest);
+
+        $person = $model->subject_id === null
+            ? null
+            : $users->namesFor([$model->subject_id], $scope->allBrandsAllowed() ? null : $scope->brandIds())[$model->subject_id] ?? null;
 
         $responses = DataSubjectRequestResponse::query()
             ->where('data_subject_request_id', $model->getKey())
@@ -150,6 +167,8 @@ class SubjectRequestController
             'request' => [
                 'id' => $model->getKey(),
                 'subjectId' => $model->subject_id ?? $model->subject_email,
+                'subjectName' => $person['name'] ?? null,
+                'subjectEmail' => $model->subject_email ?? ($person['email'] ?? null),
                 'brandName' => $scope->brandNames()[$model->filed_on_brand_id] ?? '—',
                 'type' => $model->type->value,
                 'state' => $model->state->value,

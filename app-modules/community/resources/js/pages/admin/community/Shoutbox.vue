@@ -42,8 +42,24 @@ const eventId = computed(() => props.desk.eventId);
 /** Whom the mute form is about; null while it is closed. */
 const muteTarget = ref<{ userId: string; name: string } | null>(null);
 
-function openMute(userId: string, name: string | null): void {
-    muteTarget.value = { userId, name: name ?? trans('Unknown participant') };
+/** A person's label: the display name, else `@username`, else a stand-in. */
+function personLabel(
+    displayName: string | null,
+    username: string | null,
+): string {
+    if (displayName) {
+        return displayName;
+    }
+
+    return username ? `@${username}` : trans('Unknown participant');
+}
+
+function openMute(
+    userId: string,
+    displayName: string | null,
+    username: string | null,
+): void {
+    muteTarget.value = { userId, name: personLabel(displayName, username) };
 }
 
 function unmute(userId: string): void {
@@ -198,7 +214,7 @@ function unlock(): void {
                         class="flex flex-wrap items-center gap-3 text-sm"
                     >
                         <span class="font-medium text-text">{{
-                            mute.displayName ?? $t('Unknown participant')
+                            personLabel(mute.displayName, mute.username)
                         }}</span>
                         <span class="text-text-muted">
                             {{ mute.reason }} ·
@@ -243,7 +259,7 @@ function unlock(): void {
                             formatDateTime(line.postedAt)
                         }}</span>
                         <span class="font-medium text-text">{{
-                            line.authorDisplayName ?? $t('Unknown participant')
+                            personLabel(line.authorDisplayName, line.username)
                         }}</span>
                         <span
                             class="min-w-0 flex-1 break-words"
@@ -279,6 +295,7 @@ function unlock(): void {
                                     openMute(
                                         line.authorUserId,
                                         line.authorDisplayName,
+                                        line.username,
                                     )
                                 "
                             >

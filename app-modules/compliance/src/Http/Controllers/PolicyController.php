@@ -15,6 +15,7 @@ use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Compliance\Support\PolicyMarkdown;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Cookies\CookieRegistry;
 
 /**
  * The public policy surface on the brand's own domain: the currently
@@ -40,7 +41,7 @@ use Konventix\Platform\Brands\BrandContext;
  */
 final class PolicyController
 {
-    public function show(string $slug, PolicyMarkdown $markdown, BrandContext $brandContext): Response
+    public function show(string $slug, PolicyMarkdown $markdown, BrandContext $brandContext, CookieRegistry $cookies): Response
     {
         $brandId = $brandContext->id();
 
@@ -57,7 +58,7 @@ final class PolicyController
 
         abort_if($version === null, 404);
 
-        return Inertia::render('policies/Show', [
+        return Inertia::render('policies/Show', array_filter([
             'policy' => [
                 'name' => $policy->name,
                 'slug' => $policy->slug,
@@ -71,7 +72,10 @@ final class PolicyController
                 'requiresConsent' => $version->requires_consent,
                 'html' => $markdown->toHtml($version->content),
             ],
-        ]);
+            // The privacy page lists what the site actually sets, straight
+            // from the registry (#11); no other policy carries the key.
+            'cookieDeclarations' => $slug === 'privacy' ? $cookies->grouped() : null,
+        ], fn (mixed $value): bool => $value !== null));
     }
 
     /**

@@ -12,6 +12,7 @@ use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\Job;
@@ -381,6 +382,7 @@ class ObservabilityServiceProvider extends ServiceProvider
         $this->registerHostMetrics();
         $this->recordQueueAndLogMetrics();
         $this->scheduleHousekeeping();
+        $this->routeScheduledOutput();
         $this->correlateJobsAndCommands();
         $this->writeSummaryRecords();
     }
@@ -626,7 +628,7 @@ class ObservabilityServiceProvider extends ServiceProvider
         });
 
         Event::listen(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event): void {
-            $this->quietly(fn () => Log::debug('schedule.task', $this->scheduleTaskSummary($event->task)));
+            $this->quietly(fn () => Log::info('schedule.task', $this->scheduleTaskSummary($event->task)));
         });
 
         Event::listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
@@ -722,6 +724,86 @@ class ObservabilityServiceProvider extends ServiceProvider
         return ScheduleCheck::new()
             ->heartbeatMaxAgeInMinutes(5)
             ->useCacheStore((string) config('cache.persistent_store'));
+    }
+
+    /**
+     * The container's own stderr, as seen from inside it. `schedule:run`
+     * starts every foreground event through `Event::execute()`, a child
+     * process whose stdout and stderr are pipes into `schedule:run` and whose
+     * callback throws the chunks away, so `>> /dev/stderr` in the event's
+     * command lands in that discarded buffer and never reaches the log. The
+     * scheduler role's PID 1 is `php artisan konventix:schedule-work` (the
+     * entrypoint `exec`s the role command), so PID 1's fd 2 is the container
+     * log stream. Only used when PID 1 runs as our user
+     * (see {@see self::pidOneSharesOurUserAndHasStderr()}).
+     */
+    public const SCHEDULED_OUTPUT_TARGET = '/proc/1/fd/2';
+
+    /**
+     * `schedule:run` starts every command with `> /dev/null 2>&1` unless the
+     * event names an output, so a scheduled command's JSON records never
+     * reached the container log (#270). Routed here once, after every
+     * provider (and every module's `registerSchedule()` callback) has run,
+     * to the container's stderr (see {@see self::SCHEDULED_OUTPUT_TARGET}).
+     * Closures (`->call()`) have no shell output to route.
+     */
+    private function routeScheduledOutput(): void
+    {
+        if (! $this->app->runningInConsole()) {
+            return;
+        }
+
+        $this->app->booted(function (): void {
+            self::routeEventsTo(
+                $this->app->make(Schedule::class)->events(),
+                self::scheduledOutputTarget(),
+            );
+        });
+    }
+
+    /**
+     * The path scheduled output is appended to, or null to leave events alone.
+     * Null unless PID 1 passes the ownership guard (see
+     * {@see self::pidOneSharesOurUserAndHasStderr()}).
+     */
+    public static function scheduledOutputTarget(): ?string
+    {
+        return self::pidOneSharesOurUserAndHasStderr(
+            function_exists('posix_geteuid') ? posix_geteuid() : null,
+            @fileowner('/proc/1'),
+            is_link(self::SCHEDULED_OUTPUT_TARGET),
+        ) ? self::SCHEDULED_OUTPUT_TARGET : null;
+    }
+
+    /**
+     * Whether the shell a scheduled event runs in may write to PID 1's
+     * stderr: PID 1 runs as this process's user and has an fd 2. Not
+     * `is_writable()`: PHP resolves the `pipe:[...]` symlink itself and
+     * answers false (as do `file_exists()` and `fopen()`), although the
+     * shell's `>>` redirect works. That would switch the routing off
+     * everywhere.
+     */
+    public static function pidOneSharesOurUserAndHasStderr(?int $effectiveUid, int|false $pidOneOwner, bool $stderrIsLink): bool
+    {
+        return $effectiveUid !== null && $pidOneOwner === $effectiveUid && $stderrIsLink;
+    }
+
+    /**
+     * @param  array<int, ScheduledEvent>  $events
+     */
+    public static function routeEventsTo(array $events, ?string $target): void
+    {
+        if ($target === null) {
+            return;
+        }
+
+        foreach ($events as $event) {
+            if ($event instanceof CallbackEvent || $event->output !== $event->getDefaultOutput()) {
+                continue;
+            }
+
+            $event->appendOutputTo($target);
+        }
     }
 
     /**

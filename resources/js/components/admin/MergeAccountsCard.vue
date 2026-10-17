@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { merge as mergeUser } from '@/routes/admin/users';
+import {
+    merge as mergeUser,
+    search as searchUsers,
+} from '@/routes/admin/users';
 import { preview as previewMerge } from '@/routes/admin/users/merge';
 
 /**
@@ -14,6 +17,10 @@ import { preview as previewMerge } from '@/routes/admin/users/merge';
  * what would move (a dry run on the server, rolled back), then confirms;
  * the merge button only unlocks for the address the preview was made for.
  * After the merge the same list shows what actually moved.
+ *
+ * The other account is picked from a search by name, username or e-mail
+ * (#486) rather than typed; the server contract stays the e-mail, which a
+ * pick writes into the form. Typing again after a pick clears it.
  *
  * The binding of confirm to preview is a client-side UX gate; the server's
  * `ManageUsers` gate on the merge route is the security boundary. The server
@@ -33,6 +40,25 @@ const props = defineProps<{
 
 const form = useForm({ email: props.preview?.email ?? '' });
 
+type Hit = { id: string; name: string; email: string; username: string };
+
+const pickedId = ref('');
+const picked = ref<Hit | null>(null);
+
+function onPick(hit: Hit): void {
+    picked.value = hit;
+    form.email = hit.email;
+}
+
+function onPickedId(id: string): void {
+    pickedId.value = id;
+
+    if (id === '') {
+        picked.value = null;
+        form.email = '';
+    }
+}
+
 const previewMatches = computed(
     () =>
         props.preview !== null &&
@@ -50,7 +76,10 @@ function submitPreview(): void {
 function submitMerge(): void {
     form.post(mergeUser(props.userId).url, {
         preserveScroll: true,
-        onSuccess: () => form.reset(),
+        onSuccess: () => {
+            form.reset();
+            onPickedId('');
+        },
     });
 }
 </script>
@@ -71,14 +100,23 @@ function submitMerge(): void {
             <form class="flex flex-col gap-3" @submit.prevent="submitPreview">
                 <div class="grid gap-2">
                     <Label for="merge-email">
-                        {{ $t("Other account's email") }}
+                        {{ $t('Other account') }}
                     </Label>
-                    <Input
+                    <UserSearchCombobox
                         id="merge-email"
-                        v-model="form.email"
-                        type="email"
-                        :placeholder="'other-account@example.test'"
+                        :model-value="pickedId"
+                        :search-url="
+                            (term) => searchUsers({ query: { q: term } }).url
+                        "
+                        @update:model-value="onPickedId"
+                        @pick="onPick"
                     />
+                    <p v-if="picked" class="text-sm" data-testid="merge-picked">
+                        <span class="font-medium">{{ picked.name }}</span>
+                        <span class="ml-1 text-text-muted"
+                            >@{{ picked.username }} · {{ picked.email }}</span
+                        >
+                    </p>
                     <InputError :message="form.errors.email" />
                 </div>
                 <Button

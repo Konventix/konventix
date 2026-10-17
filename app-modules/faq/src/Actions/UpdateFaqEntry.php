@@ -65,8 +65,13 @@ final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
             $attributes = ['published_at' => $this->publishedAt($input->published, $locked->published_at)];
 
             if ($target !== null && $target !== $locked->category_id) {
-                if (! FaqCategory::withoutBrandScope()->forBrand($brandId)->whereKey($target)->exists()) {
-                    throw ValidationException::withMessages(['categoryId' => __('Pick a category of this brand.')]);
+                $targetRow = FaqCategory::withoutBrandScope()->forBrand($brandId)->whereKey($target)->lockForUpdate()->first();
+
+                if ($targetRow === null) {
+                    // A category that exists elsewhere is a wrong pick; one that exists nowhere was deleted meanwhile.
+                    throw ValidationException::withMessages(['categoryId' => FaqCategory::withoutBrandScope()->whereKey($target)->exists()
+                        ? __('Pick a category of this brand.')
+                        : __('This category was deleted meanwhile. Reload the page and try again.')]);
                 }
 
                 $siblings = FaqEntry::withoutBrandScope()->where('category_id', $target);
