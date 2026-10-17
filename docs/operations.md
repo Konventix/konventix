@@ -2224,6 +2224,8 @@ Each rehearsal runs 0.26.0 to 0.25.3 and back, first on dev, then on staging.
 
 | Date | Instance | From → to | Duration | Findings |
 | ---- | -------- | --------- | -------- | -------- |
+| 2026-10-17 | dev (`konventix`) | 0.26.0 → 0.25.3 → 0.26.0 (fleet !100, !101) | rollback 2 min 43 s (maintenance on to `up`), round trip 4 min | None. The pre-rendered 503 page stayed up through the image swap (`/up` 200 throughout); the 0.25.3 chart ran the scheduler as `schedule:work`, 0.26.0 as `konventix:schedule-work`; no restarts; no drain needed (no job payload changes). |
+| 2026-10-17 | staging (`konventix-stage`) | 0.26.0 → 0.25.3 → 0.26.0 (fleet !102, !103) | rollback 2 min 2 s, round trip 3 min | None; same observations as on dev. |
 
 ## Deployment freeze
 
