@@ -632,17 +632,21 @@ def help_work(work):
     return lines
 
 
-def help_routes(stub, categories=2, entries=25):
+def help_routes(stub, categories=2, entries=25, console_made=0):
+    """console_made: FAQ rows without an eventula: reference, added by hand in the console (entries and categories)."""
     def entry_rows(request):
         rows = [{"id": f"E{i}", "reference": f"eventula:help-entry:{i}",
                  "categoryReference": f"eventula:help-category:{1 if i <= 13 else 2}", "slug": f"frage-{i}",
                  "answer": "x\n\n![](media:01HZZZZZZZZZZZZZZZZZZZZZZZ)" if 14 <= i <= 18 else "x", "published": True}
                 for i in range(1, entries + 1)]
+        rows += [{"id": f"EC{i}", "reference": None, "categoryReference": None, "slug": f"hand-{i}", "answer": "x", "published": True}
+                 for i in range(console_made)]
         return paged(rows)(request)
 
     def category_rows(request):
         rows = [{"id": f"C{i}", "reference": f"eventula:help-category:{i}", "title": "t", "slug": "faq" if i == 1 else "eure-fragen",
                  "published": True} for i in range(1, categories + 1)]
+        rows += [{"id": f"CC{i}", "reference": None, "title": "t", "slug": f"hand-{i}", "published": True} for i in range(console_made)]
         return paged(rows)(request)
 
     stub.route("GET", "brands/sxlan/faq/categories", category_rows)
@@ -717,3 +721,19 @@ def test_a_missing_reviewed_markdown_file_stops_step_help(stub, work):
     result = run(stub, work, "--step", "help", "--help-reviewed")
     assert result.returncode != 0 and "7.md" in result.stderr
     assert not any(r.method == "POST" for r in stub.requests)
+
+
+def test_console_made_faq_rows_do_not_break_the_step_help_counts(stub, work):
+    help_work(work)
+    help_routes(stub, console_made=2)
+    result = run(stub, work, "--step", "help", "--help-reviewed")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok   faq categories = 2" in result.stdout and "ok   faq entries = 25" in result.stdout
+
+
+def test_a_missing_imported_entry_still_fails_beside_console_made_rows(stub, work):
+    help_work(work)
+    help_routes(stub, entries=24, console_made=2)
+    result = run(stub, work, "--step", "help", "--help-reviewed")
+    assert result.returncode != 0
+    assert "faq entries" in result.stderr and "expected '25', got '24'" in result.stderr

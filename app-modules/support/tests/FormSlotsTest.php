@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /*
@@ -27,4 +28,11 @@ it('answers an empty list when nothing is registered', function (): void {
 
 it('is never stored by a cache', function (): void {
     expect($this->getJson('/support/form-slots')->headers->get('Cache-Control'))->toContain('no-store');
+});
+
+it('answers 404 on the admin host, which has no brand', function (): void {
+    Operator::factory()->create()->forceFill(['admin_host' => 'admin.slots.test'])->save();
+    app(SlotRegistry::class)->add('support.form.before', 'support', 'support/ExampleHint', ['x' => 1]);
+
+    $this->getJson('http://admin.slots.test/support/form-slots')->assertNotFound();
 });

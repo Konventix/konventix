@@ -74,3 +74,18 @@ def test_a_wrong_published_flag_fails(stub, tmp_path):
     cats[0]["published"] = False
     result = run(stub, tmp_path, cats, entries())
     assert result.returncode == 1 and "FAIL" in result.stdout
+
+
+def test_an_extra_imported_category_fails_and_names_it(stub, tmp_path):
+    cats = categories() + [{"id": "C9", "reference": "eventula:help-category:9", "title": "Alt", "slug": "alt", "published": True}]
+    result = run(stub, tmp_path, cats, entries())
+    assert result.returncode == 1
+    assert "FAIL" in result.stdout and "eventula:help-category:9" in result.stdout
+
+
+def test_a_console_made_category_and_entry_are_not_failures(stub, tmp_path):
+    cats = categories() + [{"id": "C8", "reference": None, "title": "Neu", "slug": "neu", "published": True},
+                           {"id": "C7", "reference": "console:1", "title": "Neu2", "slug": "neu2", "published": True}]
+    ents = entries() + [{"id": "E99", "reference": None, "categoryReference": None, "slug": "x", "answer": "y", "published": True}]
+    result = run(stub, tmp_path, cats, ents)
+    assert result.returncode == 0, result.stdout + result.stderr

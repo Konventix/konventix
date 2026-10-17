@@ -270,3 +270,11 @@ def test_a_4xx_stays_exit_1_and_a_404_exit_4(stub, monkeypatch):
     stub.route("POST", "a", (409, {"status": 409, "code": "http_409", "detail": "superseded"}))
     assert run_main(stub, monkeypatch, "post", "a") == 1
     assert run_main(stub, monkeypatch, "post", "missing") == 4
+
+
+def test_where_prefix_operator_matches_only_rows_starting_with_the_prefix():
+    from api import matches
+
+    assert matches({"reference": "eventula:help-entry:1"}, "reference^=eventula:help-")
+    assert not matches({"reference": None}, "reference^=eventula:help-")
+    assert not matches({"reference": "console:eventula:help-"}, "reference^=eventula:help-")

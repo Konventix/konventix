@@ -737,15 +737,16 @@ step_12() {
         return 0
     fi
 
-    check "faq categories" "$EXPECT_HELP_CATEGORIES" "$(count_of "$BRAND_PATH/faq/categories")"
-    check "faq entries" "$EXPECT_HELP_ENTRIES" "$(count_of "$BRAND_PATH/faq/entries")"
+    # Only the imported rows count: the brand may hold categories and questions made by hand in the console.
+    check "faq categories" "$EXPECT_HELP_CATEGORIES" "$(count_of "$BRAND_PATH/faq/categories" --where 'reference^=eventula:help-')"
+    check "faq entries" "$EXPECT_HELP_ENTRIES" "$(count_of "$BRAND_PATH/faq/entries" --where 'reference^=eventula:help-')"
     "$PYTHON" "$HERE/verify-help.py" "$WORK/work/help.ndjson" || die "verify-help failed (see FAIL lines above)"
 }
 
 # categories_present: the target already holds the categories this step creates (a dry pass cannot create them).
 categories_present() {
     local n
-    n=$(count_of "$BRAND_PATH/faq/categories")
+    n=$(count_of "$BRAND_PATH/faq/categories" --where 'reference^=eventula:help-')
     [[ $n =~ ^[0-9]+$ ]] && ((n >= EXPECT_HELP_CATEGORIES))
 }
 
