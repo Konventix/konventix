@@ -62,11 +62,14 @@ class UserAdminController
                     ->select('user_id'),
             ))
             ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
+                $search = $request->string('search')->trim();
+                $term = '%'.$search.'%';
+                $usernameTerm = '%'.ltrim((string) $search, '@').'%';
 
-                $query->where(function ($inner) use ($term): void {
+                $query->where(function ($inner) use ($term, $usernameTerm): void {
                     $inner->where('name', 'ilike', $term)
-                        ->orWhere('email', 'ilike', $term);
+                        ->orWhere('email', 'ilike', $term)
+                        ->orWhere('username', 'ilike', $usernameTerm);
                 });
             })
             ->orderBy($sort['column'], $sort['direction'])

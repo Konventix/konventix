@@ -19,6 +19,7 @@ final class ModerationLineData extends Data
         public readonly string $id,
         public readonly ?string $authorUserId,
         public readonly ?string $authorDisplayName,
+        public readonly ?string $username,
         public readonly string $body,
         public readonly string $postedAt,
         public readonly ?string $removedAt,

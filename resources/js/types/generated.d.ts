@@ -1055,6 +1055,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly authorUserId: string | null;
                 readonly authorDisplayName: string | null;
+                readonly username: string | null;
                 readonly body: string;
                 readonly postedAt: string;
                 readonly removedAt: string | null;
@@ -1063,6 +1064,7 @@ declare namespace Konventix {
             export type ModerationMuteData = {
                 readonly userId: string;
                 readonly displayName: string | null;
+                readonly username: string | null;
                 readonly reason: string;
                 readonly expiresAt: string | null;
                 readonly mutedAt: string;

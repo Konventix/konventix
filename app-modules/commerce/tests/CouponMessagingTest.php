@@ -222,7 +222,7 @@ it('keeps notifying the rest of a batch when one recipient fails with a non-runt
         public function namesFor(array $ids, ?array $brandIds = null): array
         {
             $names = $this->inner->namesFor($ids, $brandIds);
-            $names[$this->brokenId] = ['name' => ['not', 'a string'], 'email' => 'x@example.test'];
+            $names[$this->brokenId] = ['name' => ['not', 'a string'], 'email' => 'x@example.test', 'username' => 'x'];
 
             return $names;
         }

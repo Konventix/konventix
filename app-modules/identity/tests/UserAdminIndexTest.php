@@ -66,6 +66,22 @@ it('filters users by search term across name and email', function (): void {
             ->where('filters.search', 'ada'));
 });
 
+it('finds a user by username, with or without the leading @', function (): void {
+    [, $admin] = usersAdminOperator();
+
+    User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'x@example.test', 'username' => 'countess']);
+    User::factory()->create(['name' => 'Grace Hopper', 'email' => 'grace@example.test', 'username' => 'amazing']);
+
+    foreach (['countess', '@countess'] as $term) {
+        $this->actingAs($admin)
+            ->get('http://admin.usersidx.test/admin/users?search='.urlencode($term))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->count('users.data', 1)
+                ->where('users.data.0.email', 'x@example.test'));
+    }
+});
+
 it('sorts users by the requested column and direction', function (): void {
     [, $admin] = usersAdminOperator();
 

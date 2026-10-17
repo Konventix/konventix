@@ -185,6 +185,28 @@ it('lets an organizer with ModerateCommunity and no admission remove, mute and l
             ->where('desk.lines.0.removedReason', 'Insult'));
 });
 
+it('names a person without a display name by their username on the mute and the line', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $eventId = (string) Str::ulid();
+    $room = Room::factory()->create(['subject_id' => $eventId]);
+    $authorId = (string) Str::ulid();
+    CommunityProfile::query()->create(['id' => $authorId, 'username' => 'quietone', 'display_name' => '']);
+
+    app(PostMessage::class)->handle($room, $authorId, new PostMessageData('Psst'));
+    app(MuteParticipant::class)->handle($room, $authorId, (string) Str::ulid(), 'Abkühlen', null);
+
+    [$operator, $organizer] = shoutboxDeskOperator($brand);
+
+    $this->actingAs($organizer)
+        ->get(shoutboxDeskUrl($operator, $eventId))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('desk.mutes.0.username', 'quietone')
+            ->where('desk.lines.0.username', 'quietone'));
+});
+
 it('reverses its own verbs: unlock and lift a mute', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('community', $brand);

@@ -16,6 +16,8 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Identity\Models\BrandMembership;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -85,6 +87,22 @@ it('forbids an account that only checks people in, and offers it no page (ADR-00
     $this->actingAs($scanner)->post(posUrl('/cancel-uncollected'), ['orderIds' => [$order->id]])->assertForbidden();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('finds an order by the username of its payer account', function (): void {
+    [, $cashier] = commerceOperator();
+    $brand = $this->withBrand();
+    $payer = User::factory()->create(['username' => 'kassenkind']);
+    BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $payer->getKey()]);
+    $kid = posOrder($brand, ['payer_user_id' => $payer->getKey()]);
+    posOrder($brand, [], 'Bert Muster', 'bert@muster.example');
+
+    $ids = fn (string $term): array => collect(
+        $this->actingAs($cashier)->get(posUrl('?search='.urlencode($term)))->viewData('page')['props']['orders'],
+    )->pluck('id')->all();
+
+    expect($ids('kassenkind'))->toBe([$kid->id])
+        ->and($ids('@kassenkind'))->toBe([$kid->id]);
 });
 
 it('finds an order by buyer name, email, order reference and registration number', function (): void {

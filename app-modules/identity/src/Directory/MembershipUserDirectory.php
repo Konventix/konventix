@@ -70,10 +70,14 @@ final class MembershipUserDirectory implements UserDirectory
                 'id',
                 BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
             ))
-            ->get(['id', 'name', 'email']);
+            ->get(['id', 'name', 'email', 'username']);
 
         foreach ($users as $user) {
-            $names[(string) $user->getKey()] = ['name' => (string) $user->name, 'email' => (string) $user->email];
+            $names[(string) $user->getKey()] = [
+                'name' => (string) $user->name,
+                'email' => (string) $user->email,
+                'username' => (string) $user->username,
+            ];
         }
 
         return $names;

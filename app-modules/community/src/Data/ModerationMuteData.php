@@ -18,6 +18,7 @@ final class ModerationMuteData extends Data
     public function __construct(
         public readonly string $userId,
         public readonly ?string $displayName,
+        public readonly ?string $username,
         public readonly string $reason,
         public readonly ?string $expiresAt,
         public readonly string $mutedAt,

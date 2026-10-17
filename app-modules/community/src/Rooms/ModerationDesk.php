@@ -48,7 +48,7 @@ final class ModerationDesk
             ->limit(self::RECENT_LINES)
             ->get();
 
-        $names = $this->displayNames([
+        $profiles = $this->profiles([
             ...$lines->pluck('author_user_id')->all(),
             ...$mutes->pluck('user_id')->all(),
         ]);
@@ -64,7 +64,8 @@ final class ModerationDesk
             mutes: $mutes
                 ->map(fn (RoomMute $mute): ModerationMuteData => new ModerationMuteData(
                     userId: $mute->user_id,
-                    displayName: $names[$mute->user_id] ?? null,
+                    displayName: $profiles[$mute->user_id]['displayName'] ?? null,
+                    username: $profiles[$mute->user_id]['username'] ?? null,
                     reason: $mute->reason,
                     expiresAt: $mute->expires_at?->toIso8601String(),
                     mutedAt: $mute->created_at?->toIso8601String() ?? '',
@@ -75,7 +76,8 @@ final class ModerationDesk
                 ->map(fn (Message $message): ModerationLineData => new ModerationLineData(
                     id: $message->id,
                     authorUserId: $message->author_user_id,
-                    authorDisplayName: $message->author_user_id === null ? null : ($names[$message->author_user_id] ?? null),
+                    authorDisplayName: $message->author_user_id === null ? null : ($profiles[$message->author_user_id]['displayName'] ?? null),
+                    username: $message->author_user_id === null ? null : ($profiles[$message->author_user_id]['username'] ?? null),
                     body: $message->body,
                     postedAt: $message->created_at?->toIso8601String() ?? '',
                     removedAt: $message->deleted_at?->toIso8601String(),
@@ -116,9 +118,9 @@ final class ModerationDesk
 
     /**
      * @param  array<int, mixed>  $userIds  as `pluck()` hands them over
-     * @return array<string, string>
+     * @return array<string, array{displayName: ?string, username: ?string}>
      */
-    private function displayNames(array $userIds): array
+    private function profiles(array $userIds): array
     {
         $userIds = array_values(array_unique(array_filter($userIds, is_string(...))));
 
@@ -126,7 +128,15 @@ final class ModerationDesk
             return [];
         }
 
-        /** @var array<string, string> */
-        return CommunityProfile::query()->whereIn('id', $userIds)->pluck('display_name', 'id')->all();
+        $profiles = [];
+
+        foreach (CommunityProfile::query()->whereIn('id', $userIds)->get(['id', 'display_name', 'username']) as $profile) {
+            $profiles[(string) $profile->getKey()] = [
+                'displayName' => $profile->display_name,
+                'username' => $profile->username,
+            ];
+        }
+
+        return $profiles;
     }
 }

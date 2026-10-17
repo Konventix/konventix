@@ -107,6 +107,33 @@ it('lists registrations with registrant read-model names and bulk-approves', fun
     expect($registration->refresh()->status)->toBe(RegistrationStatus::Approved);
 });
 
+it('finds a registration by the username of its registrant', function (): void {
+    [, $admin] = registrationsOperator();
+
+    $brand = $this->withBrand();
+    $type = RegistrationType::factory()->requiringApproval()->create();
+
+    $registrantId = (string) Str::ulid();
+    event(new UserRegistered(
+        userId: $registrantId,
+        brandId: $brand->getKey(),
+        email: 'kid@example.test',
+        displayName: 'Kid',
+        username: 'gamerkid',
+        locale: 'de',
+        registeredAt: now()->toIso8601String(),
+    ));
+    $match = Registration::factory()->forType($type)->forRegistrant($registrantId)->create();
+    Registration::factory()->forType($type)->forRegistrant((string) Str::ulid())->create();
+
+    $this->actingAs($admin)
+        ->get('http://admin.regs.test/admin/registrations?search=gamerkid')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('registrations.data', 1)
+            ->where('registrations.data.0.id', $match->id));
+});
+
 it('exports the filtered registration list as CSV', function (): void {
     [, $admin] = registrationsOperator();
 
