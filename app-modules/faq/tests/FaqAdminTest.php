@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
 use Konventix\Platform\Brands\BrandContext;
@@ -166,4 +167,16 @@ it('confirms publishing and unpublishing with a toast', function (): void {
         ->assertSessionHas('inertia.flash_data.toast.message', __('Category published.'));
     $this->actingAs($admin)->delete("{$base}/categories/{$category->id}/publish")
         ->assertSessionHas('inertia.flash_data.toast.message', __('Category unpublished.'));
+});
+
+it('offers image upload to a person who may manage media', function (): void {
+    $this->activateModule('faq', $this->brand);
+    $entry = faqEntry(faqCategory(['slug' => 'c']), ['slug' => 'one']);
+    [$operator, $admin] = faqConsoleOperator($this->brand, [
+        'platform.access-admin', 'platform.manage-media',
+        ...array_map(static fn (Permission $case): string => $case->value, Permission::cases()),
+    ]);
+
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/faq/entries/{$entry->id}/edit")->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canUploadImages', true));
 });

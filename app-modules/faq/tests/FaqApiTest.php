@@ -5,11 +5,15 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Konventix\Faq\Data\FaqImageData;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
+use Konventix\Faq\Support\FaqImageUploads;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Storage\DiskResolver;
 use Laravel\Pennant\Feature;
 
 beforeEach(function (): void {
@@ -233,4 +237,40 @@ it('cannot write to a real brand of another operator', function (): void {
     $this->getJson(apiUrl('brands/fremd/faq/entries'), apiHeaders($secret))->assertNotFound();
 
     expect(FaqCategory::withoutBrandScope()->count())->toBe(0);
+});
+
+it('refuses images over 40 MiB together at the image that crosses the limit', function (): void {
+    $bytes = base64_encode(str_repeat("\0", 9 * 1024 * 1024));
+    $images = array_map(fn (int $i): FaqImageData => new FaqImageData("img{$i}", $bytes, null), range(0, 4));
+
+    $thrown = null;
+
+    try {
+        app(FaqImageUploads::class)->decode($images, 'ref');
+    } catch (ValidationException $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->not->toBeNull()->and(array_key_exists('images.4.contentBase64', $thrown->errors()))->toBeTrue();
+});
+
+it('removes stored files when a later step fails, and never throws from the cleanup', function (): void {
+    Storage::fake('media');
+    $brand = Brand::factory()->create();
+    $uploads = app(FaqImageUploads::class);
+    $decoded = $uploads->decode([new FaqImageData('a', faqPng(), null)], 'ref');
+    $ids = $uploads->store((string) $brand->getKey(), 'ref', $decoded, false);
+
+    expect($ids)->toHaveKey('a')->and(Storage::disk('media')->allFiles())->not->toBeEmpty();
+
+    $uploads->discard();
+    expect(Storage::disk('media')->allFiles())->toBe([]);
+
+    $disks = Mockery::mock(DiskResolver::class);
+    $disks->shouldReceive('filesystem')->once()->andThrow(new RuntimeException('disk gone'));
+    $failing = app()->make(FaqImageUploads::class, ['disks' => $disks]);
+    $failing->store((string) $brand->getKey(), 'ref2', $failing->decode([new FaqImageData('b', faqPng(), null)], 'ref2'), false);
+
+    $failing->discard(); // reports, does not throw
+    expect(Storage::disk('media')->allFiles())->not->toBeEmpty();
 });

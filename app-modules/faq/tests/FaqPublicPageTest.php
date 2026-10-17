@@ -157,3 +157,32 @@ it('does not cache a search and drops the cached page after an edit', function (
     app()->forgetScopedInstances();
     $this->get('/help')->assertHeader('X-Page-Cache', 'miss')->assertSee('Neue Frage');
 });
+
+it('shows member entries to a signed-in search and never caches it', function (): void {
+    config([
+        'cache.stores.page-cache-test' => ['driver' => 'array', 'serialize' => true],
+        'cache.brand_store' => 'page-cache-test',
+        'platform.page_cache.enabled' => true,
+        'security.csp.mode' => 'enforce',
+    ]);
+    app()->forgetScopedInstances();
+    $this->withBrand($this->brand);
+    faqPublicFixture();
+    $cookie = Str::slug((string) config('app.name'), '_').'_'.$this->brand->slug.'_session';
+
+    $this->withUnencryptedCookie($cookie, 'x')->actingAs(User::factory()->create())->get('/help?q=ZEBRAGEHEIM')
+        ->assertOk()->assertHeaderMissing('X-Page-Cache')->assertSee('ZEBRAGEHEIM Frage');
+
+    app()->forgetScopedInstances();
+    auth()->forgetGuards();
+    $this->unencryptedCookies = [];
+    $this->get('/help?q=ZEBRAGEHEIM')->assertOk()->assertHeaderMissing('X-Page-Cache')->assertDontSee('ZEBRAGEHEIM Frage');
+});
+
+it('cuts the search term to 100 characters', function (): void {
+    $category = faqCategory(['slug' => 'k', 'published_at' => now()]);
+    faqEntry($category, ['question' => str_repeat('a', 100), 'slug' => 'lang', 'published_at' => now()]);
+
+    $this->get('/help?q='.str_repeat('a', 100).'zzz')->assertOk()->assertSee(str_repeat('a', 100));
+    $this->get('/help?q='.str_repeat('a', 100).'zzz')->assertInertia(fn ($page) => $page->has('categories.0.entries', 1));
+});

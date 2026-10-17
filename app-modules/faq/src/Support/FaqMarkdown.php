@@ -8,9 +8,11 @@ use Konventix\Platform\Media\MediaLibrary;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Event\DocumentParsedEvent;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Code;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
 use League\CommonMark\Extension\Table\TableExtension;
 use League\CommonMark\MarkdownConverter;
+use League\CommonMark\Node\Inline\Newline;
 use League\CommonMark\Node\Inline\Text;
 use League\CommonMark\Parser\MarkdownParser;
 
@@ -103,14 +105,28 @@ final class FaqMarkdown
     private function rewriteImages(DocumentParsedEvent $event): void
     {
         $images = [];
+        $plain = [];
 
         foreach ($event->getDocument()->iterator() as $node) {
-            if (! $node instanceof Image || ! str_starts_with(strtolower($node->getUrl()), 'media:')) {
+            if (! $node instanceof Image) {
+                continue;
+            }
+
+            if (! str_starts_with(strtolower($node->getUrl()), 'media:')) {
+                // Only https images stay (imported help may hold them); data:, http: and relative sources become their alt text.
+                if (! str_starts_with(strtolower($node->getUrl()), 'https://')) {
+                    $plain[] = $node;
+                }
+
                 continue;
             }
 
             // A malformed id (no ULID) is kept with a null id: it renders as its alt text.
             $images[] = [$node, preg_match(self::MEDIA_URL, $node->getUrl(), $match) === 1 ? strtolower($match[1]) : null];
+        }
+
+        foreach ($plain as $image) {
+            $image->replaceWith(new Text($this->altOf($image)));
         }
 
         if ($images === []) {
@@ -144,8 +160,10 @@ final class FaqMarkdown
         $text = '';
 
         foreach ($image->iterator() as $child) {
-            if ($child instanceof Text) {
+            if ($child instanceof Text || $child instanceof Code) {
                 $text .= $child->getLiteral();
+            } elseif ($child instanceof Newline) {
+                $text .= ' ';
             }
         }
 

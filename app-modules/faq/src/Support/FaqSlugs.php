@@ -57,7 +57,7 @@ final class FaqSlugs
         $candidate = $base;
 
         for ($n = 2; $this->isTaken($brandId, $candidate, $exceptCategoryId, $exceptEntryId); $n++) {
-            $candidate = Str::limit($base, self::MAX_LENGTH - strlen("-{$n}"), '')."-{$n}";
+            $candidate = rtrim(Str::limit($base, self::MAX_LENGTH - strlen("-{$n}"), ''), '-')."-{$n}";
         }
 
         return $candidate;
