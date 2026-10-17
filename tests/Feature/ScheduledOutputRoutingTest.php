@@ -8,7 +8,7 @@ use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Log;
 
-it('sends every scheduled command\'s output to the container log when PID 1\'s stderr is writable', function (): void {
+it('sends every scheduled command\'s output to the container log when PID 1 shares our user and has a stderr', function (): void {
     $target = ObservabilityServiceProvider::scheduledOutputTarget();
     $events = app(Schedule::class)->events();
 
@@ -30,7 +30,17 @@ it('sends every scheduled command\'s output to the container log when PID 1\'s s
     }
 });
 
-it('leaves events untouched when there is no writable target', function (): void {
+it('uses PID 1\'s stderr only when PID 1 runs as our user and has an fd 2', function (): void {
+    $check = ObservabilityServiceProvider::pidOneSharesOurUserAndHasStderr(...);
+
+    expect($check(1000, 1000, true))->toBeTrue()
+        ->and($check(1000, 0, true))->toBeFalse()
+        ->and($check(1000, false, true))->toBeFalse()
+        ->and($check(1000, 1000, false))->toBeFalse()
+        ->and($check(null, 1000, true))->toBeFalse();
+});
+
+it('leaves events untouched when there is no usable target', function (): void {
     $event = (new Schedule)->exec('echo hello');
 
     ObservabilityServiceProvider::routeEventsTo([$event], null);

@@ -734,8 +734,8 @@ class ObservabilityServiceProvider extends ServiceProvider
      * command lands in that discarded buffer and never reaches the log. The
      * scheduler role's PID 1 is `php artisan konventix:schedule-work` (the
      * entrypoint `exec`s the role command), so PID 1's fd 2 is the container
-     * log stream. Only used when it is writable (not on a developer's host or
-     * under a different user).
+     * log stream. Only used when PID 1 runs as our user
+     * (see {@see self::pidOneSharesOurUserAndHasStderr()}).
      */
     public const SCHEDULED_OUTPUT_TARGET = '/proc/1/fd/2';
 
@@ -776,7 +776,24 @@ class ObservabilityServiceProvider extends ServiceProvider
             return self::$scheduledOutputTargetOverride;
         }
 
-        return is_writable(self::SCHEDULED_OUTPUT_TARGET) ? self::SCHEDULED_OUTPUT_TARGET : null;
+        return self::pidOneSharesOurUserAndHasStderr(
+            function_exists('posix_geteuid') ? posix_geteuid() : null,
+            @fileowner('/proc/1'),
+            is_link(self::SCHEDULED_OUTPUT_TARGET),
+        ) ? self::SCHEDULED_OUTPUT_TARGET : null;
+    }
+
+    /**
+     * Whether the shell a scheduled event runs in may write to PID 1's
+     * stderr: PID 1 runs as this process's user and has an fd 2. Not
+     * `is_writable()`: PHP resolves the `pipe:[...]` symlink itself and
+     * answers false (as do `file_exists()` and `fopen()`), although the
+     * shell's `>>` redirect works. That would switch the routing off
+     * everywhere.
+     */
+    public static function pidOneSharesOurUserAndHasStderr(?int $effectiveUid, int|false $pidOneOwner, bool $stderrIsLink): bool
+    {
+        return $effectiveUid !== null && $pidOneOwner === $effectiveUid && $stderrIsLink;
     }
 
     /**
