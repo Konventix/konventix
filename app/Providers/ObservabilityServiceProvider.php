@@ -727,13 +727,31 @@ class ObservabilityServiceProvider extends ServiceProvider
     }
 
     /**
+     * The container's own stderr, as seen from inside it. `schedule:run`
+     * starts every foreground event through `Event::execute()`, a child
+     * process whose stdout and stderr are pipes into `schedule:run` and whose
+     * callback throws the chunks away, so `>> /dev/stderr` in the event's
+     * command lands in that discarded buffer and never reaches the log. The
+     * scheduler role's PID 1 is `php artisan konventix:schedule-work` (the
+     * entrypoint `exec`s the role command), so PID 1's fd 2 is the container
+     * log stream. Only used when it is writable (not on a developer's host or
+     * under a different user).
+     */
+    public const SCHEDULED_OUTPUT_TARGET = '/proc/1/fd/2';
+
+    /**
+     * Test seam: replaces the target (and the writability check) so a test
+     * can point the routing at a temporary file.
+     */
+    public static ?string $scheduledOutputTargetOverride = null;
+
+    /**
      * `schedule:run` starts every command with `> /dev/null 2>&1` unless the
      * event names an output, so a scheduled command's JSON records never
      * reached the container log (#270). Routed here once, after every
-     * provider (and every module's `registerSchedule()` callback) has run:
-     * `>>` appends to the scheduler process's own stderr, which
-     * `konventix:schedule-work` relays line by line. Closures (`->call()`)
-     * have no shell output to route.
+     * provider (and every module's `registerSchedule()` callback) has run,
+     * to the container's stderr (see {@see self::SCHEDULED_OUTPUT_TARGET}).
+     * Closures (`->call()`) have no shell output to route.
      */
     private function routeScheduledOutput(): void
     {
@@ -742,14 +760,41 @@ class ObservabilityServiceProvider extends ServiceProvider
         }
 
         $this->app->booted(function (): void {
-            foreach ($this->app->make(Schedule::class)->events() as $event) {
-                if ($event instanceof CallbackEvent || $event->output !== $event->getDefaultOutput()) {
-                    continue;
-                }
-
-                $event->appendOutputTo('/dev/stderr');
-            }
+            self::routeEventsTo(
+                $this->app->make(Schedule::class)->events(),
+                self::scheduledOutputTarget(),
+            );
         });
+    }
+
+    /**
+     * The path scheduled output is appended to, or null to leave events alone.
+     */
+    public static function scheduledOutputTarget(): ?string
+    {
+        if (self::$scheduledOutputTargetOverride !== null) {
+            return self::$scheduledOutputTargetOverride;
+        }
+
+        return is_writable(self::SCHEDULED_OUTPUT_TARGET) ? self::SCHEDULED_OUTPUT_TARGET : null;
+    }
+
+    /**
+     * @param  array<int, ScheduledEvent>  $events
+     */
+    public static function routeEventsTo(array $events, ?string $target): void
+    {
+        if ($target === null) {
+            return;
+        }
+
+        foreach ($events as $event) {
+            if ($event instanceof CallbackEvent || $event->output !== $event->getDefaultOutput()) {
+                continue;
+            }
+
+            $event->appendOutputTo($target);
+        }
     }
 
     /**

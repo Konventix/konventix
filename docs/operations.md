@@ -2387,7 +2387,7 @@ Logs dashboard "Latest error records". Known noise gets fixed at its
 source, not filtered here; this alert is the generic "something is
 wrong" and stays sensitive on purpose. A scheduled command's own records are
 in VictoriaLogs under `kubernetes.container_name:scheduler` (its output goes
-to the scheduler's stderr, #270).
+to the scheduler container's stderr, `/proc/1/fd/2`, #270).
 
 ### KonventixScheduleStale
 
