@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,9 +36,7 @@ final class SaveEscalationGroup
      */
     public function create(string $operatorId, string $name, array $userIds): SupportEscalationGroup
     {
-        $name = $this->validate($operatorId, $name, $userIds, null);
-
-        return $this->persist($operatorId, $userIds, 'support.escalation-group.created', function () use ($operatorId, $name): SupportEscalationGroup {
+        return $this->persist($operatorId, $name, $userIds, null, 'support.escalation-group.created', function (string $name) use ($operatorId): SupportEscalationGroup {
             return SupportEscalationGroup::query()->create(['operator_id' => $operatorId, 'name' => $name]);
         });
     }
@@ -47,9 +46,12 @@ final class SaveEscalationGroup
      */
     public function update(SupportEscalationGroup $group, string $name, array $userIds): SupportEscalationGroup
     {
-        $name = $this->validate($group->operator_id, $name, $userIds, $group->getKey());
+        return $this->persist($group->operator_id, $name, $userIds, $group->getKey(), 'support.escalation-group.updated', function (string $name) use ($group): SupportEscalationGroup {
+            // Gone while this save waited for the lock: a 404, not a foreign-key 500.
+            if (! SupportEscalationGroup::query()->whereKey($group->getKey())->exists()) {
+                throw (new ModelNotFoundException)->setModel(SupportEscalationGroup::class, [$group->getKey()]);
+            }
 
-        return $this->persist($group->operator_id, $userIds, 'support.escalation-group.updated', function () use ($group, $name): SupportEscalationGroup {
             $group->update(['name' => $name]);
 
             return $group;
@@ -58,17 +60,19 @@ final class SaveEscalationGroup
 
     /**
      * @param  list<string>  $userIds
-     * @param  callable(): SupportEscalationGroup  $write
+     * @param  callable(string): SupportEscalationGroup  $write
      */
-    private function persist(string $operatorId, array $userIds, string $action, callable $write): SupportEscalationGroup
+    private function persist(string $operatorId, string $name, array $userIds, ?string $ignoreId, string $action, callable $write): SupportEscalationGroup
     {
         $userIds = array_values(array_unique($userIds));
 
         try {
-            return DB::transaction(function () use ($operatorId, $userIds, $action, $write): SupportEscalationGroup {
+            return DB::transaction(function () use ($operatorId, $name, $userIds, $ignoreId, $action, $write): SupportEscalationGroup {
+                // Validation runs under the lock: two saves of "Technik" and
+                // "technik" cannot both pass the name check.
                 $this->serialiseEscalation($operatorId);
 
-                $group = $write();
+                $group = $write($this->validate($operatorId, $name, $userIds, $ignoreId));
 
                 DB::table('support_escalation_group_members')->where('group_id', $group->getKey())->delete();
                 DB::table('support_escalation_group_members')->insert(array_map(
@@ -103,7 +107,7 @@ final class SaveEscalationGroup
 
         $taken = SupportEscalationGroup::query()
             ->where('operator_id', $operatorId)
-            ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
+            ->whereRaw('lower(name) = lower(?)', [$name])
             ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
             ->exists();
 

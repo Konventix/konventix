@@ -27,6 +27,11 @@ final class DeleteEscalationGroup
         DB::transaction(function () use ($group): void {
             $this->serialiseEscalation($group->operator_id);
 
+            // A second delete that waited for the lock finds nothing to do.
+            if (! SupportEscalationGroup::query()->whereKey($group->getKey())->exists()) {
+                return;
+            }
+
             $stages = DB::table('support_escalation_stage_groups')->where('group_id', $group->getKey())->count();
 
             $group->delete();

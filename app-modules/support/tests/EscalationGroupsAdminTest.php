@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Support\Actions\DeleteEscalationGroup;
+use Konventix\Support\Actions\SaveEscalationGroup;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportEscalationGroup;
 
@@ -101,4 +104,52 @@ it('allows an empty group', function (): void {
     $this->actingAs($this->manager)->post($this->url, ['name' => 'Leer', 'userIds' => []])->assertRedirect();
 
     expect(SupportEscalationGroup::query()->where('name', 'Leer')->exists())->toBeTrue();
+});
+
+it('refuses more than 200 members', function (): void {
+    $ids = array_map(fn (): string => (string) Str::ulid(), range(1, 201));
+
+    $this->actingAs($this->manager)->postJson($this->url, ['name' => 'Gross', 'userIds' => $ids])
+        ->assertUnprocessable()->assertJsonValidationErrors('userIds');
+
+    expect(SupportEscalationGroup::query()->count())->toBe(0);
+});
+
+it('refuses renaming into another group\'s name in a different case, and allows keeping one\'s own', function (): void {
+    supportEscalationGroup($this->operator->getKey(), 'Technik');
+    $mine = supportEscalationGroup($this->operator->getKey(), 'Orga');
+
+    $this->actingAs($this->manager)->putJson($this->url.'/'.$mine->id, ['name' => 'TECHNIK', 'userIds' => []])
+        ->assertUnprocessable()->assertJsonValidationErrors('name');
+    $this->actingAs($this->manager)->putJson($this->url.'/'.$mine->id, ['name' => 'ORGA', 'userIds' => []])->assertRedirect();
+
+    expect($mine->refresh()->name)->toBe('ORGA');
+});
+
+it('answers a validation error, not a 500, when a concurrent save takes the name first', function (): void {
+    SupportEscalationGroup::creating(function (SupportEscalationGroup $group): void {
+        DB::table('support_escalation_groups')->insert([
+            'id' => (string) Str::ulid(), 'operator_id' => $group->operator_id, 'name' => strtoupper($group->name),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    });
+
+    $this->actingAs($this->manager)->postJson($this->url, ['name' => 'Technik', 'userIds' => []])
+        ->assertUnprocessable()->assertJsonValidationErrors('name');
+
+    expect(SupportEscalationGroup::query()->count())->toBe(0);
+});
+
+it('answers 404 for a group deleted meanwhile and audits a second delete once', function (): void {
+    $group = supportEscalationGroup($this->operator->getKey(), 'Technik');
+    $stale = SupportEscalationGroup::query()->findOrFail($group->id);
+    $stale2 = SupportEscalationGroup::query()->findOrFail($group->id);
+    $group->delete();
+
+    expect(fn () => app(SaveEscalationGroup::class)->update($stale, 'Neu', []))
+        ->toThrow(ModelNotFoundException::class);
+
+    app(DeleteEscalationGroup::class)->handle($stale2);
+
+    expect(AuditLogEntry::query()->where('action', 'support.escalation-group.deleted')->count())->toBe(0);
 });

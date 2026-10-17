@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -28,6 +29,9 @@ return new class extends Migration
 
             $table->unique(['operator_id', 'name']);
         });
+
+        // Backstop for the case-insensitive rule: "Technik" and "technik" collide.
+        DB::statement('create unique index support_escalation_groups_operator_lower_name_unique on support_escalation_groups (operator_id, lower(name))');
 
         Schema::create('support_escalation_group_members', function (Blueprint $table): void {
             $table->foreignUlid('group_id')->constrained('support_escalation_groups')->cascadeOnDelete();
