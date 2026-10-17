@@ -260,7 +260,7 @@ function submit(): void {
                             {{ $t('New event') }}
                         </Button>
                     </DialogTrigger>
-                    <DialogContent class="max-h-[85vh] overflow-y-auto">
+                    <DialogContent>
                         <DialogHeader>
                             <DialogTitle>{{ $t('Create event') }}</DialogTitle>
                         </DialogHeader>

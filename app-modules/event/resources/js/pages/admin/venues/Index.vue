@@ -212,7 +212,7 @@ const columns = computed(() => [
         />
 
         <Dialog v-model:open="open">
-            <DialogContent class="max-h-[85vh] overflow-y-auto">
+            <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{{ $t('Create venue') }}</DialogTitle>
                 </DialogHeader>

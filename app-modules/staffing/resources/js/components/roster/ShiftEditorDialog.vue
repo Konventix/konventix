@@ -207,7 +207,7 @@ function submit(): void {
         :open="open"
         @update:open="(value: boolean) => emit('update:open', value)"
     >
-        <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent class="sm:max-w-2xl">
             <DialogHeader>
                 <DialogTitle>
                     {{ shift ? $t('Edit shift') : $t('New shift') }}

@@ -93,7 +93,7 @@ function submit(): void {
                 {{ $t('New category') }}
             </Button>
         </DialogTrigger>
-        <DialogContent class="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{ $t('Create category') }}</DialogTitle>
             </DialogHeader>

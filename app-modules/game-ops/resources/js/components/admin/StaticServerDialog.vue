@@ -139,7 +139,7 @@ function submit(): void {
         :open="open"
         @update:open="(value: boolean) => emit('update:open', value)"
     >
-        <DialogContent class="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{
                     server === null ? $t('New server') : $t('Edit server')

@@ -307,7 +307,7 @@ function submit(): void {
                             {{ $t('New type') }}
                         </Button>
                     </DialogTrigger>
-                    <DialogContent class="max-h-[85vh] overflow-y-auto">
+                    <DialogContent>
                         <DialogHeader>
                             <DialogTitle>{{
                                 $t('Create registration type')
@@ -453,7 +453,7 @@ function submit(): void {
 
                             <div
                                 v-if="form.priceDeclaration"
-                                class="grid grid-cols-3 gap-4 rounded-md border border-border p-3"
+                                class="grid gap-4 rounded-md border border-border p-3 sm:grid-cols-3"
                             >
                                 <div class="grid gap-2">
                                     <Label for="type-price">{{

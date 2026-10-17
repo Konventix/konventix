@@ -268,7 +268,7 @@ function submit(): void {
             through tailwind-merge — which is why the dialog also sat edge to
             edge on a narrow screen instead of keeping its gutter.
         -->
-        <DialogContent class="max-h-[85dvh] overflow-y-auto">
+        <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{
                     $t('Report a problem or give feedback')
