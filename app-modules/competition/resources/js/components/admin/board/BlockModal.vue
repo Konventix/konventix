@@ -161,7 +161,7 @@ function tabLabel(value: BoardTab): string {
                 :id="`board-panel-${tab}`"
                 role="tabpanel"
                 :aria-labelledby="`board-tab-${tab}`"
-                class="max-h-[70vh] overflow-y-auto"
+                class="max-h-[calc(100dvh-12rem)] overflow-y-auto"
             >
                 <PlanTab
                     v-if="tab === 'plan'"

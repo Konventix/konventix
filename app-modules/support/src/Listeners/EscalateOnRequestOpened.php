@@ -17,13 +17,14 @@ use Throwable;
 /**
  * The operators' half of `SupportRequestOpened` (design §7): stage 1 of the
  * escalation: at once, or armed for the tick when it has a delay or is inside
- * its night pause. Who stage 1 is - configured people or the
- * fallback - is the Action's business (D-ESC-08); this listener replaced
+ * its night pause. Who stage 1 is - configured people or the fallback - is the
+ * Action's business (D-ESC-08); this listener replaced
  * `NotifyOperatorsOnRequestOpened` and its inline copy of the recipient rule.
  *
  * Nothing that goes wrong here may fail the report, so a failure is logged
  * and swallowed - after arming the clock one minute ahead, which is the only
- * way the tick can retry a stage 1 that never committed. The Action is resolved in `handle()` (`.ai/rules/listeners.md`).
+ * way the tick can retry a stage 1 that never committed. The Action is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class EscalateOnRequestOpened
 {
@@ -66,16 +67,16 @@ final class EscalateOnRequestOpened
         $soonest = CarbonImmutable::now()->addMinute();
 
         try {
-            $stage = app(EscalationStages::class)->stageFor($request, 1);
+            $timing = app(EscalationStages::class)->timingFor($request, 1);
 
-            if ($stage === null) {
+            if ($timing === null) {
                 return $soonest;
             }
 
             $due = EscalationClock::dueAt(
                 $request->created_at ?? CarbonImmutable::now(),
-                $stage->delayMinutes,
-                $stage->pauseAtNight,
+                $timing['delay'],
+                $timing['pause'],
                 app(EscalationTimezone::class)->for($request->filed_on_brand_id),
             );
 

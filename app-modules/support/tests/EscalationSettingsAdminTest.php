@@ -231,6 +231,23 @@ it('shows a stale role key in the stage but not among the roles', function (): v
         ->where('roles', fn ($roles): bool => ! collect($roles)->contains(fn ($role): bool => $role['key'] === 'name:Gone')));
 });
 
+it('flags a role key that went stale after it was stored and refuses to save it again', function (): void {
+    supportRoleMember($this->brand->id, 'Tech Old');
+    $payload = ['stages' => [
+        ['delayMinutes' => 0, 'pauseAtNight' => false, 'userIds' => [], 'roleKeys' => ['name:Tech Old']],
+    ]];
+
+    $this->actingAs($this->manager)->put($this->url, $payload)->assertRedirect();
+    DB::table('roles')->where('name', 'Tech Old')->update(['name' => 'Tech New']);
+
+    $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('stages.0.roleKeys', ['name:Tech Old'])
+        ->where('roles', fn ($roles): bool => ! collect($roles)->contains(fn ($role): bool => $role['key'] === 'name:Tech Old')));
+
+    $this->actingAs($this->manager)->putJson($this->url, $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors('stages.0.roleKeys');
+});
+
 it('refuses an id that is not a known account and keeps the previous list', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->a->id]);
 

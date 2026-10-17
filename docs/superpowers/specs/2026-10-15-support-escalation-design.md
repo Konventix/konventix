@@ -66,7 +66,7 @@ A support request no longer pages every brand admin. It reaches a small first gr
 ## 7. Tests
 
 - `EscalationClockTest` (pure): no pause, pause across 22:00, start inside the night, DST change, multi-day delay.
-- `EscalateSupportRequestTest`: stage 1 on open only; stage 2 after delay; stop on seen / assigned / orga reply / state change; once per stage under concurrent ticks; person in two stages notified once; access guard skips and records; fallback stages with and without brand; shrunken stage list.
+- `EscalateSupportRequestTest`: stage 1 at the opening when due, otherwise from the tick; stage 2 after delay; stop on seen / assigned / orga reply / state change; once per stage under concurrent ticks; person in two stages notified once; access guard skips and records; fallback stages with and without brand; shrunken stage list.
 - `ReporterReplyRecipientsTest`: assignee only; otherwise exactly the notified union; never an unreached stage.
 - `EscalationSettingsAdminTest`: gate (403 without permission), save/reorder, member names, access warning, audit row.
 - `RoleHoldersTest` (Platform) and `EscalationGroupsAdminTest`: role keys and holders per brand; group create, rename, delete, case-insensitive unique names, concurrent delete.
@@ -75,5 +75,5 @@ A support request no longer pages every brand admin. It reaches a small first gr
 
 ## 8. Rollout
 
-- Migration adds tables/columns; no backfill. Requests open at deploy time have `next_escalation_at = null` and do not escalate (they already notified everyone).
-- After the release: configure stages on production (operator admin first, then "Technik" people, then all brand admins), verify with one test request filed from a test account. This is the precondition for the welcome mail (#158).
+- Migrations add tables and columns; no backfill. Requests open at deploy time have `next_escalation_at = null` and do not escalate (they already notified everyone); a request filed before stages were configured is not picked up later.
+- After the release: configure stages on production as `docs/operations.md` ("Setting up the escalation after the release") describes (stage 1 at once or after its own delay, then roles and groups), and verify with one test report from a brand host and one from the console. This is the precondition for the welcome mail (#158).

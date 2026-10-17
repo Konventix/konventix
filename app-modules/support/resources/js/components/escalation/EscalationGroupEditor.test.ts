@@ -4,9 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const inertia = vi.hoisted(() => ({
     delete: vi.fn(),
-    ask: vi.fn((options: { body?: string }) =>
-        Promise.resolve(options !== null),
-    ),
+    ask: vi.fn<(options: { body?: string }) => Promise<boolean>>(),
 }));
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -68,7 +66,8 @@ const mountEditor = (
 describe('EscalationGroupEditor', () => {
     it('asks before deleting and reports the deletion', async () => {
         inertia.delete.mockClear();
-        inertia.ask.mockClear();
+        inertia.ask.mockReset();
+        inertia.ask.mockResolvedValue(true);
         const wrapper = mountEditor([], 2);
         const button = wrapper
             .findAll('button')

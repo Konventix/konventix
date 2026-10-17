@@ -28,9 +28,16 @@ describe('DialogContent', () => {
         expect(Object.keys(sources).length).toBeGreaterThan(100);
 
         const offenders = Object.entries(sources)
-            .filter(([file]) => !file.includes('/components/ui/dialog/'))
+            .filter(
+                ([file]) =>
+                    !file.includes('/components/ui/dialog/') &&
+                    !file.includes('/components/ui/alert-dialog/') &&
+                    // A full-height side panel built on reka's own
+                    // DialogContent: its `h-full`/`inset-y-0` is the design.
+                    !file.includes('/components/ui/sheet/'),
+            )
             .filter(([, source]) =>
-                /<DialogContent\b[^>]*\bclass="[^"]*\b(max-h-|h-\[|overflow-)/.test(
+                /<(Alert)?DialogContent\b[^>]*\bclass="[^"]*(?<![\w-])(max-h-|min-h-|h-|overflow-)/.test(
                     source,
                 ),
             )

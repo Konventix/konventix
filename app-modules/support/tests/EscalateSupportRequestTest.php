@@ -235,6 +235,31 @@ it('arms the retry of a failed opening at the stage one due time, not one minute
         ->and($request->refresh()->next_escalation_at->toIso8601String())->toBe('2026-10-14T10:15:00+00:00');
 });
 
+it('does not send a delayed stage one early when the opening and its retry arm both fail', function (): void {
+    $desk = supportEscalationDesk($this->brand->id, 'Desk A');
+    supportEscalationStage($this->operator->getKey(), 1, [$desk->id], delay: 60, pause: false);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->create();
+    $stagesDown = true;
+    DB::listen(function ($query) use (&$stagesDown): void {
+        if ($stagesDown && str_contains($query->sql, 'support_escalation_stages')) {
+            throw new RuntimeException('stages down');
+        }
+    });
+
+    supportEscalationOpen($request);
+    $stagesDown = false;
+
+    // Both lookups failed: the clock is now + 1 minute, ahead of nothing.
+    expect($request->refresh()->next_escalation_at->equalTo(now()->addMinute()))->toBeTrue();
+
+    $this->travelTo(now()->addMinute());
+    $this->artisan('support:escalate')->assertSuccessful();
+
+    expect(supportEscalationRecipients())->toBe([])
+        ->and($request->refresh()->escalation_stage)->toBe(0)
+        ->and($request->next_escalation_at->toIso8601String())->toBe('2026-10-14T11:00:00+00:00');
+});
+
 it('notifies stage two later, once, and schedules nothing after the last stage', function (): void {
     $first = supportEscalationDesk($this->brand->id, 'Desk A');
     $second = supportEscalationDesk($this->brand->id, 'Desk B');

@@ -52,8 +52,7 @@ use Throwable;
  * The notice payload is built inside the transaction, so a failure before
  * the commit rolls the stage back; the tick retries a stage 2+ by itself,
  * and a stage 1 is retried because `EscalateOnRequestOpened` arms the clock
- * when it fails. After the
- * commit the audit event goes first, then the sends; each is guarded on its
+ * when it fails. After the commit the audit event goes first, then the sends; each is guarded on its
  * own and a failure is logged and not retried - one hard-bounced address
  * costs nobody else their notice, and no failure here ever fails the report
  * that caused it. Scoped bindings are resolved at call time
@@ -80,17 +79,17 @@ final class EscalateSupportRequest
      */
     public function opened(SupportRequest $request): ?SupportRequestEscalation
     {
-        $stage = $this->stages->stageFor($request, 1);
+        $timing = $this->stages->timingFor($request, 1);
 
-        if ($stage === null) {
+        if ($timing === null) {
             return $this->handle($request, 1);
         }
 
         $now = CarbonImmutable::now();
         $due = EscalationClock::dueAt(
             $request->created_at ?? $now,
-            $stage->delayMinutes,
-            $stage->pauseAtNight,
+            $timing['delay'],
+            $timing['pause'],
             $this->timezone->for($request->filed_on_brand_id),
         );
 
@@ -203,6 +202,12 @@ final class EscalateSupportRequest
             return null;
         }
 
+        // A clock armed too early (a failed opening falls back to now + 1 minute)
+        // must not page people before a delayed stage 1 is due: re-arm it.
+        if ($position === 1 && $locked->escalation_stage === 0 && $this->rearmedForLaterDue($locked)) {
+            return null;
+        }
+
         $stage = $this->stages->stageFor($locked, $position);
         $operatorId = $this->stages->operatorIdFor($locked);
         $messageBrandId = $this->messagingBrandId($locked->filed_on_brand_id, $operatorId);
@@ -238,19 +243,45 @@ final class EscalateSupportRequest
             'escalated_at' => now(),
         ]);
 
-        $next = $this->stages->stageFor($locked, $position + 1);
+        $next = $this->stages->timingFor($locked, $position + 1);
 
         $locked->forceFill([
             'escalation_stage' => max($locked->escalation_stage, $position),
             'next_escalation_at' => $next === null ? null : EscalationClock::dueAt(
                 CarbonImmutable::now(),
-                $next->delayMinutes,
-                $next->pauseAtNight,
+                $next['delay'],
+                $next['pause'],
                 $this->timezone->for($locked->filed_on_brand_id),
             ),
         ])->save();
 
         return [$escalation, $locked, $messageBrandId, count($stage->userIds), $payload];
+    }
+
+    private function rearmedForLaterDue(SupportRequest $request): bool
+    {
+        $timing = $this->stages->timingFor($request, 1);
+
+        if ($timing === null) {
+            return false;
+        }
+
+        $due = EscalationClock::dueAt(
+            $request->created_at ?? CarbonImmutable::now(),
+            $timing['delay'],
+            $timing['pause'],
+            $this->timezone->for($request->filed_on_brand_id),
+        );
+
+        if ($due->lessThanOrEqualTo(CarbonImmutable::now())) {
+            return false;
+        }
+
+        $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => $due]);
+        $request->next_escalation_at = $due;
+        $request->syncOriginalAttribute('next_escalation_at');
+
+        return true;
     }
 
     /**

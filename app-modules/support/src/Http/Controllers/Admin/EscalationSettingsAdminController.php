@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -61,25 +62,15 @@ final class EscalationSettingsAdminController
                 position: $stage->position,
                 delayMinutes: $stage->delayMinutes,
                 pauseAtNight: $stage->pauseAtNight,
-                members: array_map(fn (string $id): EscalationMemberData => new EscalationMemberData(
-                    id: $id,
-                    name: $names[$id]['name'] ?? null,
-                    email: $names[$id]['email'] ?? null,
-                    lacksAccess: $this->lacksAccess($id, $places),
-                ), $stage->targets->userIds),
+                members: array_map(fn (string $id): EscalationMemberData => $this->member($id, $names, $places), $stage->targets->userIds),
                 groupIds: $stage->targets->groupIds,
                 roleKeys: $stage->targets->roleKeys,
             ), $configured),
-            'roles' => $this->roles($scope, $viewers, $roleHolders),
+            'roles' => $this->roles($this->operatorId($operators), $stages, $viewers, $roleHolders),
             'groups' => array_map(fn (array $group): EscalationGroupData => new EscalationGroupData(
                 id: $group['id'],
                 name: $group['name'],
-                members: array_map(fn (string $id): EscalationMemberData => new EscalationMemberData(
-                    id: $id,
-                    name: $names[$id]['name'] ?? null,
-                    email: $names[$id]['email'] ?? null,
-                    lacksAccess: $this->lacksAccess($id, $places),
-                ), $group['userIds']),
+                members: array_map(fn (string $id): EscalationMemberData => $this->member($id, $names, $places), $group['userIds']),
             ), $groups),
             'limits' => [
                 'firstMinDelay' => EscalationStage::FIRST_MIN_DELAY,
@@ -142,26 +133,23 @@ final class EscalationSettingsAdminController
      *
      * @return list<EscalationRoleData>
      */
-    private function roles(ConsoleScope $scope, RequestViewers $viewers, RoleHolders $roleHolders): array
+    private function roles(string $operatorId, EscalationStages $stages, RequestViewers $viewers, RoleHolders $roleHolders): array
     {
-        $brandNames = [];
-
-        foreach ($scope->brands() as $brand) {
-            $brandNames[(string) $brand->getKey()] = $brand->name;
-        }
+        // The brand set the save validates role keys against, not the scope's.
+        $brandNames = Brand::query()
+            ->whereIn('id', $stages->brandIdsOf($operatorId))
+            ->pluck('name', 'id')
+            ->mapWithKeys(fn (mixed $name, mixed $id): array => [(string) $id => (string) $name])
+            ->all();
 
         ksort($brandNames);
         $consoleViewers = $viewers->forBrand(null);
+        $available = $roleHolders->rolesForBrands(array_keys($brandNames));
+        $holdersByKey = $roleHolders->userIdsWithRoleKeys(array_keys($brandNames), array_column($available, 'key'));
 
-        return array_map(function (array $role) use ($roleHolders, $brandNames, $consoleViewers): EscalationRoleData {
+        return array_map(function (array $role) use ($roleHolders, $brandNames, $consoleViewers, $holdersByKey): EscalationRoleData {
             $granting = $roleHolders->brandIdsWhereRoleGrants($role['key'], $role['brandIds'], Permission::ViewRequests->value);
-            $holders = [];
-
-            foreach ($role['brandIds'] as $brandId) {
-                $holders = [...$holders, ...$roleHolders->userIdsWithRoleKey($brandId, $role['key'])];
-            }
-
-            $holders = array_values(array_unique($holders));
+            $holders = $holdersByKey[$role['key']] ?? [];
             $lacks = array_values(array_map(fn (string $id): string => $brandNames[$id], array_diff($role['brandIds'], $granting)));
 
             if (array_diff($holders, $consoleViewers) !== []) {
@@ -176,7 +164,21 @@ final class EscalationSettingsAdminController
                 lacksAccess: $lacks,
                 holderCount: count($holders),
             );
-        }, $roleHolders->rolesForBrands(array_keys($brandNames)));
+        }, $available);
+    }
+
+    /**
+     * @param  array<string, array{name: string, email: string}>  $names
+     * @param  list<array{label: string, viewers: list<string>}>  $places
+     */
+    private function member(string $id, array $names, array $places): EscalationMemberData
+    {
+        return new EscalationMemberData(
+            id: $id,
+            name: $names[$id]['name'] ?? null,
+            email: $names[$id]['email'] ?? null,
+            lacksAccess: $this->lacksAccess($id, $places),
+        );
     }
 
     /**

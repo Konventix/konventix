@@ -71,6 +71,17 @@ const form = useForm<{ stages: StageDraft[] }>({
     })),
 });
 
+/**
+ * What the form was last saved (or loaded) as: the form's own defaults cannot
+ * be read back, and a group deleted behind a dirty draft has to leave them
+ * too, or reverting the edits never makes the form clean again.
+ */
+let baseline: StageDraft[] = cloneStages(form.stages);
+
+function cloneStages(stages: readonly StageDraft[]): StageDraft[] {
+    return JSON.parse(JSON.stringify(stages)) as StageDraft[];
+}
+
 useUnsavedChanges(() => form.isDirty);
 
 function addMember(
@@ -94,13 +105,9 @@ const usage = computed<Record<string, number>>(() =>
 );
 
 function onGroupDeleted(id: string): void {
-    const wasClean = !form.isDirty;
-
+    baseline = dropGroup(baseline, id);
     form.stages = dropGroup(form.stages, id);
-
-    if (wasClean) {
-        form.defaults();
-    }
+    form.defaults('stages', cloneStages(baseline));
 }
 
 /**
@@ -135,6 +142,9 @@ async function removeStage(index: number): Promise<void> {
 function submit(): void {
     form.transform(() => toPayload(form.stages)).put(updateEscalation().url, {
         preserveScroll: true,
+        onSuccess: () => {
+            baseline = cloneStages(form.stages);
+        },
     });
 }
 </script>

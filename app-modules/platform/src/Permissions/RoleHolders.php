@@ -32,6 +32,10 @@ final class RoleHolders
     }
 
     /**
+     * Labels and `brandIds` follow the order of the `$brandIds` argument (then
+     * the role name), so callers pass a stable order to keep labels from
+     * flipping between loads.
+     *
      * @param  list<string>  $brandIds
      * @return list<array{key: string, label: string, brandIds: list<string>}>
      */
@@ -96,6 +100,53 @@ final class RoleHolders
     }
 
     /**
+     * The holders of several role keys on several brands in one query: per
+     * key, everyone who holds a role of that key on any of the brands. Every
+     * requested key is present in the answer; a malformed key or one nobody
+     * holds answers an empty list.
+     *
+     * @param  list<string>  $brandIds
+     * @param  list<string>  $keys
+     * @return array<string, list<string>>
+     */
+    public function userIdsWithRoleKeys(array $brandIds, array $keys): array
+    {
+        $result = array_fill_keys($keys, []);
+        $valid = array_values(array_filter(array_unique($keys), fn (string $key): bool => $this->parseKey($key) !== null));
+
+        if ($brandIds === [] || $valid === []) {
+            return $result;
+        }
+
+        $roles = $this->table('roles');
+        $pivot = $this->table('model_has_roles');
+        $morphKey = (config('permission.column_names.model_morph_key') ?? 'model_id');
+        $rows = DB::table($pivot)
+            ->join($roles, "{$roles}.id", '=', "{$pivot}.role_id")
+            ->whereIn("{$roles}.{$this->teamKey()}", $brandIds)
+            ->where("{$pivot}.model_type", (string) config('auth.providers.users.model'))
+            ->where(function (Builder $query) use ($valid, $roles): void {
+                foreach ($valid as $key) {
+                    $query->orWhere(function (Builder $one) use ($key, $roles): void {
+                        $this->constrainToKey($one, $roles, $key);
+                    });
+                }
+            })
+            ->distinct()
+            ->get(["{$roles}.name", "{$roles}.default_key", "{$pivot}.{$morphKey} as holder_id"]);
+
+        foreach ($rows as $row) {
+            $key = self::keyOf((string) $row->name, $row->default_key);
+
+            if (array_key_exists($key, $result)) {
+                $result[$key][] = (string) $row->holder_id;
+            }
+        }
+
+        return array_map(fn (array $ids): array => array_values(array_unique($ids)), $result);
+    }
+
+    /**
      * @param  list<string>  $brandIds
      * @return list<string>
      */
@@ -124,19 +175,35 @@ final class RoleHolders
 
     private function constrainToKey(Builder $query, string $roles, string $key): bool
     {
-        [$kind, $value] = array_pad(explode(':', $key, 2), 2, '');
+        $parsed = $this->parseKey($key);
 
-        if ($value === '') {
+        if ($parsed === null) {
             return false;
         }
 
-        match ($kind) {
-            'default' => $query->where("{$roles}.default_key", $value),
-            'name' => $query->whereNull("{$roles}.default_key")->where("{$roles}.name", $value),
-            default => null,
-        };
+        [$kind, $value] = $parsed;
 
-        return in_array($kind, ['default', 'name'], true);
+        if ($kind === 'default') {
+            $query->where("{$roles}.default_key", $value);
+        } else {
+            $query->whereNull("{$roles}.default_key")->where("{$roles}.name", $value);
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null
+     */
+    private function parseKey(string $key): ?array
+    {
+        [$kind, $value] = array_pad(explode(':', $key, 2), 2, '');
+
+        if ($value === '' || ! in_array($kind, ['default', 'name'], true)) {
+            return null;
+        }
+
+        return [$kind, $value];
     }
 
     private function table(string $name): string

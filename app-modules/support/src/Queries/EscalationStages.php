@@ -77,10 +77,8 @@ final class EscalationStages
         $brandIds = $request->filed_on_brand_id !== null ? [$request->filed_on_brand_id] : $this->brandIdsOf($operatorId);
         $ids = [...$stage->targets->userIds, ...$this->groups->memberIdsOf($stage->targets->groupIds)];
 
-        foreach ($stage->targets->roleKeys as $key) {
-            foreach ($brandIds as $brandId) {
-                $ids = [...$ids, ...$this->roleHolders->userIdsWithRoleKey($brandId, $key)];
-            }
+        foreach ($this->roleHolders->userIdsWithRoleKeys($brandIds, $stage->targets->roleKeys) as $holders) {
+            $ids = [...$ids, ...$holders];
         }
 
         return new EscalationStage($stage->position, $stage->delayMinutes, $stage->pauseAtNight, array_values(array_unique($ids)));
@@ -103,6 +101,40 @@ final class EscalationStages
         }
 
         return $this->consoleOperatorId();
+    }
+
+    /**
+     * When a stage is due, without resolving who it reaches: the delay and the
+     * night pause of "stage N" as `stageFor()` would answer them, or null when
+     * there is no such stage. Reading the timing costs no recipient queries.
+     *
+     * @return array{delay: int, pause: bool}|null
+     */
+    public function timingFor(SupportRequest $request, int $position): ?array
+    {
+        $operatorId = $this->operatorIdFor($request);
+
+        if ($operatorId === null || $position < 1) {
+            return null;
+        }
+
+        $configured = $this->configured($operatorId);
+
+        if ($configured !== []) {
+            foreach ($configured as $stage) {
+                if ($stage->position === $position) {
+                    return ['delay' => $stage->delayMinutes, 'pause' => $stage->pauseAtNight];
+                }
+            }
+
+            return null;
+        }
+
+        return match (true) {
+            $position === 1 => ['delay' => 0, 'pause' => false],
+            $position === 2 && $request->filed_on_brand_id !== null => ['delay' => EscalationStage::FALLBACK_DELAY_MINUTES, 'pause' => true],
+            default => null,
+        };
     }
 
     public function stageFor(SupportRequest $request, int $position): ?EscalationStage

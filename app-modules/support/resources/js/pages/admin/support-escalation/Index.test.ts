@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
 const form = vi.hoisted(() => ({
-    dirty: false,
+    instance: null as null | { stages: unknown[]; isDirty: boolean },
     defaults: vi.fn(),
 }));
 
@@ -13,17 +13,31 @@ vi.mock('@inertiajs/vue3', async () => {
 
     return {
         Head: { template: '<div />' },
-        useForm: (data: Record<string, unknown>) =>
-            reactive({
+        // Like Inertia's form: dirty when the data differs from the defaults.
+        useForm: (data: { stages: unknown[] }) => {
+            let saved = JSON.stringify(data.stages);
+            const instance = reactive({
                 ...data,
                 errors: {},
                 processing: false,
-                get isDirty() {
-                    return form.dirty;
+                get isDirty(): boolean {
+                    return (
+                        JSON.stringify(
+                            (this as { stages: unknown[] }).stages,
+                        ) !== saved
+                    );
                 },
-                defaults: form.defaults,
+                defaults: (field: string, value: unknown) => {
+                    form.defaults(field, value);
+                    saved = JSON.stringify(value);
+                },
                 transform: () => ({ put: vi.fn() }),
-            }),
+            });
+
+            form.instance = instance;
+
+            return instance;
+        },
     };
 });
 vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
@@ -81,10 +95,10 @@ const mountPage = () =>
 describe('escalation page', () => {
     beforeEach(() => {
         form.defaults.mockClear();
+        form.instance = null;
     });
 
     it('drops a vanished group from a clean draft without a false unsaved state', async () => {
-        form.dirty = false;
         const wrapper = mountPage();
 
         await wrapper.setProps({ groups: [group('g2')] });
@@ -92,16 +106,30 @@ describe('escalation page', () => {
 
         expect(wrapper.find('.stage').text()).toBe('g2');
         expect(form.defaults).toHaveBeenCalledTimes(1);
+        expect(form.instance?.isDirty).toBe(false);
     });
 
     it('drops a vanished group from a dirty draft and keeps the edits unsaved', async () => {
-        form.dirty = true;
         const wrapper = mountPage();
+        (form.instance?.stages[0] as { delayMinutes: number }).delayMinutes =
+            45;
 
         await wrapper.setProps({ groups: [group('g1')] });
         await nextTick();
 
         expect(wrapper.find('.stage').text()).toBe('g1');
-        expect(form.defaults).not.toHaveBeenCalled();
+        expect(form.instance?.isDirty).toBe(true);
+    });
+
+    it('is clean again when the edits are reverted after a group vanished', async () => {
+        const wrapper = mountPage();
+        const stage = form.instance?.stages[0] as { delayMinutes: number };
+        stage.delayMinutes = 45;
+
+        await wrapper.setProps({ groups: [group('g1')] });
+        await nextTick();
+        (form.instance?.stages[0] as { delayMinutes: number }).delayMinutes = 0;
+
+        expect(form.instance?.isDirty).toBe(false);
     });
 });

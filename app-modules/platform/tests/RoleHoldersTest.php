@@ -136,3 +136,89 @@ it('answers nothing for a malformed key or no brands', function (): void {
 
     expect($holders->rolesForBrands([]))->toBe([]);
 });
+
+it('reads the holders of several keys on several brands in one query', function (): void {
+    $a = Brand::factory()->create();
+    $b = Brand::factory()->create();
+    $c = Brand::factory()->create();
+    $deskA = User::factory()->create();
+    $deskB = User::factory()->create();
+    $tech = User::factory()->create();
+    $other = User::factory()->create();
+
+    roleHoldersGrant(roleHoldersRole($a->id, 'Support Desk', [], 'support.desk'), $deskA, $a->id);
+    roleHoldersGrant(roleHoldersRole($b->id, 'Helpdesk', [], 'support.desk', true), $deskB, $b->id);
+    roleHoldersGrant(roleHoldersRole($b->id, 'Technik'), $tech, $b->id);
+    roleHoldersGrant(roleHoldersRole($c->id, 'Technik'), $other, $c->id);
+    // The same user holding the key on both brands counts once.
+    roleHoldersGrant(roleHoldersRole($c->id, 'Support Desk', [], 'support.desk'), $deskA, $c->id);
+
+    DB::enableQueryLog();
+    $holders = (new RoleHolders)->userIdsWithRoleKeys([$a->id, $b->id], ['default:support.desk', 'name:Technik', 'name:Nobody', 'broken']);
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($holders['default:support.desk'])->toEqualCanonicalizing([$deskA->id, $deskB->id])
+        ->and($holders['name:Technik'])->toBe([$tech->id])
+        ->and($holders['name:Nobody'])->toBe([])
+        ->and($holders['broken'])->toBe([])
+        ->and(array_keys($holders))->toEqualCanonicalizing(['default:support.desk', 'name:Technik', 'name:Nobody', 'broken'])
+        ->and($queries)->toBe(1);
+});
+
+it('answers every key empty for no brands or only malformed keys', function (): void {
+    $a = Brand::factory()->create();
+    roleHoldersGrant(roleHoldersRole($a->id, 'Technik'), User::factory()->create(), $a->id);
+
+    $holders = new RoleHolders;
+
+    expect($holders->userIdsWithRoleKeys([], ['name:Technik']))->toBe(['name:Technik' => []])
+        ->and($holders->userIdsWithRoleKeys([$a->id], ['other:x']))->toBe(['other:x' => []])
+        ->and($holders->userIdsWithRoleKeys([$a->id], []))->toBe([]);
+});
+
+it('leaves api tokens out of the batch holders as well', function (): void {
+    $a = Brand::factory()->create();
+    $user = User::factory()->create();
+    $role = roleHoldersRole($a->id, 'Technik');
+
+    roleHoldersGrant($role, $user, $a->id);
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => 'Konventix\\Platform\\Models\\ApiToken',
+        'model_id' => '01TOKEN000000000000000000',
+        'brand_id' => $a->id,
+    ]);
+
+    expect((new RoleHolders)->userIdsWithRoleKeys([$a->id], ['name:Technik']))->toBe(['name:Technik' => [$user->id]]);
+});
+
+it('orders labels and brand ids by the brand order it is given', function (): void {
+    $a = Brand::factory()->create();
+    $b = Brand::factory()->create();
+
+    roleHoldersRole($a->id, 'Support Desk', [], 'support.desk');
+    roleHoldersRole($b->id, 'Helpdesk', [], 'support.desk', true);
+
+    $holders = new RoleHolders;
+    $forward = $holders->rolesForBrands([$a->id, $b->id])[0];
+    $reverse = $holders->rolesForBrands([$b->id, $a->id])[0];
+
+    expect($forward['label'])->toBe('Support Desk / Helpdesk')
+        ->and($forward['brandIds'])->toBe([$a->id, $b->id])
+        ->and($reverse['label'])->toBe('Helpdesk / Support Desk')
+        ->and($reverse['brandIds'])->toBe([$b->id, $a->id]);
+});
+
+it('matches a default key only on the default_key column and ignores another role granting the permission', function (): void {
+    $a = Brand::factory()->create();
+
+    roleHoldersRole($a->id, 'Desk', ['support.view-requests'], 'support.desk');
+    roleHoldersRole($a->id, 'Other', ['support.view-requests']);
+
+    $holders = new RoleHolders;
+
+    expect($holders->brandIdsWhereRoleGrants('default:support.desk', [$a->id], 'support.view-requests'))->toBe([$a->id])
+        ->and($holders->brandIdsWhereRoleGrants('default:other', [$a->id], 'support.view-requests'))->toBe([])
+        ->and($holders->brandIdsWhereRoleGrants('name:Desk', [$a->id], 'support.view-requests'))->toBe([]);
+});

@@ -26,8 +26,8 @@ use Konventix\Support\Queries\EscalationStages;
  * and every role key one of its brands' roles - the ids arrive from a
  * browser. All of that is checked inside the transaction, under the lock
  * `DeleteEscalationGroup` shares, so a group deleted a moment ago is a
- * validation error and never a foreign-key failure. A refusal leaves the previous list untouched.
- * Requests already in flight read the new list at their next tick (design
+ * validation error and never a foreign-key failure. A refusal leaves the
+ * previous list untouched. Requests already in flight read the new list at their next tick (design
  * §4); nothing is migrated.
  */
 final class SaveEscalationStages

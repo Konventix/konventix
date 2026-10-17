@@ -243,5 +243,8 @@
     "Add a group to stage :n": "Gruppe zu Stufe :n hinzufügen",
     "Add a role to stage :n": "Rolle zu Stufe :n hinzufügen",
     "Add a group": "Gruppe hinzufügen",
-    "Add a role": "Rolle hinzufügen"
+    "Add a role": "Rolle hinzufügen",
+    "Escalation stage memberships": "Mitgliedschaften in Eskalationsstufen",
+    "Escalation group memberships": "Mitgliedschaften in Eskalationsgruppen",
+    "Escalation notices": "Eskalationsmeldungen"
 }

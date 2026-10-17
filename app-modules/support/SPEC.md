@@ -266,10 +266,11 @@ feeds two listeners that split on who wrote the entry: an operator's
 external reply is news to the reporter, a reporter's own reply is news to
 the assignee, or without one the people the reached escalation stages have
 notified; while a delayed stage 1 is still pending that is nobody, and
-stage 1's own notice follows when due (`Queries\SupportNoticeRecipients`, filtered through
-`Queries\RequestViewers` so nobody who lost access hears of it; a request
-that predates escalation, or one a reaction stopped before stage 1, falls
-back to stage 1's people), and neither is news to the person who just typed it.
+stage 1's own notice follows when due (`Queries\SupportNoticeRecipients`,
+filtered through `Queries\RequestViewers` so nobody who lost access hears of
+it; a request that predates escalation, or one a reaction stopped before
+stage 1, falls back to stage 1's people), and neither is news to the person
+who just typed it.
 An internal note reaches nobody outside the console.
 
 The "Benachrichtigt" card on a request resolves names with operator reach, so
@@ -422,8 +423,8 @@ somebody reacts.
 - **Permission.** `support.manage-escalation` edits the stages; it is held by
   the operator admin only, never by a brand role.
 - **The tick.** `support:escalate` runs every minute and fires the stages
-  whose clock is due; stage 1 fires from the opened event when it is due at once, otherwise from the tick. Each stage
-  dispatches `SupportRequestEscalated` (audited, ids only), and the request
+  whose clock is due; stage 1 fires from the opened event when it is due at
+  once, otherwise from the tick. Each stage dispatches `SupportRequestEscalated` (audited, ids only), and the request
   detail shows it in the "Benachrichtigt" card.
 - **Single-operator assumption.** A request filed on the console has no
   brand, so ticks and jobs resolve its operator through the oldest-brand
