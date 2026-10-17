@@ -1,5 +1,5 @@
 import type { InertiaConfig } from '@inertiajs/core';
-import { createInertiaApp, http } from '@inertiajs/vue3';
+import { createInertiaApp, http, router } from '@inertiajs/vue3';
 import { configureEcho } from '@laravel/echo-vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
@@ -11,6 +11,7 @@ import { followThemeSelection } from '@/lib/brandTheme';
 import { configureDateTime } from '@/lib/datetime';
 import { brandNameOf, documentTitle } from '@/lib/documentTitle';
 import { initializeFlashToast } from '@/lib/flashToast';
+import { focusOnNavigate } from '@/lib/focusOnNavigate';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
 import { echoAppKey, reverbAuthOptions } from '@/lib/reverbKey';
@@ -202,6 +203,7 @@ followThemeSelection();
 
 // This will listen for flash toast data from the server...
 initializeFlashToast();
+focusOnNavigate(router);
 
 // A guest whose page came from the guest page cache has no session yet; the
 // first write fetches one so it does not answer 419 (spec 0.24.0 §4b).

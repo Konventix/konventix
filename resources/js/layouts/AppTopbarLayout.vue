@@ -4,6 +4,7 @@ import AppTopbar from '@/components/AppTopbar.vue';
 import ConfirmHost from '@/components/ConfirmHost.vue';
 import EmailVerificationBanner from '@/components/EmailVerificationBanner.vue';
 import EnvironmentRibbon from '@/components/EnvironmentRibbon.vue';
+import RouteAnnouncer from '@/components/RouteAnnouncer.vue';
 import SkipToContent from '@/components/SkipToContent.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
@@ -40,6 +41,7 @@ const consentNotice = resolveRegisteredComponent('compliance/ConsentNotice');
 <template>
     <div class="flex min-h-screen flex-col bg-background">
         <SkipToContent />
+        <RouteAnnouncer />
         <EnvironmentRibbon />
         <EmailVerificationBanner />
         <component :is="consentNotice" v-if="consentNotice" />
