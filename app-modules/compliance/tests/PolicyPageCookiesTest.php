@@ -8,7 +8,7 @@ use Konventix\Compliance\Models\PolicyVersion;
 
 /**
  * The privacy page lists what the site actually sets (#11): the cookie
- * registry's categories travel as a `cookies` prop on the privacy policy
+ * registry's categories travel as a `cookieDeclarations` prop on the privacy policy
  * only, so the page and the cookie dialog describe the same declarations.
  */
 it('hands the privacy page the declared cookies by category', function (): void {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import CookieDeclarationList from '@/components/CookieDeclarationList.vue';
 import { Button } from '@/components/ui/button';
-import CookieDeclarationList from '../../../../../platform/resources/js/components/dialogs/CookieDeclarationList.vue';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { formatDateTime } from '@/lib/datetime';
 

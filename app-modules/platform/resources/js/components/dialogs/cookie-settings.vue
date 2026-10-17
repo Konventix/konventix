@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import CookieDeclarationList from './CookieDeclarationList.vue';
+import CookieDeclarationList from '@/components/CookieDeclarationList.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -14,8 +14,8 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { clearFunctionalStorage } from '@/lib/cookiePreferences';
-import { show as showPolicy } from '@/routes/policies';
 import { store as storePreferences } from '@/routes/platform/cookie-preferences';
+import { show as showPolicy } from '@/routes/policies';
 
 /**
  * The footer's `cookie-settings` dialog (slice 21b). Two groups from the
