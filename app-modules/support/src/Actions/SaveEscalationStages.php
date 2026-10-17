@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Users\UserDirectory;
+use Konventix\Support\Actions\Concerns\SerialisesEscalationEdits;
 use Konventix\Support\Escalation\EscalationStage;
 
 /**
@@ -24,6 +25,8 @@ use Konventix\Support\Escalation\EscalationStage;
  */
 final class SaveEscalationStages
 {
+    use SerialisesEscalationEdits;
+
     public const int MAX_STAGES = 10;
 
     public function __construct(
@@ -65,7 +68,7 @@ final class SaveEscalationStages
         }
 
         DB::transaction(function () use ($operatorId, $stages): void {
-            $this->serialise($operatorId);
+            $this->serialiseEscalation($operatorId);
 
             DB::table('support_escalation_stages')->where('operator_id', $operatorId)->delete();
 
@@ -103,22 +106,5 @@ final class SaveEscalationStages
                 ],
             );
         });
-    }
-
-    /**
-     * Two saves of one operator's list must not interleave: both would
-     * insert position 1 and one would die on the unique index. A
-     * transaction-scoped advisory lock also covers the first save, when
-     * there are no rows to lock.
-     */
-    private function serialise(string $operatorId): void
-    {
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['support-escalation:'.$operatorId]);
-
-            return;
-        }
-
-        DB::table('support_escalation_stages')->where('operator_id', $operatorId)->lockForUpdate()->get();
     }
 }

@@ -209,5 +209,11 @@
     "yes, the message": "ja, die Fehlermeldung",
     "Everyone who may triage reports filed here.": "Alle, die hier eingereichte Meldungen bearbeiten dürfen.",
     "Assigned to me": "Mir zugewiesen",
-    "Assignee:": "Zuständig:"
+    "Assignee:": "Zuständig:",
+    "Group created.": "Gruppe angelegt.",
+    "Group saved.": "Gruppe gespeichert.",
+    "Group deleted.": "Gruppe gelöscht.",
+    "Name the group.": "Gib der Gruppe einen Namen.",
+    "A group with this name exists already.": "Eine Gruppe mit diesem Namen gibt es schon.",
+    "At most :max people.": "Höchstens :max Personen."
 }

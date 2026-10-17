@@ -16,12 +16,14 @@ use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Actions\SaveEscalationStages;
+use Konventix\Support\Data\EscalationGroupData;
 use Konventix\Support\Data\EscalationMemberData;
 use Konventix\Support\Data\EscalationStageData;
 use Konventix\Support\Data\EscalationStageInputData;
 use Konventix\Support\Data\EscalationStagesInputData;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Escalation\EscalationStage;
+use Konventix\Support\Queries\EscalationGroups;
 use Konventix\Support\Queries\EscalationStages;
 use Konventix\Support\Queries\RequestViewers;
 
@@ -37,15 +39,17 @@ final class EscalationSettingsAdminController
 
     private const int SEARCH_LIMIT = 10;
 
-    public function index(OperatorContext $operators, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, RequestViewers $viewers): Response
+    public function index(OperatorContext $operators, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, EscalationGroups $groupsQuery, RequestViewers $viewers): Response
     {
         Gate::authorize(Permission::ManageEscalation->value);
 
         $configured = $stages->configured($this->operatorId($operators));
-        $names = $directory->namesFor(array_values(array_unique(array_merge([], ...array_map(
-            fn (EscalationStage $stage): array => $stage->userIds,
-            $configured,
-        )))));
+        $groups = $groupsQuery->forOperator($this->operatorId($operators));
+        $names = $directory->namesFor(array_values(array_unique(array_merge(
+            [],
+            ...array_map(fn (EscalationStage $stage): array => $stage->userIds, $configured),
+            ...array_column($groups, 'userIds'),
+        ))));
 
         $places = $this->places($scope, $viewers);
 
@@ -61,6 +65,16 @@ final class EscalationSettingsAdminController
                     lacksAccess: $this->lacksAccess($id, $places),
                 ), $stage->userIds),
             ), $configured),
+            'groups' => array_map(fn (array $group): EscalationGroupData => new EscalationGroupData(
+                id: $group['id'],
+                name: $group['name'],
+                members: array_map(fn (string $id): EscalationMemberData => new EscalationMemberData(
+                    id: $id,
+                    name: $names[$id]['name'] ?? null,
+                    email: $names[$id]['email'] ?? null,
+                    lacksAccess: $this->lacksAccess($id, $places),
+                ), $group['userIds']),
+            ), $groups),
             'limits' => [
                 'firstMinDelay' => EscalationStage::FIRST_MIN_DELAY,
                 'minDelay' => EscalationStage::MIN_DELAY,

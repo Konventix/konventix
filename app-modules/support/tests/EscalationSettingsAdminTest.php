@@ -209,3 +209,16 @@ it('adds an Escalation entry to the console navigation for the permission only',
 it('keeps the capability out of brand roles', function (): void {
     expect(Permission::operatorOnly())->toBe([Permission::ManageEscalation]);
 });
+
+it('lists the groups with member names, deleted accounts and the access warning', function (): void {
+    $noView = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Triage only');
+    supportEscalationGroup($this->operator->getKey(), 'Technik', [$this->a->id, $noView->id, $ghost = (string) Str::ulid()]);
+
+    $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('groups.0.name', 'Technik')
+        ->where('groups.0.members', fn ($members): bool => collect($members)->contains(fn ($m): bool => $m['id'] === $this->a->id && $m['name'] === $this->a->name))
+        ->where('groups.0.members', fn ($members): bool => collect($members)->contains(fn ($m): bool => $m['id'] === $ghost && $m['name'] === null))
+        ->where('groups.0.members', fn ($members): bool => collect($members)->contains(
+            fn ($m): bool => $m['id'] === $noView->id && in_array('Sxlan', $m['lacksAccess'], true),
+        )));
+});

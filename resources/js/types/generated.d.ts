@@ -4337,6 +4337,15 @@ declare namespace Konventix {
     }
     namespace Support {
         namespace Data {
+            export type EscalationGroupData = {
+                readonly id: string;
+                readonly name: string;
+                readonly members: Konventix.Support.Data.EscalationMemberData[];
+            };
+            export type EscalationGroupInputData = {
+                readonly name: string;
+                readonly userIds: string[];
+            };
             export type EscalationMemberData = {
                 readonly id: string;
                 readonly name: string | null;

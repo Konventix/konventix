@@ -13,6 +13,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Support\Data\SupportContextData;
+use Konventix\Support\Models\SupportEscalationGroup;
 use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestEscalation;
@@ -223,6 +224,22 @@ function supportEscalationStage(string $operatorId, int $position, array $userId
     }
 
     return $stage;
+}
+
+/**
+ * An escalation group with its members (#495).
+ *
+ * @param  list<string>  $userIds
+ */
+function supportEscalationGroup(string $operatorId, string $name, array $userIds = []): SupportEscalationGroup
+{
+    $group = SupportEscalationGroup::factory()->create(['operator_id' => $operatorId, 'name' => $name]);
+
+    foreach (array_values(array_unique($userIds)) as $userId) {
+        DB::table('support_escalation_group_members')->insert(['group_id' => $group->getKey(), 'user_id' => $userId]);
+    }
+
+    return $group;
 }
 
 /**

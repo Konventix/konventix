@@ -76,3 +76,21 @@ it('moves escalation stage membership and the reached-stage id lists', function 
 
     expect(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
 });
+
+it('moves escalation group membership', function (): void {
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $other = (string) Str::ulid();
+    $operator = (string) Str::ulid();
+    $one = supportEscalationGroup($operator, 'One', [$closed, $other]);
+    $two = supportEscalationGroup($operator, 'Two', [$closed, $survivor]);
+
+    identityMergeDispatch($survivor, $closed);
+
+    $members = fn ($group): array => DB::table('support_escalation_group_members')->where('group_id', $group->getKey())->pluck('user_id')->all();
+
+    expect($members($one))->toEqualCanonicalizing([$survivor, $other])
+        ->and($members($two))->toBe([$survivor]);
+
+    expect(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
+});
