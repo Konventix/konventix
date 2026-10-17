@@ -14,6 +14,7 @@ use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Mail\MailLayout;
 use Konventix\Messaging\Mail\TemplatedMail;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Support\SupportAddress;
 use Konventix\Messaging\Templates\RenderedMessage;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Locales\Locales;
@@ -46,6 +47,7 @@ final class MailChannel implements MessageChannel
         private readonly BrandMailIdentityResolver $identityResolver,
         private readonly BrandUrl $brandUrl,
         private readonly Locales $locales,
+        private readonly SupportAddress $support,
     ) {}
 
     public function send(SendMessageData $message, RenderedMessage $rendered): void
@@ -75,7 +77,7 @@ final class MailChannel implements MessageChannel
             textBody: $wrapped['text'],
             fromAddress: $settings === null ? (string) config('mail.from.address') : $settings->from_address,
             fromName: $settings === null ? config('mail.from.name') : $settings->from_name,
-            replyToAddress: $settings?->reply_to,
+            replyToAddress: $this->support->forBrand($message->brandId),
             fileAttachments: $message->attachments === null
                 ? []
                 : array_values($message->attachments->toCollection()->all()),

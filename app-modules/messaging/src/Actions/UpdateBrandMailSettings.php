@@ -7,6 +7,7 @@ namespace Konventix\Messaging\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Platform\Caching\BrandCache;
 
 /**
  * Writes a brand's sender identity, timezone fallback, sending-quota
@@ -41,6 +42,9 @@ final class UpdateBrandMailSettings
                 'mail_quota_per_day' => $data->mailQuotaPerDay,
                 'transport' => $transport,
             ])->save();
+
+            // The shop footer shows the support address (#97).
+            app(BrandCache::class)->forget($brandId, 'support-email');
 
             return $settings;
         });

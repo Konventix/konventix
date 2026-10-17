@@ -118,13 +118,20 @@ function blankToNull(value: number | string | null): number | null {
                         </div>
                         <div class="grid gap-2">
                             <Label for="reply-to">{{
-                                $t('Reply-to (optional)')
+                                $t('Support address (optional)')
                             }}</Label>
                             <Input
                                 id="reply-to"
                                 v-model="form.replyTo"
                                 type="email"
                             />
+                            <p class="text-xs text-text-muted">
+                                {{
+                                    $t(
+                                        "Replies to this brand's mail go here, and the shop footer shows it. Empty: the operator's contact address.",
+                                    )
+                                }}
+                            </p>
                             <InputError :message="form.errors.replyTo" />
                         </div>
                         <div class="grid gap-2">

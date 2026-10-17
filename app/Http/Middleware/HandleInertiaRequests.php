@@ -10,6 +10,7 @@ use Inertia\Inertia;
 use Inertia\Middleware;
 use Konventix\Commerce\Cart\CartSummary;
 use Konventix\Identity\Profile\AvatarUrlResolver;
+use Konventix\Messaging\Support\SupportAddress;
 use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
@@ -211,6 +212,7 @@ class HandleInertiaRequests extends Middleware
                 'links' => $this->footerLinks(),
                 'columns' => $this->footerColumns($request),
                 'version' => config('app.version'),
+                'supportEmail' => $this->supportEmail(),
             ],
             // The corner ribbon a non-production instance wears (GitLab #68):
             // null on production, and the shell renders nothing then. The
@@ -423,6 +425,32 @@ class HandleInertiaRequests extends Middleware
         );
 
         return array_map(fn (array $link): FooterLinkData => FooterLinkData::from($link), $links);
+    }
+
+    /**
+     * The address participants of the resolved brand write to (#97): shown
+     * in the footer, and the same one mail replies go to. Null off a brand
+     * host or when neither the brand nor its operator has one. Cached for
+     * a minute; saving the brand's mail settings forgets it, an operator
+     * contact change is picked up when the minute is over.
+     */
+    private function supportEmail(): ?string
+    {
+        $brand = app(BrandContext::class)->current();
+
+        if ($brand === null) {
+            return null;
+        }
+
+        /** @var array{address: string|null} $cached */
+        $cached = app(BrandCache::class)->remember(
+            $brand->getKey(),
+            'support-email',
+            fn (): array => ['address' => app(SupportAddress::class)->forBrand((string) $brand->getKey())],
+            60,
+        );
+
+        return $cached['address'];
     }
 
     /**

@@ -20,6 +20,8 @@ const page = usePage();
 
 const version = computed(() => page.props.footer?.version ?? null);
 
+const supportEmail = computed(() => page.props.footer?.supportEmail ?? null);
+
 const columns = computed(() => page.props.footer?.columns ?? []);
 
 /** Which dialog key, if any, the visitor has opened — except cookie-settings,
@@ -117,6 +119,13 @@ function dialogComponent(key: string | null) {
             </nav>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a
+                    v-if="supportEmail"
+                    :href="`mailto:${supportEmail}`"
+                    class="underline-offset-4 hover:text-text hover:underline"
+                >
+                    {{ $t('Support: :address', { address: supportEmail }) }}
+                </a>
                 <span v-if="version">{{
                     $t('Version :version', { version })
                 }}</span>

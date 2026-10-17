@@ -135,10 +135,11 @@ it('reads each brand-cache version key once per warm request', function (): void
     // per-worker static memo is gone, so the warm request no longer depends on
     // a wall-clock memo that sometimes cost a third query); 16 with the
     // footer's block composition read (0.24.2 T18: one read replacing
-    // per-request block rendering). Lower is fine,
+    // per-request block rendering); 17 with the footer's cached support address
+    // (0.26.0 #97: one read, no query on a warm request). Lower is fine,
     // higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(16);
+        ->and($cacheReads)->toBeLessThanOrEqual(17);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {

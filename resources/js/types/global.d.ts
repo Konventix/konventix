@@ -39,6 +39,8 @@ declare module '@inertiajs/core' {
                     }[];
                 }[];
                 version: string | null;
+                /** The brand's support address (#97); null when neither brand nor operator has one. */
+                supportEmail: string | null;
             };
             /** The corner ribbon off production; null on production. */
             environment: Konventix.Platform.Data.EnvironmentRibbonData | null;
