@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import { Button } from '@/components/ui/button';
+import CookieDeclarationList from '../../../../../platform/resources/js/components/dialogs/CookieDeclarationList.vue';
+import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { formatDateTime } from '@/lib/datetime';
 
 /**
@@ -31,9 +34,21 @@ type Props = {
         requiresConsent: boolean;
         html: string;
     };
+    /**
+     * Only the privacy page carries the declared cookies (#11). Not named
+     * `cookies`: that is the shared consent prop the cookie dialog reads.
+     */
+    cookieDeclarations?: {
+        necessary: CookieRow[];
+        functional: CookieRow[];
+    };
 };
 
+type CookieRow = { name: string; purpose: string; lifetime: string };
+
 const props = defineProps<Props>();
+
+const cookieSettings = useCookieSettingsDialog();
 </script>
 
 <template>
@@ -72,6 +87,41 @@ const props = defineProps<Props>();
             "
             v-html="props.policy.html"
         />
+
+        <section
+            v-if="props.cookieDeclarations"
+            class="mt-10 flex flex-col gap-4"
+            aria-labelledby="policy-cookies"
+        >
+            <h2 id="policy-cookies" class="text-xl font-semibold">
+                {{ $t('Cookies on this site') }}
+            </h2>
+            <p>
+                {{
+                    $t(
+                        'This list is generated from what the site actually sets. You can change your choice at any time.',
+                    )
+                }}
+            </p>
+            <h3 class="font-medium">{{ $t('Necessary') }}</h3>
+            <CookieDeclarationList
+                :cookies="props.cookieDeclarations.necessary"
+            />
+            <h3 class="font-medium">
+                {{ $t('Functional (only with your consent)') }}
+            </h3>
+            <CookieDeclarationList
+                :cookies="props.cookieDeclarations.functional"
+            />
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    @click="cookieSettings.open()"
+                    >{{ $t('Open cookie settings') }}</Button
+                >
+            </div>
+        </section>
     </div>
 </template>
 
