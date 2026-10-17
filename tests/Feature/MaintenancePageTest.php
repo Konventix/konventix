@@ -27,5 +27,9 @@ it('keeps the health endpoint answering while the app is down', function (): voi
 it('prerenders the page without a database or brand', function (): void {
     $html = view('errors.503')->render();
 
-    expect($html)->toContain('<html lang="de">')->not->toContain('@vite');
+    expect($html)
+        ->toContain('<html lang="de">')
+        ->not->toContain('<script')
+        ->not->toContain('rel="stylesheet"')
+        ->not->toContain('/build/');
 });

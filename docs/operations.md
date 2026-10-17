@@ -2166,8 +2166,9 @@ use `export KUBECONFIG=~/.kube/config` and `NS=<instance namespace>`.
    providers retry.
 
     ```bash
+    S=$(openssl rand -hex 16); echo "Bypass: https://<host>/$S"
     kubectl -n $NS exec deploy/konventix-web -c web -- \
-      php artisan down --render="errors::503" --retry=60 --secret="$(openssl rand -hex 16)"
+      php artisan down --render="errors::503" --retry=60 --secret="$S"
     ```
 
 3. **Drain (only if the release changed queued job payloads).** Otherwise
