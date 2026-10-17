@@ -211,6 +211,9 @@ it('keeps the earliest check-in when events arrive out of order', function (): v
 
     $order = refundTestPaidOrder();
     $admissionId = (string) Str::ulid();
+    // One instant for the scan and the assertion: two `now()` calls straddled
+    // a second boundary on a loaded runner (#496).
+    $scannedAt = now()->subHours(3)->startOfSecond();
 
     $late = refundTestCheckIn($order, $admissionId);
     event($late);
@@ -224,15 +227,13 @@ it('keeps the earliest check-in when events arrive out of order', function (): v
         eventDayId: null,
         checkpointId: null,
         direction: 'in',
-        scannedAt: now()->subHours(3)->toIso8601String(),
+        scannedAt: $scannedAt->toIso8601String(),
     );
     event($earlier);
 
     $row = CheckedInAdmission::query()->where('admission_id', $admissionId)->firstOrFail();
 
-    expect($row->first_checked_in_at->toIso8601String())->toBe(
-        now()->subHours(3)->startOfSecond()->toIso8601String(),
-    );
+    expect($row->first_checked_in_at->toIso8601String())->toBe($scannedAt->toIso8601String());
 });
 
 it('ignores check-outs, which say nothing a check-in has not already said', function (): void {
