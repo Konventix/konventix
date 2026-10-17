@@ -17,9 +17,12 @@ use Konventix\Resources\Models\ResourceType;
  * occupying bookings with the window (ADR-0020, #28). Only rows that still
  * sit on the old window move; released, expired and cancelled rows keep
  * the interval they had. One resource holds at most one occupying exclusive
- * booking and belongs to one event, so the move cannot trip
- * `resource_bookings_no_overlap`. It is one UPDATE, so the constraint sees
- * the moved set as a whole.
+ * booking and belongs to one event, so on consistent data the move cannot
+ * trip `resource_bookings_no_overlap`. It can when a resource still carries
+ * an occupying booking left on an older window by a pre-#28 reschedule: that
+ * row is not moved, may overlap the new window, and the reschedule then
+ * rolls back as a whole. It is one UPDATE, so the constraint sees the moved
+ * set as a whole.
  *
  * Runs inside the reschedule's transaction: the move commits or rolls back
  * with the reschedule.
