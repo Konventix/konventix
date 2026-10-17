@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
 const handlers: Record<string, (event: CustomEvent) => void> = {};
@@ -24,27 +24,51 @@ const fire = (url: string) =>
 
 describe('RouteAnnouncer', () => {
     beforeEach(() => {
-        document.title = 'Tickets – SXLan';
+        vi.useFakeTimers();
+        document.title = 'Old page – SXLan';
     });
 
-    it('announces the document title after a visit to a new URL only', async () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('announces the new title once the debounced head update has landed', async () => {
         const wrapper = mount(RouteAnnouncer);
         const region = wrapper.get('[aria-live="polite"][aria-atomic="true"]');
 
         fire('/a');
-        await nextTick();
-        await nextTick();
+        await vi.advanceTimersByTimeAsync(100);
         expect(region.text()).toBe('');
 
         fire('/b');
         await nextTick();
-        await nextTick();
+        await vi.advanceTimersByTimeAsync(1);
+        // Head manager has not written the title yet: still the old one.
+        expect(region.text()).toBe('');
+
+        document.title = 'Tickets – SXLan';
+        await vi.advanceTimersByTimeAsync(100);
         expect(region.text()).toBe('Tickets – SXLan');
+    });
+
+    it('leaves the text unchanged for the same URL and cancels on unmount', async () => {
+        const wrapper = mount(RouteAnnouncer);
+        const region = wrapper.get('[aria-live="polite"]');
+
+        fire('/a');
+        fire('/b');
+        document.title = 'B';
+        await vi.advanceTimersByTimeAsync(100);
+        expect(region.text()).toBe('B');
 
         document.title = 'Other';
         fire('/b');
-        await nextTick();
-        await nextTick();
-        expect(region.text()).toBe('Tickets – SXLan');
+        await vi.advanceTimersByTimeAsync(100);
+        expect(region.text()).toBe('B');
+
+        fire('/c');
+        wrapper.unmount();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(document.title).toBe('Other');
     });
 });

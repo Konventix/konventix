@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { isNewPage } from '@/lib/focusOnNavigate';
+
+/**
+ * Inertia's head manager writes `<title>` through a 1 ms debounce, i.e. in a
+ * timeout after Vue rendered the new page's `<Head>`. Reading the title in
+ * `nextTick` would announce the previous page, so wait a macrotask with margin.
+ */
+const TITLE_SETTLE_DELAY_MS = 50;
 
 const message = ref('');
 let previousUrl: string | null = null;
 let off: (() => void) | undefined;
+let pending: ReturnType<typeof setTimeout> | undefined;
 
 onMounted(() => {
     off = router.on('navigate', (event) => {
@@ -14,13 +22,18 @@ onMounted(() => {
         previousUrl = url;
 
         if (isNew) {
-            // The title is set by Inertia's head manager after the swap.
-            void nextTick(() => (message.value = document.title));
+            clearTimeout(pending);
+            pending = setTimeout(() => {
+                message.value = document.title;
+            }, TITLE_SETTLE_DELAY_MS);
         }
     });
 });
 
-onUnmounted(() => off?.());
+onUnmounted(() => {
+    off?.();
+    clearTimeout(pending);
+});
 </script>
 
 <template>
