@@ -322,3 +322,50 @@ it('404s an operator user on an account known only to another operator, for ever
     $this->post($base.$ours->getKey().'/lock', ['reason' => 'abuse'])->assertRedirect();
     $this->get($base.$foreigner->getKey().'/edit')->assertOk();
 });
+
+/*
+ * #486: the person search behind the account-merge card. `ManageUsers`, like
+ * the merge it feeds, and only accounts in the searcher's reach.
+ */
+it('finds an account by username for a ManageUsers admin, with only what the combobox needs', function (): void {
+    $admin = userAdminOperator();
+    $brand = Brand::factory()->for(Operator::query()->where('admin_host', 'admin.useredit.test')->sole())->create();
+    $countess = User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@x.test', 'username' => 'countess']);
+    BrandMembership::factory()->create(['user_id' => $countess->getKey(), 'brand_id' => $brand->getKey()]);
+
+    $response = $this->actingAs($admin)->get('http://admin.useredit.test/admin/users/search?q=countess');
+
+    $response->assertOk();
+    expect($response->json('users.0'))->toBe([
+        'id' => $countess->getKey(),
+        'name' => 'Ada Lovelace',
+        'email' => 'ada@x.test',
+        'username' => 'countess',
+    ]);
+});
+
+it('refuses the search without ManageUsers', function (): void {
+    $admin = userAdminOperator(['platform.access-admin', 'identity.view-users']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.useredit.test/admin/users/search?q=countess')
+        ->assertForbidden();
+});
+
+it('does not find a person of another brand for a brand user, but finds one of their own', function (): void {
+    userAdminOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['name' => 'Alpha', 'slug' => 'us-alpha']);
+    $b = Brand::factory()->for($operator)->create(['name' => 'Beta', 'slug' => 'us-beta']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users', 'identity.manage-users']);
+
+    $own = User::factory()->create(['username' => 'owncountess']);
+    BrandMembership::factory()->create(['user_id' => $own->getKey(), 'brand_id' => $a->getKey()]);
+    $foreign = User::factory()->create(['username' => 'foreigncountess']);
+    BrandMembership::factory()->create(['user_id' => $foreign->getKey(), 'brand_id' => $b->getKey()]);
+
+    $response = $this->actingAs($console)->get('http://admin.useredit.test/admin/users/search?q=countess');
+
+    $response->assertOk();
+    expect(array_column($response->json('users'), 'id'))->toBe([$own->getKey()]);
+});

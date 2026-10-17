@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Http\Controllers\Admin;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Operator console: user administration (ADR-0029). Accounts are
@@ -38,6 +40,35 @@ use Konventix\Platform\Operators\SelectionClass;
 class UserAdminController
 {
     use HasDataTableQuery;
+
+    private const SEARCH_MIN_CHARACTERS = 2;
+
+    private const SEARCH_LIMIT = 10;
+
+    /**
+     * Type-ahead behind the merge card's "other account" field (#486): the
+     * same gate as the merge, and only accounts in the searcher's reach.
+     * It matches e-mail too, so a closed account is still findable.
+     */
+    public function search(Request $request, ConsoleScope $scope, UserDirectory $directory): JsonResponse
+    {
+        Gate::authorize(Permission::ManageUsers->value);
+
+        // `?q[]=x` is a validation error, not a 500.
+        $request->validate(['q' => ['nullable', 'string', 'max:100']]);
+
+        $term = trim($request->string('q')->toString());
+
+        if (mb_strlen($term) < self::SEARCH_MIN_CHARACTERS) {
+            return response()->json(['users' => []]);
+        }
+
+        return response()->json(['users' => $directory->search(
+            mb_substr($term, 0, 100),
+            $scope->allBrandsAllowed() ? null : $scope->brandIds(),
+            self::SEARCH_LIMIT,
+        )]);
+    }
 
     public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
     {
