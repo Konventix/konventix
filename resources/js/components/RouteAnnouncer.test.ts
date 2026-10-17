@@ -51,6 +51,22 @@ describe('RouteAnnouncer', () => {
         expect(region.text()).toBe('Tickets – SXLan');
     });
 
+    it('announces a pathname change but not a query- or hash-only one', async () => {
+        const wrapper = mount(RouteAnnouncer);
+        const region = wrapper.get('[aria-live="polite"]');
+
+        fire('/gallery/1');
+        document.title = 'Gallery';
+        fire('/gallery/1?image=3');
+        fire('/gallery/1?image=3#top');
+        await vi.advanceTimersByTimeAsync(100);
+        expect(region.text()).toBe('');
+
+        fire('/gallery/2');
+        await vi.advanceTimersByTimeAsync(100);
+        expect(region.text()).toBe('Gallery');
+    });
+
     it('leaves the text unchanged for the same URL and cancels on unmount', async () => {
         const wrapper = mount(RouteAnnouncer);
         const region = wrapper.get('[aria-live="polite"]');

@@ -55,6 +55,26 @@ describe('focusOnNavigate', () => {
         expect(document.activeElement?.id).toBe('field');
     });
 
+    it('does not move focus for a query-only or hash-only change', async () => {
+        const { router, fire } = fakeRouter();
+        focusOnNavigate(router);
+        fire('/gallery/1');
+        fire('/gallery/1?image=3');
+        fire('/gallery/1?image=3#top');
+        fire('/gallery/1');
+        await nextTick();
+        expect(document.activeElement?.id).toBe('field');
+    });
+
+    it('moves focus when the pathname changes, query or not', async () => {
+        const { router, fire } = fakeRouter();
+        focusOnNavigate(router);
+        fire('/gallery/1?image=3');
+        fire('/gallery/2?image=3');
+        await nextTick();
+        expect(document.activeElement?.id).toBe('main-content');
+    });
+
     it('does nothing when the shell has no main target', async () => {
         document.body.innerHTML = '<input id="field">';
         const { router, fire } = fakeRouter();
