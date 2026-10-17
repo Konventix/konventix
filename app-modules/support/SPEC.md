@@ -239,7 +239,7 @@ also a registrant.
 | Template | To | Notes |
 |---|---|---|
 | `support.request-received` | the reporter | Sent regardless of `contact_consent`: it is the receipt, and for a guest the signed 30-day link in it is the only key to the request. An account's receipt rides `support.request-updates`; a guest's rides no topic, because there is no account to hold a preference. |
-| `support.request-notice` | operators | `urgent`, with an absolute console link. Recipients of a new report are the escalation stages in order (#464): stage 1 at once, each later stage after its delay (night pause optional), and with no stages configured the fallback (operator admins at once, the filing brand's `support.triage-requests` holders after four hours; a console-filed report that has no brand reaches the `platform.access-admin` holders of the operator only, D-SUP-12). The same template carries a **reporter's reply**, which goes to the assignee, or without one to the people the reached stages notified, each only while they can still see the request: one operator notice, three fields, nothing for an override editor to learn twice. |
+| `support.request-notice` | operators | `urgent`, with an absolute console link. Recipients of a new report are the escalation stages in order (#464): stage 1 at once or after its own delay, each later stage after its delay (night pause optional), and with no stages configured the fallback (operator admins at once, the filing brand's `support.triage-requests` holders after four hours; a console-filed report that has no brand reaches the `platform.access-admin` holders of the operator only, D-SUP-12). The same template carries a **reporter's reply**, which goes to the assignee, or without one to the people the reached stages notified (nobody while a delayed stage 1 is still pending), each only while they can still see the request: one operator notice, three fields, nothing for an override editor to learn twice. |
 | `support.request-state-changed` | the reporter | On a move to `in_progress`, `resolved` or `wont_fix` — never on `seen`, which the first console open sets seconds after the receipt. **Only with `contact_consent`.** |
 | `support.request-replied` | the reporter | On an **external** message written by somebody other than the reporter. Quotes the first 200 characters and links to the thread. **Only with `contact_consent`.** |
 | `support.request-link` | a guest reporter | A fresh 30-day signed link, on self-service re-issue. Sent to the stored address only. |
@@ -265,9 +265,11 @@ A thread has two directions and one event. `SupportRequestMessagePosted`
 feeds two listeners that split on who wrote the entry: an operator's
 external reply is news to the reporter, a reporter's own reply is news to
 the assignee, or without one the people the reached escalation stages have
-notified (`Queries\SupportNoticeRecipients`, filtered through
+notified; while a delayed stage 1 is still pending that is nobody, and
+stage 1's own notice follows when due (`Queries\SupportNoticeRecipients`, filtered through
 `Queries\RequestViewers` so nobody who lost access hears of it; a request
-that predates escalation falls back to stage 1's members), and neither is news to the person who just typed it.
+that predates escalation, or one a reaction stopped before stage 1, falls
+back to stage 1's people), and neither is news to the person who just typed it.
 An internal note reaches nobody outside the console.
 
 The "Benachrichtigt" card on a request resolves names with operator reach, so
@@ -378,18 +380,35 @@ A new report no longer tells everybody at once; it climbs a ladder until
 somebody reacts.
 
 - **Stages per operator.** One ordered list of stages per operator, edited
-  at Support > Eskalation, with no per-brand override. Each stage is a fixed
-  list of people and a delay in minutes counted from the previous stage's
-  notice (stage 1 is immediate, later stages 5 to 10 080 minutes, at most ten
-  stages). A later stage can pause at night: the hours between 22:00 and
+  at Support > Eskalation, with no per-brand override. Each stage names
+  people, roles and escalation groups in any mix (at least one entry), and
+  has a delay in minutes (stage 1 from 0, counted from the opening; later
+  stages 5 to 10 080 minutes from the previous notice; at most ten stages).
+  The people are resolved when the stage fires: named people, group members
+  and the holders of the roles on the filing brand (every operator brand for
+  a console filing). A stage can pause at night: the hours between 22:00 and
   08:00 in the brand's timezone (the application timezone for a console
-  filing) do not count towards its delay. Stage 1 is never paused.
+  filing) do not count towards its delay. Stage 1's pause is off by default.
 - **Fallback.** An operator without configured stages behaves as if stage 1
   were its `platform.access-admin` holders (immediately) and stage 2 the
   filing brand's triage holders after four hours with night pause; a console
-  filing gets stage 1 only.
+  filing gets stage 1 only. The fallback's stage 1 stays immediate.
+- **Groups and roles.** Escalation groups (named lists of people, unique per
+  operator regardless of case) are created, renamed, filled and deleted in a
+  card on the escalation page; roles are picked from the operator's brand
+  roles by a brand-independent key, read through Platform's `RoleHolders`. A
+  role change or a group edit changes who is paged without editing the
+  stages. A role key that no longer exists on any brand (renamed or deleted)
+  resolves to nobody; the page flags it and the save refuses it until it is
+  removed. A deleted group leaves the stages that used it; a stage left
+  empty stays and is warned about, and at runtime it is recorded and still
+  counts. The access warning covers group members per member and roles per
+  brand (role missing there, role without `support.view-requests`, or
+  "Console" when a holder cannot open console filings). Operator-scope roles
+  are not offered; add operator admins as people or through a group.
 - **Reaction stops it.** Once a request is seen, assigned, answered by staff
-  (internal or external) or leaves `received`, no further stage fires.
+  (internal or external) or leaves `received`, no further stage fires, and
+  a delayed stage 1 that is still pending is dropped like the later ones.
   Opening a request in the console is itself the reaction, so the pending
   clock normally cannot be seen on the page.
 - **Once per stage.** A stage is notified at most once per request, a person
@@ -403,7 +422,7 @@ somebody reacts.
 - **Permission.** `support.manage-escalation` edits the stages; it is held by
   the operator admin only, never by a brand role.
 - **The tick.** `support:escalate` runs every minute and fires the stages
-  whose clock is due; stage 1 fires from the opened event. Each stage
+  whose clock is due; stage 1 fires from the opened event when it is due at once, otherwise from the tick. Each stage
   dispatches `SupportRequestEscalated` (audited, ids only), and the request
   detail shows it in the "Benachrichtigt" card.
 - **Single-operator assumption.** A request filed on the console has no
