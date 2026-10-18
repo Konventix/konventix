@@ -3636,6 +3636,24 @@ declare namespace Konventix {
                 readonly username: string;
                 readonly profileUrl: string | null;
             };
+            export type ConfirmedTicketsBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly confirmed: number;
+            };
+            export type ConfirmedTicketsCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly total: number;
+                readonly series: Konventix.Registration.Data.ConfirmedTicketsSeriesData[];
+                readonly breakdown: Konventix.Registration.Data.ConfirmedTicketsBrandData[];
+            };
+            export type ConfirmedTicketsSeriesData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly values: number[];
+            };
             export type DecideEntryConditionData = {
                 readonly state: Konventix.Registration.Enums.EntryConditionAssertionState;
                 readonly reasonCode: Konventix.Registration.Enums.EntryConditionReasonCode | null;
@@ -3769,6 +3787,19 @@ declare namespace Konventix {
                 readonly salesStart: string | null;
                 readonly salesEnd: string | null;
             };
+            export type SalesCurveCardData = {
+                readonly brandPicked: boolean;
+                readonly timezone: string;
+                readonly days: number[];
+                readonly next: Konventix.Registration.Data.SalesCurveEventData | null;
+                readonly previous: Konventix.Registration.Data.SalesCurveEventData | null;
+            };
+            export type SalesCurveEventData = {
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly total: number;
+                readonly cumulative: number[];
+            };
             export type SubmitRegistrationData = {
                 readonly organizationName: string | null;
                 readonly billingRecipientName: string | null;
@@ -3782,6 +3813,23 @@ declare namespace Konventix {
                 readonly acceptedEntryConditionIds: string[];
                 readonly acceptedLegalTexts: boolean;
                 readonly couponCodes: string[];
+            };
+            export type TicketTypeAvailabilityData = {
+                readonly id: string;
+                readonly name: string;
+                readonly sold: number;
+                readonly capacity: number | null;
+            };
+            export type TicketsCardData = {
+                readonly events: Konventix.Registration.Data.TicketsEventData[];
+            };
+            export type TicketsEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly running: boolean;
+                readonly types: Konventix.Registration.Data.TicketTypeAvailabilityData[];
             };
             export type TicketsForEventBlockData = {
                 readonly eventId: string;

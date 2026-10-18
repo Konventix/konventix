@@ -330,5 +330,15 @@
     "Confirmed tickets, cumulative": "Bestätigte Tickets, kumuliert",
     "Date": "Datum",
     "No confirmed registrations yet.": "Noch keine bestätigten Anmeldungen.",
-    "Show as table": "Als Tabelle anzeigen"
+    "Show as table": "Als Tabelle anzeigen",
+    "Tickets of the next event": "Tickets der nächsten Veranstaltung",
+    "No upcoming event.": "Keine anstehende Veranstaltung.",
+    "Running": "Läuft",
+    "Unlimited": "Unbegrenzt",
+    "Confirmed tickets": "Bestätigte Tickets",
+    "No ticket confirmed in this period.": "In diesem Zeitraum wurde kein Ticket bestätigt.",
+    "Week of": "Woche ab",
+    "Sales curve": "Verkaufskurve",
+    "Pick a brand to compare its next event with the previous one.": "Wähle eine Brand, um ihre nächste Veranstaltung mit der vorigen zu vergleichen.",
+    "Days before start": "Tage vor Beginn"
 }

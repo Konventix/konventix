@@ -44,6 +44,8 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -106,12 +108,15 @@ use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvalidateShopOffers;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Queries\ConfirmedTicketsQuery;
 use Konventix\Registration\Queries\EntryConditionsQuery;
 use Konventix\Registration\Queries\MyRegistrationsQuery;
 use Konventix\Registration\Queries\PublicAttendeesQuery;
 use Konventix\Registration\Queries\QuotasAdminQuery;
 use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
+use Konventix\Registration\Queries\SalesCurveQuery;
+use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
@@ -1002,6 +1007,46 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             },
             order: 10,
         );
+    }
+
+    /**
+     * Registration's console-dashboard cards (#514, step-2 addendum §4): the
+     * next event's ticket types against capacity (live), confirmed tickets
+     * per bucket and the sales curve against the previous event (cached).
+     * Each card reads through its own Query, so the page offers it only to
+     * whoever may run that Query.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'registration.tickets',
+            module: 'registration',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'registration/dashboard/TicketsCard',
+            endpoint: 'admin.dashboard.registration.tickets',
+            query: TicketAvailabilityQuery::class,
+            order: 20,
+        ));
+
+        $cards->add(new DashboardCard(
+            key: 'registration.confirmed',
+            module: 'registration',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'registration/dashboard/ConfirmedTicketsCard',
+            endpoint: 'admin.dashboard.registration.confirmed',
+            query: ConfirmedTicketsQuery::class,
+            order: 20,
+        ));
+
+        $cards->add(new DashboardCard(
+            key: 'registration.sales-curve',
+            module: 'registration',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'registration/dashboard/SalesCurveCard',
+            endpoint: 'admin.dashboard.registration.sales-curve',
+            query: SalesCurveQuery::class,
+            order: 25,
+        ));
     }
 
     /**
