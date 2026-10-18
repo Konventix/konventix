@@ -368,3 +368,17 @@ it('requires manage-sender-identity to send a test mail', function (): void {
         ->post("http://admin.templates.test/admin/mail-settings/{$brand->getKey()}/test")
         ->assertForbidden();
 });
+
+it('refuses to preview for a brand outside the console scope (#499)', function (): void {
+    [, $admin] = templateAdminOperator();
+    $foreign = Brand::factory()->for(Operator::factory()->create())->create(['slug' => 'ta-preview-foreign']);
+
+    $this->actingAs($admin)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $foreign->getKey()])
+        ->postJson('http://admin.templates.test/admin/messages/templates/commerce.invoice-issued/preview', [
+            'subject' => 'Vorschau {{ $invoiceNumber }}',
+            'body' => '<p>Hallo {{ $recipientName }}</p>',
+            'locale' => 'de',
+        ])
+        ->assertNotFound();
+});

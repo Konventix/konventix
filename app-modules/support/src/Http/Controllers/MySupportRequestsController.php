@@ -4,32 +4,33 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Http\Controllers;
 
-use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Support\Actions\PostReporterReply;
 use Konventix\Support\Data\SupportMyRequestRowData;
 use Konventix\Support\Data\SupportReplyInputData;
 use Konventix\Support\Data\SupportReporterRequestData;
 use Konventix\Support\Data\SupportRequestMessageData;
 use Konventix\Support\Exceptions\SupportRequestClosed;
-use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Models\SupportRequestMessage;
+use Konventix\Support\Queries\MySupportRequestsQuery;
+use Konventix\Support\Queries\ReporterMessagesQuery;
 
 /**
  * "My support requests" — the signed-in reporter's own list and thread
  * (design §8.1).
  *
  * **Authorization is ownership and nothing else.** `user_id === the signed
- * in account`, checked in the query, and everything else is a 404 rather
+ * in account`, checked in {@see MySupportRequestsQuery}, and everything else is a 404 rather
  * than a 403: a 403 on an id confirms that the id names something, and the
- * ids here are eight characters long in print. There is no capability for
- * this and none is missing — reading your own report is not something
- * anybody can be granted, which is the same reasoning `/my/orders` and
+ * ids here are eight characters long in print. The Query's capability is
+ * `Capability::Authenticated`, which any signed-in account holds —
+ * reading your own report is not something anybody can be granted, which is the same reasoning `/my/orders` and
  * `/my/tickets` already carry.
  *
  * **No brand filter, and that is deliberate.** Every other `/my/*` list in
@@ -42,24 +43,24 @@ use Konventix\Support\Models\SupportRequestMessage;
  * account menu on the wrong host would be a list that loses reports.
  *
  * The reporter sees **external** entries only. That filter lives in
- * `SupportRequestMessage::scopeVisibleToReporter()` rather than in this
- * controller, so that it is the same filter the guest page applies and
- * there is exactly one place for it to be wrong (§4.2).
+ * `SupportRequestMessage::scopeVisibleToReporter()`, applied by
+ * {@see ReporterMessagesQuery} rather than in this controller, so that it is
+ * the same filter the guest page applies and there is exactly one place for
+ * it to be wrong (§4.2).
  */
 final class MySupportRequestsController
 {
-    public function index(Request $request): Response
+    public function index(ActionDispatcher $dispatcher): Response
     {
-        $requests = SupportRequest::query()
-            ->where('user_id', $this->actorId($request))
+        $requests = $dispatcher->query(MySupportRequestsQuery::class)
             ->latest('created_at')
             ->get();
 
-        $lastExternal = $this->lastExternalMessageAt($requests->modelKeys());
+        $lastExternal = $this->lastExternalMessageAt($dispatcher, array_values(array_map(strval(...), $requests->modelKeys())));
 
         return Inertia::render('support/requests/Index', [
             'requests' => $requests
-                ->map(fn (SupportRequest $row): SupportMyRequestRowData => SupportMyRequestRowData::ofRequest(
+                ->map(fn ($row): SupportMyRequestRowData => SupportMyRequestRowData::ofRequest(
                     $row,
                     $lastExternal->get((string) $row->getKey()),
                 ))
@@ -68,14 +69,17 @@ final class MySupportRequestsController
         ]);
     }
 
-    public function show(string $supportRequest, Request $request): Response
+    public function show(string $supportRequest, ActionDispatcher $dispatcher): Response
     {
-        $model = $this->findOwn($supportRequest, $request);
+        // The ownership check: the person's own row or a 404. A report whose
+        // `user_id` the GDPR handler nulled (§10.5) belongs to nobody and
+        // refuses everybody, as `MyOrdersController` does for an unpaid-by order.
+        $model = $dispatcher->query(MySupportRequestsQuery::class)->whereKey($supportRequest)->firstOrFail();
 
         return Inertia::render('support/requests/Show', [
             'request' => SupportReporterRequestData::ofRequest(
                 $model,
-                $this->reporterMessages($model),
+                $this->reporterMessages($dispatcher, $model),
             ),
             // Built here rather than by Wayfinder on the page, because the
             // guest's twin of this page needs a *signed* URL and the two
@@ -93,12 +97,15 @@ final class MySupportRequestsController
         string $supportRequest,
         SupportReplyInputData $data,
         Request $request,
-        PostReporterReply $postReporterReply,
+        ActionDispatcher $dispatcher,
     ): RedirectResponse {
-        $model = $this->findOwn($supportRequest, $request);
+        // The ownership check: the person's own row or a 404. A report whose
+        // `user_id` the GDPR handler nulled (§10.5) belongs to nobody and
+        // refuses everybody, as `MyOrdersController` does for an unpaid-by order.
+        $model = $dispatcher->query(MySupportRequestsQuery::class)->whereKey($supportRequest)->firstOrFail();
 
         try {
-            $postReporterReply->handle($model, $data->body, $this->actorId($request));
+            $dispatcher->dispatch(PostReporterReply::class, $model, $data->body, $this->actorId($request));
         } catch (SupportRequestClosed) {
             // A 422 on `body`, where what they typed is still on screen —
             // never a redirect that drops it (see the exception's docblock).
@@ -113,35 +120,11 @@ final class MySupportRequestsController
     }
 
     /**
-     * The one ownership check, used by all three endpoints.
-     *
-     * A report whose `user_id` was nulled by the GDPR handler (§10.5)
-     * belongs to nobody and therefore refuses everybody, which is the same
-     * rule `MyOrdersController` applies to an order with no payer.
-     */
-    private function findOwn(string $supportRequest, Request $request): SupportRequest
-    {
-        /** @var SupportRequest|null $model */
-        $model = SupportRequest::query()->whereKey($supportRequest)->first();
-
-        abort_unless(
-            $model !== null
-                && $model->user_id !== null
-                && $model->user_id === $this->actorId($request),
-            404,
-        );
-
-        return $model;
-    }
-
-    /**
      * @return list<SupportRequestMessageData>
      */
-    private function reporterMessages(SupportRequest $request): array
+    private function reporterMessages(ActionDispatcher $dispatcher, Model $request): array
     {
-        return array_values(SupportRequestMessage::query()
-            ->where('support_request_id', $request->getKey())
-            ->visibleToReporter()
+        return array_values($dispatcher->query(ReporterMessagesQuery::class, [(string) $request->getKey()])
             ->orderBy('created_at')
             ->get()
             ->map(SupportRequestMessageData::fromModel(...))
@@ -153,18 +136,16 @@ final class MySupportRequestsController
      * request — so the list's "last update" never moves for an internal
      * note (see {@see SupportMyRequestRowData}).
      *
-     * @param  array<int, mixed>  $requestIds
-     * @return Collection<string, CarbonImmutable>
+     * @param  list<string>  $requestIds
+     * @return Collection<string, mixed>
      */
-    private function lastExternalMessageAt(array $requestIds): Collection
+    private function lastExternalMessageAt(ActionDispatcher $dispatcher, array $requestIds): Collection
     {
         if ($requestIds === []) {
             return collect();
         }
 
-        return SupportRequestMessage::query()
-            ->whereIn('support_request_id', $requestIds)
-            ->visibleToReporter()
+        return $dispatcher->query(ReporterMessagesQuery::class, $requestIds)
             ->orderByDesc('created_at')
             ->get(['support_request_id', 'created_at'])
             ->groupBy('support_request_id')

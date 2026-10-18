@@ -7,9 +7,9 @@ namespace Konventix\Support\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -26,9 +26,11 @@ use Konventix\Support\Data\EscalationStagesInputData;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Escalation\ConfiguredEscalationStage;
 use Konventix\Support\Escalation\EscalationStage;
-use Konventix\Support\Queries\EscalationGroups;
-use Konventix\Support\Queries\EscalationStages;
-use Konventix\Support\Queries\RequestViewers;
+use Konventix\Support\Lookups\EscalationGroups;
+use Konventix\Support\Lookups\EscalationStages;
+use Konventix\Support\Lookups\RequestViewers;
+use Konventix\Support\Queries\EscalationGroupsQuery;
+use Konventix\Support\Queries\EscalationSettingsQuery;
 
 /**
  * Operator console: who is paged for a Support request, in which order and
@@ -42,12 +44,12 @@ final class EscalationSettingsAdminController
 
     private const int SEARCH_LIMIT = 10;
 
-    public function index(OperatorContext $operators, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, EscalationGroups $groupsQuery, RequestViewers $viewers, RoleHolders $roleHolders): Response
+    public function index(OperatorContext $operators, ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $directory, EscalationStages $stages, EscalationGroups $groupsLookup, RequestViewers $viewers, RoleHolders $roleHolders): Response
     {
-        Gate::authorize(Permission::ManageEscalation->value);
+        $operatorId = $this->operatorId($operators);
 
-        $configured = $stages->configured($this->operatorId($operators));
-        $groups = $groupsQuery->forOperator($this->operatorId($operators));
+        $configured = $stages->hydrate($dispatcher->query(EscalationSettingsQuery::class, $operatorId)->get());
+        $groups = $groupsLookup->describe($dispatcher->query(EscalationGroupsQuery::class, $operatorId)->get());
         $names = $directory->namesFor(array_values(array_unique(array_merge(
             [],
             ...array_map(fn (ConfiguredEscalationStage $stage): array => $stage->targets->userIds, $configured),
@@ -65,7 +67,7 @@ final class EscalationSettingsAdminController
                 groupIds: $stage->targets->groupIds,
                 roleKeys: $stage->targets->roleKeys,
             ), $configured),
-            'roles' => $this->roles($this->operatorId($operators), $stages, $viewers, $roleHolders),
+            'roles' => $this->roles($operatorId, $stages, $viewers, $roleHolders),
             'groups' => array_map(fn (array $group): EscalationGroupData => new EscalationGroupData(
                 id: $group['id'],
                 name: $group['name'],
@@ -82,14 +84,16 @@ final class EscalationSettingsAdminController
         ]);
     }
 
-    public function update(Request $request, OperatorContext $operators, SaveEscalationStages $save): RedirectResponse
+    public function update(Request $request, OperatorContext $operators, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageEscalation->value);
+        $operatorId = $this->operatorId($operators);
 
-        // Validated after the gate: a Data parameter would validate first and
-        // answer 422 to a caller who may not know the page exists.
+        // Validated after the capability: a Data parameter would validate
+        // first and answer 422 to a caller who may not know the page exists.
+        $dispatcher->query(EscalationSettingsQuery::class, $operatorId);
+
         $data = EscalationStagesInputData::validateAndCreate($request->all());
-        $save->handle($this->operatorId($operators), array_map(fn (EscalationStageInputData $stage): array => [
+        $dispatcher->dispatch(SaveEscalationStages::class, $operatorId, array_map(fn (EscalationStageInputData $stage): array => [
             'delayMinutes' => $stage->delayMinutes,
             'pauseAtNight' => $stage->pauseAtNight,
             'userIds' => $stage->userIds,
@@ -102,9 +106,10 @@ final class EscalationSettingsAdminController
         return to_route('admin.support.escalation.index');
     }
 
-    public function members(Request $request, ConsoleScope $scope, UserDirectory $directory, RequestViewers $viewers): JsonResponse
+    public function members(Request $request, OperatorContext $operators, ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $directory, RequestViewers $viewers): JsonResponse
     {
-        Gate::authorize(Permission::ManageEscalation->value);
+        // The search is part of the settings page.
+        $dispatcher->query(EscalationSettingsQuery::class, $this->operatorId($operators));
 
         // `?q[]=x` is a validation error, not a 500.
         $request->validate(['q' => ['nullable', 'string', 'max:100']]);

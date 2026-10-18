@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Listeners;
 
-use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Support\Data\SupportStateChangedData;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Events\SupportRequestStateChanged;

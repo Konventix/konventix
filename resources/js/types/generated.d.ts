@@ -2827,6 +2827,17 @@ declare namespace Konventix {
                 readonly imprintUrl: string | null;
                 readonly privacyUrl: string | null;
             };
+            export type MailQuotaBudgetData = {
+                readonly key: string;
+                readonly label: string;
+                readonly shared: boolean;
+                readonly brandNames: string[];
+                readonly hourUsed: number;
+                readonly hourLimit: number;
+                readonly dayUsed: number;
+                readonly dayLimit: number;
+                readonly timezone: string;
+            };
             export type MailSettingsData = {
                 fromName: string;
                 fromAddress: string;
@@ -2851,6 +2862,25 @@ declare namespace Konventix {
                 readonly withheld: number;
                 readonly total: number;
                 readonly expectedDoneAt: string | null;
+            };
+            export type MailsSentBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly sent: number;
+            };
+            export type MailsSentCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly total: number;
+                readonly series: Konventix.Messaging.Data.MailsSentSeriesData[];
+                readonly breakdown: Konventix.Messaging.Data.MailsSentBrandData[];
+                readonly budgets: Konventix.Messaging.Data.MailQuotaBudgetData[];
+            };
+            export type MailsSentSeriesData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly values: number[];
             };
             export type MessageLogDetailData = {
                 readonly id: string;
@@ -2994,6 +3024,14 @@ declare namespace Konventix {
             export type AdminFavoriteOrderData = {
                 ids: string[];
             };
+            export type AttentionItemData = {
+                readonly key: string;
+                readonly label: string;
+                readonly count: number;
+                readonly oldestAt: string | null;
+                readonly url: string;
+                readonly severity: string;
+            };
             export type BrandData = {
                 name: string;
                 slug: string;
@@ -3120,6 +3158,22 @@ declare namespace Konventix {
                 readonly title: string;
                 readonly slug: string;
                 readonly brandId: string | null;
+            };
+            export type DashboardCardData = {
+                readonly key: string;
+                readonly module: string;
+                readonly zone: string;
+                readonly component: string;
+                readonly url: string;
+                readonly live: boolean;
+            };
+            export type DashboardPeriodData = {
+                readonly key: string;
+                readonly preset: string;
+                readonly from: string;
+                readonly to: string;
+                readonly bucket: string;
+                readonly timezone: string;
             };
             export type EndPriceData = {
                 readonly unitAmountNet: string;

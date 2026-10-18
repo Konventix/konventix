@@ -4,15 +4,33 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Events\RecipientSuppressionLifted;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Lifts a suppression (ADR-0041): the row stays as history, deliveries
  * resume. Idempotent — lifting a lifted row changes nothing.
  */
-final class LiftSuppression
+final class LiftSuppression implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSuppressionList;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(Suppression $suppression): Suppression
     {
         if ($suppression->lifted_at !== null) {

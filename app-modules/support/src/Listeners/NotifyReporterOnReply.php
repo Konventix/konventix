@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Support\Listeners;
 
 use Illuminate\Support\Str;
-use Konventix\Messaging\Actions\SendMessage;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Support\Data\SupportReplyNoticeData;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Events\SupportRequestMessagePosted;

@@ -9,10 +9,10 @@ use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
 use Konventix\Sponsoring\Data\Blocks\SponsorHeroBlockData;
 use Konventix\Sponsoring\Data\Blocks\SponsorHeroResolvedData;
-use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\BlankText;
 use Konventix\Sponsoring\Support\PublicSponsors;
 use Konventix\Sponsoring\Support\SponsorMarkdown;
+use Konventix\Sponsoring\Support\VisibleSponsors;
 
 /**
  * The "Sponsor Hero" page block (event sponsors design D-SPO-07): one

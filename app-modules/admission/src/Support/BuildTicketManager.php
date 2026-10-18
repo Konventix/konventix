@@ -16,7 +16,7 @@ use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
 /**

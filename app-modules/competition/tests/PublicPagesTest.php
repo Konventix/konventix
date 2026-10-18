@@ -37,8 +37,8 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Identity\Models\User;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Models\Brand;
 
 /**

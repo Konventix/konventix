@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Community\Rooms;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Community\Enums\Permission;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Providers\CommunityServiceProvider;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -188,6 +188,6 @@ final class RoomAccess
 
     private function holdsModeration(Authenticatable $user): bool
     {
-        return Gate::forUser($user)->allows(Permission::ModerateCommunity->value);
+        return Actor::fromPrincipal($user)->can(Permission::ModerateCommunity);
     }
 }

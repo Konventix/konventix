@@ -23,6 +23,14 @@ Using Messaging is not a cross-module coupling in the ADR-0004 sense. No Eloquen
 model and no domain state crosses the boundary; the interface is a contract over
 scalars and ULIDs, which is exactly what the rule asks for.
 
+The send API lives in `Konventix\Messaging\Sending` (since 0.27.0; it sat in
+`Actions` before ADR-0015 reached this module): `SendMessage::handle(SendMessageRequest)`
+and its readers `MessageAlreadyLogged`, `ResolveBrandTimezone` (also bound as
+Platform's `BrandTimezones`), `SummariseMailWave` and `SendAnnouncementTestMail`.
+They are services every module calls, not operations performed for an actor, so
+they are not authorizing Actions; the console and participant operations stay in
+`Actions`.
+
 ## Owns
 
 - **Channel abstraction**: a `MessageChannel` driver contract with mail,
@@ -363,6 +371,8 @@ Proposed catalogue: `ViewMessageLog`, `ViewMessageContent`, `ResendMessage`,
 `ManageMessageTemplates`, `ManageSenderIdentity`, `ViewSuppressionList`,
 `ManageSuppressionList`. Seeing that a message was sent and reading its rendered
 body are separate capabilities, since the body usually contains personal data.
+
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The send API moved out of `Actions` into `Konventix\Messaging\Sending` in 0.27.0, because it is a service every module calls, not an operation for an actor. The held-mail sweep dispatches `FlushHeldMessages` as the system actor `messaging:flush-held`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
 
 ## Mail
 

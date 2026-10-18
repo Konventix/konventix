@@ -25,7 +25,7 @@ resolved by domain at request time — this is NOT multi-tenancy.
   module's events. (See ADR-0004.)
 - **Events are the only public contract between modules.** Event payloads contain
   IDs and scalars, never Eloquent models.
-- **Every module registers itself** via its own ServiceProvider: routes, policies,
+- **Every module registers itself** via its own ServiceProvider: routes,
   listeners, navigation, Pennant features, GDPR exporters. Never add module
   wiring to a central provider. (See ADR-0003.)
 - **Module registration always happens at boot. Activation is a request-time

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -181,6 +183,10 @@ it('tie-breaks equal-order entries on registration order, not the label', functi
 });
 
 it('groups console entries under the category they name, not only their module', function (): void {
+    // Badges are counted through the dispatcher (ADR-0015), which needs an
+    // actor; this test only reads the groups, so a system actor will do.
+    app()->instance(ActionDispatcher::class, app(ActionDispatcher::class)->as(Actor::system('navigation-test')));
+
     $items = collect(app(NavigationRegistry::class)->all())
         ->filter(fn (NavigationItem $item): bool => $item->area === NavigationItem::AREA_ADMIN)
         ->mapWithKeys(fn (NavigationItem $item): array => [$item->label => $item->toArray()['group']]);

@@ -12,7 +12,6 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\LazyCollection;
 use Konventix\Content\Events\AnnouncementPublished;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Announcements\AnnouncementPayloadFactory;
 use Konventix\Messaging\Contracts\AdmittedAudience;
 use Konventix\Messaging\Contracts\BrandAudience;
@@ -21,6 +20,7 @@ use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
+use Konventix\Messaging\Sending\SendMessage;
 use ReflectionProperty;
 
 /**

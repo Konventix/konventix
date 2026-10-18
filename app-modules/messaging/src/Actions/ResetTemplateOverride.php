@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\TemplateOverride;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -14,8 +20,20 @@ use Konventix\Platform\Models\Brand;
  * does not exist is a no-op, not an error: "already at the default" is not
  * a failure.
  */
-final class ResetTemplateOverride
+final class ResetTemplateOverride implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageMessageTemplates;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(Brand $brand, string $key, string $locale): void
     {
         TemplateOverride::withoutBrandScope()

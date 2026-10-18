@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Listeners;
 
 use Konventix\Commerce\Events\DunningLevelRaised;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\DunningNoticeData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 
 /**
  * The intent-event exception (ADR-0041 point 8): Commerce's dunning

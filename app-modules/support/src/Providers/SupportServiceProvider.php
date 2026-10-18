@@ -20,6 +20,8 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -31,6 +33,7 @@ use Konventix\Support\Captcha\CaptchaVerifier;
 use Konventix\Support\Captcha\NullCaptchaVerifier;
 use Konventix\Support\Console\EscalateSupportRequestsCommand;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
+use Konventix\Support\Dashboard\SupportAttention;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestMessagePosted;
@@ -48,6 +51,9 @@ use Konventix\Support\Listeners\NotifyReporterOnStateChanged;
 use Konventix\Support\Metrics\SupportGauges;
 use Konventix\Support\Metrics\SupportMetrics;
 use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Queries\EscalationSettingsQuery;
+use Konventix\Support\Queries\MySupportRequestsQuery;
+use Konventix\Support\Queries\SupportRequestsQuery;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -192,6 +198,16 @@ class SupportServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * Open and unseen requests in the console dashboard's "needs attention"
+     * list (#504). The registry offers them to whoever may run
+     * `SupportRequestsQuery` (`support.view-requests`).
+     */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new SupportAttention);
+    }
+
+    /**
      * The console's one Support entry (design §9.3), with the open count as
      * a badge (D-SUP-13).
      *
@@ -205,12 +221,15 @@ class SupportServiceProvider extends ModuleServiceProvider
      * a request, which is the only moment the count is both wanted and
      * cheap, and the closure resolves everything it needs then.
      *
-     * The count is **brand-wide**: every open report of every brand, plus
-     * the brandless ones filed on the console. That is what the inbox
-     * defaults to showing, so the badge and the first screen agree — and it
-     * is possible at all only because `SupportRequest` carries no
-     * `BelongsToBrand`, which on the admin host would harden this query to
-     * zero (ADR-0029).
+     * The count is **the person's own queue**: the open requests the person
+     * may see, counted through the same `SupportRequestsQuery` the inbox
+     * reads, so the badge and the first screen agree for a brand user too —
+     * an operator user sees every brand's open requests and the brandless
+     * console ones, a brand user the open requests of the brand they work in
+     * and the console reports they filed themselves (addendum §8 #3; it used
+     * to count every open request of every brand). `SupportRequest` carries
+     * no `BelongsToBrand`, so the query never hardens to zero on the admin
+     * host (ADR-0029).
      *
      * `order: 40` puts it after Compliance's block, at the end of the
      * operator's own tools; the entry carries no feature, because Support
@@ -225,9 +244,12 @@ class SupportServiceProvider extends ModuleServiceProvider
                 url: '/admin/support-requests',
                 icon: 'life-buoy',
                 order: 40,
+                // `permission` is removed with the field in 0.31.0; the shell
+                // shows the entry when the person may run the page's Query.
                 permission: Permission::ViewRequests->value,
+                query: SupportRequestsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
-                badge: fn (): int => SupportRequest::query()->open()->count(),
+                badge: fn (): int => app(ActionDispatcher::class)->query(SupportRequestsQuery::class)->open()->count(),
             ),
         );
 
@@ -241,6 +263,7 @@ class SupportServiceProvider extends ModuleServiceProvider
                 icon: 'bell-ring',
                 order: 41,
                 permission: Permission::ManageEscalation->value,
+                query: EscalationSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -250,7 +273,9 @@ class SupportServiceProvider extends ModuleServiceProvider
         // only for a signed-in account and `MySupportRequestsController`
         // authorizes on ownership, which is not a capability anybody can be
         // granted — the same reasoning Commerce's "My orders" and
-        // Admission's "My tickets" already carry.
+        // Admission's "My tickets" already carry. The shell shows the entry
+        // when the person may run `MySupportRequestsQuery`
+        // (`Capability::Authenticated`, i.e. anybody signed in).
         //
         // No `badge` either, deliberately. The console's count is a work
         // queue; a person's own reports are not, and a number beside "My
@@ -268,6 +293,7 @@ class SupportServiceProvider extends ModuleServiceProvider
                 url: '/my/support-requests',
                 icon: 'life-buoy',
                 order: 30,
+                query: MySupportRequestsQuery::class,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );

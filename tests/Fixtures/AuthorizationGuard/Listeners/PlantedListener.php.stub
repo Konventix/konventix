@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Listeners;
+
+use Konventix\Sponsoring\Actions\SyncCompetitionSponsors;
+
+/**
+ * Planted violation of guard rule 3: a listener that runs an authorizing
+ * Action with ->handle() instead of dispatching it as a system actor.
+ */
+final class PlantedListener
+{
+    public function __construct(private readonly SyncCompetitionSponsors $sync) {}
+
+    public function handle(object $event): void
+    {
+        $this->sync->handle($event->summary, []);
+    }
+}

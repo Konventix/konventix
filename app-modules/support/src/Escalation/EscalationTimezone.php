@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Escalation;
 
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 
 /**
  * The zone an escalation's wall clock is read in: the filing brand's

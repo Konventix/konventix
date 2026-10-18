@@ -52,7 +52,7 @@ by ULID, and a module that needs foreign display data keeps its own read model f
 owning module's events. Events are the only public contract, and carry IDs and scalars,
 never models.
 
-**Registration vs. activation:** a module always registers itself at boot (routes, policies,
+**Registration vs. activation:** a module always registers itself at boot (routes,
 listeners, navigation, Pennant features, GDPR exporters) through its own provider extending
 `Konventix\Platform\Modules\ModuleServiceProvider`. Whether it is *active* is a request-time
 per-brand Pennant gate at four points: routes, navigation, UI slots, listeners. Modules are

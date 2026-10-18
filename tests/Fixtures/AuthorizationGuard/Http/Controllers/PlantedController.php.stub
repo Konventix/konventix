@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Http\Controllers;
+
+use Illuminate\Support\Facades\Gate;
+use Konventix\Commerce\Models\Order;
+
+/**
+ * Planted violations of guard rule 2: a gate check, an authorize call, a
+ * direct Action call and a direct model read in a controller.
+ */
+final class PlantedController
+{
+    public function show(string $id): mixed
+    {
+        Gate::authorize('commerce.view-orders');
+        $this->authorize('view');
+        $this->action->handle($id);
+
+        return Order::query()->findOrFail($id);
+    }
+}

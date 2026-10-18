@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Models\Brand;
@@ -84,4 +85,21 @@ function inertiaSsrHtmlOrSkip(TestResponse $response): string
     }
 
     return $html;
+}
+
+/**
+ * Asserts that the ActionDispatcher wrote an `authorization.denied` WARNING
+ * for `$class` (ADR-0015 "Denials": a denied Action or Query is logged, and
+ * a denied Action is audited besides). The test calls `Log::spy()` before
+ * the denial: without the spy `Log` is the real logger and there is nothing
+ * to assert on. Module `<module>AssertDenied()` helpers call this next to
+ * their audit-row assertion.
+ */
+function assertAuthorizationDeniedLogged(string $class): void
+{
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (mixed $message, mixed $context = []): bool => $message === 'authorization.denied'
+            && is_array($context)
+            && ($context['class'] ?? null) === $class)
+        ->once();
 }

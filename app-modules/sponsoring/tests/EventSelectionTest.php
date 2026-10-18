@@ -10,7 +10,7 @@ use Konventix\Sponsoring\Actions\SyncEventSponsors;
 use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
-use Konventix\Sponsoring\Queries\VisibleSponsors;
+use Konventix\Sponsoring\Support\VisibleSponsors;
 
 /**
  * An event's ordered pick of its brand's sponsors (D-SPO-03) and the one

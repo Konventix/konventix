@@ -32,7 +32,9 @@ use Konventix\Platform\Blocks\Types\HeroBlock;
 use Konventix\Platform\Blocks\Types\SocialLinksBlock;
 use Konventix\Platform\Blocks\Types\TextBlock;
 use Konventix\Platform\Branding\BrandIdentityResolver;
+use Konventix\Platform\Brands\ApplicationBrandTimezones;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Brands\BrandTimezones;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Caching\CachedRows;
@@ -41,6 +43,9 @@ use Konventix\Platform\Caching\RequestMemo;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
+use Konventix\Platform\Dashboard\AttentionRegistry;
+use Konventix\Platform\Dashboard\DashboardCards;
+use Konventix\Platform\Dashboard\DashboardSelection;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
@@ -393,6 +398,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(BrandFeatureRegistry::class);
         $this->app->singleton(BrandSettingsCardRegistry::class);
 
+        // Console dashboards (#503): boot-time card and attention
+        // registrations, shared like the slot registry; the selection reads
+        // the request's scope and session, so it is scoped.
+        $this->app->singleton(DashboardCards::class);
+        $this->app->singleton(AttentionRegistry::class);
+        $this->app->scoped(DashboardSelection::class);
+
         // The default answer to "where is this brand's privacy policy?" is
         // "nowhere" (#184). Compliance binds the real resolver in its own
         // provider, and `singletonIf` is what makes the order of the two
@@ -429,6 +441,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // the real answer in its own provider. `singletonIf`, so provider
         // order cannot overwrite it.
         $this->app->singletonIf(SponsorDisplay::class, NoSponsorDisplay::class);
+
+        // "In which time zone does this brand's day run?" starts out as the
+        // application's own (console dashboard, 0.27.0). Messaging binds the
+        // per-brand resolver in its own provider; `singletonIf`, so provider
+        // order cannot overwrite it.
+        $this->app->singletonIf(BrandTimezones::class, ApplicationBrandTimezones::class);
 
         // Who else names a sponsor (D-CSP-08): the counters modules tag.
         // Scoped like `EventAudience`, so nothing outlives the request.

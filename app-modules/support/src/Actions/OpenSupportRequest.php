@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Support\Data\SupportContextData;
 use Konventix\Support\Data\SupportRequestInputData;
 use Konventix\Support\Enums\SupportCategory;
@@ -18,14 +24,15 @@ use Konventix\Support\Models\SupportRequest;
  * The module's one public write (design §6.4): a stranger on a brand host,
  * an operator in the console, anybody at all files a report.
  *
- * Deliberately **not** an `AuthorizingAction` (ADR-0015). Every other write
- * in this codebase asks a capability first; this one cannot, because a
- * report channel that required a capability would be a report channel the
- * people who find the bugs cannot reach (ADR-0063). What stands in place of
- * authorization is the endpoint's own defence in depth — the two rate
- * limits, the honeypot and the captcha seam of §6.4 — and all of it lives
- * in the controller, so this Action stays the one thing it should be: the
- * write, in a transaction, followed by the event.
+ * An `AuthorizingAction` with `Capability::Authenticated` (ADR-0015): a
+ * signed-in person opens a report for themselves — the row rule below — and
+ * the public form, which anybody at all may use, dispatches as the system
+ * actor `support:guest-open`. A report channel that required a capability
+ * would be a channel the people who find the bugs cannot reach (ADR-0063);
+ * what stands in place of one is the endpoint's own defence in depth — the
+ * two rate limits, the honeypot and the captcha seam of §6.4 — and all of it
+ * lives in the controller, before the dispatch, so this Action stays the one
+ * thing it should be: the write, in a transaction, followed by the event.
  *
  * The event is dispatched **after** the transaction commits, not inside it.
  * Its three listeners send mail, count metrics and — in S2 — feed the
@@ -38,8 +45,28 @@ use Konventix\Support\Models\SupportRequest;
  * would be a second, ageing copy of somebody's personal data in a table
  * that keeps rows for 180 days after closing.
  */
-final class OpenSupportRequest
+final class OpenSupportRequest implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Only for yourself: a person's `userId` is their own id. The guest form
+     * passes `null` as the system actor `support:guest-open` and passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $userId = $arguments['userId'] ?? $arguments[2] ?? null;
+
+        return is_string($userId) && $userId === $actor->id;
+    }
+
     public function handle(
         SupportRequestInputData $input,
         SupportContextData $context,

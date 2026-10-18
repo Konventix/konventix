@@ -22,7 +22,7 @@ visibility rule. Tiers, weights and placement rules are later work (#46).
   end of every event of the brand, projected from Event's contract events.
 - **The visibility rule** — a sponsor is shown for an event while it is
   active or once that event has ended; a page block has no event and shows
-  active sponsors only (`Queries\VisibleSponsors`, D-SPO-04). A competition's sponsors and a prize's sponsor follow the same rule for the competition's event (`forCompetitions()`, `amongForEvent()`).
+  active sponsors only (`Support\VisibleSponsors`, D-SPO-04). A competition's sponsors and a prize's sponsor follow the same rule for the competition's event (`forCompetitions()`, `amongForEvent()`).
 - **The delete guard** — a sponsor cannot be deleted while it is in use: no event's or competition's selection, no prize (via Platform's `SponsorUsage`), no page block.
 - **Competition selection** (`competition_sponsors`, 0.23.4) — a competition's ordered pick of its brand's sponsors, `SyncCompetitionSponsors`, Competition › Sponsors (`/admin/competitions/{competition}/sponsors`, `sponsoring.select-event-sponsors`).
 - **Competition read model** (`sponsoring_competition_summaries`) — brand, event, name and status of every competition, drafts included, projected from Competition's contract events.
@@ -83,7 +83,7 @@ is an `AuthorizingAction` (with a row rule: the console scope plus the module
 switched on for the brand) reached through `ActionDispatcher`; every console
 read is a `Query`; Sponsoring's console controllers never call `Gate::authorize`
 and never query a model. The public surfaces (hub card, page blocks, event
-landing) read through `Queries\VisibleSponsors`, the one visibility rule
+landing) read through `Support\VisibleSponsors`, the one visibility rule
 (D-SPO-04). An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
 ## Activation

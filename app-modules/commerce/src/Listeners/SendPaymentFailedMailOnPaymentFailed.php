@@ -12,9 +12,9 @@ use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
 

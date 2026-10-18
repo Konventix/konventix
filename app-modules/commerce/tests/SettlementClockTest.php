@@ -26,7 +26,7 @@ use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Data\SubmitRegistrationData;

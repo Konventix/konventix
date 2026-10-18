@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentReleased;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftUnderstaffed;
@@ -32,9 +38,25 @@ use Konventix\Staffing\Models\Assignment;
  * events, and the `staffing.released` audit entry (actor: the holder for a
  * give-back, the lead otherwise, null for the system), follow the commit.
  */
-final class ReleaseAssignment
+final class ReleaseAssignment implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use ChecksConsoleBrand;
+
+    /**
+     * A lead's release. The holder gives their own shift back through
+     * `GiveBackShift`, which calls this Action's `handle()`; `CancelShift`
+     * calls it for every live assignment of a cancelled shift.
+     */
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAssignments;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Assignment $assignment, string $reason = 'released', ?string $actorUserId = null): Assignment
     {

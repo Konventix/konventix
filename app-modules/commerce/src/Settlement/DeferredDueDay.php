@@ -7,7 +7,7 @@ namespace Konventix\Commerce\Settlement;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Konventix\Commerce\Models\Order;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 
 /**
  * The one reading of a transfer's due day: a calendar date counted in the

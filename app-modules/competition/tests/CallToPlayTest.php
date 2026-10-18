@@ -8,9 +8,9 @@ use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\BoardWriteRefusedException;
 use Konventix\Competition\Models\PlayCall;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Messaging\Templates\TemplateRenderer;
 
 /*

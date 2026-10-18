@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,12 +14,17 @@ use Konventix\Messaging\Data\RehydratedPayload;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Events\MessageQueued;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Messaging\Mail\MailQuotaScope;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The digest sweep (ADR-0041 point 5): flushes every held row whose
@@ -60,13 +66,28 @@ use Konventix\Messaging\Templates\TemplateRenderer;
  * Due rows are claimed under row locks inside one transaction, so two
  * overlapping sweeps cannot double-send; jobs dispatch only after commit.
  */
-final class FlushHeldMessages
+final class FlushHeldMessages implements AuthorizesRows, AuthorizingAction
 {
     /** @var array<string, int> mail reserved per quota scope key: in flight when the run began, plus released by it */
     private array $released = [];
 
     /** @var array<string, MailQuotaScope> */
     private array $scopes = [];
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSenderIdentity;
+    }
+
+    /**
+     * A sweep over every brand's held mail: nobody asks for it by hand, the
+     * scheduler does, as `messaging:flush-held`. System-only — a person who
+     * holds the capability is refused too (the `ExpireCarts` precedent).
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     public function __construct(
         private readonly TemplateRenderer $renderer,

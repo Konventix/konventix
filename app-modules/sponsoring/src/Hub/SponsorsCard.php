@@ -7,8 +7,8 @@ namespace Konventix\Sponsoring\Hub;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Sponsoring\Data\SponsorsCardData;
-use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\PublicSponsors;
+use Konventix\Sponsoring\Support\VisibleSponsors;
 
 /**
  * The live hub's Sponsors card (event sponsors design §5, D-SPO-06): the

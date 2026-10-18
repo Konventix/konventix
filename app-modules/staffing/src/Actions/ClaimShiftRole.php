@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Actions\Concerns\PlacesAssignment;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\ShiftRole;
 
@@ -30,9 +37,30 @@ use Konventix\Staffing\Models\ShiftRole;
  * events and the `staffing.claimed` / `staffing.requested` audit entry
  * follow the commit, with the holder as the actor.
  */
-final class ClaimShiftRole
+final class ClaimShiftRole implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use PlacesAssignment;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ClaimOwnShifts;
+    }
+
+    /**
+     * Only for oneself: the user being placed (`handle()`'s second argument)
+     * must be the actor. The system actor (the demo seeder) may place anyone.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $userId = $arguments[1] ?? $arguments['userId'] ?? null;
+
+        if ($actor->type !== ActorType::System && ($actor->type !== ActorType::User || $actor->id !== $userId)) {
+            return false;
+        }
+
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(ShiftRole $shiftRole, string $userId): Assignment
     {

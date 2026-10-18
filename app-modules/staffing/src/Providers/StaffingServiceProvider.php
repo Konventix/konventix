@@ -42,9 +42,8 @@ use Konventix\Staffing\Listeners\MoveStaffingDataOnAccountsMerged;
 use Konventix\Staffing\Listeners\ProjectEventSummary;
 use Konventix\Staffing\Listeners\ProjectStafferMembership;
 use Konventix\Staffing\Listeners\ProjectStafferProfile;
-use Konventix\Staffing\Models\Assignment;
-use Konventix\Staffing\Policies\AssignmentPolicy;
 use Konventix\Staffing\Public\CrewSection;
+use Konventix\Staffing\Queries\StaffingEventsQuery;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -93,20 +92,12 @@ class StaffingServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * @return array<class-string, class-string>
-     */
-    protected function policies(): array
-    {
-        return [
-            Assignment::class => AssignmentPolicy::class,
-        ];
-    }
-
-    /**
      * The console entry (design §4.5, ADR-0029). Admin entries carry no
-     * brand gate — there is no brand on that host — so the capability is
-     * the only filter; with the module off for every brand in scope the
-     * chooser answers 404 (`ScopesToOperator::operatorBrandIds()`).
+     * brand gate — there is no brand on that host — so the entry names the
+     * Query of the page it opens (`StaffingEventsQuery`, ADR-0015): whoever
+     * may run it sees the entry. With the module off for every brand in scope
+     * the chooser answers with the console's "module not enabled" page
+     * (`ScopesToOperator::operatorBrandIds()`).
      */
     protected function registerNavigation(): void
     {
@@ -117,7 +108,7 @@ class StaffingServiceProvider extends ModuleServiceProvider
                 url: '/admin/staffing',
                 icon: 'users-round',
                 order: 45,
-                permission: Permission::ViewRoster->value,
+                query: StaffingEventsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Data\TestMailData;
+use Konventix\Messaging\Enums\Permission;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
@@ -15,8 +23,20 @@ use Konventix\Platform\Operators\OperatorDateTimeFormat;
  * render, addressed to their own account email — never a domain event, and
  * never logged as anything other than what it is (`messaging.test-mail`).
  */
-final class SendTestMail
+final class SendTestMail implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSenderIdentity;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function __construct(
         private readonly SendMessage $sendMessage,
         private readonly OperatorDateTimeFormat $dates,

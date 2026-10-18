@@ -11,7 +11,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Compliance\Audit\AuditRecorder;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;

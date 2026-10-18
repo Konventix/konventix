@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Support\Listeners\Concerns;
 
 use Illuminate\Support\Facades\Log;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Support\Models\SupportRequest;
 use Spatie\LaravelData\Data;
 use Throwable;

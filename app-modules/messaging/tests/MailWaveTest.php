@@ -5,13 +5,13 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use Konventix\Messaging\Actions\SendAnnouncementTestMail;
-use Konventix\Messaging\Actions\SummariseMailWave;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Messaging\Mail\MailQuotaScope;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Sending\SendAnnouncementTestMail;
+use Konventix\Messaging\Sending\SummariseMailWave;
 use Konventix\Platform\Models\Brand;
 use Symfony\Component\Mime\Email;
 

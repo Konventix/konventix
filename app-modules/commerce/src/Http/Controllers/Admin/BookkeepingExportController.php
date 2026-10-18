@@ -130,10 +130,12 @@ class BookkeepingExportController
     {
         $operatorId = (string) $operator->id();
 
-        /** @var BookkeepingSettings|null $settings */
-        $settings = $dispatcher->query(BookkeepingSettingsQuery::class, $operatorId)->first();
+        // The Query's builder already holds `operator_id = $operatorId`; with
+        // no row yet, `firstOrNew()` answers the unsaved defaults the page shows.
+        /** @var BookkeepingSettings $settings */
+        $settings = $dispatcher->query(BookkeepingSettingsQuery::class, $operatorId)->firstOrNew(['operator_id' => $operatorId]);
 
-        return $settings ?? new BookkeepingSettings(['operator_id' => $operatorId]);
+        return $settings;
     }
 
     /**

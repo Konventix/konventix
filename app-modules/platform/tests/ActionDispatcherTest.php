@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -17,7 +18,9 @@ use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Tests\Fixtures\Authorization\InvokableFixture;
 use Konventix\Platform\Tests\Fixtures\Authorization\ModelsFixture;
+use Konventix\Platform\Tests\Fixtures\Authorization\QueryFixture;
 use Konventix\Platform\Tests\Fixtures\Authorization\RenameBrandFixture;
+use Mockery\Exception\InvalidCountException;
 use Spatie\Permission\PermissionRegistrar;
 
 function platformDispatcherUser(array $permissions, ?string $teamId = null): User
@@ -128,4 +131,110 @@ it('lets a brand-owned model inside the console scope pass', function (): void {
     $ownPage = StaticPage::factory()->create(['brand_id' => $own->getKey()]);
 
     expect(app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(ModelsFixture::class, $user, $ownPage))->toBe(2);
+});
+
+it('answers canQuery() from the capability alone, without auditing or logging', function (): void {
+    Event::fake([ActionAuthorizationDenied::class]);
+    Log::spy();
+    $dispatcher = app(ActionDispatcher::class);
+
+    $this->actingAs(platformDispatcherUser(['platform.view-brands']));
+    expect($dispatcher->canQuery(QueryFixture::class))->toBeTrue();
+
+    $this->actingAs(platformDispatcherUser(['platform.manage-brands']));
+    expect($dispatcher->canQuery(QueryFixture::class))->toBeFalse();
+
+    Event::assertNotDispatched(ActionAuthorizationDenied::class);
+    Log::shouldNotHaveReceived('warning');
+});
+
+it('answers canQuery() false without any actor', function (): void {
+    expect(app(ActionDispatcher::class)->canQuery(QueryFixture::class))->toBeFalse();
+});
+
+it('answers canQuery() for an explicit actor, signed in or not', function (): void {
+    $dispatcher = app(ActionDispatcher::class);
+    $holder = platformDispatcherUser(['platform.view-brands']);
+    $other = platformDispatcherUser(['platform.manage-brands']);
+
+    expect($dispatcher->as(Actor::fromPrincipal($holder))->canQuery(QueryFixture::class))->toBeTrue()
+        ->and($dispatcher->as(Actor::fromPrincipal($other))->canQuery(QueryFixture::class))->toBeFalse()
+        ->and($dispatcher->as(Actor::system('test'))->canQuery(QueryFixture::class))->toBeTrue();
+});
+
+it('refuses canQuery() for a class that is not a Query', function (): void {
+    app(ActionDispatcher::class)->as(Actor::system('test'))->canQuery(stdClass::class);
+})->throws(InvalidArgumentException::class);
+
+it('logs a denied action as authorization.denied', function (): void {
+    Log::spy();
+    $user = platformDispatcherUser(['platform.view-brands']);
+    $this->actingAs($user);
+    $brand = Brand::factory()->create(['operator_id' => instanceOperator()->getKey()]);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch(RenameBrandFixture::class, $brand, 'x'))
+        ->toThrow(AuthorizationDenied::class);
+
+    assertAuthorizationDeniedLogged(RenameBrandFixture::class);
+    Log::shouldHaveReceived('warning')->with('authorization.denied', [
+        'kind' => 'action',
+        'class' => RenameBrandFixture::class,
+        'capability' => 'platform.manage-brands',
+        'actor_type' => 'user',
+        'actor_id' => (string) $user->getKey(),
+    ])->once();
+});
+
+it('logs a row refusal of a system actor under its name', function (): void {
+    Log::spy();
+    $brand = Brand::factory()->create(['operator_id' => instanceOperator()->getKey()]);
+
+    expect(fn () => app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(RenameBrandFixture::class, $brand, 'forbidden-name'))
+        ->toThrow(AuthorizationDenied::class);
+
+    Log::shouldHaveReceived('warning')->with('authorization.denied', [
+        'kind' => 'action',
+        'class' => RenameBrandFixture::class,
+        'capability' => 'platform.manage-brands',
+        'actor_type' => 'system',
+        'actor_id' => 'test',
+    ])->once();
+});
+
+it('logs a denied query, without an audit event', function (): void {
+    Event::fake([ActionAuthorizationDenied::class]);
+    Log::spy();
+    $user = platformDispatcherUser(['platform.manage-brands']);
+    $this->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->query(QueryFixture::class))->toThrow(AuthorizationDenied::class);
+
+    assertAuthorizationDeniedLogged(QueryFixture::class);
+    Log::shouldHaveReceived('warning')->with('authorization.denied', [
+        'kind' => 'query',
+        'class' => QueryFixture::class,
+        'capability' => 'platform.view-brands',
+        'actor_type' => 'user',
+        'actor_id' => (string) $user->getKey(),
+    ])->once();
+    Event::assertNotDispatched(ActionAuthorizationDenied::class);
+});
+
+it('logs nothing for an allowed action, an allowed query or a can() check', function (): void {
+    Log::spy();
+    $this->actingAs(platformDispatcherUser(['platform.view-brands']));
+    $dispatcher = app(ActionDispatcher::class);
+    $brand = Brand::factory()->create(['operator_id' => instanceOperator()->getKey()]);
+
+    $dispatcher->dispatch(InvokableFixture::class);
+    $dispatcher->query(QueryFixture::class);
+    $dispatcher->can(RenameBrandFixture::class, $brand, 'x');
+
+    Log::shouldNotHaveReceived('warning');
+});
+
+it('fails the denial-log helper when no record was written', function (): void {
+    Log::spy();
+
+    expect(fn () => assertAuthorizationDeniedLogged(QueryFixture::class))->toThrow(InvalidCountException::class);
 });

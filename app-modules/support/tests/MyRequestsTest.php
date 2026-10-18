@@ -10,6 +10,7 @@ use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
+use Konventix\Support\Queries\MySupportRequestsQuery;
 
 /**
  * "My support requests" — the signed-in reporter's own list and thread
@@ -178,6 +179,8 @@ it('refuses a reply to somebody else’s report with a 404', function (): void {
  * for a signed-in account and the controller authorizes on ownership.
  */
 it('registers the account navigation entry', function (): void {
+    $this->actingAs($this->reporter);
+
     $items = app(NavigationRegistry::class)->visible(NavigationItem::AREA_ACCOUNT);
 
     $entry = collect($items)->first(
@@ -188,5 +191,6 @@ it('registers the account navigation entry', function (): void {
         ->and($entry->module)->toBe('support')
         ->and($entry->label)->toBe('My support requests')
         ->and($entry->permission)->toBeNull()
+        ->and($entry->query)->toBe(MySupportRequestsQuery::class)
         ->and($entry->badgeCount())->toBeNull();
 });

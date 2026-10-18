@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     Table,
@@ -8,41 +9,56 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { chartColour, chartDotClass, foldSeries, seriesLabels } from './series';
+import type { ChartPoint, ChartSeries } from './series';
 
 /**
- * A single-series line chart with a soft area, drawn as inline SVG (no chart
- * dependency). Built for the organiser dashboard (#92) and reused by its
- * other cards.
+ * A line chart drawn as inline SVG (no chart dependency). Built for the
+ * organiser dashboard (#92) as a single series with a soft area; since the
+ * console dashboards (#503) it also draws several series (revenue and
+ * refunds, this event against the last one, one line per brand).
  *
  * Props API:
- * - `points`: ordered `{ label, value }`; `label` is the already-formatted
- *   x text (the component never formats dates, so SSR and client agree).
- * - `title`: short name of the series, used for the accessible name.
+ * - `points`: ordered `{ label, value }` — the original single-series form;
+ *   `label` is the already-formatted x text (the component never formats
+ *   dates, so SSR and client agree).
+ * - `series`: several `{ label, colorIndex, points }` (charts/series.ts).
+ *   When given it wins over `points`; more than five fold into one
+ *   `othersLabel` series (the theme has five chart colours).
+ * - `title`: short name of the chart, used for the accessible name.
  * - `valueLabel`: what the value is ("Tickets confirmed"), used in the
- *   tooltip and the table's header.
+ *   tooltip and the table's header of a single series.
  * - `labelHeader`: header of the table's first column ("Date").
- * - `emptyText`: shown instead of the plot when `points` is empty.
+ * - `emptyText`: shown instead of the plot when there is no point.
  * - `tableLabel`: text of the toggle that reveals the data table.
+ * - `othersLabel`: name of the folded series (default "Others", translated).
  * - `height`: plot height in px (default 160).
  *
- * Accessibility: the SVG is `role="img"` with a one-sentence summary
- * (`aria-label`), and the same data is available as a real table behind a
- * disclosure, so nothing is colour-only or pointer-only. Colour is the
- * theme's `--chart-1` token, which carries both light and dark values.
+ * Accessibility: the SVG is `role="img"` with a one-sentence summary, every
+ * series has a legend entry with its name (never colour alone), and the same
+ * data is a real table behind a disclosure. Colours are the theme's
+ * `--chart-n` tokens, which carry light and dark values.
  * SSR: nothing touches `window`/`document` during setup; the width starts at
  * a default and a ResizeObserver takes over on mount.
  */
 const props = withDefaults(
     defineProps<{
-        points: { label: string; value: number }[];
+        points?: ChartPoint[];
+        series?: ChartSeries[];
         title: string;
         valueLabel: string;
         labelHeader: string;
         emptyText: string;
         tableLabel: string;
+        othersLabel?: string;
         height?: number;
     }>(),
-    { height: 160 },
+    {
+        points: () => [],
+        series: () => [],
+        othersLabel: () => trans('Others'),
+        height: 160,
+    },
 );
 
 const PAD = { top: 12, right: 12, bottom: 24, left: 36 };
@@ -63,8 +79,21 @@ onMounted(() => {
 });
 onBeforeUnmount(() => observer?.disconnect());
 
+// The original single-series call is one series named by `valueLabel`.
+const lines = computed<ChartSeries[]>(() =>
+    props.series.length
+        ? foldSeries(props.series, props.othersLabel)
+        : [{ label: props.valueLabel, colorIndex: 1, points: props.points }],
+);
+const multi = computed(() => lines.value.length > 1);
+const labels = computed(() => seriesLabels(lines.value));
+const count = computed(() => labels.value.length);
+
 const max = computed(() => {
-    const top = Math.max(0, ...props.points.map((p) => p.value));
+    const top = Math.max(
+        0,
+        ...lines.value.flatMap((line) => line.points.map((p) => p.value)),
+    );
 
     return top === 0 ? 1 : top;
 });
@@ -73,7 +102,7 @@ const innerW = computed(() => width.value - PAD.left - PAD.right);
 const innerH = computed(() => props.height - PAD.top - PAD.bottom);
 
 function x(index: number): number {
-    const n = props.points.length;
+    const n = count.value;
 
     return (
         PAD.left +
@@ -84,22 +113,31 @@ function y(value: number): number {
     return PAD.top + innerH.value - (value / max.value) * innerH.value;
 }
 
-const linePath = computed(() =>
-    props.points
+function pathOf(line: ChartSeries): string {
+    return line.points
         .map(
             (p, i) =>
                 `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`,
         )
-        .join(' '),
-);
+        .join(' ');
+}
+
+function lastPoint(line: ChartSeries): ChartPoint | undefined {
+    return line.points[line.points.length - 1];
+}
+
+// The soft area belongs to the single series only: overlapping fills would
+// hide one line behind another.
 const areaPath = computed(() => {
-    if (props.points.length < 2) {
+    const only = lines.value[0];
+
+    if (multi.value || !only || only.points.length < 2) {
         return '';
     }
 
     const base = PAD.top + innerH.value;
 
-    return `${linePath.value} L${x(props.points.length - 1).toFixed(1)} ${base} L${x(0).toFixed(1)} ${base} Z`;
+    return `${pathOf(only)} L${x(only.points.length - 1).toFixed(1)} ${base} L${x(0).toFixed(1)} ${base} Z`;
 });
 
 // Whole-number ticks only: 0, half, max (deduplicated for small maxima).
@@ -108,16 +146,27 @@ const ticks = computed(() => [
 ]);
 
 const summary = computed(() => {
-    const first = props.points[0];
-    const last = props.points[props.points.length - 1];
+    const first = labels.value[0];
+    const last = labels.value[count.value - 1];
 
-    return first && last
-        ? `${props.title}: ${first.label} – ${last.label}, ${last.value}`
-        : props.title;
+    if (first === undefined || last === undefined) {
+        return props.title;
+    }
+
+    if (!multi.value) {
+        return `${props.title}: ${first} – ${last}, ${lastPoint(lines.value[0])?.value ?? 0}`;
+    }
+
+    return (
+        `${props.title}: ${first} – ${last}; ` +
+        lines.value
+            .map((line) => `${line.label} ${lastPoint(line)?.value ?? 0}`)
+            .join(', ')
+    );
 });
 
 function onMove(event: PointerEvent): void {
-    const n = props.points.length;
+    const n = count.value;
 
     if (!n) {
         return;
@@ -131,8 +180,17 @@ function onMove(event: PointerEvent): void {
     );
 }
 
-const hoverPoint = computed(() =>
-    hovered.value === null ? null : props.points[hovered.value],
+const hoverLabel = computed(() =>
+    hovered.value === null ? null : (labels.value[hovered.value] ?? null),
+);
+const hoverRows = computed(() =>
+    hovered.value === null
+        ? []
+        : lines.value.map((line) => ({
+              label: line.label,
+              colorIndex: line.colorIndex,
+              value: line.points[hovered.value as number]?.value ?? 0,
+          })),
 );
 const tooltipLeft = computed(() => {
     if (hovered.value === null) {
@@ -145,7 +203,7 @@ const tooltipLeft = computed(() => {
 
 <template>
     <div ref="host" class="w-full">
-        <p v-if="!points.length" class="text-sm text-text-muted">
+        <p v-if="!count" class="text-sm text-text-muted">
             {{ emptyText }}
         </p>
 
@@ -188,13 +246,15 @@ const tooltipLeft = computed(() => {
                     <path
                         v-if="areaPath"
                         :d="areaPath"
-                        fill="var(--chart-1)"
+                        :fill="chartColour(lines[0].colorIndex)"
                         fill-opacity="0.12"
                     />
                     <path
-                        :d="linePath"
+                        v-for="(line, index) in lines"
+                        :key="`line-${index}-${line.label}`"
+                        :d="pathOf(line)"
                         fill="none"
-                        stroke="var(--chart-1)"
+                        :stroke="chartColour(line.colorIndex)"
                         stroke-width="2"
                         stroke-linejoin="round"
                         stroke-linecap="round"
@@ -203,33 +263,39 @@ const tooltipLeft = computed(() => {
                     <text
                         :x="x(0)"
                         :y="height - 6"
-                        :text-anchor="points.length > 1 ? 'start' : 'middle'"
+                        :text-anchor="count > 1 ? 'start' : 'middle'"
                         font-size="11"
                         class="fill-text-muted"
                     >
-                        {{ points[0].label }}
+                        {{ labels[0] }}
                     </text>
                     <text
-                        v-if="points.length > 1"
-                        :x="x(points.length - 1)"
+                        v-if="count > 1"
+                        :x="x(count - 1)"
                         :y="height - 6"
                         text-anchor="end"
                         font-size="11"
                         class="fill-text-muted"
                     >
-                        {{ points[points.length - 1].label }}
+                        {{ labels[count - 1] }}
                     </text>
 
-                    <circle
-                        :cx="x(points.length - 1)"
-                        :cy="y(points[points.length - 1].value)"
-                        r="4"
-                        fill="var(--chart-1)"
-                        class="stroke-card"
-                        stroke-width="2"
-                    />
+                    <template
+                        v-for="(line, index) in lines"
+                        :key="`end-${index}-${line.label}`"
+                    >
+                        <circle
+                            v-if="line.points.length"
+                            :cx="x(line.points.length - 1)"
+                            :cy="y(lastPoint(line)?.value ?? 0)"
+                            r="4"
+                            :fill="chartColour(line.colorIndex)"
+                            class="stroke-card"
+                            stroke-width="2"
+                        />
+                    </template>
 
-                    <g v-if="hoverPoint && hovered !== null">
+                    <g v-if="hovered !== null">
                         <line
                             :x1="x(hovered)"
                             :x2="x(hovered)"
@@ -240,10 +306,12 @@ const tooltipLeft = computed(() => {
                             class="text-text-muted"
                         />
                         <circle
+                            v-for="(row, index) in hoverRows"
+                            :key="`hover-${index}-${row.label}`"
                             :cx="x(hovered)"
-                            :cy="y(hoverPoint.value)"
+                            :cy="y(row.value)"
                             r="4"
-                            fill="var(--chart-1)"
+                            :fill="chartColour(row.colorIndex)"
                             class="stroke-card"
                             stroke-width="2"
                         />
@@ -251,16 +319,52 @@ const tooltipLeft = computed(() => {
                 </svg>
 
                 <div
-                    v-if="hoverPoint"
+                    v-if="hoverLabel !== null"
                     class="pointer-events-none absolute top-0 -translate-x-1/2 rounded-controls edge-surfaces bg-card px-2 py-1 text-xs text-text shadow-overlays"
                     :style="{ left: `${tooltipLeft}px` }"
                     data-testid="chart-tooltip"
                 >
-                    <span class="text-text-muted">{{ hoverPoint.label }}</span>
-                    <br />
-                    {{ valueLabel }}: <strong>{{ hoverPoint.value }}</strong>
+                    <span class="text-text-muted">{{ hoverLabel }}</span>
+                    <template v-if="!multi">
+                        <br />
+                        {{ valueLabel }}:
+                        <strong>{{ hoverRows[0]?.value ?? 0 }}</strong>
+                    </template>
+                    <template v-else>
+                        <span
+                            v-for="(row, index) in hoverRows"
+                            :key="`tip-${index}-${row.label}`"
+                            class="flex items-center gap-1.5"
+                        >
+                            <span
+                                class="size-2 rounded-full"
+                                :class="chartDotClass[row.colorIndex]"
+                                aria-hidden="true"
+                            />
+                            {{ row.label }}: <strong>{{ row.value }}</strong>
+                        </span>
+                    </template>
                 </div>
             </div>
+
+            <ul
+                v-if="multi"
+                class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted"
+            >
+                <li
+                    v-for="(line, index) in lines"
+                    :key="`legend-${index}-${line.label}`"
+                    class="flex items-center gap-1.5"
+                    data-test="legend-item"
+                >
+                    <span
+                        class="size-2 rounded-full"
+                        :class="chartDotClass[line.colorIndex]"
+                        aria-hidden="true"
+                    />
+                    <span>{{ line.label }}</span>
+                </li>
+            </ul>
 
             <details class="mt-2 text-sm">
                 <summary class="cursor-pointer text-text-muted">
@@ -270,15 +374,25 @@ const tooltipLeft = computed(() => {
                     <TableHeader>
                         <TableRow>
                             <TableHead>{{ labelHeader }}</TableHead>
-                            <TableHead align="right">{{
-                                valueLabel
-                            }}</TableHead>
+                            <TableHead
+                                v-for="(line, index) in lines"
+                                :key="`head-${index}-${line.label}`"
+                                align="right"
+                                >{{
+                                    multi ? line.label : valueLabel
+                                }}</TableHead
+                            >
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow v-for="(p, i) in points" :key="i">
-                            <TableCell>{{ p.label }}</TableCell>
-                            <TableCell align="right">{{ p.value }}</TableCell>
+                        <TableRow v-for="(label, i) in labels" :key="i">
+                            <TableCell>{{ label }}</TableCell>
+                            <TableCell
+                                v-for="(line, lineIndex) in lines"
+                                :key="`cell-${lineIndex}-${line.label}`"
+                                align="right"
+                                >{{ line.points[i]?.value ?? 0 }}</TableCell
+                            >
                         </TableRow>
                     </TableBody>
                 </Table>

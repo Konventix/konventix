@@ -115,6 +115,8 @@ token acts under are the owning modules' capabilities, granted through roles,
 never redeclared here. Post-release: administering webhook subscriptions and
 reading the delivery log.
 
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Token-console writes are authorizing Actions (`RevokeApiToken` checks its row) reached through `ActionDispatcher`; token-console reads are `Query` classes (`ApiTokensQuery`). The `/v1` controllers only dispatch (ADR-0073). The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
 ## Activation
 
 Pennant feature: **`extensibility`**. Registration happens at boot regardless;

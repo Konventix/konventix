@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Support\Actions\OpenSupportRequest;
 use Konventix\Support\Captcha\CaptchaVerifier;
@@ -27,8 +29,8 @@ use Konventix\Support\Links\SupportLinks;
  * that checkout is broken is *on* checkout; navigating them away to show
  * them a flash message would discard the state they were complaining about.
  *
- * Four defences stand in for the authorization a public endpoint cannot
- * have, in this order:
+ * Four defences stand in for the capability a public endpoint cannot ask
+ * for, in this order:
  *
  * 1. `throttle:support-report` on the route — five reports per ten minutes
  *    per account or per address of origin.
@@ -56,7 +58,7 @@ final class SupportRequestController
 
     public function store(
         Request $request,
-        OpenSupportRequest $openSupportRequest,
+        ActionDispatcher $dispatcher,
         SupportContextFactory $contextFactory,
         CaptchaVerifier $captcha,
         SupportLinks $links,
@@ -92,7 +94,13 @@ final class SupportRequestController
             ]);
         }
 
-        $supportRequest = $openSupportRequest->handle(
+        // A signed-in person opens a report for themselves; the public form
+        // dispatches as `support:guest-open` (R1) — its proof is the four
+        // defences above, checked before this line.
+        $opener = $userId === null ? $dispatcher->as(Actor::system('support:guest-open')) : $dispatcher;
+
+        $supportRequest = $opener->dispatch(
+            OpenSupportRequest::class,
             input: $data,
             context: $contextFactory->build($request, $data->context),
             userId: $userId,

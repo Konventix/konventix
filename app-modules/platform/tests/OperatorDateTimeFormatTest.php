@@ -80,7 +80,7 @@ it('falls back to the German convention when nothing has been chosen', function 
 
 it('converts to the clock the caller names, and to none when it names none', function (): void {
     // The brand timezone (#131/#5): the caller resolves it —
-    // `Messaging\Actions\ResolveBrandTimezone`, which Platform may not import,
+    // `Messaging\Sending\ResolveBrandTimezone`, which Platform may not import,
     // being the kernel — and hands it over. Without one the moment is printed
     // exactly as it arrived, which is what a `date` column wants: a day has no
     // clock, and shifting one by an offset is how a deadline lands on the

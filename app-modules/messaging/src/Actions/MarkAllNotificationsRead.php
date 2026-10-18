@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Messaging\Actions\Concerns\ChecksOwnRecipient;
 use Konventix\Messaging\Events\NotificationRead;
 use Konventix\Messaging\Inbox\InboxScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Marks every unread inbox notification of one recipient read, within what
@@ -15,8 +21,20 @@ use Konventix\Messaging\Inbox\InboxScope;
  * `NotificationRead` per row — the contract event is per notification
  * (SPEC.md), and "mark all" is a burst of reads, not a different fact.
  */
-final class MarkAllNotificationsRead
+final class MarkAllNotificationsRead implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksOwnRecipient;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->isRecipient($actor, $arguments[0] ?? null);
+    }
+
     public function handle(string $recipientId): int
     {
         return DB::transaction(function () use ($recipientId): int {

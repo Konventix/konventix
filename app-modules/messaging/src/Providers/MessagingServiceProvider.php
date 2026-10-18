@@ -24,7 +24,6 @@ use Konventix\Messaging\Console\GenerateVapidKeysCommand;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Enums\Channel;
-use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Events\MessageDelivered;
 use Konventix\Messaging\Events\MessageFailed;
 use Konventix\Messaging\Events\MessageSuppressed;
@@ -39,10 +38,18 @@ use Konventix\Messaging\Listeners\SendAnnouncementNotifications;
 use Konventix\Messaging\Listeners\SendDunningNotice;
 use Konventix\Messaging\Metrics\MessagingGauges;
 use Konventix\Messaging\Metrics\MessagingMetrics;
+use Konventix\Messaging\Queries\MailSettingsQuery;
+use Konventix\Messaging\Queries\MailsSentQuery;
+use Konventix\Messaging\Queries\MessageLogQuery;
+use Konventix\Messaging\Queries\TemplateOverridesQuery;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandTimezones;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Events\CommentModerated;
 use Konventix\Platform\Events\CommentPosted;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -79,6 +86,21 @@ class MessagingServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->registerMetrics();
+        $this->rebindBrandTimezones();
+    }
+
+    /**
+     * Platform binds a default `BrandTimezones` (the application zone) so the
+     * dashboard can ask for a brand's zone without importing Messaging; the
+     * brand's own zone is Messaging's setting, so this module rebinds it.
+     * Done once the application has booted: providers register in package
+     * order — messaging before platform — so a bind made while registering or
+     * booting would be overwritten by Platform's default. Resolved per
+     * request (`bind`, not `singleton`): the resolver holds no state.
+     */
+    private function rebindBrandTimezones(): void
+    {
+        $this->app->booted(fn () => $this->app->bind(BrandTimezones::class, ResolveBrandTimezone::class));
     }
 
     protected function registerBindings(): void
@@ -134,7 +156,9 @@ class MessagingServiceProvider extends ModuleServiceProvider
     /**
      * The operator console's mail-settings screen (ADR-0028): sender
      * identity and transport are Messaging-owned config data, so the nav
-     * entry is Messaging's to contribute (ADR-0003).
+     * entry is Messaging's to contribute (ADR-0003). Each entry names the
+     * Query of its target page (ADR-0015): it is visible to whoever holds
+     * that Query's capability, the same permission the entry used to name.
      */
     protected function registerNavigation(): void
     {
@@ -147,7 +171,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 url: '/admin/mail-settings',
                 icon: 'mail',
                 order: 40,
-                permission: Permission::ManageSenderIdentity->value,
+                query: MailSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -162,7 +186,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 url: '/admin/messages',
                 icon: 'send',
                 order: 41,
-                permission: Permission::ViewMessageLog->value,
+                query: MessageLogQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -177,10 +201,27 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 url: '/admin/messages/templates',
                 icon: 'layout-template',
                 order: 42,
-                permission: Permission::ManageMessageTemplates->value,
+                query: TemplateOverridesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * "Mails versendet" in the console dashboard's community zone (#504):
+     * offered to whoever may run `MailsSentQuery` (`messaging.view-message-log`).
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'messaging.mails-sent',
+            module: 'messaging',
+            zone: DashboardCard::ZONE_COMMUNITY,
+            component: 'messaging/dashboard/MailsSentCard',
+            endpoint: 'admin.dashboard.messaging.mails-sent',
+            query: MailsSentQuery::class,
+            order: 30,
+        ));
     }
 
     /**

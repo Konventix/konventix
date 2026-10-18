@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Support\Actions\Concerns\ChecksSupportScope;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportRequest;
 
 /**
@@ -19,23 +26,46 @@ use Konventix\Support\Models\SupportRequest;
  *
  * Blank clears it, so the field behaves the way its input does. No domain
  * event: nothing outside this module could act on it, and §10.4 fixes the
- * public contract at four events. The audit entry is written explicitly by
- * the caller after this returns (Round 6, D-BATCH).
+ * public contract at four events. The audit entry is written here, after
+ * the transaction (Round 6, D-BATCH).
  */
-final class SetExternalReference
+final class SetExternalReference implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksSupportScope;
+
+    public function __construct(private readonly AuditRecorder $audit) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::TriageRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(SupportRequest $request, ?string $reference): SupportRequest
     {
         $reference = $reference === null || trim($reference) === '' ? null : trim($reference);
+        $previous = $request->external_reference;
 
-        if ($request->external_reference === $reference) {
-            return $request;
+        if ($previous !== $reference) {
+            DB::transaction(function () use ($request, $reference): void {
+                $request->external_reference = $reference;
+                $request->save();
+            });
         }
 
-        DB::transaction(function () use ($request, $reference): void {
-            $request->external_reference = $reference;
-            $request->save();
-        });
+        // The explicit half of the hybrid trail, written here after the
+        // transaction (Round 6, D-BATCH) and — like the controller before —
+        // also for a save that changed nothing.
+        $this->audit->record(
+            action: 'support.request.external-reference-set',
+            subjectId: (string) $request->getKey(),
+            brandId: $request->filed_on_brand_id,
+            context: ['from' => $previous, 'to' => $request->external_reference],
+        );
 
         return $request;
     }

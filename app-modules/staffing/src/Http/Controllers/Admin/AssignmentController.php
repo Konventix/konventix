@@ -7,39 +7,40 @@ namespace Konventix\Staffing\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Staffing\Actions\AssignShiftRole;
 use Konventix\Staffing\Actions\ClaimShiftRole;
 use Konventix\Staffing\Actions\ConfirmAssignment;
 use Konventix\Staffing\Actions\DeclineAssignment;
+use Konventix\Staffing\Actions\GiveBackShift;
 use Konventix\Staffing\Actions\ReleaseAssignment;
 use Konventix\Staffing\Enums\AssignmentState;
-use Konventix\Staffing\Enums\Permission;
+use Konventix\Staffing\Exceptions\NotABrandMember;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Assignment;
-use Konventix\Staffing\Models\StafferMembership;
-use Konventix\Staffing\Models\StafferProfile;
+use Konventix\Staffing\Queries\AssignableMembersQuery;
 
 /**
  * Operator console: who is on which shift (design §4.4–4.5, #130).
  *
  * A lead's half — assign, confirm, decline, release, and the member search
  * behind the assign picker — takes `manage-assignments`. The self-service
- * half is a helper's: `take` needs `claim-own-shifts`, and giving a shift
- * back is `AssignmentPolicy::giveBack`, which also asks that the user holds
- * the row — so there the row is loaded before the check, still inside the
- * console scope.
+ * half is a helper's: `take` needs `claim-own-shifts` for oneself, and giving
+ * a shift back is `GiveBackShift` (`claim-own-shifts`, holder only), which
+ * replaced `AssignmentPolicy`. All of it is the Actions' `authorize()`; a
+ * refusal is a 403 (the whole module lives on the admin host).
  *
- * Every write: the capability (403), then the event in the console scope
- * (404), then the role or assignment pinned to that event (404). The actor
- * of every Action is the request's user, never null.
+ * Every write: the event in the console scope (404, after the finder
+ * Query's `view-roster` check), then the role or assignment pinned to that
+ * event (404), then the Action. The actor of every Action is the request's
+ * user, never null.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class AssignmentController
@@ -47,24 +48,17 @@ final class AssignmentController
     use ResolvesActor;
     use ScopesToOperator;
 
-    public function assign(Request $request, string $event, string $role, AssignShiftRole $assignShiftRole): RedirectResponse
+    public function assign(Request $request, string $event, string $role, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAssignments->value);
-
-        $summary = $this->findEventSummary($event);
-        $model = $this->findShiftRole($summary, $role);
+        $summary = $this->resolveEventSummary($dispatcher, $event);
+        $model = $this->resolveShiftRole($dispatcher, $summary, $role);
         $validated = $request->validate(['userId' => ['required', 'ulid']]);
         $userId = (string) $validated['userId'];
 
-        // Only the event brand's members are assignable — the picker offers
-        // no one else, and a hand-crafted id must not put a stranger on the
-        // crew (or on the public crew section).
-        if (! StafferMembership::withoutBrandScope()->where('brand_id', $summary->brand_id)->where('user_id', $userId)->exists()) {
-            throw ValidationException::withMessages(['userId' => __('That person is not a member of this brand.')]);
-        }
-
         try {
-            $assignShiftRole->handle($model, $userId, self::actor($request));
+            $dispatcher->dispatch(AssignShiftRole::class, $model, $userId, self::actor($request));
+        } catch (NotABrandMember) {
+            throw ValidationException::withMessages(['userId' => __('That person is not a member of this brand.')]);
         } catch (ShiftRoleUnavailableException $refusal) {
             throw ValidationException::withMessages(['userId' => self::refusal($refusal, onBehalf: true)]);
         }
@@ -74,15 +68,13 @@ final class AssignmentController
         return back();
     }
 
-    public function take(Request $request, string $event, string $role, ClaimShiftRole $claimShiftRole): RedirectResponse
+    public function take(Request $request, string $event, string $role, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ClaimOwnShifts->value);
-
-        $summary = $this->findEventSummary($event);
-        $model = $this->findShiftRole($summary, $role);
+        $summary = $this->resolveEventSummary($dispatcher, $event);
+        $model = $this->resolveShiftRole($dispatcher, $summary, $role);
 
         try {
-            $assignment = $claimShiftRole->handle($model, self::actor($request));
+            $assignment = $dispatcher->dispatch(ClaimShiftRole::class, $model, self::actor($request));
         } catch (ShiftRoleUnavailableException $refusal) {
             throw ValidationException::withMessages(['role' => self::refusal($refusal)]);
         }
@@ -94,15 +86,13 @@ final class AssignmentController
         return back();
     }
 
-    public function confirm(Request $request, string $event, string $assignment, ConfirmAssignment $confirmAssignment): RedirectResponse
+    public function confirm(Request $request, string $event, string $assignment, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAssignments->value);
-
-        $model = $this->findAssignment($this->findEventSummary($event), $assignment);
+        $model = $this->resolveAssignment($dispatcher, $this->resolveEventSummary($dispatcher, $event), $assignment);
         $this->refuseUnlessOpen($model, AssignmentState::Accepted);
 
         try {
-            $confirmAssignment->handle($model, self::actor($request));
+            $dispatcher->dispatch(ConfirmAssignment::class, $model, self::actor($request));
         } catch (ShiftRoleUnavailableException $refusal) {
             throw ValidationException::withMessages(['assignment' => self::refusal($refusal)]);
         } catch (StaffingRefused) {
@@ -114,15 +104,13 @@ final class AssignmentController
         return back();
     }
 
-    public function decline(Request $request, string $event, string $assignment, DeclineAssignment $declineAssignment): RedirectResponse
+    public function decline(Request $request, string $event, string $assignment, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAssignments->value);
-
-        $model = $this->findAssignment($this->findEventSummary($event), $assignment);
+        $model = $this->resolveAssignment($dispatcher, $this->resolveEventSummary($dispatcher, $event), $assignment);
         $this->refuseUnlessOpen($model, AssignmentState::Declined);
 
         try {
-            $declineAssignment->handle($model, self::actor($request));
+            $dispatcher->dispatch(DeclineAssignment::class, $model, self::actor($request));
         } catch (StaffingRefused) {
             throw ValidationException::withMessages(['assignment' => __('This request is no longer open.')]);
         }
@@ -132,16 +120,14 @@ final class AssignmentController
         return back();
     }
 
-    public function release(Request $request, string $event, string $assignment, ReleaseAssignment $releaseAssignment): RedirectResponse
+    public function release(Request $request, string $event, string $assignment, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageAssignments->value);
-
-        $model = $this->findAssignment($this->findEventSummary($event), $assignment);
+        $model = $this->resolveAssignment($dispatcher, $this->resolveEventSummary($dispatcher, $event), $assignment);
 
         // Releasing twice is a no-op in the Action; the toast must not claim a change.
         $wasLive = $model->state->occupiesSlot();
 
-        $releaseAssignment->handle($model, actorUserId: self::actor($request));
+        $dispatcher->dispatch(ReleaseAssignment::class, $model, 'released', self::actor($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $wasLive
             ? __('Released.')
@@ -150,13 +136,11 @@ final class AssignmentController
         return back();
     }
 
-    public function giveBack(Request $request, string $event, string $assignment, ReleaseAssignment $releaseAssignment): RedirectResponse
+    public function giveBack(Request $request, string $event, string $assignment, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $model = $this->findAssignment($this->findEventSummary($event), $assignment);
+        $model = $this->resolveAssignment($dispatcher, $this->resolveEventSummary($dispatcher, $event), $assignment);
 
-        Gate::authorize('giveBack', $model);
-
-        $releaseAssignment->handle($model, actorUserId: self::actor($request));
+        $dispatcher->dispatch(GiveBackShift::class, $model);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Shift given back.')]);
 
@@ -165,27 +149,19 @@ final class AssignmentController
 
     /**
      * The assign picker's search: up to 20 of the event brand's members whose
-     * name, handle or email matches. Email is searched, never returned.
+     * name, handle or email matches (`AssignableMembersQuery`). Email is
+     * searched, never returned.
      */
-    public function members(Request $request, string $event): JsonResponse
+    public function members(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ManageAssignments->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEventSummary($dispatcher, $event);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:80']]);
         $term = trim((string) ($validated['search'] ?? ''));
 
-        if ($term === '') {
-            return response()->json([]);
-        }
+        $rows = $dispatcher->query(AssignableMembersQuery::class, $summary->brand_id, $term)
+            ->get(['id', 'display_name', 'username']);
 
-        $pattern = '%'.addcslashes($term, '\\%_').'%';
-        $ids = StafferMembership::withoutBrandScope()->where('brand_id', $summary->brand_id)->select('user_id');
-        $rows = StafferProfile::query()->whereIn('id', $ids)
-            ->where(fn ($q) => $q->where('display_name', 'ilike', $pattern)->orWhere('username', 'ilike', $pattern)->orWhere('email', 'ilike', $pattern))
-            ->orderBy('display_name')->limit(20)->get(['id', 'display_name', 'username']);
-
-        return response()->json($rows->map(static fn (StafferProfile $profile): array => [
+        return response()->json($rows->map(static fn ($profile): array => [
             'userId' => $profile->id,
             'displayName' => $profile->display_name,
             'username' => $profile->username,

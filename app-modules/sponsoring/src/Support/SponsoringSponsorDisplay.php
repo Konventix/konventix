@@ -12,7 +12,6 @@ use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Sponsoring\Data\PublicSponsorData;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
-use Konventix\Sponsoring\Queries\VisibleSponsors;
 
 /**
  * Sponsoring's answer to Platform's `SponsorDisplay` (competition sponsors

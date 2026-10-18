@@ -9,8 +9,7 @@ paths:
 `app-modules/<name>/src/Providers/<Name>ServiceProvider.php` extends
 `Konventix\Platform\Modules\ModuleServiceProvider`, implements `moduleName()` (kebab-case,
 identical to the directory name), and overrides only the hooks it needs: `registerBindings`,
-`policies`, `registerListeners`, `registerNavigation`, `registerFeatures`,
-`registerGdprExporters`. Module wiring never goes into a central provider (ADR-0003).
+`registerListeners`, `registerNavigation`, `registerFeatures`, `registerGdprExporters`. Module wiring never goes into a central provider (ADR-0003).
 
 Modules are **not** listed in `bootstrap/providers.php` — each declares itself in its own
 `composer.json` under `extra.laravel.providers`.

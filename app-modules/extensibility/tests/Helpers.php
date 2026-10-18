@@ -3,9 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -152,4 +157,31 @@ function assertMatchesOpenApi(string $method, string $path, int $status, mixed $
         sort($expected);
         expect($keys)->toBe($expected, "$label: data keys differ from the declared properties");
     }
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, an
+ * audited `authorization.denied` carrying the Action's class and capability
+ * with the person as actor, and the `authorization.denied` log record.
+ */
+function extensibilityAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
 }

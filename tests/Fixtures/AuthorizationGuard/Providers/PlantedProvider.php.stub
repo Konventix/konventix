@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Providers;
+
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Planted violations of guard rule 4: the Gate facade, a policy registration
+ * and a permission asked of a user.
+ */
+final class PlantedProvider
+{
+    public function boot(object $user): void
+    {
+        Gate::policy('Model', 'Policy');
+
+        if ($user->can('commerce.view-orders')) {
+            return;
+        }
+    }
+}

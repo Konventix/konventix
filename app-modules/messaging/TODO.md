@@ -418,7 +418,7 @@
 - [x] `MessageChannel` driver contract (`src/Contracts/MessageChannel.php`)
       with a mail driver (`src/Channels/MailChannel.php`) as first
       implementation. The send API modules consume is
-      `Konventix\Messaging\Actions\SendMessage::handle(SendMessageRequest
+      `Konventix\Messaging\Sending\SendMessage::handle(SendMessageRequest
       $request)`: recipient ULID, template key, typed
       `spatie/laravel-data` payload — no Eloquent models, no free-form arrays
       (ADR-0009). Type-level enforcement (a plain PHP `Data` type-hint) is

@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Actions;
+
+/**
+ * Planted violation of guard rule 1: an operation that does not implement AuthorizingAction.
+ */
+final class PlantedAction
+{
+    public function handle(): void {}
+}

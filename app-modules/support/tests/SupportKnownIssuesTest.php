@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Brand;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Lookups\KnownIssues;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Queries\KnownIssues;
 
 /**
  * `GET /support/known-issues` (design §9.4) — the one thing this module

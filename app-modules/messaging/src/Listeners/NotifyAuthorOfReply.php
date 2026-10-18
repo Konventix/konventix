@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Listeners;
 
 use Illuminate\Support\Facades\Log;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\ReplyNoticeData;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Events\CommentModerated;
 use Konventix\Platform\Events\CommentPosted;

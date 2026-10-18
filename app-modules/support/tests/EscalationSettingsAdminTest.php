@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
@@ -12,6 +13,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Support\Actions\DeleteEscalationGroup;
 use Konventix\Support\Enums\Permission;
+use Konventix\Support\Queries\EscalationSettingsQuery;
 
 beforeEach(function (): void {
     $this->operator = supportOperator('admin.escalation-settings.test');
@@ -32,6 +34,18 @@ it('answers 403 without the permission, on every route', function (): void {
     $this->actingAs($plain)->putJson($this->url, ['stages' => []])->assertForbidden();
     $this->actingAs($plain)->getJson($this->url.'/members?q=abc')->assertForbidden();
 });
+
+it('logs the settings refusal on the save and the member search', function (string $verb, string $path, array $payload): void {
+    Log::spy();
+    $plain = supportConsoleUser($this->operator, [Permission::ViewRequests->value], 'Plain Desk');
+
+    $this->actingAs($plain)->{$verb}($this->url.$path, $payload)->assertForbidden();
+
+    assertAuthorizationDeniedLogged(EscalationSettingsQuery::class);
+})->with([
+    'save' => ['putJson', '', ['stages' => []]],
+    'members' => ['getJson', '/members?q=abc', []],
+]);
 
 it('lists the stages with names and the per-brand access warning', function (): void {
     $noView = supportHolder($this->brand->id, [Permission::TriageRequests->value], 'Triage only');

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Content\Support;
 
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Messaging\Actions\SummariseMailWave;
+use Konventix\Messaging\Sending\SummariseMailWave;
 
 /**
  * The editor's view of an announcement's mail wave (#354, spec §3 decision 8),

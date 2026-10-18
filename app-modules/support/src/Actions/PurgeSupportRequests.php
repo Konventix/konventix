@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportRequest;
 
 /**
@@ -26,9 +32,23 @@ use Konventix\Support\Models\SupportRequest;
  * after a long window is the large one, and `withoutOverlapping()` on the
  * schedule keeps a slow run from being joined by the next.
  */
-final class PurgeSupportRequests
+final class PurgeSupportRequests implements AuthorizesRows, AuthorizingAction
 {
     public const int CHUNK = 500;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEscalation;
+    }
+
+    /**
+     * A retention sweep over every closed report: the scheduler runs it as
+     * `support:purge-requests`, nobody asks for it by hand.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     /**
      * @return int the number of requests deleted

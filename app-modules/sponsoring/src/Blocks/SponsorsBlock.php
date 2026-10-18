@@ -10,9 +10,9 @@ use Konventix\Platform\Blocks\ResolvesBlockProps;
 use Konventix\Sponsoring\Data\Blocks\SponsorsBlockData;
 use Konventix\Sponsoring\Data\Blocks\SponsorsBlockResolvedData;
 use Konventix\Sponsoring\Enums\SponsorLogoSize;
-use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\BlankText;
 use Konventix\Sponsoring\Support\PublicSponsors;
+use Konventix\Sponsoring\Support\VisibleSponsors;
 
 /**
  * The "Sponsors" page block (event sponsors design §5, D-SPO-06): a picked,

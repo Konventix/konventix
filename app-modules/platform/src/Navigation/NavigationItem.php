@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Platform\Navigation;
 
 use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Konventix\Platform\Authorization\Query;
 
 /**
  * One navigation entry contributed by a module.
@@ -28,12 +30,17 @@ class NavigationItem
     public const AREA_ACCOUNT = 'account';
 
     /**
+     * @template TModel of Model
+     *
      * @param  string  $module  the owning module, used to gate visibility
      * @param  string  $label  translation key or literal label
      * @param  string  $url  resolved URL; build it with Wayfinder helpers
      * @param  string|null  $icon  icon identifier the shell understands
      * @param  int  $order  lower sorts first
      * @param  string|null  $permission  capability required to see the entry
+     * @param  class-string<Query<TModel>>|null  $query  the Query of the entry's target page (ADR-0015): the entry is shown
+     *                                                   when the signed-in person holds its capability, so the menu and the
+     *                                                   page cannot drift. Wins over `$permission`, which stays until 0.31.0
      * @param  string  $area  which shell shows it: brand topbar, account menu, or operator admin (ADR-0029)
      * @param  string|null  $feature  per-brand feature (ADR-0047) required to see the entry, on top of module activation
      * @param  bool  $external  the URL is not an Inertia page (Horizon, Pulse, the health page), so the shell must
@@ -63,6 +70,7 @@ class NavigationItem
         public readonly ?string $icon = null,
         public readonly int $order = 100,
         public readonly ?string $permission = null,
+        public readonly ?string $query = null,
         public readonly string $area = self::AREA_BRAND,
         public readonly ?string $feature = null,
         public readonly bool $external = false,

@@ -6,16 +6,16 @@ namespace Konventix\Support\Listeners;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Support\Data\SupportNoticeData;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Events\SupportRequestMessagePosted;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
+use Konventix\Support\Lookups\SupportNoticeRecipients;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
-use Konventix\Support\Queries\SupportNoticeRecipients;
 use Throwable;
 
 /**

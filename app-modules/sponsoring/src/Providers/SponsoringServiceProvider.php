@@ -7,7 +7,6 @@ namespace Konventix\Sponsoring\Providers;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionCreated;
@@ -19,6 +18,7 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
@@ -31,6 +31,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Sponsors\SponsorDisplay;
+use Konventix\Sponsoring\Actions\SyncCompetitionSponsors;
 use Konventix\Sponsoring\Blocks\SponsorHeroBlock;
 use Konventix\Sponsoring\Blocks\SponsorsBlock;
 use Konventix\Sponsoring\Data\PublicSponsorData;
@@ -44,9 +45,9 @@ use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
-use Konventix\Sponsoring\Queries\VisibleSponsors;
 use Konventix\Sponsoring\Support\PublicSponsors;
 use Konventix\Sponsoring\Support\SponsoringSponsorDisplay;
+use Konventix\Sponsoring\Support\VisibleSponsors;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -252,9 +253,13 @@ class SponsoringServiceProvider extends ModuleServiceProvider
                 $brandId = (string) ($context['brandId'] ?? '');
                 $competitionId = (string) ($context['competitionId'] ?? '');
                 $known = CompetitionSummary::withoutBrandScope()->forBrand($brandId)->where('competition_id', $competitionId)->exists();
+                $user = auth()->user();
+                // The capability of the Action behind the page, asked of the
+                // signed-in person (R3: no row the Action takes here).
+                $mayLink = $known && $user !== null && Actor::fromPrincipal($user)->can(SyncCompetitionSponsors::capability());
 
                 return [
-                    'url' => $known && Gate::allows(Permission::SelectEventSponsors->value)
+                    'url' => $mayLink
                         ? route('admin.competitions.sponsors.edit', ['competition' => $competitionId], absolute: false)
                         : null,
                     'count' => CompetitionSponsor::withoutBrandScope()->forBrand($brandId)->where('competition_id', $competitionId)->count(),

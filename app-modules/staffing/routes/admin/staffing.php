@@ -36,7 +36,7 @@ Route::get('/events/{event}/staffing/teams', [TeamController::class, 'index'])
     ->name('admin.events.staffing.teams.index');
 
 // The writes (#130, design §4.2–4.6). Each method authorises its own
-// capability first; give-back asks `AssignmentPolicy::giveBack`.
+// capability first; give-back is `GiveBackShift` (holder only).
 Route::prefix('/events/{event}/staffing')->name('admin.events.staffing.')->group(function (): void {
     Route::post('/teams', [TeamController::class, 'store'])->name('teams.store');
     Route::put('/teams/{team}', [TeamController::class, 'update'])->name('teams.update');

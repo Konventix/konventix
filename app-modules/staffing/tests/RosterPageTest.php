@@ -12,6 +12,7 @@ use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\PublishShift;
 use Konventix\Staffing\Data\RosterShiftData;
+use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
 
 /**
@@ -146,6 +147,7 @@ it('names who placed an assignment and puts a 00:30 shift on the day it starts i
     $person = (string) Str::ulid();
     StafferProfile::query()->create(['id' => $admin->getKey(), 'display_name' => 'Lead Ada', 'username' => 'lead', 'email' => 'lead@example.test']);
     StafferProfile::query()->create(['id' => $person, 'display_name' => 'Grace', 'username' => 'grace', 'email' => 'grace@example.test']);
+    StafferMembership::query()->create(['user_id' => $person]);
     app(AssignShiftRole::class)->handle($night->shiftRoles()->firstOrFail(), $person, $admin->getKey());
 
     $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing")

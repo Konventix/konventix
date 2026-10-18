@@ -2,16 +2,21 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Staffing\Actions\CreateShift;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\PublishShift;
@@ -88,7 +93,7 @@ function staffingConsoleOperator(Brand $brand, ?array $permissions = null, ?Oper
     }
 
     $role = Role::query()->create([
-        'name' => 'Staffing Admin',
+        'name' => 'Staffing Admin '.Str::lower(Str::random(6)),
         'guard_name' => 'web',
         'brand_id' => $operator->getKey(),
     ]);
@@ -158,4 +163,52 @@ function staffingPublishedEvent(Brand $brand, string $timezone = 'Europe/Berlin'
     ));
 
     return $event;
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the
+ * audited `authorization.denied` row carrying the Action's class and
+ * capability with the person as actor, and the `authorization.denied`
+ * WARNING log record (the log is spied from the start of this helper).
+ */
+function staffingAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP: the operator's team for the permission
+ * lookup, the person signed in, the console scope resolved (pass
+ * `$resolveScope: false` for a request that never resolved one).
+ */
+function staffingConsoleSignIn(Operator $operator, User $user, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    if ($resolveScope) {
+        app(ConsoleScope::class)->resolve($operator, $user);
+    }
 }

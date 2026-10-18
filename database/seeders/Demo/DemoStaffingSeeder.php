@@ -7,6 +7,8 @@ namespace Database\Seeders\Demo;
 use Illuminate\Support\Collection;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Staffing\Actions\ClaimShiftRole;
 use Konventix\Staffing\Actions\ConfirmAssignment;
 use Konventix\Staffing\Enums\AssignmentState;
@@ -26,17 +28,14 @@ use Konventix\Staffing\Models\Team;
  * outstanding so the approval queue is not empty. Which team that is comes
  * from the archetype: a LAN staffs a bar, a fair staffs an info desk.
  *
- * Everything goes through `ClaimShiftRole`, headcount guard included: an
+ * Everything goes through `ClaimShiftRole`, dispatched as the system actor `staffing:demo-seed`, headcount guard included: an
  * over-subscribed role refuses, exactly as it does on the sign-up page.
  *
  * Idempotent per event.
  */
 final class DemoStaffingSeeder
 {
-    public function __construct(
-        private readonly ClaimShiftRole $claim,
-        private readonly ConfirmAssignment $confirmAssignment,
-    ) {}
+    public function __construct(private readonly ActionDispatcher $dispatcher) {}
 
     /**
      * @param  Collection<int, User>  $members
@@ -131,14 +130,22 @@ final class DemoStaffingSeeder
                     return;
                 }
 
-                $assignment = $this->claim->handle($role, $candidate->getKey());
+                $assignment = $this->system()->dispatch(ClaimShiftRole::class, $role, $candidate->getKey());
 
                 // The approval-gated team: most offers get confirmed, the
                 // last one is left for the lead to decide on.
                 if ($confirmOffers && $assignment->state === AssignmentState::Offered && $filled === 0) {
-                    $this->confirmAssignment->handle($assignment);
+                    $this->system()->dispatch(ConfirmAssignment::class, $assignment);
                 }
             }
         }
+    }
+
+    /**
+     * The seeder performs the roster as the named system actor (ADR-0015).
+     */
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('staffing:demo-seed'));
     }
 }
