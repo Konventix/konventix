@@ -15,7 +15,6 @@ use Konventix\Platform\Operators\ConsoleScope;
  * §2.3). A system actor, and a request whose scope is not resolved, read
  * what they ask for.
  */
-// @phpstan-ignore trait.unused
 trait NarrowsToConsoleScope
 {
     /**

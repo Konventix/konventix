@@ -25,7 +25,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function registrationStatsOperator(array $permissions = ['platform.access-admin', 'registration.view-registrations']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.regstats.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
