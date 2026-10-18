@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Exceptions\SupportRequestClosed;
 use Konventix\Support\Models\SupportRequest;
@@ -32,8 +38,35 @@ use Konventix\Support\Models\SupportRequestMessage;
  * same null `SupportRequestMessage` already means by "the reporter", so
  * nothing downstream has to learn a new case.
  */
-final class PostReporterReply
+final class PostReporterReply implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * A person replies to their own report only; the signed guest link
+     * dispatches as the system actor `support:guest-reply`, whose proof
+     * (the signature) the route's middleware has already checked.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        foreach ($arguments as $argument) {
+            if ($argument instanceof SupportRequest) {
+                $owner = $argument->getAttributes()['user_id'] ?? null;
+
+                return $owner !== null && (string) $owner === $actor->id;
+            }
+        }
+
+        return false;
+    }
+
     public function __construct(private readonly PostSupportMessage $postSupportMessage) {}
 
     public function handle(SupportRequest $request, string $body, ?string $authorUserId): SupportRequestMessage

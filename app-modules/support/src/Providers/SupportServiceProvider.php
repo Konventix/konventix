@@ -50,6 +50,7 @@ use Konventix\Support\Metrics\SupportGauges;
 use Konventix\Support\Metrics\SupportMetrics;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Queries\EscalationSettingsQuery;
+use Konventix\Support\Queries\MySupportRequestsQuery;
 use Konventix\Support\Queries\SupportRequestsQuery;
 use Spatie\Prometheus\Facades\Prometheus;
 
@@ -260,7 +261,9 @@ class SupportServiceProvider extends ModuleServiceProvider
         // only for a signed-in account and `MySupportRequestsController`
         // authorizes on ownership, which is not a capability anybody can be
         // granted — the same reasoning Commerce's "My orders" and
-        // Admission's "My tickets" already carry.
+        // Admission's "My tickets" already carry. The shell shows the entry
+        // when the person may run `MySupportRequestsQuery`
+        // (`Capability::Authenticated`, i.e. anybody signed in).
         //
         // No `badge` either, deliberately. The console's count is a work
         // queue; a person's own reports are not, and a number beside "My
@@ -278,6 +281,7 @@ class SupportServiceProvider extends ModuleServiceProvider
                 url: '/my/support-requests',
                 icon: 'life-buoy',
                 order: 30,
+                query: MySupportRequestsQuery::class,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );

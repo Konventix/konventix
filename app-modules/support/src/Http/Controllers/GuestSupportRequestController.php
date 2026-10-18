@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Konventix\Support\Http\Controllers;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Support\Actions\PostReporterReply;
 use Konventix\Support\Actions\ReissueSupportLink;
 use Konventix\Support\Data\SupportLinkReissueInputData;
@@ -20,8 +23,8 @@ use Konventix\Support\Data\SupportRequestMessageData;
 use Konventix\Support\Exceptions\SupportRequestClosed;
 use Konventix\Support\Http\Middleware\RenderExpiredSupportLink;
 use Konventix\Support\Links\SupportLinks;
-use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Models\SupportRequestMessage;
+use Konventix\Support\Queries\GuestSupportRequestQuery;
+use Konventix\Support\Queries\ReporterMessagesQuery;
 
 /**
  * A guest's own report, reached by the signed link in their receipt
@@ -33,7 +36,9 @@ use Konventix\Support\Models\SupportRequestMessage;
  * answer, and the only thing that proves they are the person who filed it
  * is that they are holding the URL that was mailed to the address on the
  * row. `signed` middleware does the proving; this controller never
- * revalidates it and never second-guesses it.
+ * revalidates it and never second-guesses it. Past it, the guest is a named
+ * system actor (R1): the thread is read as `support:guest`, answered as
+ * `support:guest-reply`, and a new link is asked for as `support:guest-link`.
  *
  * The page it renders is the same component the account page renders, with
  * one prop different: `replyUrl`, which here is signed and expires with the
@@ -55,15 +60,16 @@ final class GuestSupportRequestController
 {
     public function __construct(private readonly SupportLinks $links) {}
 
-    public function show(string $supportRequest, Request $request): Response
+    public function show(string $supportRequest, Request $request, ActionDispatcher $dispatcher): Response
     {
-        $model = $this->findGuestRequest($supportRequest);
+        $guest = $dispatcher->as(Actor::system('support:guest'));
+        $model = $guest->query(GuestSupportRequestQuery::class, $supportRequest)->firstOrFail();
         $expiresAt = $this->linkExpiry($request);
 
         return Inertia::render('support/requests/Show', [
             'request' => SupportReporterRequestData::ofRequest(
                 $model,
-                $this->reporterMessages($model),
+                $this->reporterMessages($guest, $model),
             ),
             'replyUrl' => $this->links->guestReplyUrl($model, $expiresAt),
             'isGuestLink' => true,
@@ -74,14 +80,19 @@ final class GuestSupportRequestController
         string $supportRequest,
         SupportReplyInputData $data,
         Request $request,
-        PostReporterReply $postReporterReply,
+        ActionDispatcher $dispatcher,
     ): RedirectResponse {
-        $model = $this->findGuestRequest($supportRequest);
+        // Purged by the retention sweep, or an id that never existed: a valid
+        // signature over a row that is gone is still nothing to show (404).
+        $model = $dispatcher->as(Actor::system('support:guest'))
+            ->query(GuestSupportRequestQuery::class, $supportRequest)
+            ->firstOrFail();
 
         try {
             // No author id: that null is already what this table means by
             // "the reporter" (§4.2), so nothing downstream learns a case.
-            $postReporterReply->handle($model, $data->body, null);
+            $dispatcher->as(Actor::system('support:guest-reply'))
+                ->dispatch(PostReporterReply::class, $model, $data->body, null);
         } catch (SupportRequestClosed) {
             throw ValidationException::withMessages([
                 'body' => __('This report has been closed, so it takes no further replies. File a new one if it is still happening.'),
@@ -110,9 +121,10 @@ final class GuestSupportRequestController
      */
     public function reissue(
         SupportLinkReissueInputData $data,
-        ReissueSupportLink $reissueSupportLink,
+        ActionDispatcher $dispatcher,
     ): JsonResponse {
-        $reissueSupportLink->handle($data->reference);
+        $dispatcher->as(Actor::system('support:guest-link'))
+            ->dispatch(ReissueSupportLink::class, $data->reference);
 
         // JSON and not a redirect, because there is nowhere to redirect to:
         // the page that asked was rendered *from* a link that no longer
@@ -143,26 +155,12 @@ final class GuestSupportRequestController
         return CarbonImmutable::createFromTimestamp($expires);
     }
 
-    private function findGuestRequest(string $supportRequest): SupportRequest
-    {
-        /** @var SupportRequest|null $model */
-        $model = SupportRequest::query()->whereKey($supportRequest)->first();
-
-        // Purged by the retention sweep, or an id that never existed. A
-        // valid signature over a row that is gone is still nothing to show.
-        abort_if($model === null, 404);
-
-        return $model;
-    }
-
     /**
      * @return list<SupportRequestMessageData>
      */
-    private function reporterMessages(SupportRequest $request): array
+    private function reporterMessages(ActionDispatcher $guest, Model $request): array
     {
-        return array_values(SupportRequestMessage::query()
-            ->where('support_request_id', $request->getKey())
-            ->visibleToReporter()
+        return array_values($guest->query(ReporterMessagesQuery::class, [(string) $request->getKey()])
             ->orderBy('created_at')
             ->get()
             ->map(SupportRequestMessageData::fromModel(...))

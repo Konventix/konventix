@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Support\Data\SupportLinkData;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Models\SupportRequest;
@@ -39,11 +45,30 @@ use Throwable;
  * thing as a person who typed the reference wrong — check your mail, and
  * file a new report if nothing arrives.)
  *
+ * An Action although it writes nothing in Support's tables: it sends a mail
+ * on a guest's behalf (addendum §4).
+ *
  * The rate limit that stops this being a mail cannon at one known address
  * is the route's named `support-link` limiter, three an hour per reference.
  */
-final class ReissueSupportLink
+final class ReissueSupportLink implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Guest only: the unsigned "send me a new link" form dispatches as the
+     * system actor `support:guest-link`, behind its own throttle. A signed-in
+     * person has the account list and no use for a link, so a person is
+     * refused (and the attempt audited).
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
+
     public function __construct(
         private readonly SendMessage $sendMessage,
         private readonly SupportLinks $links,
