@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Extensibility\Auth\ApiTokenGuard;
 use Konventix\Extensibility\Console\GenerateOpenApiCommand;
-use Konventix\Extensibility\Enums\Permission;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
@@ -26,6 +25,7 @@ use Konventix\Extensibility\Http\Middleware\ImportRequest;
 use Konventix\Extensibility\Http\Middleware\ResolveApiBrand;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Listeners\ReportApiTokensOnAccountsMerged;
+use Konventix\Extensibility\Queries\ApiTokensQuery;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
@@ -104,7 +104,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
                 url: '/admin/settings/api-tokens',
                 icon: 'key-round',
                 order: 17,
-                permission: Permission::ManageApiTokens->value,
+                query: ApiTokensQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 // The operator's tokens, not a brand's (ADR-0073): the
                 // console's module gate (#420) must not hide the entry.

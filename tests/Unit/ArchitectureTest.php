@@ -478,6 +478,7 @@ function authorizationConvertedModules(): array
 {
     return [
         'agenda', 'commerce', 'community', 'content', 'gallery', 'game-ops', 'sponsoring', 'messaging', 'support', 'staffing',
+        'faq', 'extensibility',
     ];
 }
 

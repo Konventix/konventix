@@ -6,6 +6,7 @@ namespace Konventix\Faq\Providers;
 
 use Konventix\Faq\Access\VisibleFaqEntries;
 use Konventix\Faq\Enums\Permission;
+use Konventix\Faq\Queries\FaqCategoriesQuery;
 use Konventix\Faq\Support\FaqMarkdown;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -46,7 +47,7 @@ class FaqServiceProvider extends ModuleServiceProvider
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(
-            new NavigationItem(module: 'faq', label: 'Help/FAQ', url: '/admin/faq', icon: 'circle-question-mark', order: 28, permission: Permission::ManageEntries->value, area: NavigationItem::AREA_ADMIN),
+            new NavigationItem(module: 'faq', label: 'Help/FAQ', url: '/admin/faq', icon: 'circle-question-mark', order: 28, query: FaqCategoriesQuery::class, area: NavigationItem::AREA_ADMIN),
         );
     }
 

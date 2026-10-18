@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Providers\FaqServiceProvider;
+use Konventix\Faq\Queries\FaqCategoriesQuery;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
@@ -36,6 +37,6 @@ it('registers one console navigation entry guarded by the capability', function 
     expect($entry)->not->toBeNull()
         ->and($entry->url)->toBe('/admin/faq')
         ->and($entry->icon)->toBe('circle-question-mark')
-        ->and($entry->permission)->toBe('faq.manage-entries')
+        ->and($entry->query)->toBe(FaqCategoriesQuery::class)
         ->and($entry->area)->toBe(NavigationItem::AREA_ADMIN);
 });

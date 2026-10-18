@@ -9,7 +9,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Faq\Actions\UpsertFaqEntry;
 use Konventix\Faq\Data\FaqEntryUpsertData;
-use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
 use Konventix\Faq\Providers\FaqServiceProvider;
 use Konventix\Faq\Queries\FaqEntriesQuery;
@@ -55,11 +54,7 @@ final class FaqEntryApiController
         $category = $request->validate(['category' => ['nullable', 'string', 'max:120']])['category'] ?? null;
         $brandId = (string) $this->brand($request)->getKey();
 
-        $page = $dispatcher->query(FaqEntriesQuery::class, [$brandId])
-            ->when($category !== null, fn ($query) => $query->whereIn(
-                'category_id',
-                FaqCategory::withoutBrandScope()->forBrand($brandId)->where('reference', $category)->select('id'),
-            ))
+        $page = $dispatcher->query(FaqEntriesQuery::class, [$brandId], $category)
             ->with('category')
             ->orderBy('id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
