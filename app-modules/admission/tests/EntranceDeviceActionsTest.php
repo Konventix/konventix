@@ -38,11 +38,12 @@ function deviceActionsFailure(Closure $run): ValidationException
 it('creates a device whose plaintext token authenticates and is stored only as a hash', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
     $door = Checkpoint::factory()->forEvent($eventId)->create(['name' => 'North gate']);
     $actor = (string) Str::ulid();
     $expiry = CarbonImmutable::parse('2026-10-17 06:00:00', 'UTC');
 
-    $issued = app(CreateEntranceDevice::class)->handle($brand->id, $eventId, 'Tablet 1', $door->id, $expiry, $actor);
+    $issued = app(CreateEntranceDevice::class)->handle($summary, 'Tablet 1', $door->id, $expiry, $actor);
 
     $stored = EntranceDevice::withoutBrandScope()->sole();
 
@@ -64,14 +65,15 @@ it('creates a device whose plaintext token authenticates and is stored only as a
 it('creates Haupteingang when the event has no door, and reuses the oldest door when it has one', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
     $create = app(CreateEntranceDevice::class);
     $expiry = now()->addDay();
 
     // The console checkpoint is not a door, so an event with only that one has none.
     Checkpoint::factory()->forEvent($eventId)->create(['name' => 'Console', 'kind' => CheckpointKind::Console]);
 
-    $first = $create->handle($brand->id, $eventId, 'A', null, $expiry, (string) Str::ulid());
-    $second = $create->handle($brand->id, $eventId, 'B', null, $expiry, (string) Str::ulid());
+    $first = $create->handle($summary, 'A', null, $expiry, (string) Str::ulid());
+    $second = $create->handle($summary, 'B', null, $expiry, (string) Str::ulid());
 
     $doors = Checkpoint::withoutBrandScope()->doors()->where('event_id', $eventId)->get();
 
@@ -87,12 +89,13 @@ it('creates Haupteingang when the event has no door, and reuses the oldest door 
 it('refuses a checkpoint that is not a door of this event and brand', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
     $elsewhere = Checkpoint::factory()->forEvent((string) Str::ulid())->create();
     $console = Checkpoint::factory()->forEvent($eventId)->create(['kind' => CheckpointKind::Console]);
     $create = app(CreateEntranceDevice::class);
 
     foreach ([$elsewhere->id, $console->id, (string) Str::ulid()] as $checkpointId) {
-        $failure = deviceActionsFailure(fn () => $create->handle($brand->id, $eventId, 'X', $checkpointId, now()->addDay(), (string) Str::ulid()));
+        $failure = deviceActionsFailure(fn () => $create->handle($summary, 'X', $checkpointId, now()->addDay(), (string) Str::ulid()));
 
         expect($failure->errors())->toHaveKey('checkpointId');
     }
@@ -103,9 +106,10 @@ it('refuses a checkpoint that is not a door of this event and brand', function (
 it('refuses an expiry that is not in the future', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
 
     // Derivation: "now" is 18:00; an expiry of exactly 18:00 is not in the future.
-    $failure = deviceActionsFailure(fn () => app(CreateEntranceDevice::class)->handle($brand->id, $eventId, 'X', null, now(), (string) Str::ulid()));
+    $failure = deviceActionsFailure(fn () => app(CreateEntranceDevice::class)->handle($summary, 'X', null, now(), (string) Str::ulid()));
 
     expect($failure->errors())->toHaveKey('expiresAt')
         ->and(EntranceDevice::withoutBrandScope()->count())->toBe(0)
@@ -115,9 +119,10 @@ it('refuses an expiry that is not in the future', function (): void {
 it('audits creation with the actor, the label and the door, and never the token', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
     $actor = (string) Str::ulid();
 
-    $issued = app(CreateEntranceDevice::class)->handle($brand->id, $eventId, 'Tablet 1', null, now()->addDay(), $actor);
+    $issued = app(CreateEntranceDevice::class)->handle($summary, 'Tablet 1', null, now()->addDay(), $actor);
 
     $entry = AuditLogEntry::query()->where('action', 'admission.entrance-device.created')->sole();
 

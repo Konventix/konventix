@@ -30,8 +30,9 @@ function checkpointActionsFailure(Closure $run): ValidationException
 it('creates a door checkpoint for the event with the brand forced from the caller', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
 
-    $created = app(SaveCheckpoint::class)->handle($brand->id, $eventId, null, '  North gate ');
+    $created = app(SaveCheckpoint::class)->handle($summary, null, '  North gate ');
 
     expect($created->name)->toBe('North gate')
         ->and($created->kind)->toBe(CheckpointKind::Door)
@@ -41,15 +42,15 @@ it('creates a door checkpoint for the event with the brand forced from the calle
 
 it('renames a door and refuses a name another door of the event already has', function (): void {
     $brand = $this->withBrand();
-    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, (string) Str::ulid());
     $save = app(SaveCheckpoint::class);
-    $north = $save->handle($brand->id, $eventId, null, 'North gate');
-    $save->handle($brand->id, $eventId, null, 'South gate');
+    $north = $save->handle($summary, null, 'North gate');
+    $save->handle($summary, null, 'South gate');
 
-    $renamed = $save->handle($brand->id, $eventId, $north, 'Main gate');
+    $renamed = $save->handle($summary, $north, 'Main gate');
     // Renaming to its own name is not a duplicate.
-    $same = $save->handle($brand->id, $eventId, $renamed, 'Main gate');
-    $clash = checkpointActionsFailure(fn () => $save->handle($brand->id, $eventId, $renamed, 'south GATE'));
+    $same = $save->handle($summary, $renamed, 'Main gate');
+    $clash = checkpointActionsFailure(fn () => $save->handle($summary, $renamed, 'south GATE'));
 
     // Derivation: the clash compares case-insensitively against the other door.
     expect($same->name)->toBe('Main gate')
@@ -59,12 +60,13 @@ it('renames a door and refuses a name another door of the event already has', fu
 
 it('lets two events use the same door name, and refuses a duplicate on create', function (): void {
     $brand = $this->withBrand();
-    [$eventA, $eventB] = [(string) Str::ulid(), (string) Str::ulid()];
+    $eventA = ticketEventSummary($brand, (string) Str::ulid(), ['slug' => 'event-a']);
+    $eventB = ticketEventSummary($brand, (string) Str::ulid(), ['slug' => 'event-b']);
     $save = app(SaveCheckpoint::class);
 
-    $save->handle($brand->id, $eventA, null, 'Haupteingang');
-    $save->handle($brand->id, $eventB, null, 'Haupteingang');
-    $clash = checkpointActionsFailure(fn () => $save->handle($brand->id, $eventA, null, 'haupteingang'));
+    $save->handle($eventA, null, 'Haupteingang');
+    $save->handle($eventB, null, 'Haupteingang');
+    $clash = checkpointActionsFailure(fn () => $save->handle($eventA, null, 'haupteingang'));
 
     expect($clash->errors())->toHaveKey('name')
         ->and(Checkpoint::withoutBrandScope()->doors()->count())->toBe(2);
@@ -73,12 +75,13 @@ it('lets two events use the same door name, and refuses a duplicate on create', 
 it('refuses to rename the console checkpoint or a checkpoint of another event', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
     $console = Checkpoint::factory()->forEvent($eventId)->create(['kind' => CheckpointKind::Console]);
     $foreign = Checkpoint::factory()->forEvent((string) Str::ulid())->create();
     $save = app(SaveCheckpoint::class);
 
-    expect(checkpointActionsFailure(fn () => $save->handle($brand->id, $eventId, $console, 'Renamed'))->errors())->toHaveKey('checkpoint')
-        ->and(checkpointActionsFailure(fn () => $save->handle($brand->id, $eventId, $foreign, 'Renamed'))->errors())->toHaveKey('checkpoint');
+    expect(checkpointActionsFailure(fn () => $save->handle($summary, $console, 'Renamed'))->errors())->toHaveKey('checkpoint')
+        ->and(checkpointActionsFailure(fn () => $save->handle($summary, $foreign, 'Renamed'))->errors())->toHaveKey('checkpoint');
 });
 
 it('deletes a door that has no devices and no check-ins', function (): void {

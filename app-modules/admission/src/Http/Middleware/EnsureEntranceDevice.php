@@ -27,6 +27,13 @@ final class EnsureEntranceDevice
 {
     public const string ATTRIBUTE = 'entrance_device';
 
+    /**
+     * The actor every entrance API controller dispatches as (addendum R6): a
+     * device is neither a user nor an API token, so its requests run as this
+     * named system actor, with the device row as an argument.
+     */
+    public const string ACTOR = 'admission:entrance-device';
+
     public function handle(Request $request, Closure $next): Response
     {
         $token = $request->bearerToken();

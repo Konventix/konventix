@@ -28,6 +28,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -575,4 +576,24 @@ function admissionAssertDenied(string $action, mixed ...$arguments): void
         ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
 
     assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP (staffingConsoleSignIn's copy): the operator's
+ * team for the permission lookup, the person signed in, the console scope
+ * resolved (pass `$resolveScope: false` for a request that never resolved
+ * one).
+ */
+function admissionConsoleSignIn(Operator $operator, User $user, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    if ($resolveScope) {
+        app(ConsoleScope::class)->resolve($operator, $user);
+    }
 }

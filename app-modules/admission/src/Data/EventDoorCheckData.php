@@ -28,6 +28,9 @@ final class EventDoorCheckData extends Data
 
     public const int LABEL_MAX = 60;
 
+    /** The most event-wide checks one event may carry (spec §4.4), for the page's limits. */
+    public const int MAX_CHECKS = EntranceEventProfile::MAX_DOOR_CHECKS;
+
     public function __construct(
         public readonly string $key,
         public readonly string $label,

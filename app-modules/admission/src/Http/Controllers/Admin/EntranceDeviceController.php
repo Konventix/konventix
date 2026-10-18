@@ -7,7 +7,6 @@ namespace Konventix\Admission\Http\Controllers\Admin;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Actions\CreateEntranceDevice;
@@ -18,12 +17,16 @@ use Konventix\Admission\Data\EntranceDeviceRowData;
 use Konventix\Admission\Data\EntranceTabsData;
 use Konventix\Admission\Data\IssuedDevicePairingData;
 use Konventix\Admission\Documents\TicketQr;
-use Konventix\Admission\Enums\Permission;
-use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
+use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EventSummary;
-use Konventix\Admission\Models\Person;
+use Konventix\Admission\Queries\DoorCheckpointsQuery;
+use Konventix\Admission\Queries\EntranceDevicesQuery;
+use Konventix\Admission\Queries\EntranceSetupEventQuery;
+use Konventix\Admission\Support\IssuedDevice;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -31,10 +34,12 @@ use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * Operator console: the Devices tab of the Einlass page (entrance PWA design
- * §4.2, D-ENT-01, #328). Route middleware already requires the admin host,
- * auth and `platform.access-admin`; here the capability comes first (403),
- * then the event's scope (404). Only doors are ever listed or offered — the
- * console checkpoint is not a place a device can be.
+ * §4.2, D-ENT-01, #328). Dispatcher-only (ADR-0015, addendum §3.3): the event
+ * through `EntranceSetupEventQuery` (`manage-checkpoints`, 403, then 404
+ * outside the console scope), doors and devices through their Queries, the
+ * writes through `CreateEntranceDevice` and `RevokeEntranceDevice`. Only doors
+ * are ever listed or offered — the console checkpoint is not a place a device
+ * can be.
  *
  * The plaintext token exists in exactly one place after creation: the
  * flash entry `store()` writes for the redirect. Laravel drops it after the
@@ -44,34 +49,29 @@ use Konventix\Platform\Operators\SelectionClass;
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class EntranceDeviceController
 {
-    use ScopesToOperator;
+    use ResolvesConsoleRows;
 
     private const string ISSUED_KEY = 'issued_entrance_device';
 
-    public function index(Request $request, string $event, ConsoleScope $scope, BrandUrl $brandUrl, TicketQr $qr): Response
+    public function index(Request $request, string $event, ActionDispatcher $dispatcher, EntranceLookups $lookups, ConsoleScope $scope, BrandUrl $brandUrl, TicketQr $qr): Response
     {
-        Gate::authorize(Permission::ManageCheckpoints->value);
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
 
-        $summary = $this->findEventSummary($event);
-
-        $doors = Checkpoint::withoutBrandScope()
-            ->doors()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
+        $doors = $dispatcher->query(DoorCheckpointsQuery::class, $summary)
             ->orderBy('name')
             ->orderBy('id')
             ->get();
 
-        $devices = EntranceDevice::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->whereIn('checkpoint_id', $doors->pluck('id')->all())
+        $devices = $dispatcher->query(EntranceDevicesQuery::class, $summary)
+            ->whereIn('checkpoint_id', array_values(array_map(static fn (Checkpoint $door): string => $door->id, $doors->all())))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
 
-        $creators = Person::query()
-            ->whereIn('id', $devices->pluck('created_by_user_id')->filter()->unique()->values()->all())
-            ->pluck('display_name', 'id');
+        $creators = $lookups->creatorNames(array_values(array_unique(array_filter(array_map(
+            static fn (EntranceDevice $device): ?string => $device->created_by_user_id,
+            $devices->all(),
+        )))));
 
         $doorNames = $doors->pluck('name', 'id');
         $now = CarbonImmutable::now();
@@ -104,16 +104,15 @@ final class EntranceDeviceController
         ]);
     }
 
-    public function store(Request $request, string $event, CreateEntranceDevice $create): RedirectResponse
+    public function store(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageCheckpoints->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
         $data = CreateEntranceDeviceData::validateAndCreate($request->all());
 
-        $issued = $create->handle(
-            $summary->brand_id,
-            $summary->event_id,
+        /** @var IssuedDevice $issued */
+        $issued = $dispatcher->dispatch(
+            CreateEntranceDevice::class,
+            $summary,
             $data->label,
             $data->checkpointId,
             $data->expiresAtInstant(),
@@ -130,29 +129,17 @@ final class EntranceDeviceController
         return to_route('admin.events.entrance.devices', $summary->event_id);
     }
 
-    public function revoke(Request $request, string $event, string $device, RevokeEntranceDevice $revoke): RedirectResponse
+    public function revoke(Request $request, string $event, string $device, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageCheckpoints->value);
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
 
-        $summary = $this->findEventSummary($event);
-
-        $model = EntranceDevice::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
+        // A device at a checkpoint of *this* event, or the URL names another
+        // event's device and the console does not confirm it exists (404).
+        $model = $dispatcher->query(EntranceDevicesQuery::class, $summary)
             ->whereKey($device)
             ->firstOrFail();
 
-        // The device must sit at a door of *this* event, or the URL names
-        // another event's device and the console does not confirm it exists.
-        abort_unless(
-            Checkpoint::withoutBrandScope()
-                ->where('brand_id', $summary->brand_id)
-                ->where('event_id', $summary->event_id)
-                ->whereKey($model->checkpoint_id)
-                ->exists(),
-            404,
-        );
-
-        $revoke->handle($model, $this->actorId($request));
+        $dispatcher->dispatch(RevokeEntranceDevice::class, $model, $this->actorId($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Device revoked.')]);
 

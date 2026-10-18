@@ -14,7 +14,7 @@ use Konventix\Admission\Actions\SynchronizeScanBatch;
 use Konventix\Admission\Data\EntranceDeviceContextData;
 use Konventix\Admission\Data\EventDoorCheckData;
 use Konventix\Admission\Enums\ReentryPolicy;
-use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
+use Konventix\Admission\Http\Controllers\Concerns\ActsAsEntranceDevice;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceDevice;
@@ -23,6 +23,7 @@ use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\EventCrew;
 use Konventix\Admission\Support\OperatorAttribution;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The entrance API a scanner talks to (ADR-0033).
@@ -40,6 +41,8 @@ use Konventix\Admission\Support\OperatorAttribution;
  */
 final class EntranceController
 {
+    use ActsAsEntranceDevice;
+
     /**
      * Public keys a device must accept signatures from: currently signing,
      * plus retired-but-unexpired ones whose tokens are still in circulation.
@@ -71,9 +74,10 @@ final class EntranceController
      * middleware has already refused a revoked or unknown token with 401, so
      * the device in hand is the caller's own and nothing else is reachable.
      */
-    public function revokeSelf(Request $request, RevokeEntranceDevice $revoke): Response
+    public function revokeSelf(Request $request, ActionDispatcher $dispatcher): Response
     {
-        $revoke->handle($this->device($request));
+        // R8 + R6: the same Action the console revokes with, dispatched as the device.
+        $this->asDevice($dispatcher)->dispatch(RevokeEntranceDevice::class, $this->device($request));
 
         return response()->noContent();
     }
@@ -240,14 +244,6 @@ final class EntranceController
         $items = $validated['cancellations'];
 
         return response()->json($synchronize->handle($device, $items));
-    }
-
-    private function device(Request $request): EntranceDevice
-    {
-        /** @var EntranceDevice $device */
-        $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
-
-        return $device;
     }
 
     private function checkpointFor(EntranceDevice $device): Checkpoint

@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\AnnouncesAfterCommit;
+use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\CheckpointKind;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\EntranceDeviceCreated;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\IssuedDevice;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Pairs a new door device (entrance PWA design §4.2, D-ENT-01): generates the
@@ -25,21 +32,31 @@ use Konventix\Admission\Support\IssuedDevice;
  * `$checkpointId` the event's oldest door is used, and an event with no door
  * gets one named "Haupteingang" in the same transaction.
  *
- * `brand_id` is `forceFill`ed from the caller's brand — the admin host has no
- * ambient one (ADR-0029) — and never mass-assigned (ADR-0010).
+ * `brand_id` is `forceFill`ed from the event summary's brand — the admin host
+ * has no ambient one (ADR-0029) — and never mass-assigned (ADR-0010).
  */
-final class CreateEntranceDevice
+final class CreateEntranceDevice implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use ChecksConsoleBrand;
 
     public const string DEFAULT_CHECKPOINT_NAME = 'Haupteingang';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCheckpoints;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * @throws ValidationException
      */
     public function handle(
-        string $brandId,
-        string $eventId,
+        EventSummary $event,
         string $label,
         ?string $checkpointId,
         CarbonInterface $expiresAt,
@@ -50,6 +67,9 @@ final class CreateEntranceDevice
                 'expiresAt' => __('The device must be valid until a moment in the future.'),
             ]);
         }
+
+        $brandId = $event->brand_id;
+        $eventId = $event->event_id;
 
         return DB::transaction(function () use ($brandId, $eventId, $label, $checkpointId, $expiresAt, $actorUserId): IssuedDevice {
             $checkpoint = $checkpointId === null

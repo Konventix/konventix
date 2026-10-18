@@ -19,7 +19,6 @@ use Konventix\Platform\Operators\ConsoleScope;
  * listener, a command, the door device (R6) — always passes; those paths
  * are greppable by name.
  */
-// @phpstan-ignore trait.unused (no console Action uses it yet; delete this line in the commit that adds the first `use ChecksConsoleBrand;`)
 trait ChecksConsoleBrand
 {
     private function mayActOnBrand(Actor $actor, string $brandId): bool

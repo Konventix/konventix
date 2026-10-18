@@ -15,7 +15,6 @@ use Konventix\Platform\Operators\ConsoleScope;
  * same name, verbatim. A system actor (the door device, R6), and a request
  * whose scope is not resolved, read what they ask for.
  */
-// @phpstan-ignore trait.unused (no console Query uses it yet; delete this line in the commit that adds the first `use NarrowsToConsoleScope;`)
 trait NarrowsToConsoleScope
 {
     /**
