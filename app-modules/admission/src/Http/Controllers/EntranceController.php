@@ -11,17 +11,12 @@ use Illuminate\Validation\Rule;
 use Konventix\Admission\Actions\RevokeEntranceDevice;
 use Konventix\Admission\Actions\SynchronizeCancellationBatch;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
-use Konventix\Admission\Data\EntranceDeviceContextData;
-use Konventix\Admission\Data\EventDoorCheckData;
-use Konventix\Admission\Enums\ReentryPolicy;
+use Konventix\Admission\Doors\DeviceCheckpoint;
+use Konventix\Admission\Doors\EntranceDeltaPayload;
 use Konventix\Admission\Http\Controllers\Concerns\ActsAsEntranceDevice;
-use Konventix\Admission\Models\Checkpoint;
-use Konventix\Admission\Models\EntranceDeltaEntry;
-use Konventix\Admission\Models\EntranceDevice;
-use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
-use Konventix\Admission\Models\EventSummary;
-use Konventix\Admission\Support\EventCrew;
+use Konventix\Admission\Queries\EntranceDeltaQuery;
+use Konventix\Admission\Queries\EntranceSigningKeysQuery;
 use Konventix\Admission\Support\OperatorAttribution;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
@@ -35,9 +30,10 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  * anything about an attendee, which is what lets a scanner sit unattended on
  * a folding table at a venue.
  *
- * The device supplies the brand; the request host does not. Everything scopes
- * explicitly to `$device->brand_id` through `withoutBrandScope()`, ADR-0010's
- * named escape hatch.
+ * The device supplies the brand; the request host does not. Every read and
+ * write runs as the system actor `admission:entrance-device` (addendum R6)
+ * through the device Queries and Actions, which scope to `$device->brand_id`
+ * and the device's checkpoint event.
  */
 final class EntranceController
 {
@@ -48,13 +44,10 @@ final class EntranceController
      * plus retired-but-unexpired ones whose tokens are still in circulation.
      * Cached at the edge — key rotation is measured in weeks, not seconds.
      */
-    public function signingKeys(Request $request): JsonResponse
+    public function signingKeys(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        $device = $this->device($request);
-
-        $keys = EntranceSigningKey::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->publishable()
+        $keys = $this->asDevice($dispatcher)
+            ->query(EntranceSigningKeysQuery::class, $this->device($request))
             ->get()
             ->map(fn (EntranceSigningKey $key): array => [
                 'kid' => $key->kid,
@@ -123,74 +116,29 @@ final class EntranceController
      * personal data (ADR-0033 amendment). Both are filtered to the device's
      * own event and brand.
      */
-    public function delta(Request $request): JsonResponse
+    public function delta(Request $request, ActionDispatcher $dispatcher, DeviceCheckpoint $checkpoints, EntranceDeltaPayload $payload): JsonResponse
     {
         $device = $this->device($request);
-        $checkpoint = $this->checkpointFor($device);
+        $checkpoint = $checkpoints->of($device);
 
         $validated = $request->validate([
             'since' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $since = (int) ($validated['since'] ?? 0);
+        $entries = $this->asDevice($dispatcher)->query(EntranceDeltaQuery::class, $device, $since)->get();
 
-        $entries = EntranceDeltaEntry::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->where('event_id', $checkpoint->event_id)
-            ->where('sequence', '>', $since)
-            ->orderBy('sequence')
-            ->limit(5000)
-            ->get();
-
-        $profile = EntranceEventProfile::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->where('event_id', $checkpoint->event_id)
-            ->first();
-
-        $summary = EventSummary::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->where('event_id', $checkpoint->event_id)
-            ->first();
-
-        return response()->json([
-            ...EntranceDeviceContextData::ofDevice($device, $checkpoint, $summary)->toArray(),
-            'since' => $since,
-            'next' => $entries->max('sequence') ?? $since,
-            'entries' => $entries->map(fn (EntranceDeltaEntry $entry): array => [
-                'admission_id' => $entry->admission_id,
-                'kind' => $entry->kind,
-                'payload' => $entry->payload,
-            ])->all(),
-            // Everything below is what the device needs to decide offline.
-            'reentry_policy' => $profile === null
-                ? ReentryPolicy::Unlimited->value
-                : $profile->reentry_policy->value,
-            'days' => $profile === null ? [] : ($profile->days ?? []),
-            'poll_seconds' => $profile === null
-                ? EntranceEventProfile::DEFAULT_POLL_SECONDS
-                : $profile->pollSeconds(),
-            'stale_after_seconds' => $profile === null
-                ? EntranceEventProfile::DEFAULT_STALE_AFTER_SECONDS
-                : $profile->staleAfterSeconds(),
-            // Slice 3: what the door asks of everybody (D-ENT-05) and who may put a
-            // name tag on (D-ENT-10). The crew list is the one place a device holds
-            // personal data — see the ADR-0033 amendment of 2026-09-30.
-            'door_checks' => array_map(
-                static fn (EventDoorCheckData $check): array => $check->toArray(),
-                EventDoorCheckData::ofProfile($profile),
-            ),
-            'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
-        ]);
+        return response()->json($payload->of($device, $checkpoint, $entries, $since));
     }
 
     /**
      * A buffered batch of scans. Idempotent per `client_scan_id`, because a
      * device that reconnects mid-upload and resends is behaving correctly.
      */
-    public function scans(Request $request, SynchronizeScanBatch $synchronize): JsonResponse
+    public function scans(Request $request, ActionDispatcher $dispatcher, DeviceCheckpoint $checkpoints): JsonResponse
     {
         $device = $this->device($request);
-        $checkpoint = $this->checkpointFor($device);
+        $checkpoint = $checkpoints->of($device);
 
         $validated = $request->validate([
             'scans' => ['required', 'array', 'max:500'],
@@ -218,7 +166,7 @@ final class EntranceController
         /** @var list<array{token: string, client_scan_id: string, scanned_at?: string|null, direction?: string|null, operator_user_id?: string|null, operator_label?: string|null, conditions_checked?: list<array{key: string, outcome: string, source?: 'type'|'event'}>|null}> $scans */
         $scans = $validated['scans'];
 
-        return response()->json($synchronize->handle($device, $checkpoint, $scans));
+        return response()->json($this->asDevice($dispatcher)->dispatch(SynchronizeScanBatch::class, $device, $checkpoint, $scans));
     }
 
     /**
@@ -226,7 +174,7 @@ final class EntranceController
      * `client_cancel_id`; answers every item, in order, `cancelled` or
      * `refused` with a reason, so the device can surface a refusal.
      */
-    public function cancellations(Request $request, SynchronizeCancellationBatch $synchronize): JsonResponse
+    public function cancellations(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $device = $this->device($request);
 
@@ -243,17 +191,6 @@ final class EntranceController
         /** @var list<array{client_cancel_id: string, client_scan_id: string, requested_at: string, operator_user_id?: ?string, operator_label?: ?string}> $items */
         $items = $validated['cancellations'];
 
-        return response()->json($synchronize->handle($device, $items));
-    }
-
-    private function checkpointFor(EntranceDevice $device): Checkpoint
-    {
-        /** @var Checkpoint $checkpoint */
-        $checkpoint = Checkpoint::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->whereKey($device->checkpoint_id)
-            ->firstOrFail();
-
-        return $checkpoint;
+        return response()->json($this->asDevice($dispatcher)->dispatch(SynchronizeCancellationBatch::class, $device, $items));
     }
 }

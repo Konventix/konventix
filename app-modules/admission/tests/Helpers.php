@@ -10,8 +10,10 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Data\EntranceSearchResultData;
+use Konventix\Admission\Doors\EntranceSearchResults;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
@@ -21,8 +23,10 @@ use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
+use Konventix\Admission\Queries\EntranceAdmissionSearchQuery;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -596,4 +600,22 @@ function admissionConsoleSignIn(Operator $operator, User $user, bool $resolveSco
     if ($resolveScope) {
         app(ConsoleScope::class)->resolve($operator, $user);
     }
+}
+
+/**
+ * The door search as `EntranceSearchController` runs it (addendum R6, R12):
+ * the device's Query dispatched as the entrance-device actor, then the
+ * mapper — what the door search Action answered before Task 9 split it, so
+ * the door search tests keep their assertions.
+ *
+ * @return list<EntranceSearchResultData>
+ */
+function entranceSearchFor(EntranceDevice $device, string $term): array
+{
+    $admissions = app(ActionDispatcher::class)
+        ->as(Actor::system(EnsureEntranceDevice::ACTOR))
+        ->query(EntranceAdmissionSearchQuery::class, $device, $term)
+        ->get();
+
+    return app(EntranceSearchResults::class)->of($admissions);
 }

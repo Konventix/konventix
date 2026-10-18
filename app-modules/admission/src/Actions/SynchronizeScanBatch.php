@@ -11,6 +11,9 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Support\OperatorAttribution;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Takes the buffer a device delivers when its uplink returns (ADR-0033) and
@@ -25,8 +28,11 @@ use Konventix\Admission\Support\OperatorAttribution;
  * and resends is behaving correctly, and `RecordScan` is idempotent per
  * `client_scan_id`, so the honest report is "I already had these".
  */
-final class SynchronizeScanBatch
+final class SynchronizeScanBatch implements AuthorizesRows, AuthorizingAction
 {
+    /** R7 + R6: dispatched only by the entrance API, as `admission:entrance-device`. */
+    use SystemOnly;
+
     public function __construct(
         private readonly RecordScan $recordScan,
     ) {}
