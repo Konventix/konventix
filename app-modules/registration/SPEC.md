@@ -258,6 +258,8 @@ only the judging one is part of `registration.desk`), issuing invitation
 tokens, and exporting registration lists.
 Registration never references another module's `Permission` enum.
 
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-2 addendum 2026-10-18).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. A person's own reads (`MyRegistrationsQuery`, `MyWaitlistOfferQuery`, `ReachableRegistrationTypeQuery`) declare `Capability::Authenticated` and keep to the person's rows — another person's registration, its pay action or waitlist offer answers 404; the public attendee list reads as `registration:public`. Console Queries narrow to the console brands, and a console write finds its row through `RegistrationsQuery` before its own capability is checked. `ConfirmRegistration` and the Actions behind Commerce's payment, cancellation and cart events and the waitlist are inner Actions only the system may dispatch (`SystemOnly`); `CancelRegistration` is also the console's cancel. The two emit-only settlement services live in `Settlement/` (`RequestSettlement`, `AnnounceAwaitingDeferredSettlement`). Background work runs as named system actors: `registration:order-paid`, `registration:order-deferred`, `registration:payment-reversed`, `registration:order-undone`, `registration:cart-line-gone`, `registration:waitlist-promote`, `registration:door-verification` and `registration:expire-waitlist-offers`. The CSV export records its audit row in `ExportRegistrations`, the quantity reduction in `ReduceRegistrationQuantity` after its transaction commits. `UpdateBillingParty` is gone (it had no caller). The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
 ## Entry conditions, end to end (ADR-0066, round 4 Task 31)
 
 The surfaces the model of §"Owns" is reached through:
@@ -322,6 +324,10 @@ The condition's `key` rides on both events and is **never** a label: an
 operator-defined key is unbounded cardinality (T-11). Both feed the *Consent
 and conditions* row of the platform dashboard, and the second one feeds
 `KonventixEntryConditionRefusalsAtDoor`.
+
+## Console dashboard
+
+Three cards on the console start page (step-2 addendum §4), each behind its own Query with `registration.view-registrations`. **Tickets of the next event** (live, next-event zone, `TicketAvailabilityQuery`): per brand its next event — Event answers through Platform's `Dashboard\EventTimeline` — and every ticket type's units sold (submitted, approved, confirmed) against its tightest quota, read by `Stats\EventRegistrationStats`, the same reader as the event desk's stats card; no event-wide total, because shared quotas would count twice. **Confirmed tickets** (trends, cached five minutes, `ConfirmedTicketsQuery`): confirmed units per day or week by `confirmed_at` in the dashboard's zone, stacked by brand, over the `(brand_id, confirmed_at)` index; a cancellation drops out of its old bucket, a reduction counts what is left. **Sales curve** (trends, cached, `SalesCurveQuery`): for one picked brand, cumulative confirmed units of the next event and of the event before it by days before the start day (0 = start day, in the brand's zone; later sales count on day 0, sales more than a year ahead fold into the first point).
 
 ## Mail
 

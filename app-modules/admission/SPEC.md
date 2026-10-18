@@ -190,14 +190,15 @@ reading either.
 - **The console desk** (#329, attendee-list design §4) — the attendee list
   of an event (`/admin/events/{event}/attendees`), the ticket detail page
   (`/admin/tickets/{admission}`, `TicketDetailController`,
-  `Queries\TicketDetailQuery`) and the console check-in and check-out
+  `Queries\AttendeeTicketQuery`) and the console check-in and check-out
   (`POST /admin/tickets/{admission}/check-in|check-out`,
   `ConsoleCheckInController`, rate-limited by `admission-console-check-in`,
   60 a minute per account). Every write goes through
   `Actions\CheckInFromConsole` and the shared core `RecordCheckIn`, so the
   console cannot admit anyone the door would refuse; the operator only
-  answers the door checks. Gated by `CheckInAttendees`, then scoped to the
-  admin host's operator (404 otherwise).
+  answers the door checks. The ticket is read through
+  `Queries\AttendeeTicketQuery` (`CheckInAttendees`) and narrowed to the
+  console brands (404 otherwise).
 - **`Checkpoint`** — a named door at an event. **Carries no policy**: whether a
   repeat scan is a conflict or legitimate re-entry is the event's decision
   (D-ADM-03), and a checkpoint only enforces it. The absence of a policy
@@ -246,7 +247,7 @@ reading either.
   scanned (`last_direction`), and whether the live hub is open to them
   (`hub_access`, derived but stored so no consumer does date math;
   `window_ends_at` null means "until the event concludes"). Written only by
-  `Actions\ProjectEventPresence` off an accepted scan; closed by the event
+  `Projections\ProjectEventPresence` off an accepted scan; closed by the event
   ending, the admission being revoked, or the once-per-day window passing
   (`admission:close-presence-windows`, every minute). Nobody outside
   Admission reads the table — Platform and Community learn of it through
@@ -290,7 +291,7 @@ reading either.
   works out what is owed, `Support\OwedChecks` merges it with the ticket's
   ADR-0066 checks, each tagged with its `source`. The door asks them on its
   own; the console Check-in tab is the fallback for a desk without the tablet:
-  a scan field for a USB scanner or the camera, `Actions\ResolveScannedAdmission`
+  a scan field for a USB scanner or the camera, `Doors\ResolveScannedAdmission`
   to turn the code into an admission, then the same dialog and
   `CheckInFromConsole` as the attendee list (`Support\BuildAttendeePage`).
 - **The offline-capable entrance client.** Runtime separation in Konventix is
@@ -398,6 +399,12 @@ amendment) and Platform appends `platform.access-admin` to every brand
 default (ADR-0045 amendment), so door staff holding Einlass on a brand open
 that brand's attendee list and ticket pages and nothing else. Operator Admin
 and Brand Admin hold it through their full grants.
+
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-2 addendum 2026-10-18).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. A person's own reads (`HeldAdmissionsQuery`, `ManagedAdmissionsQuery`, `OwnAdmissionQuery`, `OwnHeldAdmissionQuery`, `BoughtRegistrationAdmissionsQuery`, `ManagedAdmissionQuery`, `LiveClaimLinkQuery`, `ClaimLinkQuery`) declare `Capability::Authenticated`; a stranger's ticket page, ticket PDFs, holder and invite routes answer 404. `AssignHolder` and `UnassignHolder` accept the buyer or a console user holding the assign or reassign capability for the brand (they absorbed `GuardsHolderActor`); `RevokeEntranceDevice` serves the console and the device's own self-revoke. Console Queries narrow to the console brands (`ScopesToOperator` and `FindsManagedAdmission` are gone); the Entrance tabs are offered by their Query's capability. The door API keeps its bearer-token middleware (`EnsureEntranceDevice`) and dispatches as `admission:entrance-device`, which the audit entries of the door devices name as their actor (the device id stays in the event context). Services that are no operation moved out of `Actions/`: `Tokens\IssueAdmissionToken`, `Tokens\VerifyAdmissionToken`, `Tokens\ClaimLinkUrl` (the claim link's URL and lifetime), `Support\EvaluateAdmissionValidity`, `Projections\ProjectEntranceEventProfile`, `Projections\ProjectEventPresence`, `Doors\ResolveScannedAdmission`, `Doors\EntranceSearchResults` and `Lookups\AttendeeFilterOptions`. The issuing, revoking, signing-key and door Actions are inner Actions only the system may dispatch, as `admission:issue-for-registration`, `admission:revoke-for-registration`, `admission:revoke-units`, `admission:crew-issue`, `admission:crew-revoke` and `admission:signing-key`. The attendee export records its audit row in `ExportAttendees`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
+## Console dashboard
+
+Two cards on the console start page (step-2 addendum §4), each behind a Query with `admission.view-admissions` — the Entrance Desk role does not hold it and sees neither. **Checked in today** (live, next-event zone, `EventAdmissionStatsQuery`): for each brand whose next event is running (Event answers through Platform's `Dashboard\EventTimeline`), guests with a standing `in` scan on the current event day against guest tickets — exactly the event desk's figures from `Stats\EventAdmissionStats`, so a guest who stepped out still counts; crew and revoked tickets are neither. **Turnout per event** (trends, cached five minutes, `TurnoutQuery`): every event that ended in the period, guests with any standing `in` scan against guest tickets, one pair of bars per event; an event without guest tickets is left out.
 
 ## Activation
 
