@@ -10,7 +10,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The console roster board of one event (design §4.1), built by
- * `Queries\RosterQuery`. `teams` and `summary` ignore the filters; `shifts`
+ * `Roster\RosterAssembler`. `teams` and `summary` ignore the filters; `shifts`
  * is filtered and sorted by (programme day, start).
  */
 #[TypeScript]

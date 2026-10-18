@@ -43,7 +43,7 @@
 - [x] `AssignmentAccepted` → crew Admission, `AssignmentReleased` → badge
       revoked (Admission's listeners; slice 9 and #130).
 - [x] Per-team approval opt-in (D-STF-01).
-- [x] Shift coverage in one roster query (`RosterQuery`, #130).
+- [x] Shift coverage in one roster query (`RosterQuery` + `Roster\RosterAssembler`, #130; ADR-0015 #427).
 - [x] Console roster: list and timeline views, teams page, shift editor,
       assign and confirm dialogs, nav entry, event-dashboard button (#130).
 - [x] Public crew section on the event landing page, cached per event and

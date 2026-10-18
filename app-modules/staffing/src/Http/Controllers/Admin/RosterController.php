@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Http\Controllers\Admin;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
-use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Queries\RosterQuery;
+use Konventix\Staffing\Roster\RosterAssembler;
 
 /**
  * Operator console: the roster board of one event (design §4.1, #130). The
- * capability first (403), then the operator scope and module gate (404).
+ * `view-roster` check of the finder Query first (403), then the operator scope and module gate (404).
  *
  * Filters come from the query string: `team` and `day` are ids (one the
  * event does not have is ignored by the query and not echoed back), `gaps` and `mine` are
@@ -27,11 +28,9 @@ final class RosterController
 {
     use ScopesToOperator;
 
-    public function index(Request $request, string $event, RosterQuery $query): Response
+    public function index(Request $request, string $event, ActionDispatcher $dispatcher, RosterAssembler $assembler): Response
     {
-        Gate::authorize(Permission::ViewRoster->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEventSummary($dispatcher, $event);
 
         $filters = [
             'team' => $this->idParam($request, 'team'),
@@ -40,11 +39,12 @@ final class RosterController
             'mine' => $this->switchParam($request, 'mine'),
         ];
 
-        // Route middleware already required a signed-in user.
-        $viewer = $request->user()?->getAuthIdentifier();
-        abort_unless(is_string($viewer), 403);
+        $teams = $dispatcher->query(RosterQuery::class, $summary)->get();
 
-        $roster = $query->handle($summary, $viewer, $filters);
+        // Route middleware already required a signed-in user.
+        $viewer = Actor::fromPrincipal($request->user() ?? abort(401));
+
+        $roster = $assembler->assemble($viewer, $summary, $teams, $filters);
 
         // Echo only what narrowed the board: an id the event does not have
         // is not an active filter.

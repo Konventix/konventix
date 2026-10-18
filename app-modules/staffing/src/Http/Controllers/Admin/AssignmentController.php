@@ -7,7 +7,6 @@ namespace Konventix\Staffing\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -20,15 +19,13 @@ use Konventix\Staffing\Actions\DeclineAssignment;
 use Konventix\Staffing\Actions\GiveBackShift;
 use Konventix\Staffing\Actions\ReleaseAssignment;
 use Konventix\Staffing\Enums\AssignmentState;
-use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\NotABrandMember;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Assignment;
-use Konventix\Staffing\Models\StafferMembership;
-use Konventix\Staffing\Models\StafferProfile;
+use Konventix\Staffing\Queries\AssignableMembersQuery;
 
 /**
  * Operator console: who is on which shift (design §4.4–4.5, #130).
@@ -152,27 +149,19 @@ final class AssignmentController
 
     /**
      * The assign picker's search: up to 20 of the event brand's members whose
-     * name, handle or email matches. Email is searched, never returned.
+     * name, handle or email matches (`AssignableMembersQuery`). Email is
+     * searched, never returned.
      */
-    public function members(Request $request, string $event): JsonResponse
+    public function members(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ManageAssignments->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEventSummary($dispatcher, $event);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:80']]);
         $term = trim((string) ($validated['search'] ?? ''));
 
-        if ($term === '') {
-            return response()->json([]);
-        }
+        $rows = $dispatcher->query(AssignableMembersQuery::class, $summary->brand_id, $term)
+            ->get(['id', 'display_name', 'username']);
 
-        $pattern = '%'.addcslashes($term, '\\%_').'%';
-        $ids = StafferMembership::withoutBrandScope()->where('brand_id', $summary->brand_id)->select('user_id');
-        $rows = StafferProfile::query()->whereIn('id', $ids)
-            ->where(fn ($q) => $q->where('display_name', 'ilike', $pattern)->orWhere('username', 'ilike', $pattern)->orWhere('email', 'ilike', $pattern))
-            ->orderBy('display_name')->limit(20)->get(['id', 'display_name', 'username']);
-
-        return response()->json($rows->map(static fn (StafferProfile $profile): array => [
+        return response()->json($rows->map(static fn ($profile): array => [
             'userId' => $profile->id,
             'displayName' => $profile->display_name,
             'username' => $profile->username,

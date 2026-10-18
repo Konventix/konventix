@@ -15,6 +15,7 @@ use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\PublishShift;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\Team;
+use Konventix\Staffing\Queries\StaffingEventsQuery;
 
 /**
  * The console's front door for Staffing (design §4, ADR-0029): the two
@@ -114,12 +115,13 @@ it('lists no event of another brand\'s operator on the chooser', function (): vo
         ->assertInertia(fn ($page) => $page->where('events', fn ($events): bool => collect($events)->pluck('name')->all() === ['Mine']));
 });
 
-it('puts Staffing in the admin navigation behind the roster capability', function (): void {
+it('puts Staffing in the admin navigation behind the chooser Query', function (): void {
     $items = app(NavigationRegistry::class)->all()->filter(fn ($item): bool => $item->module === 'staffing');
 
     expect($items)->toHaveCount(1)
         ->and($items->first()->url)->toBe('/admin/staffing')
-        ->and($items->first()->permission)->toBe(Permission::ViewRoster->value)
+        ->and($items->first()->query)->toBe(StaffingEventsQuery::class)
+        ->and($items->first()->permission)->toBeNull()
         ->and($items->first()->area)->toBe(NavigationItem::AREA_ADMIN);
 });
 

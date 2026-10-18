@@ -477,7 +477,7 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
 function authorizationConvertedModules(): array
 {
     return [
-        'agenda', 'commerce', 'community', 'content', 'gallery', 'game-ops', 'sponsoring', 'messaging', 'support',
+        'agenda', 'commerce', 'community', 'content', 'gallery', 'game-ops', 'sponsoring', 'messaging', 'support', 'staffing',
     ];
 }
 

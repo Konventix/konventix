@@ -23,19 +23,23 @@ use Konventix\Staffing\Queries\TeamsQuery;
 
 /**
  * Keeps Staffing's console to the admin host's own brands (ADR-0029, design
- * §5). A copy of Competition's concern plus Admission's `findEventSummary()`,
- * not an import: a module never uses another module's non-event class
- * (ADR-0004).
+ * §5). A copy of Competition's concern plus Admission's event lookup, not an
+ * import: a module never uses another module's non-event class (ADR-0004).
  *
- * Every console query here escapes `BrandScope`, because the scope hardens to
- * zero rows on the admin host — which also means nothing *else* stops a
- * console account of operator Y that knows an event ULID of operator X from
- * reading X's roster. The capability was checked against Y's team; this is
- * the check that the row is Y's at all.
+ * Every row here is read through a finder Query (`view-roster`, ADR-0015
+ * "Reads"; the controllers name no model), and every Query escapes
+ * `BrandScope`, because the scope hardens to zero rows on the admin host —
+ * which also means nothing *else* stops a console account that knows an event
+ * ULID of a brand outside its reach from reading that roster. The Query is
+ * handed the brands of the console scope (the event) or the one brand of the
+ * already resolved event (every row below it), and the loaders pin the
+ * event on top.
  *
- * A row of another operator answers **404, never 403**: the console does not
- * confirm that somebody else's event exists. The capability check stays first
- * in every method, so an account without it reads 403 whatever it asks for.
+ * A row outside the console scope answers **404, never 403**: the console
+ * does not confirm that somebody else's event exists. The Query's capability
+ * check stays first in every method, so an account without `view-roster`
+ * reads 403 whatever it asks for; the write capability itself is the
+ * Action's.
  *
  * **It is also the console's module gate** (ADR-0003). The admin host
  * resolves no brand, so `ensure-module:staffing` cannot be route middleware
@@ -45,10 +49,9 @@ trait ScopesToOperator
 {
     /**
      * The event of the route as Staffing knows it, read through
-     * `EventSummaryQuery` (so the capability check, 403, comes first): 404
-     * when the event is outside the console scope or this module has no
-     * summary of it, the console's "module not enabled" page when its brand
-     * has Staffing off (`ensureOperatorOwns()`).
+     * `EventSummaryQuery`: 404 when the event is outside the console scope or
+     * this module has no summary of it, the console's "module not enabled"
+     * page when its brand has Staffing off (`ensureOperatorOwns()`).
      */
     private function resolveEventSummary(ActionDispatcher $dispatcher, string $event): EventSummary
     {
@@ -83,7 +86,7 @@ trait ScopesToOperator
 
     /**
      * Roles and assignments carry no `event_id`; the event is pinned through
-     * its shifts, like the old `findShiftRole()`.
+     * its shifts.
      */
     private function resolveShiftRole(ActionDispatcher $dispatcher, EventSummary $summary, string $role): ShiftRole
     {
@@ -105,74 +108,6 @@ trait ScopesToOperator
     private function eventShiftIdsFor(ActionDispatcher $dispatcher, EventSummary $summary): Builder
     {
         return $dispatcher->query(ShiftsQuery::class, [$summary->brand_id])
-            ->where('event_id', $summary->event_id)
-            ->select('id');
-    }
-
-    /**
-     * The event as Staffing knows it, if its brand is in the console scope and
-     * runs Staffing; 404 otherwise, and 404 for an event this module has no
-     * summary of.
-     */
-    private function findEventSummary(string $event): EventSummary
-    {
-        $summary = EventSummary::withoutBrandScope()->where('event_id', $event)->first();
-
-        abort_if($summary === null, 404);
-
-        $this->ensureOperatorOwns($summary->brand_id);
-
-        return $summary;
-    }
-
-    /**
-     * A team of this event, or 404. Like every row loader below it runs after
-     * `findEventSummary()` and pins both the brand and the event, so a ULID
-     * of another event — the same brand's included — never resolves.
-     */
-    private function findTeam(EventSummary $summary, string $team): Team
-    {
-        return Team::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
-            ->findOrFail($team);
-    }
-
-    private function findShift(EventSummary $summary, string $shift): Shift
-    {
-        return Shift::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->where('event_id', $summary->event_id)
-            ->findOrFail($shift);
-    }
-
-    /**
-     * Roles and assignments carry no `event_id`; the event is pinned through
-     * their shift.
-     */
-    private function findShiftRole(EventSummary $summary, string $role): ShiftRole
-    {
-        return ShiftRole::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->whereIn('shift_id', $this->eventShiftIds($summary))
-            ->findOrFail($role);
-    }
-
-    private function findAssignment(EventSummary $summary, string $assignment): Assignment
-    {
-        return Assignment::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
-            ->whereIn('shift_id', $this->eventShiftIds($summary))
-            ->findOrFail($assignment);
-    }
-
-    /**
-     * @return Builder<Shift>
-     */
-    private function eventShiftIds(EventSummary $summary): Builder
-    {
-        return Shift::withoutBrandScope()
-            ->where('brand_id', $summary->brand_id)
             ->where('event_id', $summary->event_id)
             ->select('id');
     }

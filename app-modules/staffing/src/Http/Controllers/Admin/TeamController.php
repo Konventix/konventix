@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,11 +19,11 @@ use Konventix\Staffing\Actions\DeleteTeam;
 use Konventix\Staffing\Actions\UpdateTeam;
 use Konventix\Staffing\Data\RosterEventData;
 use Konventix\Staffing\Data\TeamInput;
-use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\TeamHasShifts;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Staffing\Models\Team;
 use Konventix\Staffing\Queries\RosterQuery;
+use Konventix\Staffing\Roster\RosterAssembler;
 
 /**
  * Operator console: the teams of one event (design §4.2, #130). Reading it
@@ -39,16 +38,15 @@ final class TeamController
 {
     use ScopesToOperator;
 
-    public function index(string $event, RosterQuery $query): Response
+    public function index(string $event, ActionDispatcher $dispatcher, RosterAssembler $assembler): Response
     {
-        Gate::authorize(Permission::ViewRoster->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEventSummary($dispatcher, $event);
+        $teams = $dispatcher->query(RosterQuery::class, $summary)->get();
 
         return Inertia::render('admin/staffing/Teams', [
             'event' => RosterEventData::fromSummary($summary)->toArray(),
-            'teams' => array_map(static fn ($team): array => $team->toArray(), $query->teams($summary)),
-            'canManageTeams' => Gate::allows(Permission::ManageTeams->value),
+            'teams' => array_map(static fn ($team): array => $team->toArray(), $assembler->teamRows($teams)),
+            'canManageTeams' => $dispatcher->can(CreateTeam::class, $summary),
         ]);
     }
 
