@@ -1,10 +1,10 @@
 # Console dashboards (operator and brand) — design
 
-Date: 2026-10-17. Target: built up across 0.27.0 – 1.0.0, each module's cards in the step that converts the module to ADR-0015 (`2026-10-18-adr-0015-completion-design.md` §3); all on prod before SX31.
+Date: 2026-10-17. Target: built up across 0.27.0 – 0.31.0, each module's cards in the step that converts the module to ADR-0015 (`2026-10-18-adr-0015-completion-design.md` §3); all on prod before SX31.
 
 ## Intent
 
-The console start page (`admin.dashboard`) is nearly empty today: two count tiles for operator users and a diagnostics card. The event dashboard (#92) is the only place with real figures. 1.0.0 turns the start page into a dashboard for the orga:
+The console start page (`admin.dashboard`) is nearly empty today: two count tiles for operator users and a diagnostics card. The event dashboard (#92) is the only place with real figures. These releases turn the start page into a dashboard for the orga:
 
 - **on top, what needs attention now** (to act on), and
 - **below, trends over a chosen period** (to understand), with charts.

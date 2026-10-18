@@ -1,17 +1,17 @@
-# ADR-0015 everywhere, and 1.0.0 before SX31 — design
+# ADR-0015 everywhere, then 1.0.0, before SX31 — design
 
-Date: 2026-10-18. Target: 0.27.0 → 1.0.0, every step on prod before the SX31 freeze (soft freeze 2026-11-18 00:00 – 2026-11-22 24:00 Europe/Berlin). Standard: Part D of `2026-10-05-release-0-21-0-design.md` (D1, D2, D4), unchanged. Issue: #427 (order of modules), #385 (rest after the token API). Builds with: `2026-10-17-console-dashboards-design.md`.
+Date: 2026-10-18. Target: minor releases 0.27.0 → 0.31.0, then 1.0.0 as a tag bump; every step on prod before the SX31 freeze (soft freeze 2026-11-18 00:00 – 2026-11-22 24:00 Europe/Berlin). Standard: Part D of `2026-10-05-release-0-21-0-design.md` (D1, D2, D4), unchanged. Issue: #427 (order of modules), #385 (rest after the token API). Builds with: `2026-10-17-console-dashboards-design.md`.
 
 ## 1. Intent
 
-Seven modules already authorize on Actions and Queries (Commerce, Community, Agenda, Sponsoring, Content, Gallery, GameOps), as the token API does. The rest of the app still decides in controllers. After this work every write in every module is an authorizing Action, every read a controller makes is a Query, what the UI offers comes from the same objects that enforce, and one architecture test keeps it that way. 1.0.0 is the release in which that guard covers the whole app; the console dashboards are built along the way, in the same steps.
+Seven modules already authorize on Actions and Queries (Commerce, Community, Agenda, Sponsoring, Content, Gallery, GameOps), as the token API does. The rest of the app still decides in controllers. After this work every write in every module is an authorizing Action, every read a controller makes is a Query, what the UI offers comes from the same objects that enforce, and one architecture test keeps it that way. The console dashboards are built along the way, in the same steps. All refactoring ships in minor releases; 1.0.0 changes no code — it is the tag bump that marks the app as fully converted.
 
 Agreed with the operator on 2026-10-18:
 
 | Question | Decision |
 | --- | --- |
 | Scope | Every remaining module plus the code outside controllers (UI flags, channels, rooms, nav, hub) |
-| Delivery | Module by module in steps 0.27.0 – 0.30.0, then 1.0.0; **all before SX31**, 1.0.x is what runs at SX31 |
+| Delivery | Module by module in minor releases 0.27.0 – 0.31.0; **all before SX31**. 1.0.0 is only a tag bump after every module is converted; 1.0.x is what runs at SX31 |
 | Order | Event-critical modules early (more time on prod before SX31); platform and the app-wide guard last |
 | Dashboards | Each step builds the dashboard cards of the modules it converts; the dashboard spec stays as written |
 | Behaviour | Same by default; deliberate changes (permission clean-ups, tightened checks) allowed, listed per step in its addendum |
@@ -47,10 +47,21 @@ Besides: 65 job/listener/command files call Actions with `->handle()`; about 38 
 | 2 | 0.28.0 | admission, registration | registration (tickets vs. capacity, confirmed per bucket, sales curve vs. previous event), admission (turnout per event, checked in now) | 2026-10-27 |
 | 3 | 0.29.0 | resources (incl. #385 `ExportPlan`, `SavePlan`), event | resources (places booked/held/free/unplaced, claims without a place), event (next event) | 2026-10-31 |
 | 4 | 0.30.0 | competition | competition (open disputes, unconfirmed scores) | 2026-11-05 |
-| 5 | **1.0.0** | identity, compliance remainder (incl. #385 `UpdatePolicyVersion`), platform; the guard covers all modules (§5) | operator zone (mail quota per brand, data-subject requests, system links), identity (new members), the already converted modules' cards: commerce (revenue/refunds, Vorkasse past due, payments pending), community, gallery | 2026-11-09 |
-| — | 1.0.x | SX31 run-through and fixes (§6.3) | — | 2026-11-10 – 11-17 |
+| 5 | 0.31.0 | identity, compliance remainder (incl. #385 `UpdatePolicyVersion`), platform; the guard covers all modules (§5) | operator zone (mail quota per brand, data-subject requests, system links), identity (new members), the already converted modules' cards: commerce (revenue/refunds, Vorkasse past due, payments pending), community, gallery | 2026-11-09 |
+| — | 0.31.x | SX31 run-through and fixes (§6.3) | — | 2026-11-10 – 11-15 |
+| — | **1.0.0** | tag bump only (§3.1) | — | 2026-11-17 |
 
-**Cut-off.** Anything not on prod by 2026-11-11 moves to after SX31 — except 1.0.0 itself. When a step runs late, its dashboard cards slip before its conversion does. 0.26.x hotfixes may interleave at any time.
+**Cut-off.** A step not on prod by 2026-11-11 moves to after SX31. When a step runs late, its dashboard cards slip before its conversion does. 0.26.x hotfixes may interleave at any time.
+
+### 3.1 1.0.0
+
+1.0.0 is a release of the last 0.31.x code with only the version and the changelog changed — no feature, fix or migration of its own. It is cut when:
+
+- every step (0.27.0 – 0.31.0) is on prod;
+- the guard (§5) covers every module with no list;
+- the run-through (§6.3) has no open blocker.
+
+It rolls out like any release (dev and staging automatically, prod after the operator's go) and must be on prod before the freeze. If a step misses the cut-off, SX31 runs on the latest 0.x and 1.0.0 follows after SX31, once the last step has shipped. Fixes after 1.0.0 are 1.0.x.
 
 ## 4. The pattern applied
 
@@ -79,7 +90,7 @@ True when the resolved actor holds `$query::capability()`; false without an acto
 | --- | --- | --- |
 | UI flags via `Gate::allows` in Data, Queries, desk classes | `BoardPowersData`, `TournamentDesk`, `DeskInbox` (competition); `RosterQuery` (staffing); `RegistrationSeatCardQuery` (resources); `EntranceTabs` (admission); the sponsor link in `SponsoringServiceProvider` | Buttons: `$dispatcher->can(<Action>::class, …)`; links and tabs: `$dispatcher->canQuery(<Query>::class)` |
 | Channel and room access via `Gate::forUser` | `BoardChannel`, `DeskChannel`, `AnswersForCompetitionRooms` (competition); `RoomAccess` (community) | `$dispatcher->as(Actor::fromPrincipal($user))->canQuery(…)` for reads, `->can(…)` for writes |
-| Nav and hub entries with a `permission:` string, checked via `->can()` / `Gate::forUser` | `NavigationRegistry`, `HubRegistry`, the module providers that register entries | An entry names the Query of its target page (`query: OrdersQuery::class`); visible when `canQuery()` holds. Both fields are accepted until 1.0.0; 1.0.0 removes `permission` |
+| Nav and hub entries with a `permission:` string, checked via `->can()` / `Gate::forUser` | `NavigationRegistry`, `HubRegistry`, the module providers that register entries | An entry names the Query of its target page (`query: OrdersQuery::class`); visible when `canQuery()` holds. Both fields are accepted until 0.31.0; 0.31.0 removes `permission` |
 | Module-activation notice | `ModuleInactiveInConsole` (platform) | `canQuery`/`can` of the module-activation operation |
 | Diagnostics links | `PlatformServiceProvider::diagnosticsLinks()` | `Actor::fromPrincipal($user)->can(Permission::ViewDiagnostics / ViewRequestLog)` — external tools, no Query |
 | Pulse, Horizon, Telescope gates | `ObservabilityServiceProvider` (`Gate::define`, `Gate::check`) | Stays: the packages require a Laravel gate. The rule body becomes `Actor::fromPrincipal($user)->can(…)`. The only allowed `Gate::` outside Platform's authorization code |
@@ -89,13 +100,13 @@ True when the resolved actor holds `$query::capability()`; false without an acto
 
 ## 5. The app-wide guard
 
-`tests/Unit/ArchitectureTest.php` gets an authorization section, built in step 1 over a list of converted modules; each step adds its modules. In 1.0.0 the list becomes every module and the per-module `AuthorizationArchitectureTest.php` copies (agenda, commerce, community, content, gallery, game-ops, sponsoring) are folded into it. It pins `app/` and `app-modules/*/src`, not tests:
+`tests/Unit/ArchitectureTest.php` gets an authorization section, built in step 1 over a list of converted modules; each step adds its modules. In 0.31.0 the list becomes every module and the per-module `AuthorizationArchitectureTest.php` copies (agenda, commerce, community, content, gallery, game-ops, sponsoring) are folded into it. It pins `app/` and `app-modules/*/src`, not tests:
 
 1. every file in `src/Actions` (except `Concerns/`) implements `AuthorizingAction`; every file in `src/Queries` implements `Query`;
 2. no file in `src/Http/Controllers` (webhooks included) contains `Gate::`, `->authorize(`, `->handle(`, or names a class from any module's `src/Models`;
 3. no file in `src/Jobs`, `src/Listeners` or `src/Console` calls an Action with `->handle(` (they dispatch);
 4. no file imports `Illuminate\Support\Facades\Gate` or `Illuminate\Contracts\Auth\Access\Gate`, calls `Gate::policy`, or calls `->can(` / `->cannot(` / `->hasPermissionTo(` on a user — except `platform/src/Authorization/Actor.php` and `app/Providers/ObservabilityServiceProvider.php`, each listed with its reason;
-5. `NavigationItem`, `HubCard` and `HubLink` carry no `permission` (1.0.0).
+5. `NavigationItem`, `HubCard` and `HubLink` carry no `permission` (0.31.0).
 
 Rule 3 covers Actions only; projection and merge listeners write their own tables and are not affected.
 
@@ -116,11 +127,11 @@ A 30-minute watch in VictoriaLogs: 403 and 404 counts from `http.request`, `auth
 
 ### 6.3 SX31 run-through (2026-11-10 – 11-17, staging)
 
-A checklist of the event-day flows: door app check-in and re-entry, ticket purchase with Vorkasse/Abendkasse, seat pick and move, tournament desk with results and disputes, match chat and shoutbox, support requests, shift claims, the dashboard during a running event (60 s refresh). The agent runs what can be checked over HTTP; the operator walks the rest in the browser. Findings are fixed in 1.0.x.
+A checklist of the event-day flows: door app check-in and re-entry, ticket purchase with Vorkasse/Abendkasse, seat pick and move, tournament desk with results and disputes, match chat and shoutbox, support requests, shift claims, the dashboard during a running event (60 s refresh). The agent runs what can be checked over HTTP; the operator walks the rest in the browser. Findings are fixed in 0.31.x before the 1.0.0 tag.
 
 ### 6.4 GitLab
 
-Milestones 0.27.0, 0.28.0, 0.29.0, 0.30.0, 1.0.0, each with German issues: one per module conversion, one per dashboard part. #427 is ticked off per step and closed with 1.0.0; #385's three points close in steps 3 and 5.
+Milestones 0.27.0, 0.28.0, 0.29.0, 0.30.0, 0.31.0, each with German issues: one per module conversion, one per dashboard part; milestone 1.0.0 holds one release issue (the tag bump and its criteria, §3.1). #427 is ticked off per step and closed with 0.31.0; #385's three points close in steps 3 and 5.
 
 ## 7. Testing
 
