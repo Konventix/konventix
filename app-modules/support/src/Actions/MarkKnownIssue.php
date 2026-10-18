@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Support\Actions\Concerns\ChecksSupportScope;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestKnownIssueMarked;
 use Konventix\Support\Lookups\KnownIssues;
 use Konventix\Support\Models\SupportRequest;
@@ -29,8 +35,20 @@ use Konventix\Support\Models\SupportRequest;
  * acceptable delay for a wrong one coming down, and the two are the same
  * key.
  */
-final class MarkKnownIssue
+final class MarkKnownIssue implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksSupportScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::TriageRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(
         SupportRequest $request,
         bool $isKnownIssue,

@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Support\Actions\Concerns\ChecksSupportScope;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Exceptions\InvalidSupportTransition;
@@ -33,8 +39,20 @@ use Konventix\Support\Models\SupportRequest;
  * error: the console's first-open-sets-seen path runs on every page load,
  * and the second one must not throw or emit a second event.
  */
-final class TransitionSupportRequest
+final class TransitionSupportRequest implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksSupportScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::TriageRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(
         SupportRequest $request,
         SupportRequestState $to,

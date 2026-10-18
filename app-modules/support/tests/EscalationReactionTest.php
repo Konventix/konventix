@@ -7,6 +7,7 @@ use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\PostSupportMessage;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Enums\MessageVisibility;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
 
@@ -24,9 +25,11 @@ it('clears the clock when the request leaves received', function (): void {
 });
 
 it('clears the clock when the request is assigned', function (): void {
-    $request = supportEscalationPending();
+    $brand = $this->withBrand();
+    $holder = supportHolder($brand->id, [Permission::TriageRequests->value], 'Desk');
+    $request = supportEscalationPending(['filed_on_brand_id' => $brand->id]);
 
-    app(AssignSupportRequest::class)->handle($request, (string) Str::ulid());
+    app(AssignSupportRequest::class)->handle($request, $holder->id);
 
     expect($request->refresh()->next_escalation_at)->toBeNull();
 });
@@ -72,12 +75,14 @@ it('clears the clock even through a stale model that still shows it as cleared',
 
     expect($request->refresh()->next_escalation_at)->toBeNull();
 
-    $other = supportEscalationPending();
+    $brand = $this->withBrand();
+    $holder = supportHolder($brand->id, [Permission::TriageRequests->value], 'Desk');
+    $other = supportEscalationPending(['filed_on_brand_id' => $brand->id]);
     $staleOther = SupportRequest::query()->findOrFail($other->getKey());
     $staleOther->next_escalation_at = null;
     $staleOther->syncOriginalAttribute('next_escalation_at');
 
-    app(AssignSupportRequest::class)->handle($staleOther, (string) Str::ulid());
+    app(AssignSupportRequest::class)->handle($staleOther, $holder->id);
 
     expect($other->refresh()->next_escalation_at)->toBeNull();
 });

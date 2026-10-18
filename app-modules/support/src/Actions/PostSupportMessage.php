@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Support\Actions\Concerns\ChecksSupportScope;
 use Konventix\Support\Enums\MessageVisibility;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestMessagePosted;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
@@ -33,8 +39,20 @@ use Konventix\Support\Models\SupportRequestMessage;
  * does it: a listener that mails the reporter must not be able to run for a
  * message that then rolled back.
  */
-final class PostSupportMessage
+final class PostSupportMessage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksSupportScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::TriageRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(
         SupportRequest $request,
         MessageVisibility $visibility,

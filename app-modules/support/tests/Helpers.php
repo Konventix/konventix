@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Support\Data\SupportContextData;
 use Konventix\Support\Models\SupportEscalationGroup;
 use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestEscalation;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Helpers more than one file of this module's suite calls. Pest loads every
@@ -320,4 +325,59 @@ function supportEscalationTimezone(string $brandId, string $timezone): void
         'from_address' => $settings->from_address ?? 'support@example.test',
         'timezone' => $timezone,
     ])->save();
+}
+
+/**
+ * ADR-0015 denial for a Support Action: a signed-in person who holds nothing
+ * is refused by the dispatcher, the refusal is audited as
+ * `authorization.denied` carrying the Action's class and capability, and a
+ * WARNING `authorization.denied` log record is written (step 1 of 0.27.0).
+ * The caller asserts "nothing was written" itself.
+ *
+ * For an Action that declares `Capability::Authenticated` the refusal comes
+ * from its row rule instead, so the caller passes arguments the fresh person
+ * does not own.
+ */
+function supportAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * What the console middleware does for a request, for a test that dispatches
+ * without making one: the permission team (the operator for an operator user,
+ * the brand for a brand user), the person signed in, the console scope
+ * resolved and — for a brand user — narrowed to the brand they work in.
+ */
+function supportSignIn(Operator $operator, User $user, ?string $activeBrandId = null): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($activeBrandId ?? (string) $operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    $scope = app(ConsoleScope::class);
+    $scope->resolve($operator, $user);
+
+    if ($activeBrandId !== null) {
+        $scope->activate($activeBrandId);
+    }
 }
