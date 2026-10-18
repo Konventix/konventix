@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
-use Konventix\Admission\Actions\Concerns\GuardsHolderActor;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
+use Konventix\Platform\Permissions\PermissionHolders;
 
 /**
  * Names the holder of a holder-less admission without a claim link (#292
@@ -30,14 +37,50 @@ use Konventix\Admission\Models\AdmissionClaimLink;
  * what the invite exists for. The Action itself does not enforce that —
  * an operator legitimately names other people — so the restriction lives
  * where the manager's request is translated, not here.
+ *
+ * ADR-0015 step 2 (R8): two kinds of authority, one Action. The capability
+ * is `Capability::Authenticated`; `authorize()` holds the rule
+ * `Concerns\GuardsHolderActor` carried — the buyer by ownership, or a
+ * person holding `admission.assign-holder` for the admission's brand — and
+ * demands that `$actorUserId` is the actor's own id. `handle()` keeps
+ * checking the same rule, so a direct call refuses as it always did.
  */
-final class AssignHolder
+final class AssignHolder implements AuthorizesRows, AuthorizingAction
 {
-    use GuardsHolderActor;
+    public const string ACTOR_MANAGER = 'manager';
+
+    public const string ACTOR_OPERATOR = 'operator';
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $admission = $arguments[0] ?? $arguments['admission'] ?? null;
+        $actorType = $arguments[2] ?? $arguments['actorType'] ?? null;
+        $actorUserId = $arguments[3] ?? $arguments['actorUserId'] ?? null;
+
+        return $actor->type === ActorType::User
+            && is_string($actorUserId)
+            && $actorUserId === $actor->id
+            && $admission instanceof Admission
+            && is_string($actorType)
+            && $this->refusal($admission, $actorType, $actorUserId) === null;
+    }
 
     public function handle(Admission $admission, string $holderUserId, string $actorType, ?string $actorUserId): Admission
     {
-        $this->guardActor($admission, $actorType, $actorUserId, Permission::AssignHolder);
+        $refusal = $this->refusal($admission, $actorType, $actorUserId);
+
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
+        }
 
         return DB::transaction(function () use ($admission, $holderUserId): Admission {
             /** @var Admission $locked */
@@ -78,5 +121,33 @@ final class AssignHolder
 
             return $locked->refresh();
         });
+    }
+
+    /**
+     * Who may name a holder (#292 §3, #16 point 3): the **manager** — the
+     * registrant who bought it, `admissions.buyer_user_id` — by ownership,
+     * or an **operator** by capability, checked through Platform's
+     * `PermissionHolders` so this module imports no User model (ADR-0004).
+     * Null when allowed, else why not.
+     */
+    private function refusal(Admission $admission, string $actorType, ?string $actorUserId): ?string
+    {
+        if ($actorType === self::ACTOR_MANAGER) {
+            return $actorUserId !== null && $admission->buyer_user_id === $actorUserId
+                ? null
+                : 'This ticket belongs to another registration.';
+        }
+
+        if ($actorType === self::ACTOR_OPERATOR) {
+            $holders = $actorUserId === null
+                ? []
+                : app(PermissionHolders::class)->userIdsWithPermission($admission->brand_id, Permission::AssignHolder->value);
+
+            return $actorUserId !== null && in_array($actorUserId, $holders, true)
+                ? null
+                : sprintf('Changing a holder at the desk needs %s.', Permission::AssignHolder->value);
+        }
+
+        return "Unknown actor type [{$actorType}].";
     }
 }

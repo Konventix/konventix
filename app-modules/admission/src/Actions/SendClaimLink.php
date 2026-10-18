@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
 use Konventix\Admission\Data\ClaimLinkMailData;
 use Konventix\Admission\Events\ClaimLinkSent;
@@ -15,6 +16,11 @@ use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
@@ -32,8 +38,12 @@ use RuntimeException;
  * The event name, the manager's handle and the banner all come from this
  * module's own read models (`admission_event_summaries`,
  * `admission_people`), never from Event or Identity (ADR-0004).
+ *
+ * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`; the link
+ * must belong to the admission, the admission's buyer must be the actor,
+ * and the inviter named in the mail is the actor themselves.
  */
-final class SendClaimLink
+final class SendClaimLink implements AuthorizesRows, AuthorizingAction
 {
     public const string TEMPLATE_KEY = 'admission.claim-link';
 
@@ -44,6 +54,29 @@ final class SendClaimLink
         private readonly ResolveBrandTimezone $brandTimezone,
         private readonly MediaLibrary $media,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $link = $arguments[0] ?? $arguments['link'] ?? null;
+        $admission = $arguments[1] ?? $arguments['admission'] ?? null;
+        $inviterUserId = $arguments[2] ?? $arguments['inviterUserId'] ?? null;
+
+        return $actor->type === ActorType::User
+            && $link instanceof AdmissionClaimLink
+            && $admission instanceof Admission
+            && $link->admission_id === $admission->id
+            && $admission->buyer_user_id === $actor->id
+            && $inviterUserId === $actor->id;
+    }
 
     public function handle(AdmissionClaimLink $link, Admission $admission, ?string $inviterUserId): bool
     {

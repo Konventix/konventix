@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Redeems a claim link: attaches the claiming account to the holder-less
@@ -27,9 +33,30 @@ use Konventix\Admission\Models\AdmissionClaimLink;
  * Claiming sets a holder on an existing row; it never creates an admission.
  * The row, and therefore the admission's existence, predates the person who
  * ends up holding it (ADR-0032).
+ *
+ * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and a person
+ * claims only for themselves (`$claimantUserId` is the actor). The link's
+ * own rule — claimable, bound address, admission still unheld — stays
+ * below and keeps answering `ClaimLinkNotClaimableException` (410).
  */
-final class ClaimAdmission
+final class ClaimAdmission implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $claimantUserId = $arguments[1] ?? $arguments['claimantUserId'] ?? null;
+
+        return $actor->type === ActorType::User && $claimantUserId === $actor->id;
+    }
+
     public function handle(string $linkId, string $claimantUserId, ?string $claimantEmail = null): Admission
     {
         return DB::transaction(function () use ($linkId, $claimantUserId, $claimantEmail): Admission {

@@ -9,15 +9,11 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Actions\ClaimAdmission;
-use Konventix\Admission\Data\ClaimLandingData;
-use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
-use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\AdmissionClaimLink;
-use Konventix\Admission\Models\EventSummary;
-use Konventix\Admission\Models\Person;
-use Konventix\Messaging\Sending\ResolveBrandTimezone;
-use Konventix\Platform\Operators\OperatorDateTimeFormat;
+use Konventix\Admission\Queries\ClaimLinkQuery;
+use Konventix\Admission\Queries\HeldAdmissionsQuery;
+use Konventix\Admission\Support\BuildClaimLanding;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * Redeems a claim link (ADR-0032).
@@ -35,15 +31,12 @@ use Konventix\Platform\Operators\OperatorDateTimeFormat;
  *
  * Every failure surfaces as one 410. Distinguishing "already claimed" from
  * "not your address" would tell whoever holds a forwarded link something
- * about the other people on the booking.
+ * about the other people on the booking. That is also why the link is read
+ * through `ClaimLinkQuery`, which is not an own-row read (ADR-0015 step 2):
+ * the claimant holds nothing yet.
  */
 final class ClaimController
 {
-    public function __construct(
-        private readonly OperatorDateTimeFormat $dates,
-        private readonly ResolveBrandTimezone $brandTimezone,
-    ) {}
-
     /**
      * The landing page (#292 §4.5): what is on offer, before the button
      * that takes it. Same signed URL as `store()` — the GET and the POST
@@ -51,48 +44,33 @@ final class ClaimController
      * method — so the page posts to its own address. A dead link is the
      * same 410 the POST answers, for the same reason.
      */
-    public function show(Request $request, string $link): Response
+    public function show(Request $request, string $link, ActionDispatcher $dispatcher, BuildClaimLanding $landing): Response
     {
-        /** @var AdmissionClaimLink|null $row */
-        $row = AdmissionClaimLink::query()->whereKey($link)->first();
+        $row = $dispatcher->query(ClaimLinkQuery::class)->whereKey($link)->first();
 
         abort_if($row === null || ! $row->isClaimable(), 410, __('This claim link is no longer usable.'));
 
-        /** @var Admission $admission */
-        $admission = Admission::query()->findOrFail($row->admission_id);
+        $admission = $row->admission()->firstOrFail();
 
         abort_if($admission->holder_user_id !== null, 410, __('This claim link is no longer usable.'));
 
-        $userId = (string) $request->user()->getAuthIdentifier();
-        $event = EventSummary::query()->where('event_id', $admission->event_id)->first();
+        $alreadyHolderOfAnother = $dispatcher->query(HeldAdmissionsQuery::class)
+            ->where('event_id', $admission->event_id)
+            ->exists();
 
-        return Inertia::render('admission/claim/Show', ClaimLandingData::from([
-            'linkId' => $row->id,
-            'eventName' => $event?->name,
-            'eventSlug' => $event?->slug,
-            'role' => $admission->role,
-            // The inviter as a handle (ADR-0065), on this page and in the
-            // mail that carried the link alike (D-IDP-15).
-            'managerUsername' => $admission->buyer_user_id === null
-                ? null
-                : Person::query()->find($admission->buyer_user_id)?->username,
-            'intendedEmail' => $row->intended_email,
-            'expiresAt' => $this->dates->dateTime($row->expires_at, $this->brandTimezone->handle($admission->brand_id)),
-            'alreadyHolderOfAnother' => Admission::query()
-                ->where('event_id', $admission->event_id)
-                ->where('holder_user_id', $userId)
-                ->where('state', '!=', AdmissionState::Revoked)
-                ->exists(),
-            'claimUrl' => $request->fullUrl(),
-        ])->toArray());
+        return Inertia::render(
+            'admission/claim/Show',
+            $landing->build($row, $admission, $alreadyHolderOfAnother, $request->fullUrl())->toArray(),
+        );
     }
 
-    public function store(Request $request, string $link, ClaimAdmission $claim): RedirectResponse
+    public function store(Request $request, string $link, ActionDispatcher $dispatcher): RedirectResponse
     {
         $user = $request->user();
 
         try {
-            $admission = $claim->handle(
+            $admission = $dispatcher->dispatch(
+                ClaimAdmission::class,
                 linkId: $link,
                 claimantUserId: (string) $user->getKey(),
                 claimantEmail: $user->email,

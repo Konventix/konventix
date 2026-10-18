@@ -60,6 +60,7 @@ use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Queries\HeldAdmissionsQuery;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
@@ -430,12 +431,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The participant's own, in the account menu (design §7). No
-     * `permission`, and none is missing: the menu renders only for a
-     * signed-in user and `MyTicketsController::index()` authorizes on
-     * ownership, which is not a capability anybody can be granted — the
-     * same reasoning Registration's own `My registrations` entry already
-     * documents.
+     * The participant's own, in the account menu (design §7). The entry
+     * names the Query of its page (ADR-0015 step 2, addendum §3.5):
+     * `HeldAdmissionsQuery` declares `Capability::Authenticated`, so every
+     * signed-in person sees it — the same visibility the entry had without
+     * a `permission` — and ownership is the Query's own filter.
      */
     protected function registerNavigation(): void
     {
@@ -446,6 +446,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 url: '/my/tickets',
                 icon: 'qr-code',
                 order: 11,
+                query: HeldAdmissionsQuery::class,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );

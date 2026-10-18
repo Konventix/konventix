@@ -15,7 +15,8 @@ use Konventix\Messaging\Jobs\SendQueuedMessage;
 /**
  * The ticket manager's routes (#292 §4.3): holder and invite, both keyed on
  * `admissions.buyer_user_id` and nothing else. A stranger — including the
- * *holder*, who did not buy it — gets the 403 the ticket download gives.
+ * *holder*, who did not buy it — gets the 404 the ticket download gives
+ * (ADR-0015 R4: an own-row Query finds nothing).
  */
 function holderRoutesPlaceholder(User $buyer, string $eventId): Admission
 {
@@ -66,14 +67,14 @@ it('turns a refused holder change into a form error rather than a crash', functi
         ->assertSessionHasErrors('holder');
 });
 
-it('403s the holder, a stranger, and sends a guest to login', function (): void {
+it('404s the holder, a stranger, and sends a guest to login', function (): void {
     $buyer = User::factory()->create();
     $holder = User::factory()->create();
     $admission = holderRoutesPlaceholder($buyer, (string) Str::ulid());
     $admission->forceFill(['holder_user_id' => $holder->id, 'state' => AdmissionState::Assigned])->save();
 
-    $this->actingAs($holder)->delete('/my/admissions/'.$admission->id.'/holder')->assertForbidden();
-    $this->actingAs(User::factory()->create())->post('/my/admissions/'.$admission->id.'/invite')->assertForbidden();
+    $this->actingAs($holder)->delete('/my/admissions/'.$admission->id.'/holder')->assertNotFound();
+    $this->actingAs(User::factory()->create())->post('/my/admissions/'.$admission->id.'/invite')->assertNotFound();
 
     // `actingAs()` stays signed in for the rest of the test; a guest has to
     // be made one (as `CheckoutPageTest` does).

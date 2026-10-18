@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Tokens\ClaimLinkUrl;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use RuntimeException;
 
 /**
@@ -25,9 +31,31 @@ use RuntimeException;
  * second call, and an organizer re-sending a lost link would be stuck. It
  * also means a forwarded old link stops working the moment a new one is sent,
  * which is the behaviour someone re-sending a link expects.
+ *
+ * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and only the
+ * admission's buyer may issue (a system actor too — the demo seeder).
  */
-final class IssueAdmissionClaimLink
+final class IssueAdmissionClaimLink implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $admission = $arguments[0] ?? $arguments['admission'] ?? null;
+
+        return $actor->type === ActorType::User
+            && $admission instanceof Admission
+            && $admission->buyer_user_id !== null
+            && $admission->buyer_user_id === $actor->id;
+    }
+
     public function handle(Admission $admission, ?string $intendedEmail = null): AdmissionClaimLink
     {
         return DB::transaction(function () use ($admission, $intendedEmail): AdmissionClaimLink {

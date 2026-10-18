@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Admission\Hub;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Queries\HeldAdmissionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Data\ActiveEventData;
 
 /**
@@ -21,9 +23,10 @@ use Konventix\Platform\Data\ActiveEventData;
  * The URL still has to be the viewer's *own* ticket, not merely the active
  * event's: `ActiveEventData::$admissionId` is a fact mirrored in from
  * another module's projection, and a stale or bad replay would otherwise
- * point this link at somebody else's admission. So the lookup asks Admission's
- * own table for a holder match, the same guard `MyTicketCard` used before
- * it — no holder match, no link, and `HubLink`'s own contract makes null the
+ * point this link at somebody else's admission. So the lookup reads through
+ * `HeldAdmissionsQuery` for the viewer (ADR-0015 step 2, addendum §3.5), the
+ * holder match `MyTicketCard` used before it — no live held admission, no
+ * link, and `HubLink`'s own contract makes null the
  * ordinary way for a link to withdraw itself (unlike `HubCard`'s payload
  * closure, which had to throw for `HubPage`'s guard to drop it).
  *
@@ -36,9 +39,10 @@ final class MyTicketLink
 {
     public function __invoke(ActiveEventData $event, Authenticatable $user): ?string
     {
-        $admission = Admission::query()
+        $admission = app(ActionDispatcher::class)
+            ->as(Actor::fromPrincipal($user))
+            ->query(HeldAdmissionsQuery::class)
             ->whereKey($event->admissionId)
-            ->where('holder_user_id', $user->getAuthIdentifier())
             ->first();
 
         if ($admission === null) {
