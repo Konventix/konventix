@@ -21,6 +21,7 @@ use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -32,6 +33,7 @@ use Konventix\Support\Captcha\CaptchaVerifier;
 use Konventix\Support\Captcha\NullCaptchaVerifier;
 use Konventix\Support\Console\EscalateSupportRequestsCommand;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
+use Konventix\Support\Dashboard\SupportAttention;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestMessagePosted;
@@ -223,6 +225,16 @@ class SupportServiceProvider extends ModuleServiceProvider
      * operator's own tools; the entry carries no feature, because Support
      * cannot be switched off (ADR-0063).
      */
+    /**
+     * Open and unseen requests in the console dashboard's "needs attention"
+     * list (#504). The registry offers them to whoever may run
+     * `SupportRequestsQuery` (`support.view-requests`).
+     */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new SupportAttention);
+    }
+
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(
