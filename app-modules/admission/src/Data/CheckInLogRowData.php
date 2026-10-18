@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\CheckpointKind;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Queries\CheckInLogQuery;
 use Konventix\Admission\Support\TicketReference;
 use Spatie\LaravelData\Data;
@@ -50,6 +51,29 @@ final class CheckInLogRowData extends Data
         public readonly ?string $cancelledByDeviceLabel,
         public readonly ?string $cancelledByNameTag,
     ) {}
+
+    /**
+     * From a `CheckIn` the log's Query returned: its raw attributes are the
+     * selected columns, uncast, exactly the `LogRow` the old query builder
+     * produced, so `ofRow()` maps them unchanged.
+     *
+     * @param  array<string, string>  $eventLabels  the event's current door checks, key => label
+     */
+    public static function ofCheckIn(CheckIn $row, array $eventLabels = []): self
+    {
+        /** @var LogRow $raw */
+        $raw = self::asObject($row->getAttributes());
+
+        return self::ofRow($raw, $eventLabels);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private static function asObject(array $attributes): object
+    {
+        return (object) $attributes;
+    }
 
     /**
      * From a row of `Queries\CheckInLogQuery`.
