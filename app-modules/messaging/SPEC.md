@@ -372,6 +372,8 @@ Proposed catalogue: `ViewMessageLog`, `ViewMessageContent`, `ResendMessage`,
 `ManageSuppressionList`. Seeing that a message was sent and reading its rendered
 body are separate capabilities, since the body usually contains personal data.
 
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The send API moved out of `Actions` into `Konventix\Messaging\Sending` in 0.27.0, because it is a service every module calls, not an operation for an actor. The held-mail sweep dispatches `FlushHeldMessages` as the system actor `messaging:flush-held`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
 ## Mail
 
 The four templates Messaging registers on its own behalf, distinct from the

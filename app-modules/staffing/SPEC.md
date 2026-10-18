@@ -102,6 +102,8 @@ data, not code (ADR-0013).
   staffer role gets.
 - View the full roster of an event, including other staffers' contact data.
 
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. `AssignmentPolicy` is gone (0.27.0): `GiveBackShift` and the other assignment Actions carry its rules in their own `authorize()`, the `claim-own-shifts` capability included. The demo roster seeder runs as the system actor `staffing:demo-seed`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
 ## Activation
 
 Pennant feature name: **`staffing`** (the module's kebab-case name), gated per

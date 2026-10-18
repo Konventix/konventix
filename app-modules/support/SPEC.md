@@ -105,6 +105,8 @@ Default role (ADR-0045): `support.desk` "Support Desk" with all three.
 Filing a report needs no capability: `OpenSupportRequest` is the module's
 one public write, open to guests, guarded by throttles and the honeypot.
 
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`, and the pickers and notice recipients live in `Lookups/`. Background and guest work runs as named system actors: `support:escalate` (`EscalateSupportRequestsCommand`), `support:escalate-on-open` (`EscalateOnRequestOpened`), `support:purge-requests` (`PurgeSupportRequestsCommand`), and on the guest surface `support:guest-open`, `support:guest`, `support:guest-reply` and `support:guest-link`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
 ## The report channel
 
 One endpoint, two routes, one Action. `POST /support/requests` on every
@@ -184,8 +186,9 @@ Five writes, each its own route, Action and audit entry, all behind
 Three ride an `AuditableEvent` that Compliance's wildcard subscriber
 records; assignment and the external reference have no event, because
 nothing outside this module could act on either and §10.4 fixes the public
-contract at four events — so the controller calls `AuditRecorder` after the
-Action, where an audit write cannot take part in a rollback. Reading a
+contract at four events — so `AssignSupportRequest` and `SetExternalReference` call `AuditRecorder`
+themselves, after their transactions commit, where an audit write cannot take
+part in a rollback. Reading a
 reporter's unmasked contact is recorded the same way, as
 `support.reporter-contact.viewed`, every single time.
 
@@ -198,9 +201,11 @@ and this module may not read it (ADR-0004), the same reason Platform's own
 role editor prints them.
 
 Navigation is one entry, `Support requests`, with the **open count as a
-badge** (D-SUP-13). The count is brand-wide — every open report of every
-brand plus the console-filed ones, which is what the inbox defaults to
-showing — and it is registered as a closure, resolved when Platform
+badge** (D-SUP-13). The count is the person's own queue: the open reports the person may
+see, counted through the same `Queries\SupportRequestsQuery` the inbox reads, so
+the badge and the first screen agree (an operator sees every brand's open
+reports and the console ones; a brand user the open reports of their brand and
+the console reports they filed). It is registered as a closure, resolved when Platform
 serialises the entry for one request. Never at boot: a number captured at
 registration would be frozen for an Octane worker's whole life.
 
