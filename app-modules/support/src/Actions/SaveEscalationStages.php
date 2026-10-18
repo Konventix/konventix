@@ -12,8 +12,8 @@ use Konventix\Platform\Permissions\RoleHolders;
 use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Actions\Concerns\SerialisesEscalationEdits;
 use Konventix\Support\Escalation\EscalationStage;
-use Konventix\Support\Queries\EscalationGroups;
-use Konventix\Support\Queries\EscalationStages;
+use Konventix\Support\Lookups\EscalationGroups;
+use Konventix\Support\Lookups\EscalationStages;
 
 /**
  * Replaces an operator's stage list as a whole, in one transaction (design

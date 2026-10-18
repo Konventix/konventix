@@ -13,9 +13,9 @@ use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Events\SupportRequestMessagePosted;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
+use Konventix\Support\Lookups\SupportNoticeRecipients;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
-use Konventix\Support\Queries\SupportNoticeRecipients;
 use Throwable;
 
 /**

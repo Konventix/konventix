@@ -26,9 +26,9 @@ use Konventix\Support\Data\EscalationStagesInputData;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Escalation\ConfiguredEscalationStage;
 use Konventix\Support\Escalation\EscalationStage;
-use Konventix\Support\Queries\EscalationGroups;
-use Konventix\Support\Queries\EscalationStages;
-use Konventix\Support\Queries\RequestViewers;
+use Konventix\Support\Lookups\EscalationGroups;
+use Konventix\Support\Lookups\EscalationStages;
+use Konventix\Support\Lookups\RequestViewers;
 
 /**
  * Operator console: who is paged for a Support request, in which order and

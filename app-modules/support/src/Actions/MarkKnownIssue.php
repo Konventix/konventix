@@ -7,8 +7,8 @@ namespace Konventix\Support\Actions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Konventix\Support\Events\SupportRequestKnownIssueMarked;
+use Konventix\Support\Lookups\KnownIssues;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Queries\KnownIssues;
 
 /**
  * Marking one report as the canonical instance of a problem, or unmarking

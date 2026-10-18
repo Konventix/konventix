@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Support\Queries;
+namespace Konventix\Support\Lookups;
 
 use Illuminate\Support\Facades\Cache;
 use Konventix\Support\Data\KnownIssueData;

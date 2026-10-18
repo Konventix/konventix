@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Support\Queries;
+namespace Konventix\Support\Lookups;
 
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Permissions\PermissionHolders;

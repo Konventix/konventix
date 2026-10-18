@@ -6,7 +6,7 @@ namespace Konventix\Support\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Konventix\Platform\Brands\BrandContext;
-use Konventix\Support\Queries\KnownIssues;
+use Konventix\Support\Lookups\KnownIssues;
 
 /**
  * `GET /support/known-issues` — what the report dialog asks before somebody

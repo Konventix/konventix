@@ -9,8 +9,8 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Support\Actions\PostReporterReply;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Lookups\SupportNoticeRecipients;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Queries\SupportNoticeRecipients;
 
 beforeEach(function (): void {
     $this->operator = supportOperator('admin.reply-recipients.test');

@@ -191,7 +191,7 @@ reporter's unmasked contact is recorded the same way, as
 
 The assignee picker offers the `support.triage-requests` holders of the
 report's brand, or the `platform.access-admin` holders of the operator for a
-console-filed one (`Queries\TriageHolders`, the same rule the notice of §7
+console-filed one (`Lookups\TriageHolders`, the same rule the notice of §7
 applies), and the endpoint checks that list again rather than trusting the
 id it was sent. Accounts appear as ULIDs: the display name lives in Identity
 and this module may not read it (ADR-0004), the same reason Platform's own
@@ -207,7 +207,7 @@ registration would be frozen for an Octane worker's whole life.
 ## Known issues
 
 `GET /support/known-issues` (brand host, no authentication, cached 60
-seconds per brand in `Queries\KnownIssues`) lists the reports triage has
+seconds per brand in `Lookups\KnownIssues`) lists the reports triage has
 marked, whose state is not terminal, filed on this brand **or on none** — a
 brandless mark is the operator-wide notice that reaches every brand host at
 once.
@@ -266,8 +266,8 @@ feeds two listeners that split on who wrote the entry: an operator's
 external reply is news to the reporter, a reporter's own reply is news to
 the assignee, or without one the people the reached escalation stages have
 notified; while a delayed stage 1 is still pending that is nobody, and
-stage 1's own notice follows when due (`Queries\SupportNoticeRecipients`,
-filtered through `Queries\RequestViewers` so nobody who lost access hears of
+stage 1's own notice follows when due (`Lookups\SupportNoticeRecipients`,
+filtered through `Lookups\RequestViewers` so nobody who lost access hears of
 it; a request that predates escalation, or one a reaction stopped before
 stage 1, falls back to stage 1's people), and neither is news to the person
 who just typed it.

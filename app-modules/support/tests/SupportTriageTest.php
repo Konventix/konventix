@@ -7,9 +7,9 @@ use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportRequestState;
+use Konventix\Support\Lookups\KnownIssues;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
-use Konventix\Support\Queries\KnownIssues;
 
 /**
  * The five triage writes of design §9.2, and the one thing they all share:

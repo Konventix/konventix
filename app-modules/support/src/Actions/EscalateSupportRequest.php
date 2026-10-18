@@ -15,11 +15,11 @@ use Konventix\Support\Escalation\EscalationClock;
 use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
+use Konventix\Support\Lookups\EscalationStages;
+use Konventix\Support\Lookups\RequestViewers;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestEscalation;
 use Konventix\Support\Notices\RequestNotices;
-use Konventix\Support\Queries\EscalationStages;
-use Konventix\Support\Queries\RequestViewers;
 use Throwable;
 
 /**

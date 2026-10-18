@@ -41,9 +41,9 @@ use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Exceptions\InvalidSupportTransition;
 use Konventix\Support\Links\SupportLinks;
+use Konventix\Support\Lookups\TriageHolders;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
-use Konventix\Support\Queries\TriageHolders;
 
 /**
  * The operator console's support inbox and one report's detail page

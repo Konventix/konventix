@@ -10,10 +10,10 @@ use Konventix\Support\Enums\Permission;
 use Konventix\Support\Escalation\ConfiguredEscalationStage;
 use Konventix\Support\Escalation\EscalationStage;
 use Konventix\Support\Escalation\EscalationTargets;
+use Konventix\Support\Lookups\EscalationStages;
+use Konventix\Support\Lookups\RequestViewers;
+use Konventix\Support\Lookups\TriageHolders;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Queries\EscalationStages;
-use Konventix\Support\Queries\RequestViewers;
-use Konventix\Support\Queries\TriageHolders;
 
 beforeEach(function (): void {
     $this->operator = supportOperator('admin.escalation-stages.test');

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Support\Queries;
+namespace Konventix\Support\Lookups;
 
 use Konventix\Support\Models\SupportRequest;
 

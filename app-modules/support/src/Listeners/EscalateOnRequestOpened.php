@@ -10,8 +10,8 @@ use Konventix\Support\Actions\EscalateSupportRequest;
 use Konventix\Support\Escalation\EscalationClock;
 use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Events\SupportRequestOpened;
+use Konventix\Support\Lookups\EscalationStages;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Queries\EscalationStages;
 use Throwable;
 
 /**
