@@ -13,7 +13,7 @@ use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceEventProfile;
-use Konventix\Admission\Queries\TicketDetailQuery;
+use Konventix\Admission\Support\BuildTicketDetail;
 use Konventix\Admission\Support\OwedDoorChecks;
 
 /**
@@ -213,7 +213,7 @@ it('never lets an event answer stand in for a ticket type check with the same ke
 
     expect(array_column(OwedDoorChecks::for($admission, null), 'key'))->toBe(['student'])
         ->and(OwedDoorChecks::for(Admission::query()->findOrFail($typeAnswered->admission_id), null))->toBe([])
-        ->and(app(TicketDetailQuery::class)->handle($admission, now(), false)->doorChecks[0]->outcome)->toBeNull();
+        ->and(app(BuildTicketDetail::class)->build($admission, now(), false)->doorChecks[0]->outcome)->toBeNull();
 });
 
 it('refuses a check-in when a ticket condition and an event check share a key, and writes nothing', function (): void {

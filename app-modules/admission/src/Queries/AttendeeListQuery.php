@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Queries;
 
+use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Concerns\NarrowsToConsoleScope;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\CheckInDay;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Query;
 
 /**
  * The attendee list of one event (attendee-list design §4.1, §4.2, #329):
@@ -22,8 +26,17 @@ use Konventix\Admission\Support\TicketReference;
  * its type and status from `admission_registration_summaries`, and its latest
  * accepted check-in on the current event day from
  * `Support\LatestAcceptedCheckIn`'s `DISTINCT ON` subquery, joined to the
- * checkpoint for the source. One page is a count and a select whatever its
- * size (`Model::shouldBeStrict()`).
+ * checkpoint for the source. The caller paginates (`BuildAttendeePage`) or
+ * takes every row (print view, export): one page is a count and a select
+ * whatever its size (`Model::shouldBeStrict()`).
+ *
+ * Arguments: `[0]` the event's `EventSummary` (found by `AttendeeEventQuery`),
+ * `[1]` the search term or null, `[2]` the filters as
+ * `HasDataTableQuery::resolveFilters()` resolved them against `FILTERS`, `[3]`
+ * the sort `{column, direction}`, `[4]` the `CheckInDay` the caller resolved
+ * once (`LatestAcceptedCheckIn::day()`), which it needs again for the owed
+ * door checks. The event's brand is held to the console scope again: a
+ * Query is the only line of defence of a read.
  *
  * Runs on the admin host, where `BrandScope` reads nothing, so the brand is
  * always the event summary's own and every table is joined on it explicitly
@@ -52,9 +65,13 @@ use Konventix\Admission\Support\TicketReference;
  * `admission_registration_seats`, listed in natural order. The two filters
  * `ticket_type` (the type label, else the role) and `seat_type` (the seat
  * category, bound or unbound) read the same joins.
+ *
+ * @implements Query<Admission>
  */
-final class AttendeeListQuery
+final class AttendeeListQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public const string SORT_ACTIVITY = 'activity';
 
     public const string SORT_NAME = 'name';
@@ -80,33 +97,29 @@ final class AttendeeListQuery
         'seat_type' => null,
     ];
 
-    /**
-     * @param  array<string, string|null>  $filters  as `HasDataTableQuery::resolveFilters()` resolved them against `FILTERS`
-     * @param  array{column: string, direction: 'asc'|'desc'}  $sort
-     * @param  CheckInDay  $day  resolved once by the caller (`LatestAcceptedCheckIn::day()`), which needs it again for the owed door checks
-     * @return LengthAwarePaginator<int, Admission>
-     */
-    public function handle(EventSummary $event, ?string $search, array $filters, array $sort, int $perPage, CheckInDay $day): LengthAwarePaginator
+    public static function capability(): BackedEnum
     {
-        return $this->builder($event, $search, $filters, $sort, $day)->paginate($perPage)->withQueryString();
+        return Permission::CheckInAttendees;
     }
 
-    /**
-     * The whole filtered, sorted list as a query, for the print view and the
-     * export (#103), which take every row instead of one page.
-     *
-     * @param  array<string, string|null>  $filters
-     * @param  array{column: string, direction: 'asc'|'desc'}  $sort
-     * @return Builder<Admission>
-     */
-    public function builder(EventSummary $event, ?string $search, array $filters, array $sort, CheckInDay $day): Builder
+    public function for(Actor $actor, mixed ...$arguments): Builder
     {
+        /** @var EventSummary $event */
+        $event = $arguments[0];
+        /** @var string|null $search */
+        $search = $arguments[1] ?? null;
+        /** @var array<string, string|null> $filters */
+        $filters = $arguments[2] ?? [];
+        /** @var array{column: string, direction: 'asc'|'desc'} $sort */
+        $sort = $arguments[3] ?? ['column' => self::SORT_NAME, 'direction' => 'asc'];
+        /** @var CheckInDay $day */
+        $day = $arguments[4];
+
         $brandId = $event->brand_id;
         $eventId = $event->event_id;
-        $dayId = $day->dayId;
 
         $query = Admission::withoutBrandScope()
-            ->where('admissions.brand_id', $brandId)
+            ->whereIn('admissions.brand_id', $this->withinScope($actor, [$brandId]))
             ->where('admissions.event_id', $eventId)
             ->leftJoin('admission_people as holder', 'holder.id', '=', 'admissions.holder_user_id')
             ->leftJoin('admission_people as buyer', 'buyer.id', '=', 'admissions.buyer_user_id')
@@ -126,7 +139,7 @@ final class AttendeeListQuery
                 'admissions.registration_id',
             )
             ->leftJoinSub(
-                LatestAcceptedCheckIn::perAdmission($brandId, $eventId, $dayId),
+                LatestAcceptedCheckIn::perAdmission($brandId, $eventId, $day->dayId),
                 'latest',
                 'latest.admission_id',
                 '=',
@@ -178,6 +191,15 @@ final class AttendeeListQuery
     }
 
     /**
+     * `%`, `_` and the escape character itself match literally (Postgres'
+     * default `LIKE` escape is `\`).
+     */
+    public static function escapeLike(string $term): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
+    }
+
+    /**
      * The places each registration of the event holds without a ticket
      * binding, one row per registration: its labels and category names in
      * natural order, the lowest natural key to sort on, and the category ids.
@@ -195,15 +217,6 @@ final class AttendeeListQuery
             ->selectRaw('string_agg(distinct resource_type_name, \', \') as type_names')
             ->selectRaw("min({$key}) as sort_key")
             ->selectRaw('array_agg(distinct resource_type_id::text) as type_ids');
-    }
-
-    /**
-     * `%`, `_` and the escape character itself match literally (Postgres'
-     * default `LIKE` escape is `\`).
-     */
-    public static function escapeLike(string $term): string
-    {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
     }
 
     /**

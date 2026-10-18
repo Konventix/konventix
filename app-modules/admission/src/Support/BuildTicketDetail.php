@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Queries;
+namespace Konventix\Admission\Support;
 
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -20,13 +20,12 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
-use Konventix\Admission\Support\LatestAcceptedCheckIn;
-use Konventix\Admission\Support\OwedChecks;
-use Konventix\Admission\Support\OwedDoorChecks;
-use Konventix\Admission\Support\TicketReference;
 
 /**
- * One ticket for the ticket detail page (attendee-list design §4.4, #329).
+ * One ticket for the ticket detail page (attendee-list design §4.4, #329),
+ * assembled for an admission `Queries\AttendeeTicketQuery` has found. It
+ * returns Data, not a builder, so it is no Query (guard rule 1); the
+ * controller runs the Query first, then this (addendum R12).
  *
  * Runs on the admin host, where `BrandScope` reads nothing, so every
  * brand-owned read names the admission's own brand explicitly
@@ -38,9 +37,9 @@ use Konventix\Admission\Support\TicketReference;
  * not a copy of it: `LatestAcceptedCheckIn` on the event day that covers
  * `$now`, `AttendeeRowData::admits()`, and `OwedChecks` for that day.
  */
-final class TicketDetailQuery
+final class BuildTicketDetail
 {
-    public function handle(Admission $admission, CarbonInterface $now, bool $canPrintBadge): TicketDetailData
+    public function build(Admission $admission, CarbonInterface $now, bool $canPrintBadge): TicketDetailData
     {
         $brandId = $admission->brand_id;
 

@@ -10,7 +10,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The ticket detail page (attendee-list design §4.4, D-ATT-05), built by
- * `Queries\TicketDetailQuery` from Admission's own tables and read models
+ * `Support\BuildTicketDetail` from Admission's own tables and read models
  * only (ADR-0004).
  *
  * - `ticketType` is the registration type as `RegistrationSummary` knows it,

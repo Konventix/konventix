@@ -7,41 +7,39 @@ namespace Konventix\Admission\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Konventix\Admission\Actions\IssueBadge;
-use Konventix\Admission\Enums\Permission;
-use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
+use Konventix\Admission\Queries\BadgeAdmissionQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
- * Prints a badge from the operator console (D-ADM-05).
+ * Prints a badge from the operator console (D-ADM-05). A GET on purpose: the
+ * PDF opens inline in the browser's print dialog; `IssueBadge` records the
+ * issuance (reprint detection) as it renders.
  *
- * Gated on `admission.print-badge` rather than a management capability: door
- * and desk staff print badges all day without any business redesigning them.
- *
- * The admission is read outside `BrandScope` — the operator host resolves no
- * brand at all (ADR-0029), so a plain lookup would hit the scope's zero-row
- * hardening and 404 every badge — and then held to the admin host's own
- * operator (`ScopesToOperator`): a console account of another operator that
- * knows the ULID reads 404, never somebody else's badge with a holder name of
- * its choosing (#329 final review I2). The capability check stays first, so an
- * account without it reads 403 whatever it asks for.
+ * The ticket is read through `BadgeAdmissionQuery` first (ADR-0015, addendum
+ * §3.3): an account without `admission.print-badge` reads 403 whatever it
+ * asks for, and a ticket outside the console scope reads 404 before anything
+ * is written — never somebody else's badge with a holder name of the
+ * caller's choosing (#329 final review I2). Then `IssueBadge` is dispatched.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class BadgeController
 {
-    use ScopesToOperator;
+    use ResolvesConsoleRows;
 
-    public function show(Request $request, string $admission, IssueBadge $issueBadge): SymfonyResponse
+    public function show(Request $request, string $admission, ActionDispatcher $dispatcher): SymfonyResponse
     {
-        abort_unless($request->user()?->can(Permission::PrintBadge->value) ?? false, 403);
+        $model = $this->resolveAdmission($dispatcher, BadgeAdmissionQuery::class, $admission);
 
-        $model = $this->findAdmission($admission);
-
-        $bytes = $issueBadge->handle(
-            admission: $model,
-            issuedByUserId: (string) $request->user()->getKey(),
-            holderName: $request->string('holder_name')->toString() ?: null,
+        /** @var string $bytes */
+        $bytes = $dispatcher->dispatch(
+            IssueBadge::class,
+            $model,
+            (string) ($request->user() ?? abort(401))->getAuthIdentifier(),
+            $request->string('holder_name')->toString() ?: null,
         );
 
         return new Response($bytes, 200, [

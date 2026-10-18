@@ -25,7 +25,7 @@ final class ResolveScannedAdmission
 {
     public function __construct(private readonly VerifyAdmissionToken $verifyToken) {}
 
-    public function handle(string $token, string $brandId, string $eventId): Admission|CheckInRejectionReason
+    public function resolve(string $token, string $brandId, string $eventId): Admission|CheckInRejectionReason
     {
         $verification = $this->verifyToken->handle($token, $brandId);
         $payload = $verification['payload'];
