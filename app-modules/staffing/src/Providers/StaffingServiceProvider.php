@@ -42,8 +42,6 @@ use Konventix\Staffing\Listeners\MoveStaffingDataOnAccountsMerged;
 use Konventix\Staffing\Listeners\ProjectEventSummary;
 use Konventix\Staffing\Listeners\ProjectStafferMembership;
 use Konventix\Staffing\Listeners\ProjectStafferProfile;
-use Konventix\Staffing\Models\Assignment;
-use Konventix\Staffing\Policies\AssignmentPolicy;
 use Konventix\Staffing\Public\CrewSection;
 
 /**
@@ -90,16 +88,6 @@ class StaffingServiceProvider extends ModuleServiceProvider
     {
         // D-AUD-01: Platform's EventAudience asks every tagged contributor.
         $this->app->tag([StaffingEventAudience::class], EventAudience::TAG);
-    }
-
-    /**
-     * @return array<class-string, class-string>
-     */
-    protected function policies(): array
-    {
-        return [
-            Assignment::class => AssignmentPolicy::class,
-        ];
     }
 
     /**

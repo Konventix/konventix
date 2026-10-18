@@ -15,7 +15,9 @@ use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
 use Konventix\Staffing\Providers\StaffingServiceProvider;
+use Konventix\Staffing\Queries\AssignmentsQuery;
 use Konventix\Staffing\Queries\EventSummaryQuery;
+use Konventix\Staffing\Queries\ShiftRolesQuery;
 use Konventix\Staffing\Queries\ShiftsQuery;
 use Konventix\Staffing\Queries\TeamsQuery;
 
@@ -77,6 +79,34 @@ trait ScopesToOperator
         return $dispatcher->query(ShiftsQuery::class, [$summary->brand_id])
             ->where('event_id', $summary->event_id)
             ->findOrFail($shift);
+    }
+
+    /**
+     * Roles and assignments carry no `event_id`; the event is pinned through
+     * its shifts, like the old `findShiftRole()`.
+     */
+    private function resolveShiftRole(ActionDispatcher $dispatcher, EventSummary $summary, string $role): ShiftRole
+    {
+        return $dispatcher->query(ShiftRolesQuery::class, [$summary->brand_id])
+            ->whereIn('shift_id', $this->eventShiftIdsFor($dispatcher, $summary))
+            ->findOrFail($role);
+    }
+
+    private function resolveAssignment(ActionDispatcher $dispatcher, EventSummary $summary, string $assignment): Assignment
+    {
+        return $dispatcher->query(AssignmentsQuery::class, [$summary->brand_id])
+            ->whereIn('shift_id', $this->eventShiftIdsFor($dispatcher, $summary))
+            ->findOrFail($assignment);
+    }
+
+    /**
+     * @return Builder<Shift>
+     */
+    private function eventShiftIdsFor(ActionDispatcher $dispatcher, EventSummary $summary): Builder
+    {
+        return $dispatcher->query(ShiftsQuery::class, [$summary->brand_id])
+            ->where('event_id', $summary->event_id)
+            ->select('id');
     }
 
     /**

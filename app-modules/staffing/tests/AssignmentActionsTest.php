@@ -24,6 +24,7 @@ use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\ShiftRole;
+use Konventix\Staffing\Models\StafferMembership;
 
 /**
  * Lead-side roster actions (#130): direct assignment, decline, the
@@ -34,8 +35,10 @@ it('assigns directly as accepted on an approval team and stamps the lead', funct
     $this->withBrand();
     $role = staffingTestRole(requiresApproval: true, headcount: 1);
     $lead = (string) Str::ulid();
+    $person = (string) Str::ulid();
+    StafferMembership::query()->create(['user_id' => $person]);
 
-    $assignment = app(AssignShiftRole::class)->handle($role, (string) Str::ulid(), $lead);
+    $assignment = app(AssignShiftRole::class)->handle($role, $person, $lead);
 
     expect($assignment->state)->toBe(AssignmentState::Accepted)
         ->and($assignment->assigned_by_user_id)->toBe($lead);

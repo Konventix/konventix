@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
@@ -26,9 +32,20 @@ use Konventix\Staffing\Models\Shift;
  * `CancelShift`; a cancelled shift confirms nobody. The event and the
  * `staffing.confirmed` audit entry follow the commit.
  */
-final class ConfirmAssignment
+final class ConfirmAssignment implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageAssignments;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Assignment $assignment, ?string $actorUserId = null): Assignment
     {
