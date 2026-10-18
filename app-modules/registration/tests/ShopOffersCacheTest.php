@@ -70,6 +70,7 @@ it('drops the offers of an event once its summary is archived', function (): voi
 });
 
 it('caps the offers TTL at the next sale start or end', function (): void {
+    $this->freezeSecond();
     $this->withBrand();
     $event = Event::factory()->published()->create();
     $starts = RegistrationType::factory()->forEvent($event->getKey())->create(['sales_start' => now()->addSeconds(90)]);
