@@ -7,8 +7,10 @@ namespace Konventix\Messaging\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Konventix\Messaging\Actions\RegisterPushSubscription;
+use Konventix\Messaging\Actions\RemovePushSubscription;
 use Konventix\Messaging\Data\PushSubscriptionData;
-use Konventix\Messaging\Models\PushSubscription;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -16,7 +18,8 @@ use Konventix\Platform\Brands\BrandContext;
  * its `PushSubscription` here after the user grants permission on the
  * notification settings page, and removes it when they switch push off.
  * Rows are keyed (recipient, endpoint) — re-subscribing the same endpoint
- * refreshes its keys rather than duplicating the device.
+ * refreshes its keys rather than duplicating the device. The writes are
+ * `RegisterPushSubscription` and `RemovePushSubscription` (ADR-0015).
  *
  * Each row remembers the host it was made on and that host's brand (#485):
  * an endpoint is bound to one origin, so the brand site and the admin
@@ -26,22 +29,16 @@ use Konventix\Platform\Brands\BrandContext;
  */
 class PushSubscriptionsController
 {
-    public function store(PushSubscriptionData $data, Request $request, BrandContext $brands): JsonResponse
+    public function store(PushSubscriptionData $data, Request $request, BrandContext $brands, ActionDispatcher $dispatcher): JsonResponse
     {
-        PushSubscription::query()->updateOrCreate(
-            [
-                'recipient_id' => (string) $request->user()->getKey(),
-                'endpoint' => $data->endpoint,
-            ],
-            [
-                'p256dh' => $data->p256dh,
-                'auth' => $data->auth,
-                'content_encoding' => $data->contentEncoding,
-                'host' => $request->getHost(),
-                // Null on the admin host: the console runs as the operator.
-                'brand_id' => $brands->id(),
-                'device_key' => self::deviceKey($request, $data->device),
-            ],
+        $dispatcher->dispatch(
+            RegisterPushSubscription::class,
+            (string) $request->user()->getKey(),
+            $data,
+            $request->getHost(),
+            // Null on the admin host: the console runs as the operator.
+            $brands->id(),
+            self::deviceKey($request, $data->device),
         );
 
         return response()->json(['subscribed' => true], 201);
@@ -70,7 +67,7 @@ class PushSubscriptionsController
         return hash('sha256', $hint === null || $hint === '' ? $agent : $agent.'|'.$hint);
     }
 
-    public function destroy(Request $request): JsonResponse
+    public function destroy(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $endpoint = $request->input('endpoint');
 
@@ -78,10 +75,7 @@ class PushSubscriptionsController
             throw ValidationException::withMessages(['endpoint' => __('An endpoint is required.')]);
         }
 
-        PushSubscription::query()
-            ->where('recipient_id', (string) $request->user()->getKey())
-            ->where('endpoint', $endpoint)
-            ->delete();
+        $dispatcher->dispatch(RemovePushSubscription::class, (string) $request->user()->getKey(), $endpoint);
 
         return response()->json(['subscribed' => false]);
     }

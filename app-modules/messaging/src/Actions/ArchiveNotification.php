@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Messaging\Actions\Concerns\ChecksOwnRecipient;
 use Konventix\Messaging\Events\NotificationArchived;
 use Konventix\Messaging\Events\NotificationRead;
 use Konventix\Messaging\Inbox\InboxChangeBroadcaster;
 use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Archives one inbox notification (#315). Archiving implies read: an unread
@@ -17,8 +23,20 @@ use Konventix\Messaging\Models\InboxNotification;
  * Idempotent: an archived row stays as it is and emits nothing. Events go out
  * after the commit.
  */
-final class ArchiveNotification
+final class ArchiveNotification implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksOwnRecipient;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->ownsNotification($actor, $arguments[0] ?? null);
+    }
+
     public function handle(InboxNotification $notification): InboxNotification
     {
         return DB::transaction(function () use ($notification): InboxNotification {

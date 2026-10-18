@@ -9,11 +9,13 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Messaging\Actions\UpdateNotificationPreferences;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\NotificationPreference;
+use Konventix\Messaging\Queries\NotificationPreferencesQuery;
 use Konventix\Messaging\Topics\Topic;
-use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Messaging\Topics\VisibleTopics;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The notification-preferences page (ADR-0041, D-MSG-05/06): rendered from
@@ -26,21 +28,22 @@ use Konventix\Messaging\Topics\VisibleTopics;
  * and security notices deliberately offer none. Operator-audience topics
  * are listed only for an account that can reach the console
  * (`VisibleTopics`, bugfix round 2026-09-21, Task 9).
+ *
+ * Reads go through `NotificationPreferencesQuery` (the person's own rows),
+ * the write through `UpdateNotificationPreferences` (ADR-0015).
  */
 class NotificationPreferencesController
 {
-    public function edit(Request $request, VisibleTopics $topics): Response
+    public function edit(Request $request, VisibleTopics $topics, ActionDispatcher $dispatcher): Response
     {
         $recipientId = (string) $request->user()->getKey();
 
-        $disabled = NotificationPreference::query()
-            ->where('recipient_id', $recipientId)
+        $disabled = $dispatcher->query(NotificationPreferencesQuery::class)
             ->where('enabled', false)
             ->get()
             ->groupBy('topic_key');
 
-        $enabled = NotificationPreference::query()
-            ->where('recipient_id', $recipientId)
+        $enabled = $dispatcher->query(NotificationPreferencesQuery::class)
             ->where('enabled', true)
             ->get()
             ->groupBy('topic_key');
@@ -80,7 +83,7 @@ class NotificationPreferencesController
         ]);
     }
 
-    public function update(Request $request, TopicRegistry $topics): RedirectResponse
+    public function update(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         $data = $request->validate([
             'preferences' => ['required', 'array'],
@@ -89,25 +92,7 @@ class NotificationPreferencesController
             'preferences.*.enabled' => ['required', 'boolean'],
         ]);
 
-        $recipientId = (string) $request->user()->getKey();
-
-        foreach ($data['preferences'] as $preference) {
-            // Unknown topics and non-suppressible ones are ignored, not
-            // errors: the registry can shrink between render and submit,
-            // and a forged always-on toggle must change nothing.
-            if (! $topics->has($preference['topic']) || ! $topics->get($preference['topic'])->suppressible) {
-                continue;
-            }
-
-            NotificationPreference::query()->updateOrCreate(
-                [
-                    'recipient_id' => $recipientId,
-                    'topic_key' => $preference['topic'],
-                    'channel' => $preference['channel'],
-                ],
-                ['enabled' => (bool) $preference['enabled']],
-            );
-        }
+        $dispatcher->dispatch(UpdateNotificationPreferences::class, (string) $request->user()->getKey(), $data['preferences']);
 
         return back()->with('success', __('Notification preferences saved.'));
     }
