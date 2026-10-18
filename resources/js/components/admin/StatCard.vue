@@ -35,6 +35,8 @@ defineProps<{
             <div v-if="subtext" class="text-xs text-text-muted">
                 {{ subtext }}
             </div>
+            <!-- A small chart under the number (Sparkline, #503); none by default. -->
+            <slot />
             <div
                 v-if="progress !== undefined"
                 class="mt-1 h-2 w-full overflow-hidden rounded-full bg-surface-muted"
