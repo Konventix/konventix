@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
@@ -21,6 +22,8 @@ use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -539,4 +542,37 @@ function attendeeSeatIds(object $test, Operator $operator, User $admin, string $
     app()->forgetScopedInstances();
 
     return $ids;
+}
+
+/**
+ * ADR-0015 denial for an Admission Action (step 2 of 0.28.0): a signed-in
+ * person who holds nothing is refused by the dispatcher, the refusal is
+ * audited as `authorization.denied` carrying the Action's class and
+ * capability, and a WARNING `authorization.denied` log record is written.
+ * The caller asserts "nothing was written" itself.
+ *
+ * For an Action that declares `Capability::Authenticated` the refusal comes
+ * from its row rule (the buyer, the claimant, `SystemOnly`), so the caller
+ * passes arguments the fresh person does not own.
+ */
+function admissionAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
 }

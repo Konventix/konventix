@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Admission\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
 
 /**
  * @extends Factory<AdmissionClaimLink>
@@ -28,7 +28,7 @@ class AdmissionClaimLinkFactory extends Factory
             'admission_id' => Admission::factory(),
             'claimed_by_user_id' => null,
             'intended_email' => null,
-            'expires_at' => now()->addHours(IssueAdmissionClaimLink::LIFETIME_HOURS),
+            'expires_at' => now()->addHours(ClaimLinkUrl::LIFETIME_HOURS),
             'claimed_at' => null,
             'revoked_at' => null,
         ];

@@ -7,8 +7,8 @@ namespace Konventix\Admission\Listeners;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Admission\Projections\ProjectEventPresence;
 
 /**
  * A door check-in was undone: the person's presence follows the rows that

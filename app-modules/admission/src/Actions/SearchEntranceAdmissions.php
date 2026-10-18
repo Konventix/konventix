@@ -13,6 +13,7 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Queries\AttendeeListQuery;
+use Konventix\Admission\Support\EvaluateAdmissionValidity;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Admission\Support\OwedChecks;
 use Konventix\Admission\Support\TicketReference;

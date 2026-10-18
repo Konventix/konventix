@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Illuminate\Database\Eloquent\Collection;
-use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Data\InviteStateData;
 use Konventix\Admission\Data\ManagedAdmissionData;
 use Konventix\Admission\Data\TicketManagerData;
@@ -16,6 +15,7 @@ use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
@@ -32,7 +32,7 @@ use Konventix\Platform\Operators\OperatorDateTimeFormat;
 final class BuildTicketManager
 {
     public function __construct(
-        private readonly IssueAdmissionClaimLink $links,
+        private readonly ClaimLinkUrl $links,
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
     ) {}

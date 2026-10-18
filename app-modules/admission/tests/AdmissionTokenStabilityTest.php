@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
-use Konventix\Admission\Actions\VerifyAdmissionToken;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Health\AdmissionTokenPepperCheck;
@@ -18,6 +16,8 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Tokens\AdmissionTokenCodec;
 use Konventix\Admission\Tokens\AdmissionTokenPayload;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
+use Konventix\Admission\Tokens\VerifyAdmissionToken;
 use Prometheus\CollectorRegistry;
 use Prometheus\RenderTextFormat;
 
@@ -192,7 +192,7 @@ it('carries the new hash through the delta feed on a token_superseded entry', fu
 });
 
 it('documents in IssueAdmissionToken why token_nonce_hash needs no backfill command', function (): void {
-    $source = file_get_contents(dirname(__DIR__).'/src/Actions/IssueAdmissionToken.php');
+    $source = file_get_contents(dirname(__DIR__).'/src/Tokens/IssueAdmissionToken.php');
 
     expect($source)->not->toBeFalse()
         ->and($source)->toContain('backfill')

@@ -1,8 +1,7 @@
 ---
 paths:
   - 'app-modules/admission/src/Documents/**'
-  - 'app-modules/admission/src/Actions/IssueAdmissionToken.php'
-  - 'app-modules/admission/src/Actions/VerifyAdmissionToken.php'
+  - 'app-modules/admission/src/Tokens/**'
   - 'app-modules/admission/src/Http/Controllers/TicketDownloadController.php'
   - 'app-modules/admission/src/Http/Controllers/TicketPageController.php'
   - 'app-modules/admission/src/Console/**'

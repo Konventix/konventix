@@ -121,7 +121,7 @@ it('answers 404 once every admission the buyer owns on this registration has bee
  * here instead of quietly handing out tickets for an unconfirmed
  * registration.
  */
-function admissionListenersInjecting(string $actionClass): array
+function admissionListenersDispatching(string $actionClass): array
 {
     $finder = Finder::create()
         ->files()
@@ -131,7 +131,7 @@ function admissionListenersInjecting(string $actionClass): array
     $matches = [];
 
     foreach ($finder as $file) {
-        if (str_contains($file->getContents(), $actionClass.' $action')) {
+        if (str_contains($file->getContents(), $actionClass.'::class,')) {
             $matches[] = $file->getFilenameWithoutExtension();
         }
     }
@@ -142,7 +142,7 @@ function admissionListenersInjecting(string $actionClass): array
 }
 
 it('wires IssueAdmissionsForRegistration to RegistrationConfirmed and RegistrationAmended only', function (): void {
-    expect(admissionListenersInjecting('IssueAdmissionsForRegistration'))->toBe([
+    expect(admissionListenersDispatching('IssueAdmissionsForRegistration'))->toBe([
         'IssueAdmissionsOnRegistrationAmended',
         'IssueAdmissionsOnRegistrationConfirmed',
     ]);

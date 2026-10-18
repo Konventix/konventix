@@ -11,7 +11,7 @@ use Inertia\Response;
 use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Admission\Queries\AttendeeFilterOptions;
+use Konventix\Admission\Lookups\AttendeeFilterOptions;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;

@@ -29,7 +29,7 @@ use Konventix\Platform\Operators\OperatorDateTimeFormat;
  * into a box.
  *
  * The signature's expiry and the link row's `expires_at` are the same
- * timestamp by construction (`IssueAdmissionClaimLink::urlFor()`), so the two
+ * timestamp by construction (`ClaimLinkUrl::urlFor()`), so the two
  * cannot disagree — but the Action re-checks the row anyway, since a link can
  * be revoked or claimed long before its signature lapses.
  *

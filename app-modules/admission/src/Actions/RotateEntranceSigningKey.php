@@ -7,6 +7,10 @@ namespace Konventix\Admission\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Generates a new Ed25519 signing key for a brand and retires the previous
@@ -20,9 +24,15 @@ use Konventix\Admission\Models\EntranceSigningKey;
  * The new key's `expires_at` is deliberately longer than a token's lifetime,
  * so a token minted moments before rotation cannot outlive the key that
  * signed it.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class RotateEntranceSigningKey
+final class RotateEntranceSigningKey implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const int KEY_LIFETIME_DAYS = IssueAdmissionToken::LIFETIME_DAYS + 30;
 
     public function handle(string $brandId): EntranceSigningKey

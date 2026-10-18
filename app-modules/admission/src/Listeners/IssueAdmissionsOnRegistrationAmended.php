@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Actions\IssueAdmissionsForRegistration;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Events\RegistrationAmended;
 
 /**
@@ -25,13 +27,15 @@ use Konventix\Registration\Events\RegistrationAmended;
  */
 final class IssueAdmissionsOnRegistrationAmended
 {
-    public function __construct(
-        private readonly IssueAdmissionsForRegistration $action,
-    ) {}
-
+    /**
+     * Dispatched as `admission:issue-for-registration` (ADR-0015 step 2, §3.4); the
+     * dispatcher is resolved here, not injected
+     * (`.ai/rules/listeners.md`).
+     */
     public function handle(RegistrationAmended $event): void
     {
-        $this->action->handle(
+        app(ActionDispatcher::class)->as(Actor::system('admission:issue-for-registration'))->dispatch(
+            IssueAdmissionsForRegistration::class,
             registrationId: $event->registrationId,
             eventId: $event->eventId,
             brandId: $event->brandId,

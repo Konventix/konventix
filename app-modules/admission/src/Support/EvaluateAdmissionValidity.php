@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Actions;
+namespace Konventix\Admission\Support;
 
 use Carbon\CarbonInterface;
 use Konventix\Admission\Enums\AdmissionState;

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Actions\RevokeUnitsForRegistration;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 
 /**
@@ -40,10 +42,6 @@ final class RevokeUnitsOnRegistrationQuantityReduced
 {
     private const string ADMISSION_GRANT_KIND = 'admission';
 
-    public function __construct(
-        private readonly RevokeUnitsForRegistration $action,
-    ) {}
-
     public function handle(RegistrationQuantityReduced $event): void
     {
         $units = $this->unitsToRevoke($event);
@@ -55,7 +53,12 @@ final class RevokeUnitsOnRegistrationQuantityReduced
             return;
         }
 
-        $this->action->handle(
+        // As `admission:revoke-units` (ADR-0015 step 2, §3.4). The
+        // dispatcher wraps only `AuthorizationDenied`, so a
+        // `NotEnoughFreeAdmissionsException` still propagates out of the
+        // dispatch and rolls Registration's reduction back.
+        app(ActionDispatcher::class)->as(Actor::system('admission:revoke-units'))->dispatch(
+            RevokeUnitsForRegistration::class,
             registrationId: $event->registrationId,
             reductionId: $event->reductionId,
             units: $units,

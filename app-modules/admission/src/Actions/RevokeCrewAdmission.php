@@ -9,6 +9,9 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Revokes the crew badge behind a released shift assignment (#130, #134) —
@@ -25,9 +28,15 @@ use Konventix\Admission\Models\EntranceDeltaEntry;
  *
  * Takes scalars, never Staffing's classes — the thin listener unpacks the
  * event (ADR-0004).
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class RevokeCrewAdmission
+final class RevokeCrewAdmission implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const string REASON_ASSIGNMENT_RELEASED = 'assignment_released';
 
     public function handle(string $assignmentId, string $brandId, string $reason = self::REASON_ASSIGNMENT_RELEASED): ?Admission

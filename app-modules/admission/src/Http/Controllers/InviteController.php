@@ -21,7 +21,7 @@ use RuntimeException;
  * Inviting somebody to hold one of the manager's admissions (#292 §4.3,
  * #16 point 1): a bound link is mailed to its address, an unbound one is
  * minted for the manager to copy — the ticket manager rebuilds its URL on
- * every render (`IssueAdmissionClaimLink::urlFor()`), so nothing has to
+ * every render (`ClaimLinkUrl::urlFor()`), so nothing has to
  * travel back through the session. `destroy()` withdraws whatever live
  * link the admission has.
  */

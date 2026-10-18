@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Carbon\CarbonInterface;
-use Konventix\Admission\Actions\EvaluateAdmissionValidity;
 use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;

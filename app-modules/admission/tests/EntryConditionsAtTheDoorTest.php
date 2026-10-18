@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Documents\TicketDocumentRenderer;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Registration\Events\RegistrationConfirmed;
 

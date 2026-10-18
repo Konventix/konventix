@@ -2,12 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Actions;
+namespace Konventix\Admission\Tokens;
 
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceSigningKey;
-use Konventix\Admission\Tokens\AdmissionTokenCodec;
-use Konventix\Admission\Tokens\AdmissionTokenPayload;
 
 /**
  * Server-side half of KVX1 verification: resolves the token's `kid` to a

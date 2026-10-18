@@ -6,12 +6,12 @@ namespace Konventix\Admission\Documents;
 
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Collection;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Documents\DocumentWatermark;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;

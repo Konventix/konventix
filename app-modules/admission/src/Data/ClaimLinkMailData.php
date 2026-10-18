@@ -9,7 +9,7 @@ use Spatie\LaravelData\Data;
 /**
  * Typed payload for the `admission.claim-link` template (#292 §4.6,
  * ADR-0009): who invites, to what, and the signed URL that expires with
- * the link row itself (`IssueAdmissionClaimLink::urlFor()`).
+ * the link row itself (`ClaimLinkUrl::urlFor()`).
  *
  * The inviter is named by handle, never by display name (ADR-0065,
  * D-IDP-15: handle everywhere, mails included) — this mail goes to a

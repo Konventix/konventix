@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Actions;
+namespace Konventix\Admission\Doors;
 
+use Konventix\Admission\Tokens\VerifyAdmissionToken;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Models\Admission;
 

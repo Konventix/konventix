@@ -7,8 +7,8 @@ namespace Konventix\Admission\Listeners;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Enums\HubAccessEndReason;
+use Konventix\Admission\Projections\ProjectEventPresence;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 

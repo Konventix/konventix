@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Konventix\Admission\Actions;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
 use RuntimeException;
 
 /**
  * Mints a claim link for a holder-less admission (ADR-0032).
  *
- * The signed URL's expiry is the link row's own `expires_at`, exactly as
+ * The signed URL's expiry (`Tokens\ClaimLinkUrl`) is the link row's own `expires_at`, exactly as
  * Registration's waitlist offer does it — passing the domain object's
  * timestamp to `temporarySignedRoute` means the signature and the business
  * rule cannot drift apart and disagree about when the offer closed.
@@ -28,8 +28,6 @@ use RuntimeException;
  */
 final class IssueAdmissionClaimLink
 {
-    public const int LIFETIME_HOURS = 168;
-
     public function handle(Admission $admission, ?string $intendedEmail = null): AdmissionClaimLink
     {
         return DB::transaction(function () use ($admission, $intendedEmail): AdmissionClaimLink {
@@ -45,7 +43,7 @@ final class IssueAdmissionClaimLink
             $link = new AdmissionClaimLink([
                 'admission_id' => $admission->id,
                 'intended_email' => $intendedEmail,
-                'expires_at' => now()->addHours(self::LIFETIME_HOURS),
+                'expires_at' => now()->addHours(ClaimLinkUrl::LIFETIME_HOURS),
             ]);
             // brand_id from the admission, not ambient context (ADR-0010).
             $link->forceFill(['brand_id' => $admission->brand_id])->save();
@@ -59,19 +57,6 @@ final class IssueAdmissionClaimLink
 
             return $link;
         });
-    }
-
-    /**
-     * The signed URL a recipient follows. Built here rather than in a
-     * controller so the expiry can only ever come from the row.
-     */
-    public function urlFor(AdmissionClaimLink $link): string
-    {
-        return URL::temporarySignedRoute(
-            'admission.claim',
-            $link->expires_at,
-            ['link' => $link->id],
-        );
     }
 
     private function guardClaimable(Admission $admission): void

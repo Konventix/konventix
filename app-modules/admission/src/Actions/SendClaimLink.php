@@ -11,6 +11,7 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Sending\SendMessage;
@@ -38,7 +39,7 @@ final class SendClaimLink
 
     public function __construct(
         private readonly SendMessage $sendMessage,
-        private readonly IssueAdmissionClaimLink $links,
+        private readonly ClaimLinkUrl $links,
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
         private readonly MediaLibrary $media,

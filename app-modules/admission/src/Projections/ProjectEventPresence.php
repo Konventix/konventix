@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Actions;
+namespace Konventix\Admission\Projections;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;

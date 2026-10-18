@@ -11,6 +11,9 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Support\OwedDoorChecks;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Issues one `Admission` per granted admission entry on a confirmed
@@ -48,9 +51,15 @@ use Konventix\Admission\Support\TicketReference;
  * through the existing admission claim links — a group or B2B booking buys
  * admissions for other people, so the buyer and the eventual holder are
  * never the same column.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class IssueAdmissionsForRegistration
+final class IssueAdmissionsForRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     private const string ADMISSION_GRANT_KIND = 'admission';
 
     /**

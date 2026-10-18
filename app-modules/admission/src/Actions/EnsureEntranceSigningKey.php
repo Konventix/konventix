@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Admission\Actions;
 
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Gives a brand an entrance signing key if — and only if — it has none that
@@ -26,9 +29,15 @@ use Konventix\Admission\Models\EntranceSigningKey;
  * both rotate; the second retires the first's key on its way in, so the end
  * state is exactly one key that can sign, which is the invariant. A lock
  * would buy a spare keypair row, nothing more.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class EnsureEntranceSigningKey
+final class EnsureEntranceSigningKey implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function __construct(private readonly RotateEntranceSigningKey $rotate) {}
 
     public function handle(string $brandId): ?EntranceSigningKey

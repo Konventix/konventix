@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event as EventBus;
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Enums\HubAccessEndReason;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
@@ -13,6 +12,7 @@ use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventPresence;
+use Konventix\Admission\Projections\ProjectEventPresence;
 use Konventix\Platform\Models\HubAccess;
 
 /**

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Admission\Actions;
+namespace Konventix\Admission\Projections;
 
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Models\EntranceEventProfile;

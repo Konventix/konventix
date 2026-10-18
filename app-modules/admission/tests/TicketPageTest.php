@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\MediaItem;
 

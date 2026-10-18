@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Actions\RevokeAdmissionsForRegistration;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Events\RegistrationCancelled;
 
 /**
@@ -39,13 +41,15 @@ use Konventix\Registration\Events\RegistrationCancelled;
  */
 final class RevokeAdmissionsOnRegistrationCancelled
 {
-    public function __construct(
-        private readonly RevokeAdmissionsForRegistration $action,
-    ) {}
-
+    /**
+     * Dispatched as `admission:revoke-for-registration` (ADR-0015 step 2, §3.4); the
+     * dispatcher is resolved here, not injected
+     * (`.ai/rules/listeners.md`).
+     */
     public function handle(RegistrationCancelled $event): void
     {
-        $this->action->handle(
+        app(ActionDispatcher::class)->as(Actor::system('admission:revoke-for-registration'))->dispatch(
+            RevokeAdmissionsForRegistration::class,
             registrationId: $event->registrationId,
             revokedByUserId: $event->cancelledByUserId,
         );

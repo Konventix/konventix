@@ -13,6 +13,9 @@ use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * The partial counterpart of `RevokeAdmissionsForRegistration` (D-REG-15):
@@ -60,9 +63,15 @@ use Konventix\Admission\Models\EntranceDeltaEntry;
  * `withoutBrandScope()` throughout is ADR-0010's named escape hatch: the
  * reduction is made from the operator console, which resolves no brand at
  * all (ADR-0029), and every row is scoped by the registration's own ULID.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class RevokeUnitsForRegistration
+final class RevokeUnitsForRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * Why this admission stopped being valid, in Admission's own
      * vocabulary. *Why the registration shrank* is Registration's reason

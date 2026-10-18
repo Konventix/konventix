@@ -10,6 +10,7 @@ use Konventix\Admission\Events\BadgeIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\BadgeTemplate;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Throwable;
 
 /**
