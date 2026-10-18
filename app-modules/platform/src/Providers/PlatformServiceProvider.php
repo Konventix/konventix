@@ -32,7 +32,9 @@ use Konventix\Platform\Blocks\Types\HeroBlock;
 use Konventix\Platform\Blocks\Types\SocialLinksBlock;
 use Konventix\Platform\Blocks\Types\TextBlock;
 use Konventix\Platform\Branding\BrandIdentityResolver;
+use Konventix\Platform\Brands\ApplicationBrandTimezones;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Brands\BrandTimezones;
 use Konventix\Platform\Brands\PropagatesBrandContextToQueue;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Caching\CachedRows;
@@ -429,6 +431,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // the real answer in its own provider. `singletonIf`, so provider
         // order cannot overwrite it.
         $this->app->singletonIf(SponsorDisplay::class, NoSponsorDisplay::class);
+
+        // "In which time zone does this brand's day run?" starts out as the
+        // application's own (console dashboard, 0.27.0). Messaging binds the
+        // per-brand resolver in its own provider; `singletonIf`, so provider
+        // order cannot overwrite it.
+        $this->app->singletonIf(BrandTimezones::class, ApplicationBrandTimezones::class);
 
         // Who else names a sponsor (D-CSP-08): the counters modules tag.
         // Scoped like `EventAudience`, so nothing outlives the request.

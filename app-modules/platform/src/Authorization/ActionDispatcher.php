@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Authorization;
 
+use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Authorization\Exceptions\MissingActor;
@@ -52,6 +54,7 @@ final class ActionDispatcher
                 subjectId: $subject?->getKey() === null ? null : (string) $subject->getKey(),
                 brandId: $subject === null ? null : $this->brandIdOf($subject),
             ));
+            $this->logDenial('action', $action, $action::capability(), $actor);
 
             throw new AuthorizationDenied('This action is not allowed.');
         }
@@ -77,6 +80,30 @@ final class ActionDispatcher
     }
 
     /**
+     * Whether the resolved actor holds the Query's capability — what a nav
+     * entry, a tab or a dashboard card asks to decide if it is offered. It
+     * does not run `for()`: the row narrowing is not a yes/no. Like `can()`
+     * it never audits or logs, so a page that asks for a dozen entries does
+     * not write a dozen denials. Without an actor the answer is no.
+     *
+     * @param  class-string<Query<Model>>  $query
+     */
+    public function canQuery(string $query): bool
+    {
+        if (! in_array(Query::class, class_implements($query) ?: [], true)) {
+            throw new InvalidArgumentException("{$query} is not a Query.");
+        }
+
+        try {
+            $actor = $this->resolveActor();
+        } catch (MissingActor) {
+            return false;
+        }
+
+        return $actor->can($query::capability());
+    }
+
+    /**
      * @template TModel of Model
      *
      * @param  class-string<Query<TModel>>  $query
@@ -91,6 +118,8 @@ final class ActionDispatcher
         $actor = $this->resolveActor();
 
         if (! $actor->can($query::capability())) {
+            $this->logDenial('query', $query, $query::capability(), $actor);
+
             throw new AuthorizationDenied('This read is not allowed.');
         }
 
@@ -102,6 +131,27 @@ final class ActionDispatcher
         if (! is_subclass_of($action, AuthorizingAction::class)) {
             throw new InvalidArgumentException("{$action} is not an AuthorizingAction.");
         }
+    }
+
+    /**
+     * The operations record of a refusal (ADR-0015 "Denials"): a WARNING with
+     * the class, the capability and who asked, so a missing grant shows up in
+     * the post-rollout watch grouped by capability. Ids only — never a name
+     * or an address (`.ai/rules/observability.md`). The compliance audit row
+     * for a denied Action is written separately by `RecordAuthorizationDenied`;
+     * a denied Query gets this record and no audit row.
+     *
+     * @param  'action'|'query'  $kind
+     */
+    private function logDenial(string $kind, string $class, BackedEnum $capability, Actor $actor): void
+    {
+        Log::warning('authorization.denied', [
+            'kind' => $kind,
+            'class' => $class,
+            'capability' => (string) $capability->value,
+            'actor_type' => $actor->type->value,
+            'actor_id' => $actor->id,
+        ]);
     }
 
     private function resolveActor(): Actor
