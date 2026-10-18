@@ -11,13 +11,15 @@ use Inertia\Inertia;
 use Konventix\Admission\Actions\AssignHolder;
 use Konventix\Admission\Actions\UnassignHolder;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
-use Konventix\Admission\Http\Concerns\FindsManagedAdmission;
-use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Queries\ManagedAdmissionQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The manager's two holder actions on one of their admissions (#292 §4.3):
  * "this one is mine" and "take it back". Ownership is the whole
- * authorisation; the Actions decide everything else and their refusals
+ * authorisation and lives in `ManagedAdmissionQuery`: a ticket somebody
+ * else bought — the holder's own included — answers 404 (ADR-0015 R4,
+ * addendum §5 #2). The Actions decide everything else and their refusals
  * come back as a form error the ticket manager shows under the row.
  *
  * `store()` passes the manager's own id and nothing else (§12 point 4):
@@ -26,15 +28,13 @@ use Konventix\Admission\Models\Admission;
  */
 final class HolderController
 {
-    use FindsManagedAdmission;
-
-    public function store(Request $request, Admission $admission, AssignHolder $assign): RedirectResponse
+    public function store(Request $request, string $admission, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $admission = $this->managedAdmission($request, $admission);
+        $managed = $dispatcher->query(ManagedAdmissionQuery::class)->whereKey($admission)->firstOrFail();
         $userId = (string) $request->user()->getAuthIdentifier();
 
         try {
-            $assign->handle($admission, $userId, AssignHolder::ACTOR_MANAGER, $userId);
+            $dispatcher->dispatch(AssignHolder::class, $managed, $userId, AssignHolder::ACTOR_MANAGER, $userId);
         } catch (HolderChangeRefusedException $exception) {
             throw ValidationException::withMessages(['holder' => $exception->getMessage()]);
         }
@@ -44,13 +44,13 @@ final class HolderController
         return back();
     }
 
-    public function destroy(Request $request, Admission $admission, UnassignHolder $unassign): RedirectResponse
+    public function destroy(Request $request, string $admission, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $admission = $this->managedAdmission($request, $admission);
+        $managed = $dispatcher->query(ManagedAdmissionQuery::class)->whereKey($admission)->firstOrFail();
         $userId = (string) $request->user()->getAuthIdentifier();
 
         try {
-            $unassign->handle($admission, UnassignHolder::ACTOR_MANAGER, $userId, UnassignHolder::REASON_MANAGER);
+            $dispatcher->dispatch(UnassignHolder::class, $managed, UnassignHolder::ACTOR_MANAGER, $userId, UnassignHolder::REASON_MANAGER);
         } catch (HolderChangeRefusedException $exception) {
             throw ValidationException::withMessages(['holder' => $exception->getMessage()]);
         }

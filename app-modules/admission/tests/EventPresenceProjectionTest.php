@@ -8,7 +8,6 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as EventBus;
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
@@ -16,6 +15,7 @@ use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventPresence;
+use Konventix\Admission\Projections\ProjectEventPresence;
 
 beforeEach(function (): void {
     $this->brand = $this->withBrand();

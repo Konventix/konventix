@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Registration\Actions\Concerns\LoadsRegistrationType;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\PaymentStatus;
@@ -32,13 +35,17 @@ use Konventix\Registration\Models\Registration;
  * `on_payment` type whose payment lands before review, this Action records
  * the payment but does not confirm — `ApproveRegistration` completes the
  * confirmation when the reviewer decides (the symmetric check lives there).
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:order-paid` by
+ * `RecordPaymentOnOrderPaid` and `RecordPaymentOnOrderLineSettled`.
  */
-final class RecordOrderPaidForRegistration
+final class RecordOrderPaidForRegistration implements AuthorizesRows, AuthorizingAction
 {
     // The manual "book payment" button in the console fires `OrderPaid` from
     // the admin host, where the `registrationType` relation would read null
     // (#236) — the same trap the refund path hit.
     use LoadsRegistrationType;
+    use SystemOnly;
 
     public function __construct(
         private readonly ConfirmRegistration $confirmRegistration,

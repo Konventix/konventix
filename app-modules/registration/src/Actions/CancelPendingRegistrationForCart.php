@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Registration\Enums\CartHoldEnded;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationStatus;
@@ -48,9 +51,14 @@ use Konventix\Registration\Models\Registration;
  * registration (a replay, or both events somehow firing) does nothing on
  * its second run. `withoutBrandScope()` because this runs from a queue
  * worker with no ambient brand context (`app-modules-src.md`).
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:cart-line-gone`
+ * by `CancelPendingRegistrationOnCartLineGone`.
  */
-final class CancelPendingRegistrationForCart
+final class CancelPendingRegistrationForCart implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function __construct(
         private readonly CancelRegistration $cancelRegistration,
         private readonly RecordPayableLapsed $recordPayableLapsed,

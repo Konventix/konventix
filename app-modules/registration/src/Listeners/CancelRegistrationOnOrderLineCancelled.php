@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\OrderLineCancelled;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\CancelRegistrationForUndoneOrder;
 use Konventix\Registration\Actions\RecordPayableLapsed;
 use Konventix\Registration\Enums\PaymentStatus;
@@ -45,6 +47,9 @@ use Konventix\Registration\Models\Registration;
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as `RecordPaymentOnOrderLineSettled`.
+ *
+ * Dispatches as `registration:order-undone` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class CancelRegistrationOnOrderLineCancelled
 {
@@ -66,11 +71,6 @@ final class CancelRegistrationOnOrderLineCancelled
 
     /** #442: an operator gave up the unpaid order; the lapsed-window rule. */
     private const string REASON_CANCELLED_UNPAID = 'cancelled_unpaid';
-
-    public function __construct(
-        private readonly CancelRegistrationForUndoneOrder $action,
-        private readonly RecordPayableLapsed $recordPayableLapsed,
-    ) {}
 
     public function handle(OrderLineCancelled $event): void
     {
@@ -101,7 +101,7 @@ final class CancelRegistrationOnOrderLineCancelled
             if ($registration !== null
                 && $registration->status === RegistrationStatus::Confirmed
                 && $registration->payment_status === PaymentStatus::Pending) {
-                $this->recordPayableLapsed->handle($registration, self::REASON_CANCELLED_UNPAID);
+                $this->dispatcher()->dispatch(RecordPayableLapsed::class, $registration, self::REASON_CANCELLED_UNPAID);
 
                 return;
             }
@@ -114,11 +114,18 @@ final class CancelRegistrationOnOrderLineCancelled
             }
         }
 
-        $this->action->handle(
+        $this->dispatcher()->dispatch(
+            CancelRegistrationForUndoneOrder::class,
             brandId: $event->brandId,
             registrationId: $event->refId,
             reasonCode: $reasonCode,
             cancelledByUserId: $event->cancelledByUserId,
         );
+    }
+
+    /** The listener's system actor, resolved at call time (`.ai/rules/listeners.md`). */
+    private function dispatcher(): ActionDispatcher
+    {
+        return app(ActionDispatcher::class)->as(Actor::system('registration:order-undone'));
     }
 }

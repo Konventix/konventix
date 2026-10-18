@@ -18,8 +18,14 @@ use Konventix\Registration\Actions\Imports\ImportRegistrationType;
 use Konventix\Registration\Actions\LinkQuotaToTypes;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Models\Quota;
+use Konventix\Registration\Queries\ApiQuotaQuery;
 use Konventix\Registration\Queries\QuotasQuery;
 
+/**
+ * The token API's quotas (ADR-0073). ADR-0015 (addendum §2.3): the linked
+ * quota is found through `ApiQuotaQuery` (`manage-quotas`); writes go
+ * through the dispatcher and answer with what the Action returned.
+ */
 final class QuotaController
 {
     #[Endpoint(summary: 'List the quotas of the brand')]
@@ -38,6 +44,7 @@ final class QuotaController
     #[Returns(shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string'], status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
+        /** @var Quota $quota */
         $quota = $dispatcher->dispatch(CreateQuota::class, $request->attributes->get('brand')->getKey(), QuotaData::validateAndCreate($request->all()));
 
         return response()->json(['data' => self::map($quota)], 201);
@@ -68,10 +75,13 @@ final class QuotaController
         }
 
         abort_unless(Str::isUlid($quota), 404);
-        $model = $dispatcher->dispatch(LinkQuotaToTypes::class, Quota::query()->findOrFail($quota), array_values(array_unique($ids)));
+        $found = $dispatcher->query(ApiQuotaQuery::class, $quota)->firstOrFail();
+
+        /** @var Quota $model */
+        $model = $dispatcher->dispatch(LinkQuotaToTypes::class, $found, array_values(array_unique($ids)));
 
         return response()->json(['data' => self::map($model) + [
-            'registrationTypeIds' => $model->registrationTypes()->pluck('registration_types.id')->sort()->values()->all(),
+            'registrationTypeIds' => $model->registrationTypes->pluck('id')->sort()->values()->all(),
         ]]);
     }
 

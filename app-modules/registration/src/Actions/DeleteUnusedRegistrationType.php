@@ -6,7 +6,10 @@ namespace Konventix\Registration\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\InvitationToken;
 use Konventix\Registration\Models\Registration;
@@ -21,11 +24,19 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * The API's problem renderer maps that message to `409 in_use`; Registration
  * may not name Extensibility's exception type.
  */
-final class DeleteUnusedRegistrationType implements AuthorizingAction
+final class DeleteUnusedRegistrationType implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageRegistrationTypes;
+    }
+
+    /** Addendum §2.2: the type's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(RegistrationType $type): void

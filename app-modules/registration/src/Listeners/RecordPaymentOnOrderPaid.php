@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\OrderPaid;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\RecordOrderPaidForRegistration;
 
 /**
@@ -25,14 +27,13 @@ use Konventix\Registration\Actions\RecordOrderPaidForRegistration;
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as Admission's listener.
+ *
+ * Dispatches as `registration:order-paid` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class RecordPaymentOnOrderPaid
 {
     private const string SETTLES_REGISTRATION = 'registration';
-
-    public function __construct(
-        private readonly RecordOrderPaidForRegistration $action,
-    ) {}
 
     public function handle(OrderPaid $event): void
     {
@@ -40,9 +41,8 @@ final class RecordPaymentOnOrderPaid
             return;
         }
 
-        $this->action->handle(
-            registrationId: $event->settlesId,
-            brandId: $event->brandId,
-        );
+        app(ActionDispatcher::class)
+            ->as(Actor::system('registration:order-paid'))
+            ->dispatch(RecordOrderPaidForRegistration::class, registrationId: $event->settlesId, brandId: $event->brandId);
     }
 }

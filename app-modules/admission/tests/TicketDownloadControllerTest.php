@@ -73,7 +73,7 @@ it('queries the buyer\'s admissions ordered by creation, ascending, before rende
         ->and($body)->toContain('render($admissions)');
 });
 
-it('refuses a stranger and an unrelated registration id with 403', function (): void {
+it('refuses a stranger and an unrelated registration id with 404', function (): void {
     $this->withBrand();
     $buyer = User::factory()->create();
     $stranger = User::factory()->create();
@@ -86,11 +86,11 @@ it('refuses a stranger and an unrelated registration id with 403', function (): 
 
     $this->actingAs($stranger)
         ->get('/my/registrations/'.$registrationId.'/ticket')
-        ->assertForbidden();
+        ->assertNotFound();
 
     $this->actingAs($buyer)
         ->get('/my/registrations/'.Str::ulid().'/ticket')
-        ->assertForbidden();
+        ->assertNotFound();
 });
 
 it('answers 404 once every admission the buyer owns on this registration has been revoked', function (): void {
@@ -121,7 +121,7 @@ it('answers 404 once every admission the buyer owns on this registration has bee
  * here instead of quietly handing out tickets for an unconfirmed
  * registration.
  */
-function admissionListenersInjecting(string $actionClass): array
+function admissionListenersDispatching(string $actionClass): array
 {
     $finder = Finder::create()
         ->files()
@@ -131,7 +131,7 @@ function admissionListenersInjecting(string $actionClass): array
     $matches = [];
 
     foreach ($finder as $file) {
-        if (str_contains($file->getContents(), $actionClass.' $action')) {
+        if (str_contains($file->getContents(), $actionClass.'::class,')) {
             $matches[] = $file->getFilenameWithoutExtension();
         }
     }
@@ -142,7 +142,7 @@ function admissionListenersInjecting(string $actionClass): array
 }
 
 it('wires IssueAdmissionsForRegistration to RegistrationConfirmed and RegistrationAmended only', function (): void {
-    expect(admissionListenersInjecting('IssueAdmissionsForRegistration'))->toBe([
+    expect(admissionListenersDispatching('IssueAdmissionsForRegistration'))->toBe([
         'IssueAdmissionsOnRegistrationAmended',
         'IssueAdmissionsOnRegistrationConfirmed',
     ]);
@@ -213,7 +213,7 @@ it('downloads a staff admission\'s ticket even though it carries no registration
         ->assertOk();
 });
 
-it('refuses a stranger holder with 403', function (): void {
+it('refuses a stranger holder with 404', function (): void {
     $this->withBrand();
     $holder = User::factory()->create();
     $stranger = User::factory()->create();
@@ -221,7 +221,7 @@ it('refuses a stranger holder with 403', function (): void {
 
     $this->actingAs($stranger)
         ->get('/my/admissions/'.$admission->getKey().'/ticket')
-        ->assertForbidden();
+        ->assertNotFound();
 });
 
 it('refuses a revoked admission with 404', function (): void {

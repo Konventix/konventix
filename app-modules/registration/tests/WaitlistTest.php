@@ -133,7 +133,8 @@ it('converts a claimed offer into a registration without double-consuming the qu
     Event::assertDispatched(WaitlistEntryConverted::class);
 });
 
-it('403s a claim by someone other than the queued registrant', function (): void {
+// Addendum §5 #1 (R4): someone else's offer is not found.
+it('404s a claim by someone other than the queued registrant', function (): void {
     $this->withBrand();
     [$type] = typeWithQuota(1);
 
@@ -141,7 +142,7 @@ it('403s a claim by someone other than the queued registrant', function (): void
 
     $url = URL::temporarySignedRoute('registration.waitlist.claim', $entry->offer_expires_at, ['entry' => $entry->id]);
 
-    $this->actingAs(User::factory()->create())->post($url)->assertForbidden();
+    $this->actingAs(User::factory()->create())->post($url)->assertNotFound();
 });
 
 it('expires lapsed offers, releases the hold, and promotes the next entry', function (): void {

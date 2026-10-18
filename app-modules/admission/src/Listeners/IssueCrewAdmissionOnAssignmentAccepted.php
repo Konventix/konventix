@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Actions\IssueCrewAdmission;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Staffing\Events\AssignmentAccepted;
 
 /**
@@ -22,13 +24,15 @@ use Konventix\Staffing\Events\AssignmentAccepted;
  */
 final class IssueCrewAdmissionOnAssignmentAccepted
 {
-    public function __construct(
-        private readonly IssueCrewAdmission $action,
-    ) {}
-
+    /**
+     * Dispatched as `admission:crew-issue` (ADR-0015 step 2, §3.4); the
+     * dispatcher is resolved here, not injected
+     * (`.ai/rules/listeners.md`).
+     */
     public function handle(AssignmentAccepted $event): void
     {
-        $this->action->handle(
+        app(ActionDispatcher::class)->as(Actor::system('admission:crew-issue'))->dispatch(
+            IssueCrewAdmission::class,
             assignmentId: $event->assignmentId,
             eventId: $event->eventId,
             brandId: $event->brandId,

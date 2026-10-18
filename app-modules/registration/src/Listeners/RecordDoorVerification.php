@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Registration\Listeners;
 
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\DecideEntryConditionAssertion;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionDecisionSource;
@@ -47,6 +49,9 @@ use Konventix\Registration\Models\Registration;
  * dispatcher builds listeners with the container it was constructed with,
  * which under Octane is the worker's rather than the request's
  * (.ai/rules/listeners.md).
+ *
+ * Dispatches as `registration:door-verification` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class RecordDoorVerification
 {
@@ -73,7 +78,7 @@ final class RecordDoorVerification
             return;
         }
 
-        $decide = app(DecideEntryConditionAssertion::class);
+        $dispatcher = app(ActionDispatcher::class)->as(Actor::system('registration:door-verification'));
 
         foreach ($event->conditionsChecked as $checked) {
             $state = $this->stateFor($checked['outcome']);
@@ -95,7 +100,8 @@ final class RecordDoorVerification
                 continue;
             }
 
-            $decide->handle(
+            $dispatcher->dispatch(
+                DecideEntryConditionAssertion::class,
                 registration: $registration,
                 condition: $condition,
                 state: $state,

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Enums\AdmissionState;
@@ -12,6 +11,7 @@ use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Event\Enums\ReentryPolicy as EventReentryPolicy;
 
 /**

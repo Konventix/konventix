@@ -394,5 +394,11 @@
     "Tickets held": "Gehaltene Tickets",
     "Checked in / issued": "Eingecheckt / ausgestellt",
     "Not yet in": "Noch nicht da",
-    "Guest tickets only; crew and revoked tickets are not counted.": "Nur Gästetickets; Crew- und widerrufene Tickets zählen nicht mit."
+    "Guest tickets only; crew and revoked tickets are not counted.": "Nur Gästetickets; Crew- und widerrufene Tickets zählen nicht mit.",
+    "Checked in today": "Heute eingecheckt",
+    "No event is running.": "Gerade läuft keine Veranstaltung.",
+    "Guest tickets": "Gästetickets",
+    "Turnout per event": "Anwesenheit je Veranstaltung",
+    "No event ended in this period.": "In diesem Zeitraum ist keine Veranstaltung zu Ende gegangen.",
+    "Show as table": "Als Tabelle anzeigen"
 }

@@ -10,6 +10,9 @@ use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * The counterpart of `IssueAdmissionsForRegistration` (ADR-0057 point 6):
@@ -56,9 +59,15 @@ use Konventix\Admission\Models\EntranceDeltaEntry;
  *
  * @see EvaluateAdmissionValidity — what a
  *   revoked admission then answers at the door.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class RevokeAdmissionsForRegistration
+final class RevokeAdmissionsForRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * Why this admission stopped being valid, in Admission's own vocabulary:
      * the registration behind it ended. *Why the registration* ended is

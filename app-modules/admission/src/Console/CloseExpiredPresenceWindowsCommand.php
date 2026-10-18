@@ -6,7 +6,7 @@ namespace Konventix\Admission\Console;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Konventix\Admission\Actions\ProjectEventPresence;
+use Konventix\Admission\Projections\ProjectEventPresence;
 
 /**
  * Closes once-per-day hub windows whose day has ended (D-HUB-01). Kept as

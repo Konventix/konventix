@@ -4,34 +4,60 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Queries;
 
+use BackedEnum;
 use Carbon\CarbonImmutable;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
+use Konventix\Admission\Concerns\NarrowsToConsoleScope;
 use Konventix\Admission\Enums\CheckInResult;
+use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Query;
 
 /**
  * The console's check-in log of one event (entrance PWA design §4.5): every
  * `check_ins` row whose checkpoint belongs to the event, undone ones
- * included, newest first. A plain query builder on purpose: `check_ins` is
- * brand-owned and the admin host reads no `BrandScope`, so the brand is the
- * explicit first predicate. A token that never resolved to an admission
- * (invalid signature) has no admission to join and is in the log too.
+ * included, newest first. `check_ins` is brand-owned and the admin host reads
+ * no `BrandScope`, so the brand — the event's own, held to the console scope
+ * — is the explicit first predicate. A token that never resolved to an
+ * admission (invalid signature) has no admission to join and is in the log
+ * too. The caller paginates; `CheckInLogRowData::ofCheckIn()` maps a row from
+ * its raw attributes, which carry exactly the `LogRow` shape.
+ *
+ * Arguments: `[0]` the event's `EventSummary` (found by
+ * `CheckInLogEventQuery`), `[1]` the filters `result` and `checkpoint` as
+ * `resolveFilters()` returned them, `[2]` / `[3]` the `from` / `to` instants
+ * or null.
  *
  * @phpstan-type LogRow object{id: string, admission_id: ?string, scanned_at: string, direction: string, result: string, reason_code: ?string, entry_conditions: mixed, conditions_checked: mixed, operator_label: ?string, cancelled_at: ?string, cancelled_by_operator_label: ?string, checkpoint_name: ?string, checkpoint_kind: string, device_label: ?string, cancelled_device_label: ?string, holder_name: ?string, actor_name: ?string, tag_name: ?string, cancel_tag_name: ?string}
+ *
+ * @implements Query<CheckIn>
  */
-final class CheckInLogQuery
+final class CheckInLogQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     /** @var array<string, list<string>|null> */
     public const array FILTERS = ['result' => ['rejected', 'cancelled'], 'checkpoint' => null];
 
-    /**
-     * @param  array<string, string|null>  $filters  `result` and `checkpoint`, as `resolveFilters()` returned them
-     * @return LengthAwarePaginator<int, LogRow>
-     */
-    public function handle(EventSummary $event, array $filters, ?CarbonImmutable $from, ?CarbonImmutable $to, int $perPage): LengthAwarePaginator
+    public static function capability(): BackedEnum
     {
-        $query = DB::table('check_ins')
+        return Permission::ViewCheckInLog;
+    }
+
+    public function for(Actor $actor, mixed ...$arguments): Builder
+    {
+        /** @var EventSummary $event */
+        $event = $arguments[0];
+        /** @var array<string, string|null> $filters */
+        $filters = $arguments[1] ?? [];
+        /** @var CarbonImmutable|null $from */
+        $from = $arguments[2] ?? null;
+        /** @var CarbonImmutable|null $to */
+        $to = $arguments[3] ?? null;
+
+        $query = CheckIn::withoutBrandScope()
             ->join('checkpoints as cp', 'cp.id', '=', 'check_ins.checkpoint_id')
             ->leftJoin('entrance_devices as dev', 'dev.id', '=', 'check_ins.device_id')
             ->leftJoin('entrance_devices as cancel_dev', 'cancel_dev.id', '=', 'check_ins.cancelled_by_device_id')
@@ -40,7 +66,7 @@ final class CheckInLogQuery
             ->leftJoin('admission_people as actor', 'actor.id', '=', 'check_ins.actor_user_id')
             ->leftJoin('admission_people as tag', 'tag.id', '=', 'check_ins.operator_user_id')
             ->leftJoin('admission_people as cancel_tag', 'cancel_tag.id', '=', 'check_ins.cancelled_by_operator_user_id')
-            ->where('check_ins.brand_id', $event->brand_id)
+            ->whereIn('check_ins.brand_id', $this->withinScope($actor, [$event->brand_id]))
             ->where('cp.event_id', $event->event_id)
             ->select([
                 'check_ins.id', 'check_ins.admission_id', 'check_ins.scanned_at', 'check_ins.direction', 'check_ins.result',
@@ -54,15 +80,15 @@ final class CheckInLogQuery
             ->orderByDesc('check_ins.scanned_at')
             ->orderByDesc('check_ins.id');
 
-        if ($filters['checkpoint'] !== null) {
+        if (($filters['checkpoint'] ?? null) !== null) {
             $query->where('check_ins.checkpoint_id', $filters['checkpoint']);
         }
 
-        if ($filters['result'] === 'rejected') {
+        if (($filters['result'] ?? null) === 'rejected') {
             $query->where('check_ins.result', CheckInResult::Rejected->value);
         }
 
-        if ($filters['result'] === 'cancelled') {
+        if (($filters['result'] ?? null) === 'cancelled') {
             $query->whereNotNull('check_ins.cancelled_at');
         }
 
@@ -74,6 +100,6 @@ final class CheckInLogQuery
             $query->where('check_ins.scanned_at', '<=', $to);
         }
 
-        return $query->paginate($perPage)->withQueryString();
+        return $query;
     }
 }

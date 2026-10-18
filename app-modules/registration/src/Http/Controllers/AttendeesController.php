@@ -8,11 +8,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Attendees\PublicAttendees;
 use Konventix\Registration\Data\AttendeeData;
 use Konventix\Registration\Data\EventAttendeesData;
-use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Registrant;
+use Konventix\Registration\Queries\PublicAttendeesQuery;
 
 /**
  * The attendees page behind the landing-page card (ADR-0064 §7): every
@@ -24,18 +26,20 @@ use Konventix\Registration\Models\Registrant;
  * switch is `off`, does not exist as far as a guest is told, so a login
  * redirect cannot reveal it. Only a `members` list on a visible event asks
  * a guest to sign in.
+ *
+ * The event is read through `PublicAttendeesQuery` as the public reader
+ * `registration:public` (ADR-0015 step 2 R1) — an `off` list is absent from
+ * it, which is the 404.
  */
 final class AttendeesController
 {
-    public function index(Request $request, string $slug): Response|RedirectResponse
+    public function index(Request $request, string $slug, ActionDispatcher $dispatcher): Response|RedirectResponse
     {
-        /** @var EventSummary $summary */
-        $summary = EventSummary::query()
+        $summary = $dispatcher->as(Actor::system('registration:public'))
+            ->query(PublicAttendeesQuery::class)
             ->where('slug', $slug)
             ->visibleOnLanding()
             ->firstOrFail();
-
-        abort_unless($summary->showsAttendeeList(), 404);
 
         $signedIn = $request->user() !== null;
 

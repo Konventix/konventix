@@ -7,8 +7,8 @@ namespace Konventix\Admission\Listeners;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Projections\ProjectEventPresence;
 
 /**
  * `AdmissionCheckedIn` is emitted for accepted scans only (RecordScan's

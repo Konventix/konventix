@@ -10,7 +10,7 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EventPresence;
-use Konventix\Admission\Queries\TicketDetailQuery;
+use Konventix\Admission\Support\BuildTicketDetail;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Admission\Support\OwedDoorChecks;
 use Konventix\Identity\Models\User;
@@ -135,7 +135,7 @@ it('leaves a cancelled answer out of the door checks and shows the cancellation 
     ]);
     cancelTestCheckIn($lane, $admission, '2026-10-16T10:10:00+00:00', 'in');
 
-    $detail = app(TicketDetailQuery::class)->handle($admission->fresh(), now(), false);
+    $detail = app(BuildTicketDetail::class)->build($admission->fresh(), now(), false);
 
     // Derivation: the only answer sits on the cancelled row, so `student-id` has no outcome.
     expect($detail->doorChecks[0]->outcome)->toBeNull()

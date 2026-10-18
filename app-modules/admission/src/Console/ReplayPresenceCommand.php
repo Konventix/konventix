@@ -7,13 +7,13 @@ namespace Konventix\Admission\Console;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventPresence;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Projections\ProjectEventPresence;
 
 /**
  * Re-emits `ParticipantAdmitted` and `ParticipantPresenceChanged` for every

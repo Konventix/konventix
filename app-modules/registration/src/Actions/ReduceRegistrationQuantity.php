@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\ReleasesQuotas;
 use Konventix\Registration\Data\GrantData;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Exceptions\QuantityReductionRefusedException;
@@ -71,9 +79,23 @@ use Konventix\Registration\Models\RegistrationQuantityReduction;
  * there is no row. Nothing happened at all, which is the only outcome an
  * operator can act on without reconciling anything by hand.
  */
-final class ReduceRegistrationQuantity
+final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ReleasesQuotas;
+
+    public function __construct(private readonly AuditRecorder $auditRecorder) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ReduceRegistrationQuantity;
+    }
+
+    /** Addendum §2.2: the registration's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(
         Registration $registration,
@@ -82,7 +104,7 @@ final class ReduceRegistrationQuantity
         ?string $reasonNote = null,
         ?string $reducedByUserId = null,
     ): RegistrationQuantityReduction {
-        return DB::transaction(function () use ($registration, $units, $reasonCode, $reasonNote, $reducedByUserId): RegistrationQuantityReduction {
+        $reduction = DB::transaction(function () use ($registration, $units, $reasonCode, $reasonNote, $reducedByUserId): RegistrationQuantityReduction {
             $this->guard($registration, $units);
 
             $previousQuantity = $registration->quantity;
@@ -161,6 +183,41 @@ final class ReduceRegistrationQuantity
 
             return $reduction;
         });
+
+        $this->recordAfterCommit($registration, $reduction);
+
+        return $reduction;
+    }
+
+    /**
+     * The explicit half of the audit trail (Round 6, D-BATCH; addendum R9),
+     * the same call the refund console makes: `RegistrationQuantityReduced`
+     * is no `AuditableEvent`, so nothing else would record *who* shrank a
+     * paid-for registration. Recorded once the reduction has committed —
+     * a rolled-back reduction (Admission's veto) records nothing, and the
+     * audit write never takes part in the reduction's rollback. The actor is
+     * captured now: at an outer commit the dispatcher's `runAs()` has already
+     * restored the previous one (as `Platform\Authorization\AfterCommit`).
+     */
+    private function recordAfterCommit(Registration $registration, RegistrationQuantityReduction $reduction): void
+    {
+        $actor = app(ActorContext::class)->current();
+
+        $record = fn (): mixed => $this->auditRecorder->record(
+            action: 'registration.quantity-reduced',
+            subjectId: (string) $registration->getKey(),
+            brandId: (string) $registration->brand_id,
+            context: [
+                'reduction_id' => $reduction->id,
+                'units' => $reduction->units,
+                'previous_quantity' => $registration->quantity + $reduction->units,
+                'new_quantity' => $registration->quantity,
+                'reason_code' => $reduction->reason_code,
+                'reason_note' => $reduction->reason_note,
+            ],
+        );
+
+        DB::afterCommit(fn (): mixed => $actor === null ? $record() : app(ActorContext::class)->runAs($actor, $record));
     }
 
     private function guard(Registration $registration, int $units): void

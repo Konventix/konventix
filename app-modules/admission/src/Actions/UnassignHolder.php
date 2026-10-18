@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
-use Konventix\Admission\Actions\Concerns\GuardsHolderActor;
+use Konventix\Admission\Actions\Concerns\AuthorizesHolderChange;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Takes an admission back from its holder (#292 §4.1, #73 "Umschreibung"):
@@ -24,18 +30,48 @@ use Konventix\Admission\Models\CheckIn;
  * person, and whoever is named next inherits it (§6.5). Reassignment is
  * this followed by `AssignHolder` or an invite: two events, never a silent
  * swap, so the audit reads what happened.
+ *
+ * ADR-0015 step 2 (R8): `Capability::Authenticated`; `authorize()` holds
+ * the rule `Concerns\GuardsHolderActor` carried — the buyer, or a person
+ * holding `admission.reassign-holder` for the admission's brand — and
+ * demands that `$actorUserId` is the actor's own id. `handle()` keeps
+ * checking the same rule, so a direct call refuses as it always did.
  */
-final class UnassignHolder
+final class UnassignHolder implements AuthorizesRows, AuthorizingAction
 {
-    use GuardsHolderActor;
+    use AuthorizesHolderChange;
+
+    public const string ACTOR_MANAGER = 'manager';
+
+    public const string ACTOR_OPERATOR = 'operator';
 
     public const string REASON_MANAGER = 'manager_unassigned';
 
     public const string REASON_DESK = 'desk_unassigned';
 
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayChangeHolder(
+            $actor,
+            $arguments[0] ?? $arguments['admission'] ?? null,
+            $arguments[1] ?? $arguments['actorType'] ?? null,
+            $arguments[2] ?? $arguments['actorUserId'] ?? null,
+            Permission::ReassignHolder,
+        );
+    }
+
     public function handle(Admission $admission, string $actorType, ?string $actorUserId, string $reasonCode): Admission
     {
-        $this->guardActor($admission, $actorType, $actorUserId, Permission::ReassignHolder);
+        $refusal = $this->holderChangeRefusal($admission, $actorType, $actorUserId, Permission::ReassignHolder);
+
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
+        }
 
         return DB::transaction(function () use ($admission, $actorUserId, $reasonCode): Admission {
             /** @var Admission $locked */

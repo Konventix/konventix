@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\IssueCrewAdmission;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Models\Brand;
 
 /**

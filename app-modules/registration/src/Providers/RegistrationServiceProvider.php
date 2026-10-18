@@ -39,9 +39,13 @@ use Konventix\Messaging\Contracts\RegisteredAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -104,6 +108,15 @@ use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvalidateShopOffers;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Queries\ConfirmedTicketsQuery;
+use Konventix\Registration\Queries\EntryConditionsQuery;
+use Konventix\Registration\Queries\MyRegistrationsQuery;
+use Konventix\Registration\Queries\PublicAttendeesQuery;
+use Konventix\Registration\Queries\QuotasAdminQuery;
+use Konventix\Registration\Queries\RegistrationsQuery;
+use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
+use Konventix\Registration\Queries\SalesCurveQuery;
+use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
@@ -310,16 +323,17 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(
-            // The registrant's own, in the account menu. No `permission`,
-            // and none is missing: the menu renders only for a signed-in
-            // user and the controller authorizes on ownership, which is not
-            // a capability anybody can be granted.
+            // The registrant's own, in the account menu. Its page reads
+            // through `MyRegistrationsQuery` (`Capability::Authenticated`):
+            // every signed-in person may run it, and the Query narrows to
+            // their own rows — ownership is not a grantable capability.
             new NavigationItem(
                 module: 'registration',
                 label: 'My registrations',
                 url: '/my/registrations',
                 icon: 'ticket',
                 order: 10,
+                query: MyRegistrationsQuery::class,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
             new NavigationItem(
@@ -328,7 +342,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 url: '/admin/registrations',
                 icon: 'clipboard-list',
                 order: 20,
-                permission: Permission::ViewRegistrations->value,
+                query: RegistrationsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -337,7 +351,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 url: '/admin/registration-types',
                 icon: 'ticket',
                 order: 21,
-                permission: Permission::ManageRegistrationTypes->value,
+                query: RegistrationTypesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             // ADR-0066 §9.1 / D-REG-24: what a reduced fare rests on. Its
@@ -351,7 +365,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 // (ADR-0003), and an unknown name silently falls back.
                 icon: 'badge-percent',
                 order: 22,
-                permission: Permission::ManageEntryConditions->value,
+                query: EntryConditionsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -360,7 +374,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 url: '/admin/quotas',
                 icon: 'gauge',
                 order: 23,
-                permission: Permission::ManageQuotas->value,
+                query: QuotasAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -869,9 +883,14 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             module: 'registration',
             component: 'registration/EventAttendees',
             props: static function (array $context): array {
-                $summary = EventSummary::query()->where('event_id', $context['eventId'])->first();
+                // The page's own public read (ADR-0015 step 2 R1): an `off`
+                // list is absent, so the card gets `null` as before.
+                $summary = app(ActionDispatcher::class)->as(Actor::system('registration:public'))
+                    ->query(PublicAttendeesQuery::class)
+                    ->where('event_id', $context['eventId'])
+                    ->first();
 
-                if ($summary === null || ! $summary->showsAttendeeList()) {
+                if ($summary === null) {
                     return ['listing' => null];
                 }
 
@@ -988,6 +1007,46 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             },
             order: 10,
         );
+    }
+
+    /**
+     * Registration's console-dashboard cards (#514, step-2 addendum §4): the
+     * next event's ticket types against capacity (live), confirmed tickets
+     * per bucket and the sales curve against the previous event (cached).
+     * Each card reads through its own Query, so the page offers it only to
+     * whoever may run that Query.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'registration.tickets',
+            module: 'registration',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'registration/dashboard/TicketsCard',
+            endpoint: 'admin.dashboard.registration.tickets',
+            query: TicketAvailabilityQuery::class,
+            order: 20,
+        ));
+
+        $cards->add(new DashboardCard(
+            key: 'registration.confirmed',
+            module: 'registration',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'registration/dashboard/ConfirmedTicketsCard',
+            endpoint: 'admin.dashboard.registration.confirmed',
+            query: ConfirmedTicketsQuery::class,
+            order: 20,
+        ));
+
+        $cards->add(new DashboardCard(
+            key: 'registration.sales-curve',
+            module: 'registration',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'registration/dashboard/SalesCurveCard',
+            endpoint: 'admin.dashboard.registration.sales-curve',
+            query: SalesCurveQuery::class,
+            order: 25,
+        ));
     }
 
     /**

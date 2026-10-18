@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\IssueCrewAdmission;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 
 beforeEach(function (): void {
     // Travel first: a key rotated at the real clock is not active yet at a

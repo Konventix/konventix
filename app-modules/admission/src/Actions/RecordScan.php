@@ -11,6 +11,10 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Tokens\VerifyAdmissionToken;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Evaluates one scanned token and records the outcome — the server-side
@@ -32,9 +36,15 @@ use Konventix\Admission\Models\EntranceDevice;
  *
  * Idempotent per `clientScanId` — a device replaying its buffer after
  * reconnecting is the normal case offline, not an edge case.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class RecordScan
+final class RecordScan implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function __construct(
         private readonly VerifyAdmissionToken $verifyToken,
         private readonly RecordCheckIn $recordCheckIn,

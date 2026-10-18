@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\EvaluateAdmissionValidity;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Admission\Support\EvaluateAdmissionValidity;
 use Konventix\Registration\Events\RegistrationCancelled;
 
 /**

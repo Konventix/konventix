@@ -7,6 +7,9 @@ namespace Konventix\Admission\Actions;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Support\OperatorAttribution;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Takes the undo requests a device buffered (D-ENT-06) and answers every one,
@@ -17,8 +20,11 @@ use Konventix\Admission\Support\OperatorAttribution;
  * error. A device replays a whole batch after a lost response and gets the
  * same verdicts, because `CancelCheckIn` is idempotent per `client_cancel_id`.
  */
-final class SynchronizeCancellationBatch
+final class SynchronizeCancellationBatch implements AuthorizesRows, AuthorizingAction
 {
+    /** R7 + R6: dispatched only by the entrance API, as `admission:entrance-device`. */
+    use SystemOnly;
+
     public function __construct(
         private readonly CancelCheckIn $cancelCheckIn,
     ) {}

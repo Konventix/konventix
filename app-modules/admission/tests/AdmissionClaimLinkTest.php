@@ -12,6 +12,7 @@ use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
@@ -38,7 +39,7 @@ it('issues a link whose signed URL expiry is the row expiry', function (): void 
     $action = app(IssueAdmissionClaimLink::class);
     $link = $action->handle(claimTestPlaceholder());
 
-    $url = $action->urlFor($link);
+    $url = app(ClaimLinkUrl::class)->urlFor($link);
 
     parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
 
@@ -195,7 +196,7 @@ it('claims through the signed route', function (): void {
     $claimant = User::factory()->create();
 
     $this->actingAs($claimant)
-        ->post($action->urlFor($link))
+        ->post(app(ClaimLinkUrl::class)->urlFor($link))
         ->assertRedirect();
 
     expect($admission->fresh()->holder_user_id)->toBe((string) $claimant->getKey());
@@ -218,7 +219,7 @@ it('requires an account, not just a valid signature', function (): void {
     $action = app(IssueAdmissionClaimLink::class);
     $link = $action->handle(claimTestPlaceholder());
 
-    $this->post($action->urlFor($link))->assertRedirect('/login');
+    $this->post(app(ClaimLinkUrl::class)->urlFor($link))->assertRedirect('/login');
 });
 
 it('surfaces every failure as the same 410', function (): void {
@@ -228,7 +229,7 @@ it('surfaces every failure as the same 410', function (): void {
 
     $action = app(IssueAdmissionClaimLink::class);
     $link = $action->handle(claimTestPlaceholder());
-    $url = $action->urlFor($link);
+    $url = app(ClaimLinkUrl::class)->urlFor($link);
 
     $this->actingAs(User::factory()->create())->post($url)->assertRedirect();
 
@@ -253,7 +254,7 @@ it('shows an invitee what they would claim, and 410s a dead link', function (): 
     ]);
     $issuer = app(IssueAdmissionClaimLink::class);
     $link = $issuer->handle($admission, 'friend@example.test');
-    $url = $issuer->urlFor($link);
+    $url = app(ClaimLinkUrl::class)->urlFor($link);
     $invitee = User::factory()->create();
 
     $this->actingAs($invitee)
@@ -300,7 +301,7 @@ it('sends a successful claim to the ticket page', function (): void {
     $claimant = User::factory()->create();
 
     $this->actingAs($claimant)
-        ->post($issuer->urlFor($link))
+        ->post(app(ClaimLinkUrl::class)->urlFor($link))
         ->assertRedirect('/my/tickets/'.$admission->id);
 
     expect($admission->fresh()->holder_user_id)->toBe($claimant->id);
@@ -327,7 +328,7 @@ it('asks a contract text bound to the claimed event before the ticket is accepte
     $admission = claimTestPlaceholder();
     $version = claimGateEventTerms($admission->event_id);
     $issuer = app(IssueAdmissionClaimLink::class);
-    $url = $issuer->urlFor($issuer->handle($admission));
+    $url = app(ClaimLinkUrl::class)->urlFor($issuer->handle($admission));
     $claimant = User::factory()->create();
 
     $this->actingAs($claimant)
@@ -365,7 +366,7 @@ it('does not ask a contract text bound to a different event on a claim', functio
     $admission = claimTestPlaceholder();
     claimGateEventTerms((string) Str::ulid());
     $issuer = app(IssueAdmissionClaimLink::class);
-    $url = $issuer->urlFor($issuer->handle($admission));
+    $url = app(ClaimLinkUrl::class)->urlFor($issuer->handle($admission));
 
     $this->actingAs(User::factory()->create())->get($url)->assertOk();
 });
@@ -376,7 +377,7 @@ it('answers a dead claim link with its 410 even when the event has a bound text'
     claimGateEventTerms($admission->event_id);
     $issuer = app(IssueAdmissionClaimLink::class);
     $link = $issuer->handle($admission);
-    $url = $issuer->urlFor($link);
+    $url = app(ClaimLinkUrl::class)->urlFor($link);
     $link->forceFill(['revoked_at' => now()])->save();
 
     // No bag for a link that leads nowhere: the gate asks what it always

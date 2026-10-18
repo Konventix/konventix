@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsEntryConditionKey;
 use Konventix\Registration\Data\EntryConditionData;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Events\EntryConditionUpdated;
 use Konventix\Registration\Models\EntryCondition;
 
@@ -24,9 +30,21 @@ use Konventix\Registration\Models\EntryCondition;
  * An archived condition is edited as any other: its rows are history and its
  * name still prints beside them.
  */
-final class UpdateEntryCondition
+final class UpdateEntryCondition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsEntryConditionKey;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntryConditions;
+    }
+
+    /** Addendum §2.2: the condition's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(EntryCondition $condition, EntryConditionData $data): EntryCondition
     {

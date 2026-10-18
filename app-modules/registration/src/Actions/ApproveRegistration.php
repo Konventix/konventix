@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Registration\Actions\Concerns\LoadsRegistrationType;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\PaymentStatus;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationApproved;
 use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionException;
 use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Settlement\AnnounceAwaitingDeferredSettlement;
 use RuntimeException;
 
 /**
@@ -21,8 +29,11 @@ use RuntimeException;
  * transaction (a nested `DB::transaction` becomes a savepoint) when the
  * type's `confirmation_gate` is `OnApproval`.
  */
-final class ApproveRegistration
+final class ApproveRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+    use LoadsRegistrationType;
+
     /**
      * @var list<RegistrationStatus>
      */
@@ -35,13 +46,26 @@ final class ApproveRegistration
         private readonly AnnounceAwaitingDeferredSettlement $announceAwaiting,
     ) {}
 
+    public static function capability(): BackedEnum
+    {
+        return Permission::ApproveRegistrations;
+    }
+
+    /** Addendum §2.2: the registration's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Registration $registration, string $approvedByUserId): Registration
     {
         return DB::transaction(function () use ($registration, $approvedByUserId): Registration {
-            // Explicit loadMissing(): Model::shouldBeStrict() (non-production)
-            // forbids lazy-loading an unloaded relation through the magic
-            // property, and a caller here only ever has the registration's ID.
-            $registration->loadMissing('registrationType');
+            // The type through `LoadsRegistrationType`: a loaded relation
+            // (the console's `RegistrationsQuery` eager-loads it) is used as
+            // is, otherwise it is read escaping `BrandScope`, which the admin
+            // host hardens to zero rows (ADR-0029, #236). The console no
+            // longer pre-sets it from a model read of its own.
+            $this->registrationTypeOf($registration);
 
             $this->guardApprovalRequired($registration);
             $this->guardTransition($registration);

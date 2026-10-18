@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\CheckpointKind;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\EventSummary;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Creates or renames a door checkpoint from the console (entrance PWA design
@@ -15,14 +22,31 @@ use Konventix\Admission\Models\Checkpoint;
  * operator console's own and never listed or renamed. Names are unique among
  * the event's doors, compared case-insensitively, because door staff pick a
  * checkpoint by name.
+ *
+ * The event is Admission's summary row, so the brand is the event's own
+ * (ADR-0010) and the dispatcher sees it (addendum §3.2).
  */
-final class SaveCheckpoint
+final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCheckpoints;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     /**
      * @throws ValidationException
      */
-    public function handle(string $brandId, string $eventId, ?Checkpoint $checkpoint, string $name): Checkpoint
+    public function handle(EventSummary $event, ?Checkpoint $checkpoint, string $name): Checkpoint
     {
+        $brandId = $event->brand_id;
+        $eventId = $event->event_id;
         $name = trim($name);
 
         return DB::transaction(function () use ($brandId, $eventId, $checkpoint, $name): Checkpoint {

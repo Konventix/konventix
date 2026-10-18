@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\JoinWaitlist;
 use Konventix\Registration\Actions\SubmitRegistration;
@@ -20,12 +21,11 @@ use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationStatus;
-use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Exceptions\QuotaExhaustedException;
-use Konventix\Registration\Models\EventSummary;
-use Konventix\Registration\Models\InvitationToken;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\InvitationReach;
+use Konventix\Registration\Queries\ReachableRegistrationTypeQuery;
 
 /**
  * The public registration flow (SPEC.md, TODO.md "Add the public
@@ -34,13 +34,15 @@ use Konventix\Registration\Models\RegistrationType;
  *
  * Both routes require an authenticated account (D-REG-08 —
  * `docs/inventory/decision-log.md` Round 5); see `routes/web/registration.php`.
+ * Reads go through `ReachableRegistrationTypeQuery`, writes through the
+ * dispatcher (ADR-0015 step 2 §2.3).
  */
 final class RegistrationController
 {
-    public function show(Request $request, string $event_ulid, RegistrationType $type): Response
+    public function show(Request $request, string $event_ulid, RegistrationType $type, ActionDispatcher $dispatcher): Response
     {
         $invite = $request->string('invite')->toString() ?: null;
-        $this->guardReachable($event_ulid, $type, $invite);
+        $type = $this->reachable($dispatcher, $event_ulid, $type, $invite);
 
         return Inertia::render('registration/Register', [
             ...RegistrationFormData::pageProps($type),
@@ -62,9 +64,9 @@ final class RegistrationController
      * every other type takes its codes in the cart — and throttled by
      * Commerce's `coupon-apply` limiter on the route.
      */
-    public function previewCoupons(Request $request, string $event_ulid, RegistrationType $type): JsonResponse
+    public function previewCoupons(Request $request, string $event_ulid, RegistrationType $type, ActionDispatcher $dispatcher): JsonResponse
     {
-        $this->guardReachable($event_ulid, $type, $request->string('inviteToken')->toString() ?: null);
+        $type = $this->reachable($dispatcher, $event_ulid, $type, $request->string('inviteToken')->toString() ?: null);
 
         abort_unless(RegistrationCouponCodes::appliesTo($type), 404);
 
@@ -87,11 +89,10 @@ final class RegistrationController
         string $event_ulid,
         RegistrationType $type,
         SubmitRegistrationData $data,
-        SubmitRegistration $action,
-        JoinWaitlist $joinWaitlist,
+        ActionDispatcher $dispatcher,
     ): RedirectResponse {
         $invite = $request->string('inviteToken')->toString() ?: null;
-        $this->guardReachable($event_ulid, $type, $invite);
+        $type = $this->reachable($dispatcher, $event_ulid, $type, $invite);
 
         // The `auth` middleware guarantees a logged-in user (D-REG-08);
         // auth()->id() is typed int|string|null generically because the
@@ -99,11 +100,13 @@ final class RegistrationController
         $registrantUserId = (string) auth()->id();
 
         try {
-            $registration = $action->handle($type, $registrantUserId, $data, invitationToken: $invite);
+            /** @var Registration $registration */
+            $registration = $dispatcher->dispatch(SubmitRegistration::class, $type, $registrantUserId, $data, invitationToken: $invite);
         } catch (QuotaExhaustedException) {
             // D-REG-12: an exhausted quota queues the whole submission
-            // instead of failing it.
-            $joinWaitlist->handle($type, $registrantUserId, $data);
+            // instead of failing it — a second dispatch, the submission's
+            // transaction has rolled back by now.
+            $dispatcher->dispatch(JoinWaitlist::class, $type, $registrantUserId, $data);
 
             Inertia::flash('toast', ['type' => 'info', 'message' => __('This registration is currently full — you are on the waitlist and will be notified when a spot opens.')]);
 
@@ -142,14 +145,15 @@ final class RegistrationController
      * someone who just queued. The event's landing page is the surface
      * that still shows the offer they queued for; its route and slug are
      * Event's, reached through this module's own `EventSummary` read model
-     * (ADR-0004) and `Route::has()`, as everywhere else here. Without a
-     * projected summary the list of their registrations is the fallback —
-     * never the form they just submitted.
+     * (ADR-0004) — the type's `eventSummary` relation — and `Route::has()`,
+     * as everywhere else here. Without a projected summary the list of
+     * their registrations is the fallback — never the form they just
+     * submitted.
      */
     private function waitlistLanding(RegistrationType $type): RedirectResponse
     {
         $slug = Route::has('event.show')
-            ? EventSummary::query()->where('event_id', $type->event_id)->value('slug')
+            ? $type->eventSummary()->value('slug')
             : null;
 
         if (is_string($slug) && $slug !== '') {
@@ -201,25 +205,21 @@ final class RegistrationController
     }
 
     /**
-     * The type must belong to the event in the URL; non-public types need
-     * a usable invitation token (Round 6 D-COM-02). This is the reachability
-     * check for the page — the burn-a-use enforcement lives in
-     * `SubmitRegistration::guardVisibility()` under lock.
+     * The page's authorized read (addendum §2.3, R12). The route binding has
+     * already answered 404 for an unknown id — before the consent and
+     * waiting-room gates, as it always did — and the form has been
+     * validated; `ReachableRegistrationTypeQuery` reads the type under the
+     * event in the URL (404 otherwise), and the invitation proof decides a
+     * non-public type (403, Round 6 D-COM-02). The burn-a-use enforcement
+     * lives in `SubmitRegistration::guardVisibility()` under lock.
      */
-    private function guardReachable(string $eventUlid, RegistrationType $type, ?string $invite): void
+    private function reachable(ActionDispatcher $dispatcher, string $eventUlid, RegistrationType $type, ?string $invite): RegistrationType
     {
-        abort_unless($type->event_id === $eventUlid, 404);
+        $reachable = $dispatcher->query(ReachableRegistrationTypeQuery::class, $eventUlid, (string) $type->getKey())->firstOrFail();
 
-        if ($type->visibility === RegistrationVisibility::Public) {
-            return;
-        }
+        abort_unless(InvitationReach::allows($reachable, $invite), 403);
 
-        $token = $invite === null ? null : InvitationToken::query()
-            ->where('registration_type_id', $type->id)
-            ->where('token', $invite)
-            ->first();
-
-        abort_unless($token !== null && $token->isUsable(), 403);
+        return $reachable;
     }
 
     /**

@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
-use Konventix\Admission\Actions\VerifyAdmissionToken;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Tokens\AdmissionTokenCodec;
 use Konventix\Admission\Tokens\AdmissionTokenPayload;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
+use Konventix\Admission\Tokens\VerifyAdmissionToken;
 
 /**
  * KVX1 admission tokens (ADR-0033). Helper names are prefixed because Pest

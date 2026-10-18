@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Events\InvoiceIssued;
 use Konventix\Compliance\Enums\DeletionMode;
@@ -17,8 +16,6 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleSelection;
-use Konventix\Registration\Actions\UpdateBillingParty;
-use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Gdpr\RegistrationGdprHandler;
 use Konventix\Registration\Models\Registration;
@@ -27,7 +24,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 function registrationsOperator(array $permissions = ['platform.access-admin', 'registration.view-registrations', 'registration.approve-registrations', 'registration.export-registrations']): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.regs.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -164,7 +161,9 @@ it('opens in German Excel: UTF-8 BOM, semicolons, and no cell that runs as a for
         ->and($csv)->not->toContain(';=HYPERLINK');
 });
 
-it('freezes the billing party once InvoiceIssued lands for the registration', function (): void {
+// Addendum §5 #4: `UpdateBillingParty` (no caller) is gone; the stamp it
+// read stays, and this is its listener's test.
+it('stamps invoiced_at once InvoiceIssued lands for the registration', function (): void {
     $this->withBrand();
 
     $registration = Registration::factory()->withBillingParty()->create();
@@ -183,13 +182,7 @@ it('freezes the billing party once InvoiceIssued lands for the registration', fu
     ));
 
     expect($registration->refresh()->invoiced_at)->not->toBeNull();
-
-    app(UpdateBillingParty::class)->handle($registration, new SubmitRegistrationData(
-        organizationName: 'Andere GmbH',
-        billingRecipientName: null,
-        billingEmail: null,
-    ));
-})->throws(ValidationException::class);
+});
 
 it('exports and anonymizes a subject through the GDPR handler, keeping the tombstone rows', function (): void {
     $this->withBrand();

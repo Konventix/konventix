@@ -6,6 +6,7 @@ namespace Konventix\Admission\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Konventix\Admission\Doors\EntranceDeviceActor;
 use Konventix\Admission\Models\EntranceDevice;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -26,6 +27,13 @@ use Symfony\Component\HttpFoundation\Response;
 final class EnsureEntranceDevice
 {
     public const string ATTRIBUTE = 'entrance_device';
+
+    /**
+     * The actor every entrance API controller dispatches as (addendum R6): a
+     * device is neither a user nor an API token, so its requests run as this
+     * named system actor, with the device row as an argument.
+     */
+    public const string ACTOR = EntranceDeviceActor::NAME;
 
     public function handle(Request $request, Closure $next): Response
     {

@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsEntryConditionKey;
 use Konventix\Registration\Data\EntryConditionData;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Events\EntryConditionCreated;
 use Konventix\Registration\Models\EntryCondition;
 
@@ -22,9 +28,23 @@ use Konventix\Registration\Models\EntryCondition;
  * ambiguous, and a constraint violation in front of an operator says
  * nothing about which field to fix.
  */
-final class CreateEntryCondition
+final class CreateEntryCondition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsEntryConditionKey;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntryConditions;
+    }
+
+    /** Addendum §2.2: the brand the condition is created for must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments['brandId'] ?? $arguments[0] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
+    }
 
     public function handle(string $brandId, EntryConditionData $data): EntryCondition
     {

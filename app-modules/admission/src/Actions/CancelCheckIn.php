@@ -15,6 +15,9 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Undo of a door check-in (entrance PWA design §5.4, D-ENT-06). The row stays,
@@ -30,10 +33,15 @@ use Konventix\Admission\Models\EntranceDevice;
  *
  * Idempotent per `client_cancel_id`. Each item runs in its own transaction, so
  * a batch is partial-success by design.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class CancelCheckIn
+final class CancelCheckIn implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use SystemOnly;
 
     public const int WINDOW_SECONDS = 300;
 

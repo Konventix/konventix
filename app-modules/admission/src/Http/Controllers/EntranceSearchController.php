@@ -7,43 +7,45 @@ namespace Konventix\Admission\Http\Controllers;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Konventix\Admission\Actions\SearchEntranceAdmissions;
+use Konventix\Admission\Doors\DeviceCheckpoint;
+use Konventix\Admission\Doors\EntranceSearchResults;
 use Konventix\Admission\Events\EntranceSearchPerformed;
-use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
-use Konventix\Admission\Models\Checkpoint;
-use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Http\Controllers\Concerns\ActsAsEntranceDevice;
+use Konventix\Admission\Queries\EntranceAdmissionSearchQuery;
 use Konventix\Admission\Support\OperatorAttribution;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The door's name search endpoint (entrance PWA design §5.5). The one entrance
  * response that carries names, so `NoStoreResponses` (route group) marks it `no-store` and it is rate-limited per
  * device (`admission-entrance-search`, registered in the service provider).
- * The query is validated and handed to the action; it is never logged,
- * audited or echoed back.
+ * The query is validated, matched by `EntranceAdmissionSearchQuery` as the
+ * entrance-device actor and mapped by `Doors\EntranceSearchResults`
+ * (addendum R6, R12); it is never logged, audited or echoed back.
  */
 final class EntranceSearchController
 {
-    public function __invoke(Request $request, SearchEntranceAdmissions $search): JsonResponse
+    use ActsAsEntranceDevice;
+
+    public function __invoke(Request $request, ActionDispatcher $dispatcher, EntranceSearchResults $searchResults, DeviceCheckpoint $checkpoints): JsonResponse
     {
-        /** @var EntranceDevice $device */
-        $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
+        $device = $this->device($request);
 
         $validated = $request->validate([
-            'q' => ['required', 'string', 'min:'.SearchEntranceAdmissions::MIN_LENGTH, 'max:64', static function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && mb_strlen(ltrim(trim($value), '@')) < SearchEntranceAdmissions::MIN_LENGTH) {
-                    $fail('The search needs at least '.SearchEntranceAdmissions::MIN_LENGTH.' characters.');
+            'q' => ['required', 'string', 'min:'.EntranceAdmissionSearchQuery::MIN_LENGTH, 'max:64', static function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && mb_strlen(ltrim(trim($value), '@')) < EntranceAdmissionSearchQuery::MIN_LENGTH) {
+                    $fail('The search needs at least '.EntranceAdmissionSearchQuery::MIN_LENGTH.' characters.');
                 }
             }],
             'operator_user_id' => ['nullable', 'string', 'max:26'],
             'operator_label' => ['nullable', 'string', 'max:60'],
         ]);
 
-        $results = $search->handle($device, $validated['q']);
+        $results = $searchResults->of(
+            $this->asDevice($dispatcher)->query(EntranceAdmissionSearchQuery::class, $device, $validated['q'])->get(),
+        );
 
-        $checkpoint = Checkpoint::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->whereKey($device->checkpoint_id)
-            ->firstOrFail();
+        $checkpoint = $checkpoints->of($device);
 
         // Same rule as on a scan (Task 3.3): a user id is kept only for crew of
         // this event, otherwise the whole claim is dropped, label included.

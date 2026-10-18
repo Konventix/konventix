@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Documents\BadgeDocumentRenderer;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\BadgeIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\BadgeTemplate;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Throwable;
 
 /**
@@ -29,12 +36,28 @@ use Throwable;
  * fresh nonce was minted "when there is no signing key problem and none
  * was given").
  */
-final class IssueBadge
+final class IssueBadge implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(
         private readonly BadgeDocumentRenderer $renderer,
         private readonly IssueAdmissionToken $issueToken,
     ) {}
+
+    /**
+     * `print-badge`, not a management capability: door and desk staff print
+     * badges all day without any business redesigning them (D-ADM-05).
+     */
+    public static function capability(): BackedEnum
+    {
+        return Permission::PrintBadge;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(
         Admission $admission,

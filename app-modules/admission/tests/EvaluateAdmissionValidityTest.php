@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
-use Konventix\Admission\Actions\EvaluateAdmissionValidity;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\EvaluateAdmissionValidity;
 
 /**
  * ADR-0005: "check-in asks 'is this admission valid?', never 'is it paid?'"
@@ -15,7 +15,7 @@ it('never references payment in its source at all', function (): void {
     // php_strip_whitespace drops comments, so the docblock may *explain* the
     // rule while the code is held to it.
     $source = php_strip_whitespace(
-        dirname(__DIR__).'/src/Actions/EvaluateAdmissionValidity.php',
+        dirname(__DIR__).'/src/Support/EvaluateAdmissionValidity.php',
     );
 
     expect($source)->not->toBe('');

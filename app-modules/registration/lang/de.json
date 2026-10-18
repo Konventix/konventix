@@ -244,7 +244,6 @@
     "Tax class": "Steuerklasse",
     "The act": "Der Vorgang",
     "The alternative type must belong to the same event.": "Die alternative Anmeldeart muss zur selben Veranstaltung gehören.",
-    "The billing party is frozen: an invoice has been issued. Changing the recipient requires a credit note and a re-issued invoice.": "Der Rechnungsempfänger ist festgeschrieben: Es wurde bereits eine Rechnung ausgestellt. Ein anderer Empfänger erfordert eine Gutschrift und eine neu ausgestellte Rechnung.",
     "The class, not a rate — Commerce resolves the rate at settlement.": "Die Klasse, kein Satz — Commerce ermittelt den Satz bei der Abrechnung.",
     "The condition": "Die Bedingung",
     "The declaration is the whole check. Nobody asks again.": "Die Erklärung ist die ganze Prüfung. Niemand fragt noch einmal nach.",
@@ -331,5 +330,15 @@
     "Confirmed tickets, cumulative": "Bestätigte Tickets, kumuliert",
     "Date": "Datum",
     "No confirmed registrations yet.": "Noch keine bestätigten Anmeldungen.",
-    "Show as table": "Als Tabelle anzeigen"
+    "Show as table": "Als Tabelle anzeigen",
+    "Tickets of the next event": "Tickets der nächsten Veranstaltung",
+    "No upcoming event.": "Keine anstehende Veranstaltung.",
+    "Running": "Läuft",
+    "Unlimited": "Unbegrenzt",
+    "Confirmed tickets": "Bestätigte Tickets",
+    "No ticket confirmed in this period.": "In diesem Zeitraum wurde kein Ticket bestätigt.",
+    "Week of": "Woche ab",
+    "Sales curve": "Verkaufskurve",
+    "Pick a brand to compare its next event with the previous one.": "Wähle eine Brand, um ihre nächste Veranstaltung mit der vorigen zu vergleichen.",
+    "Days before start": "Tage vor Beginn"
 }

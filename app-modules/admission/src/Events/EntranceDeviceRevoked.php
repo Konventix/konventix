@@ -13,6 +13,10 @@ use Konventix\Compliance\Audit\AuditEntry;
  * operator and `device` when the tablet revoked itself from its own "Reset
  * device" button (no actor user then). Raised once per device — a repeat
  * revoke finds the device already revoked and raises nothing.
+ *
+ * `actorId` names the system actor of a device's own revocation
+ * (`admission:entrance-device`, ADR-0015 step 2 §5 #13); null keeps the
+ * anonymous `system` entry.
  */
 final readonly class EntranceDeviceRevoked implements AuditableEvent
 {
@@ -24,6 +28,7 @@ final readonly class EntranceDeviceRevoked implements AuditableEvent
         public ?string $actorUserId,
         public string $label,
         public string $revokedBy = 'console',
+        public ?string $actorId = null,
     ) {}
 
     public function auditEntry(): AuditEntry
@@ -34,6 +39,7 @@ final readonly class EntranceDeviceRevoked implements AuditableEvent
             brandId: $this->brandId,
             actorUserId: $this->actorUserId,
             actorType: $this->actorUserId === null ? 'system' : null,
+            actorId: $this->actorUserId === null ? $this->actorId : null,
             context: [
                 'label' => $this->label,
                 'checkpoint_id' => $this->checkpointId,

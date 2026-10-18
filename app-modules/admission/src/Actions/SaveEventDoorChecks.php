@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Data\EventDoorCheckData;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Models\EventSummary;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Saves the event-wide check list as a whole (D-ENT-05, spec §4.4).
@@ -26,16 +33,31 @@ use Konventix\Admission\Models\EntranceEventProfile;
  * projectors overwrite them as they always do. Two first saves racing on the
  * unique `(brand_id, event_id)` index: the loser re-runs and finds the row.
  */
-final class SaveEventDoorChecks
+final class SaveEventDoorChecks implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCheckpoints;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     /**
      * @param  list<array{key?: string|null, label: string, scope: string}>  $checks
      * @return list<EventDoorCheckData>
      *
      * @throws ValidationException
      */
-    public function handle(string $brandId, string $eventId, array $checks): array
+    public function handle(EventSummary $event, array $checks): array
     {
+        $brandId = $event->brand_id;
+        $eventId = $event->event_id;
+
         try {
             return DB::transaction(function () use ($brandId, $eventId, $checks): array {
                 $profile = EntranceEventProfile::withoutBrandScope()
@@ -80,7 +102,7 @@ final class SaveEventDoorChecks
                 return EventDoorCheckData::ofProfile($profile);
             });
         } catch (UniqueConstraintViolationException) {
-            return $this->handle($brandId, $eventId, $checks);
+            return $this->handle($event, $checks);
         }
     }
 }

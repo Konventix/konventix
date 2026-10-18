@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Admission\Doors;
+
+use Illuminate\Database\Eloquent\Collection;
+use Konventix\Admission\Data\EntranceDeviceContextData;
+use Konventix\Admission\Data\EventDoorCheckData;
+use Konventix\Admission\Enums\ReentryPolicy;
+use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Support\EventCrew;
+
+/**
+ * The delta response a door device stores (ADR-0033, entrance PWA design
+ * §5.2), around the entries `Queries\EntranceDeltaQuery` read: where the
+ * device is, the cursor, the entries, and everything it needs to decide
+ * offline — the re-entry policy, the day calendar, the polling cadence, the
+ * event-wide door checks (D-ENT-05) and the crew roster for name tags
+ * (D-ENT-10, the one place a device holds personal data, ADR-0033 amendment
+ * of 2026-09-30). All of it filtered to the device's own brand and event.
+ */
+final class EntranceDeltaPayload
+{
+    /**
+     * @param  Collection<int, EntranceDeltaEntry>  $entries
+     * @return array<string, mixed>
+     */
+    public function of(EntranceDevice $device, Checkpoint $checkpoint, Collection $entries, int $since): array
+    {
+        $profile = EntranceEventProfile::withoutBrandScope()
+            ->where('brand_id', $device->brand_id)
+            ->where('event_id', $checkpoint->event_id)
+            ->first();
+
+        $summary = EventSummary::withoutBrandScope()
+            ->where('brand_id', $device->brand_id)
+            ->where('event_id', $checkpoint->event_id)
+            ->first();
+
+        return [
+            ...EntranceDeviceContextData::ofDevice($device, $checkpoint, $summary)->toArray(),
+            'since' => $since,
+            'next' => $entries->max('sequence') ?? $since,
+            'entries' => $entries->map(fn (EntranceDeltaEntry $entry): array => [
+                'admission_id' => $entry->admission_id,
+                'kind' => $entry->kind,
+                'payload' => $entry->payload,
+            ])->all(),
+            'reentry_policy' => $profile === null
+                ? ReentryPolicy::Unlimited->value
+                : $profile->reentry_policy->value,
+            'days' => $profile === null ? [] : ($profile->days ?? []),
+            'poll_seconds' => $profile === null
+                ? EntranceEventProfile::DEFAULT_POLL_SECONDS
+                : $profile->pollSeconds(),
+            'stale_after_seconds' => $profile === null
+                ? EntranceEventProfile::DEFAULT_STALE_AFTER_SECONDS
+                : $profile->staleAfterSeconds(),
+            'door_checks' => array_map(
+                static fn (EventDoorCheckData $check): array => $check->toArray(),
+                EventDoorCheckData::ofProfile($profile),
+            ),
+            'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
+        ];
+    }
+}

@@ -7,9 +7,9 @@ namespace Konventix\Admission\Listeners;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Konventix\Admission\Actions\ProjectEventPresence;
 use Konventix\Admission\Enums\HubAccessEndReason;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Projections\ProjectEventPresence;
 
 /**
  * The admission that let them in is gone; so is the hub (design §4.2) —

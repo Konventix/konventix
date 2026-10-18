@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace Konventix\Admission\Http\Controllers\Admin;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Admission\Actions\ExportAttendees;
+use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Data\AttendeeRowData;
-use Konventix\Admission\Enums\Permission;
-use Konventix\Admission\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Admission\Queries\AttendeeFilterOptions;
+use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
+use Konventix\Admission\Lookups\AttendeeFilterOptions;
+use Konventix\Admission\Queries\AttendeeEventQuery;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
-use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -25,11 +27,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Operator console: the attendee list of one event (attendee-list design
  * §4.1, §4.2, §5, #329). Route middleware already requires the admin host,
- * auth and `platform.access-admin`; here the capability comes first (403
- * without it), then the operator scope (404 for another operator's event, or
- * an event this module has no summary of).
+ * auth and `platform.access-admin`; here the event is read through
+ * `AttendeeEventQuery` (403 without `check-in-attendees`, then 404 for an
+ * event outside the console scope or one this module has no summary of) and
+ * the rows through `AttendeeListQuery` (ADR-0015, addendum §3.3).
  *
- * The page is built by `Support\BuildAttendeePage`: the checks each row owes
+ * The page is shaped by `Support\BuildAttendeePage`: the checks each row owes
  * are read for the whole page in one go, on the event day that covers now —
  * the day a check-in from the dialog would land on.
  */
@@ -37,13 +40,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 final class AttendeeListController
 {
     use HasDataTableQuery;
-    use ScopesToOperator;
+    use ResolvesConsoleRows;
 
-    public function index(Request $request, string $event, BuildAttendeePage $build, AttendeeFilterOptions $options): Response
+    public function index(Request $request, string $event, ActionDispatcher $dispatcher, BuildAttendeePage $build, AttendeeFilterOptions $options): Response
     {
-        Gate::authorize(Permission::CheckInAttendees->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEvent($dispatcher, AttendeeEventQuery::class, $event);
 
         $perPage = $this->resolvePerPage($request, default: 25);
         $sort = $this->resolveSort($request, AttendeeListQuery::SORTS, AttendeeListQuery::SORT_ACTIVITY);
@@ -55,7 +56,8 @@ final class AttendeeListController
 
         $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
-        $page = $build->handle($summary, $search, $filters, $sort, $perPage);
+        $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
+        $page = $build->page($dispatcher->query(AttendeeListQuery::class, $summary, $search, $filters, $sort, $day), $day, $perPage);
 
         return Inertia::render('admin/attendees/Index', [
             'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
@@ -66,25 +68,25 @@ final class AttendeeListController
             'outsideEventDay' => $page['outsideEveryDay'],
             'ticketTypes' => $options->ticketTypes($summary),
             'seatTypes' => $options->seatTypes($summary),
-            'canPrintBadge' => Gate::allows(Permission::PrintBadge->value),
+            // R3: no single admission on this page, so the Action's capability.
+            'canPrintBadge' => Actor::fromPrincipal($request->user() ?? abort(401))->can(IssueBadge::capability()),
         ]);
     }
 
     /**
      * The print view (#103): the list's own search, filters and sort from the
-     * query string, every row on one page, by seat or by name. Same gate and
-     * operator scope as the list.
+     * query string, every row on one page, by seat or by name. Same Queries
+     * as the list.
      */
-    public function print(Request $request, string $event, BuildAttendeePage $build): Response
+    public function print(Request $request, string $event, ActionDispatcher $dispatcher, BuildAttendeePage $build): Response
     {
-        Gate::authorize(Permission::CheckInAttendees->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEvent($dispatcher, AttendeeEventQuery::class, $event);
 
         $sort = $this->resolveSort($request, AttendeeListQuery::LIST_SORTS, AttendeeListQuery::SORT_NAME);
         $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
-        $page = $build->all($summary, $search, $filters, $sort);
+        $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
+        $page = $build->all($dispatcher->query(AttendeeListQuery::class, $summary, $search, $filters, $sort, $day), $day);
 
         return Inertia::render('admin/attendees/Print', [
             'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
@@ -98,35 +100,27 @@ final class AttendeeListController
 
     /**
      * The CSV export (#103): the list's search, filters and sort, every row,
-     * streamed in chunks. Pulling every guest's name out of the system
-     * changes nothing, so there is no domain event for the audit trail to
-     * hear: the export records itself, before the stream starts, because a
-     * download that dies halfway still happened.
+     * streamed in chunks. `ExportAttendees` records the export in the audit
+     * trail before the stream starts (addendum R9), because a download that
+     * dies halfway still happened.
      */
-    public function export(Request $request, string $event, AttendeeListQuery $query, AuditRecorder $auditRecorder): StreamedResponse
+    public function export(Request $request, string $event, ActionDispatcher $dispatcher): StreamedResponse
     {
-        Gate::authorize(Permission::CheckInAttendees->value);
-
-        $summary = $this->findEventSummary($event);
+        $summary = $this->resolveEvent($dispatcher, AttendeeEventQuery::class, $event);
 
         $sort = $this->resolveSort($request, AttendeeListQuery::LIST_SORTS, AttendeeListQuery::SORT_NAME);
         $filters = $this->resolveFilters($request, AttendeeListQuery::FILTERS);
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
         $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
-        $builder = $query->builder($summary, $search, $filters, $sort, $day);
+        $builder = $dispatcher->query(AttendeeListQuery::class, $summary, $search, $filters, $sort, $day);
 
-        $auditRecorder->record(
-            action: 'admission.attendees.exported',
-            subjectId: $summary->event_id,
-            brandId: $summary->brand_id,
-            context: [
-                ...$filters,
-                'search' => $search,
-                'sort' => $sort['column'],
-                'dir' => $sort['direction'],
-                'rows' => (clone $builder)->reorder()->count(),
-            ],
-        );
+        $dispatcher->dispatch(ExportAttendees::class, $summary, [
+            ...$filters,
+            'search' => $search,
+            'sort' => $sort['column'],
+            'dir' => $sort['direction'],
+            'rows' => (clone $builder)->reorder()->count(),
+        ]);
 
         return response()->streamDownload(function () use ($builder, $day): void {
             $out = fopen('php://output', 'w');

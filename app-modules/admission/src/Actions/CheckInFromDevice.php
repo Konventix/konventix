@@ -15,6 +15,9 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Support\DoorCheckAnswers;
 use Konventix\Admission\Support\OperatorAttribution;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
@@ -44,8 +47,11 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * on a scan: a user id that is not crew of this event is dropped with its
  * label.
  */
-final class CheckInFromDevice
+final class CheckInFromDevice implements AuthorizesRows, AuthorizingAction
 {
+    /** R7 + R6: dispatched only by the entrance API, as `admission:entrance-device`. */
+    use SystemOnly;
+
     public function __construct(
         private readonly RecordCheckIn $recordCheckIn,
         private readonly DoorCheckAnswers $doorAnswers,

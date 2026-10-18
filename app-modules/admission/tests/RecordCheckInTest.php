@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RecordCheckIn;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\CheckInRejectionReason;
@@ -17,6 +16,7 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Tokens\AdmissionTokenPayload;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 
 /**
  * The shared check-in core (attendee-list design §3.1, D-ATT-08): an

@@ -9,6 +9,9 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Issues the crew badge behind an accepted shift assignment (D-STF-01).
@@ -29,9 +32,15 @@ use Konventix\Admission\Support\TicketReference;
  *
  * Takes scalars, never Staffing's classes — the thin listener unpacks the
  * event (ADR-0004).
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class IssueCrewAdmission
+final class IssueCrewAdmission implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(
         string $assignmentId,
         string $eventId,

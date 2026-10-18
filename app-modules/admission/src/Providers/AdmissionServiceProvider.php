@@ -60,6 +60,9 @@ use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Queries\EventAdmissionStatsQuery;
+use Konventix\Admission\Queries\HeldAdmissionsQuery;
+use Konventix\Admission\Queries\TurnoutQuery;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
@@ -80,6 +83,8 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAttendance;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Hub\HubLink;
@@ -430,12 +435,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The participant's own, in the account menu (design §7). No
-     * `permission`, and none is missing: the menu renders only for a
-     * signed-in user and `MyTicketsController::index()` authorizes on
-     * ownership, which is not a capability anybody can be granted — the
-     * same reasoning Registration's own `My registrations` entry already
-     * documents.
+     * The participant's own, in the account menu (design §7). The entry
+     * names the Query of its page (ADR-0015 step 2, addendum §3.5):
+     * `HeldAdmissionsQuery` declares `Capability::Authenticated`, so every
+     * signed-in person sees it — the same visibility the entry had without
+     * a `permission` — and ownership is the Query's own filter.
      */
     protected function registerNavigation(): void
     {
@@ -446,6 +450,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 url: '/my/tickets',
                 icon: 'qr-code',
                 order: 11,
+                query: HeldAdmissionsQuery::class,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );
@@ -588,5 +593,35 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new AdmissionGdprHandler);
+    }
+
+    /**
+     * Admission's console-dashboard cards (#515, step-2 addendum §4): guests
+     * checked in today at a running next event (live) and the turnout of
+     * the events that ended in the period (cached). Both need
+     * `admission.view-admissions` through their Query — the Entrance Desk
+     * role does not hold it and sees neither.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'admission.checked-in',
+            module: 'admission',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'admission/dashboard/CheckedInCard',
+            endpoint: 'admin.dashboard.admission.checked-in',
+            query: EventAdmissionStatsQuery::class,
+            order: 40,
+        ));
+
+        $cards->add(new DashboardCard(
+            key: 'admission.turnout',
+            module: 'admission',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'admission/dashboard/TurnoutCard',
+            endpoint: 'admin.dashboard.admission.turnout',
+            query: TurnoutQuery::class,
+            order: 40,
+        ));
     }
 }

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\MediaItem;
 
@@ -87,7 +87,7 @@ it('shows the manager an unclaimed ticket of theirs, and refuses everybody else'
             ->where('seat', null)
             ->where('registrationId', $admission->registration_id));
 
-    $this->actingAs($stranger)->get('/my/tickets/'.$admission->id)->assertForbidden();
+    $this->actingAs($stranger)->get('/my/tickets/'.$admission->id)->assertNotFound();
 
     auth()->logout();
     $this->get('/my/tickets/'.$admission->id)->assertRedirect('/login');
@@ -106,7 +106,7 @@ it('404s a revoked ticket even for its holder', function (): void {
  * #316: the ticket page offers its own ticket and nothing more, and the
  * registration's combined file belongs to its buyer. A holder the buyer
  * handed one ticket of a larger registration gets no key to the bundle on
- * the page (`registrationId` null) and a 403 on the bundle route, while
+ * the page (`registrationId` null) and a 404 on the bundle route, while
  * their own ticket still downloads; the buyer keeps the whole file, and
  * the registration id their page links back through.
  */
@@ -139,8 +139,8 @@ it('gives a holder who did not buy only their own ticket, and the buyer the whol
             ->where('isManager', false)
             ->where('registrationId', null));
 
-    $this->actingAs($holder)->get('/my/registrations/'.$registrationId.'/ticket')->assertForbidden();
-    $this->actingAs($holder)->get('/my/admissions/'.$other->id.'/ticket')->assertForbidden();
+    $this->actingAs($holder)->get('/my/registrations/'.$registrationId.'/ticket')->assertNotFound();
+    $this->actingAs($holder)->get('/my/admissions/'.$other->id.'/ticket')->assertNotFound();
     $this->actingAs($holder)->get('/my/admissions/'.$held->id.'/ticket')->assertOk();
 
     $this->actingAs($buyer)

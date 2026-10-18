@@ -17,6 +17,10 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Support\EvaluateAdmissionValidity;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * The shared check-in core (attendee-list design §3.1, D-ATT-08): every
@@ -43,9 +47,15 @@ use Konventix\Admission\Models\EntranceEventProfile;
  * transaction — Commerce's refund-block projection, Registration's door
  * verification, Competition's door presence, and the rejection metric — so
  * their writes commit or roll back with the row.
+ *
+ * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
+ * dispatched by a listener or command as its named system actor; nobody may
+ * run it as an operation of their own (`SystemOnly`).
  */
-final class RecordCheckIn
+final class RecordCheckIn implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function __construct(
         private readonly EvaluateAdmissionValidity $evaluateValidity,
     ) {}

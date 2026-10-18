@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Konventix\Admission\Actions\SearchEntranceAdmissions;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EntranceEventProfile;
@@ -26,7 +25,7 @@ it('finds a ticket by its reference however the guest reads it out', function (s
     entranceSearchTicket($lane['eventId'], 'Noise One');
     entranceSearchTicket($lane['eventId'], 'Noise Two');
 
-    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], $typed);
+    $results = entranceSearchFor($lane['device'], $typed);
 
     // Exactly the target: eight characters of a random ULID tail do not
     // collide with the two noise tickets.
@@ -47,7 +46,7 @@ it('finds a ticket by the part of its reference the guest remembers', function (
     $lane = entranceTestLane();
     $target = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau', overrides: ['id' => ENTRANCE_SEARCH_TARGET_ID]);
 
-    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'cd 34');
+    $results = entranceSearchFor($lane['device'], 'cd 34');
 
     // A partial fragment may in theory collide with a random id elsewhere;
     // only this event's tickets are searched and there is just the one.
@@ -59,11 +58,10 @@ it('finds a ticket by display name and by handle, ignoring case', function (): v
     $lane = entranceTestLane();
     $erika = entranceSearchTicket($lane['eventId'], 'Erika Musterfrau', 'erika_fan');
     $other = entranceSearchTicket($lane['eventId'], 'Otto Normal', 'otto-n');
-    $search = app(SearchEntranceAdmissions::class);
 
-    expect(entranceSearchIds($search->handle($lane['device'], 'MUSTER')))->toBe([$erika->id])
-        ->and(entranceSearchIds($search->handle($lane['device'], 'erika_fan')))->toBe([$erika->id])
-        ->and(entranceSearchIds($search->handle($lane['device'], '@OTTO-N')))->toBe([$other->id]);
+    expect(entranceSearchIds(entranceSearchFor($lane['device'], 'MUSTER')))->toBe([$erika->id])
+        ->and(entranceSearchIds(entranceSearchFor($lane['device'], 'erika_fan')))->toBe([$erika->id])
+        ->and(entranceSearchIds(entranceSearchFor($lane['device'], '@OTTO-N')))->toBe([$other->id]);
 });
 
 it('matches an underscore in a handle literally, not as a wildcard', function (): void {
@@ -74,7 +72,7 @@ it('matches an underscore in a handle literally, not as a wildcard', function ()
 
     // Derivation: `_` is a single-character wildcard in LIKE; escaped, only
     // the handle that really contains an underscore matches.
-    expect(entranceSearchIds(app(SearchEntranceAdmissions::class)->handle($lane['device'], 'mira_fan')))
+    expect(entranceSearchIds(entranceSearchFor($lane['device'], 'mira_fan')))
         ->toBe([$literal->id]);
 });
 
@@ -83,7 +81,7 @@ it('answers nothing for a query shorter than three characters', function (string
     $lane = entranceTestLane();
     entranceSearchTicket($lane['eventId'], 'Abel Abelson');
 
-    expect(app(SearchEntranceAdmissions::class)->handle($lane['device'], $typed))->toBe([]);
+    expect(entranceSearchFor($lane['device'], $typed))->toBe([]);
 })->with(['two letters' => ['ab'], 'two after trim' => ['  ab  '], 'handle sigil does not count' => ['@ab']]);
 
 it('searches only the device event and the device brand', function (): void {
@@ -94,7 +92,7 @@ it('searches only the device event and the device brand', function (): void {
     $foreign = entranceSearchTicket($lane['eventId'], 'Scope Foreign');
     entranceSearchMoveToBrand($foreign, Brand::factory()->create());
 
-    expect(entranceSearchIds(app(SearchEntranceAdmissions::class)->handle($lane['device'], 'scope')))
+    expect(entranceSearchIds(entranceSearchFor($lane['device'], 'scope')))
         ->toBe([$mine->id]);
 });
 
@@ -108,7 +106,7 @@ it('returns at most ten results', function (): void {
 
     // Derivation: twelve tickets match, LIMIT is ten, ordered by display name,
     // so the first ten are Crowd Member 01..10.
-    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'crowd member');
+    $results = entranceSearchFor($lane['device'], 'crowd member');
 
     expect($results)->toHaveCount(10)
         ->and($results[0]->displayName)->toBe('Crowd Member 01')
@@ -126,7 +124,7 @@ it('includes crew admissions and labels them with their role', function (): void
     ]);
     $visitor = attendeeTicket($brand, $lane['eventId'], ticketPerson(['display_name' => 'Cora Visitor', 'username' => 'cora-v']), null, 'Weekend pass');
 
-    $byId = collect(app(SearchEntranceAdmissions::class)->handle($lane['device'], 'cora'))->keyBy('admissionId');
+    $byId = collect(entranceSearchFor($lane['device'], 'cora'))->keyBy('admissionId');
 
     // Crew has no registration summary, so the label falls back to the role;
     // a visitor shows the ticket type of its registration.
@@ -157,7 +155,7 @@ it('says whether a ticket is valid, whether it is inside, and what it still owes
     CheckIn::factory()->onDay($today)->create(['admission_id' => $left->id, 'direction' => 'in', 'scanned_at' => now()->subMinutes(20)]);
     CheckIn::factory()->onDay($today)->create(['admission_id' => $left->id, 'direction' => 'out', 'scanned_at' => now()->subMinutes(5)]);
 
-    $byId = collect(app(SearchEntranceAdmissions::class)->handle($lane['device'], 'doorguest'))->keyBy('admissionId');
+    $byId = collect(entranceSearchFor($lane['device'], 'doorguest'))->keyBy('admissionId');
 
     // Nora: valid, outside, owes the type check and, as a first entry, the
     // wristband — type checks first, then event-wide ones.
@@ -192,7 +190,7 @@ it('asks nothing outside every event day, where the core refuses any check-in', 
         ]);
     entranceSearchTicket($lane['eventId'], 'Tara Offday');
 
-    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'offday');
+    $results = entranceSearchFor($lane['device'], 'offday');
 
     expect($results)->toHaveCount(1)
         ->and($results[0]->owedChecks)->toBe([]);
@@ -215,7 +213,7 @@ it('lists reference hits before name hits, even past the limit', function (): vo
         entranceSearchTicket($lane['eventId'], sprintf('Aaron zed0 %02d', $n));
     }
 
-    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'zed0');
+    $results = entranceSearchFor($lane['device'], 'zed0');
 
     expect($results)->toHaveCount(10)
         ->and($results[0]->admissionId)->toBe($target->id);
@@ -228,10 +226,9 @@ it('applies the reference only from four characters on', function (): void {
 
     // Derivation: the reference is ZZMA-XZZZ, which contains MAX; `max` (3 characters)
     // is name/handle only and the name does not contain it, `maxz` (4) hits.
-    $search = app(SearchEntranceAdmissions::class);
 
-    expect($search->handle($lane['device'], 'max'))->toBe([])
-        ->and(entranceSearchIds($search->handle($lane['device'], 'maxz')))->toBe([$target->id]);
+    expect(entranceSearchFor($lane['device'], 'max'))->toBe([])
+        ->and(entranceSearchIds(entranceSearchFor($lane['device'], 'maxz')))->toBe([$target->id]);
 });
 
 it('finds an unassigned ticket by its reference and shows no name', function (): void {
@@ -243,7 +240,7 @@ it('finds an unassigned ticket by its reference and shows no name', function ():
         'id' => '01j8x3q4r5s6t7v8w9ab12cd34',
     ]);
 
-    $results = app(SearchEntranceAdmissions::class)->handle($lane['device'], 'ab12cd34');
+    $results = entranceSearchFor($lane['device'], 'ab12cd34');
 
     expect(entranceSearchIds($results))->toBe([$target->id])
         ->and($results[0]->displayName)->toBeNull()
@@ -255,5 +252,5 @@ it('does not find another event\'s ticket by its reference', function (): void {
     $lane = entranceTestLane();
     entranceSearchTicket((string) Str::ulid(), 'Elsewhere', overrides: ['id' => '01j8x3q4r5s6t7v8w9ab12cd34']);
 
-    expect(app(SearchEntranceAdmissions::class)->handle($lane['device'], 'ab12cd34'))->toBe([]);
+    expect(entranceSearchFor($lane['device'], 'ab12cd34'))->toBe([]);
 });

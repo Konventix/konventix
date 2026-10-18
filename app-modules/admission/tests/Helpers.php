@@ -5,12 +5,15 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Data\EntranceSearchResultData;
+use Konventix\Admission\Doors\EntranceSearchResults;
 use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
@@ -20,11 +23,16 @@ use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
+use Konventix\Admission\Queries\EntranceAdmissionSearchQuery;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -539,4 +547,75 @@ function attendeeSeatIds(object $test, Operator $operator, User $admin, string $
     app()->forgetScopedInstances();
 
     return $ids;
+}
+
+/**
+ * ADR-0015 denial for an Admission Action (step 2 of 0.28.0): a signed-in
+ * person who holds nothing is refused by the dispatcher, the refusal is
+ * audited as `authorization.denied` carrying the Action's class and
+ * capability, and a WARNING `authorization.denied` log record is written.
+ * The caller asserts "nothing was written" itself.
+ *
+ * For an Action that declares `Capability::Authenticated` the refusal comes
+ * from its row rule (the buyer, the claimant, `SystemOnly`), so the caller
+ * passes arguments the fresh person does not own.
+ */
+function admissionAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP (staffingConsoleSignIn's copy): the operator's
+ * team for the permission lookup, the person signed in, the console scope
+ * resolved (pass `$resolveScope: false` for a request that never resolved
+ * one).
+ */
+function admissionConsoleSignIn(Operator $operator, User $user, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    if ($resolveScope) {
+        app(ConsoleScope::class)->resolve($operator, $user);
+    }
+}
+
+/**
+ * The door search as `EntranceSearchController` runs it (addendum R6, R12):
+ * the device's Query dispatched as the entrance-device actor, then the
+ * mapper — what the door search Action answered before Task 9 split it, so
+ * the door search tests keep their assertions.
+ *
+ * @return list<EntranceSearchResultData>
+ */
+function entranceSearchFor(EntranceDevice $device, string $term): array
+{
+    $admissions = app(ActionDispatcher::class)
+        ->as(Actor::system(EnsureEntranceDevice::ACTOR))
+        ->query(EntranceAdmissionSearchQuery::class, $device, $term)
+        ->get();
+
+    return app(EntranceSearchResults::class)->of($admissions);
 }

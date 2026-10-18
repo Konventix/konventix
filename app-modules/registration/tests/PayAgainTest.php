@@ -53,13 +53,14 @@ it('puts a lapsed confirmed registration back in the cart and clears the lapse',
         ->and($registration->fresh()->payable_lapsed_at)->toBeNull();
 });
 
-it('answers another person with 403', function (): void {
+// Addendum §5 #1 (R4): someone else's registration is not found.
+it('answers another person with 404', function (): void {
     $this->withBrand();
     $registration = payAgainRegistration(User::factory()->create());
 
     $this->actingAs(User::factory()->create())
         ->post(route('registration.mine.pay', ['registration' => $registration->id], absolute: false))
-        ->assertForbidden();
+        ->assertNotFound();
 
     expect(payAgainLines())->toBe(0);
 });

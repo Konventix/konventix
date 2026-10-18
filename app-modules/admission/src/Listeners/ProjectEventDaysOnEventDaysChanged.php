@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Listeners;
 
-use Konventix\Admission\Actions\ProjectEntranceEventProfile;
+use Konventix\Admission\Projections\ProjectEntranceEventProfile;
 use Konventix\Event\Events\EventDaysChanged;
 
 /**

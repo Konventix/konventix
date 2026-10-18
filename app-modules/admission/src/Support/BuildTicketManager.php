@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Illuminate\Database\Eloquent\Collection;
-use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Data\InviteStateData;
 use Konventix\Admission\Data\ManagedAdmissionData;
 use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketSeatData;
-use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
+use Konventix\Admission\Queries\BoughtRegistrationAdmissionsQuery;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
 /**
@@ -28,21 +29,28 @@ use Konventix\Platform\Operators\OperatorDateTimeFormat;
  *
  * Null when the registration granted no admissions, or every one has been
  * revoked: the panel then renders nothing rather than an empty heading.
+ *
+ * The admissions come through `BoughtRegistrationAdmissionsQuery` for the
+ * request's own user (ADR-0015 step 2): the panel lists what the viewer
+ * bought, and nothing without a signed-in person.
  */
 final class BuildTicketManager
 {
     public function __construct(
-        private readonly IssueAdmissionClaimLink $links,
+        private readonly ActionDispatcher $dispatcher,
+        private readonly ClaimLinkUrl $links,
         private readonly OperatorDateTimeFormat $dates,
         private readonly ResolveBrandTimezone $brandTimezone,
     ) {}
 
     public function handle(string $registrationId, string $viewerUserId): ?TicketManagerData
     {
+        if (! $this->dispatcher->canQuery(BoughtRegistrationAdmissionsQuery::class)) {
+            return null;
+        }
+
         /** @var Collection<int, Admission> $admissions */
-        $admissions = Admission::query()
-            ->where('registration_id', $registrationId)
-            ->where('state', '!=', AdmissionState::Revoked)
+        $admissions = $this->dispatcher->query(BoughtRegistrationAdmissionsQuery::class, $registrationId)
             ->orderBy('created_at')
             ->get();
 

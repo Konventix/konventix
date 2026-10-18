@@ -6,6 +6,8 @@ namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderRefunded;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\CancelRegistrationForUndoneOrder;
 use Konventix\Registration\Actions\RecordPayableLapsed;
 use Konventix\Registration\Enums\PaymentStatus;
@@ -71,6 +73,9 @@ use Konventix\Registration\Models\Registration;
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as `RecordPaymentOnOrderPaid`.
+ *
+ * Dispatches as `registration:order-undone` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class CancelRegistrationOnOrderUndone
 {
@@ -97,11 +102,6 @@ final class CancelRegistrationOnOrderUndone
      */
     private const string REASON_CANCELLED_UNPAID = 'cancelled_unpaid';
 
-    public function __construct(
-        private readonly CancelRegistrationForUndoneOrder $action,
-        private readonly RecordPayableLapsed $recordPayableLapsed,
-    ) {}
-
     public function handle(OrderCancelled|OrderRefunded $event): void
     {
         if ($event->settlesType !== self::SETTLES_REGISTRATION) {
@@ -123,7 +123,7 @@ final class CancelRegistrationOnOrderUndone
             if ($registration !== null
                 && $registration->status === RegistrationStatus::Confirmed
                 && $registration->payment_status === PaymentStatus::Pending) {
-                $this->recordPayableLapsed->handle($registration, $event->reasonCode);
+                $this->dispatcher()->dispatch(RecordPayableLapsed::class, $registration, $event->reasonCode);
 
                 return;
             }
@@ -139,7 +139,8 @@ final class CancelRegistrationOnOrderUndone
             }
         }
 
-        $this->action->handle(
+        $this->dispatcher()->dispatch(
+            CancelRegistrationForUndoneOrder::class,
             brandId: $event->brandId,
             registrationId: $event->settlesId,
             reasonCode: $reasonCode,
@@ -173,5 +174,11 @@ final class CancelRegistrationOnOrderUndone
                 ? CancelRegistrationForUndoneOrder::REASON_ORDER_REFUNDED
                 : null,
         };
+    }
+
+    /** The listener's system actor, resolved at call time (`.ai/rules/listeners.md`). */
+    private function dispatcher(): ActionDispatcher
+    {
+        return app(ActionDispatcher::class)->as(Actor::system('registration:order-undone'));
     }
 }

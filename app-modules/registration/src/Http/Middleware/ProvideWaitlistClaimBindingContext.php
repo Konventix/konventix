@@ -30,7 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Only an entry that is the requester's own open offer gets a bag. Anything
  * else attaches nothing — the gate asks what it always asked and the
- * controller answers with its usual 403 or 410 — so a forwarded or stale
+ * controller answers with its usual 404 or 410 — so a forwarded or stale
  * link cannot raise a consent screen about somebody else's event.
  */
 final class ProvideWaitlistClaimBindingContext

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Http\Controllers;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -12,34 +13,36 @@ use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Actions\RevokeClaimLink;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Data\InviteData;
-use Konventix\Admission\Http\Concerns\FindsManagedAdmission;
-use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Queries\LiveClaimLinkQuery;
+use Konventix\Admission\Queries\ManagedAdmissionQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use RuntimeException;
 
 /**
  * Inviting somebody to hold one of the manager's admissions (#292 §4.3,
  * #16 point 1): a bound link is mailed to its address, an unbound one is
  * minted for the manager to copy — the ticket manager rebuilds its URL on
- * every render (`IssueAdmissionClaimLink::urlFor()`), so nothing has to
+ * every render (`ClaimLinkUrl::urlFor()`), so nothing has to
  * travel back through the session. `destroy()` withdraws whatever live
- * link the admission has.
+ * link the admission has. The admission is found through
+ * `ManagedAdmissionQuery` first: somebody else's ticket answers 404
+ * (ADR-0015 R4, addendum §5 #2).
  */
 final class InviteController
 {
-    use FindsManagedAdmission;
-
-    public function store(
-        Request $request,
-        Admission $admission,
-        IssueAdmissionClaimLink $issue,
-        SendClaimLink $send,
-    ): RedirectResponse {
-        $admission = $this->managedAdmission($request, $admission);
+    public function store(Request $request, string $admission, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $managed = $dispatcher->query(ManagedAdmissionQuery::class)->whereKey($admission)->firstOrFail();
         $data = InviteData::validateAndCreate($request);
+        $userId = (string) $request->user()->getAuthIdentifier();
 
         try {
-            $link = $issue->handle($admission, $data->email);
+            $link = $dispatcher->dispatch(IssueAdmissionClaimLink::class, $managed, $data->email);
+        } catch (ModelNotFoundException|AuthorizationDenied $e) {
+            // 404 / 403 are answers, not a form error (ADR-0015 step 2):
+            // `ModelNotFoundException` is a `RuntimeException` too.
+            throw $e;
         } catch (RuntimeException) {
             // `IssueAdmissionClaimLink` refuses a held or revoked admission
             // with a plain RuntimeException; to the manager that is a form
@@ -47,7 +50,7 @@ final class InviteController
             throw ValidationException::withMessages(['email' => __('This ticket cannot be offered right now.')]);
         }
 
-        $sent = $send->handle($link, $admission, (string) $request->user()->getAuthIdentifier());
+        $sent = $dispatcher->dispatch(SendClaimLink::class, $link, $managed, $userId);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -61,18 +64,14 @@ final class InviteController
         return back();
     }
 
-    public function destroy(Request $request, Admission $admission, RevokeClaimLink $revoke): RedirectResponse
+    public function destroy(string $admission, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $admission = $this->managedAdmission($request, $admission);
+        $managed = $dispatcher->query(ManagedAdmissionQuery::class)->whereKey($admission)->firstOrFail();
 
-        $link = AdmissionClaimLink::query()
-            ->where('admission_id', $admission->id)
-            ->whereNull('claimed_at')
-            ->whereNull('revoked_at')
-            ->first();
+        $link = $dispatcher->query(LiveClaimLinkQuery::class, (string) $managed->getKey())->first();
 
         if ($link !== null) {
-            $revoke->handle($link);
+            $dispatcher->dispatch(RevokeClaimLink::class, $link);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('The invitation was withdrawn.')]);

@@ -8,6 +8,9 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Admission\Actions\EnsureEntranceSigningKey;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
+use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -42,8 +45,11 @@ final class RotateEntranceSigningKeyCommand extends Command
 
     protected $description = 'Rotate a brand\'s Ed25519 entrance signing key, or mint one for every brand missing an active key (ADR-0033)';
 
-    public function handle(EnsureEntranceSigningKey $ensure, RotateEntranceSigningKey $rotate): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
+        // Both modes run as `admission:signing-key` (ADR-0015 step 2, §3.4),
+        // the actor the BrandCreated listener uses too.
+        $system = $dispatcher->as(Actor::system('admission:signing-key'));
         $argument = $this->argument('brand');
         $all = $this->option('all') === true;
 
@@ -54,7 +60,7 @@ final class RotateEntranceSigningKeyCommand extends Command
         }
 
         if ($all) {
-            return $this->backfill($ensure);
+            return $this->backfill($system);
         }
 
         if (! is_string($argument) || $argument === '') {
@@ -63,10 +69,10 @@ final class RotateEntranceSigningKeyCommand extends Command
             return self::FAILURE;
         }
 
-        return $this->rotateOne($argument, $rotate);
+        return $this->rotateOne($argument, $system);
     }
 
-    private function rotateOne(string $argument, RotateEntranceSigningKey $rotate): int
+    private function rotateOne(string $argument, ActionDispatcher $system): int
     {
         $brand = Brand::query()
             ->where(fn ($query) => $query->where('id', $argument)->orWhere('slug', $argument))
@@ -78,7 +84,8 @@ final class RotateEntranceSigningKeyCommand extends Command
             return self::FAILURE;
         }
 
-        $key = $rotate->handle($brand->getKey());
+        /** @var EntranceSigningKey $key */
+        $key = $system->dispatch(RotateEntranceSigningKey::class, (string) $brand->getKey());
 
         $this->components->info(sprintf(
             'Brand %s (%s): now signing with kid %s, valid until %s. Previous keys retired; they keep verifying until they expire.',
@@ -91,7 +98,7 @@ final class RotateEntranceSigningKeyCommand extends Command
         return self::SUCCESS;
     }
 
-    private function backfill(EnsureEntranceSigningKey $ensure): int
+    private function backfill(ActionDispatcher $system): int
     {
         $minted = 0;
         $seen = 0;
@@ -101,12 +108,12 @@ final class RotateEntranceSigningKeyCommand extends Command
         // creates that carry an explicit brand.
         Brand::query()
             ->orderBy('id')
-            ->chunkById(200, function (Collection $brands) use ($ensure, &$minted, &$seen): void {
+            ->chunkById(200, function (Collection $brands) use ($system, &$minted, &$seen): void {
                 /** @var Brand $brand */
                 foreach ($brands as $brand) {
                     $seen++;
 
-                    if ($ensure->handle($brand->getKey()) === null) {
+                    if ($system->dispatch(EnsureEntranceSigningKey::class, (string) $brand->getKey()) === null) {
                         continue;
                     }
 

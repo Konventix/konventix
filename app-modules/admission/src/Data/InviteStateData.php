@@ -10,7 +10,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * A live claim link as the ticket manager shows it (#292 §4.4): where it
  * went, until when, and the signed URL — rebuilt by
- * `IssueAdmissionClaimLink::urlFor()` on every render, never stored, so it
+ * `ClaimLinkUrl::urlFor()` on every render, never stored, so it
  * can be copied again without a round trip.
  */
 #[TypeScript]

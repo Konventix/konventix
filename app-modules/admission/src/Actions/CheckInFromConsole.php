@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckpointKind;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\ConsoleCheckInRecorded;
 use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Models\Admission;
@@ -18,6 +21,9 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Support\DoorCheckAnswers;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -59,14 +65,30 @@ use Konventix\Platform\Brands\BrandContext;
  *    after the outermost commit (`.ai/rules/src.md`), with whatever brand was
  *    ambient restored around it.
  */
-final class CheckInFromConsole
+final class CheckInFromConsole implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const string CHECKPOINT_NAME = 'Console';
 
     public function __construct(
         private readonly RecordCheckIn $recordCheckIn,
         private readonly DoorCheckAnswers $doorAnswers,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::CheckInAttendees;
+    }
+
+    /**
+     * The ticket's brand must be in the person's resolved console scope
+     * (addendum §3.2); a system actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * @param  list<array{key: string, outcome: string}>  $conditionsChecked

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
-use Konventix\Admission\Actions\IssueAdmissionToken;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Models\Admission;
@@ -12,6 +11,7 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Admission\Tokens\AdmissionTokenCodec;
 use Konventix\Admission\Tokens\AdmissionTokenPayload;
+use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 

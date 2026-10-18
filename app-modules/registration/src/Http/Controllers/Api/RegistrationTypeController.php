@@ -18,17 +18,25 @@ use Konventix\Registration\Actions\Imports\ImportRegistrationType;
 use Konventix\Registration\Actions\UpdateRegistrationType;
 use Konventix\Registration\Data\Imports\ImportRegistrationTypeData;
 use Konventix\Registration\Data\RegistrationTypeData;
-use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Queries\ApiEventQuery;
+use Konventix\Registration\Queries\ApiImportEventQuery;
+use Konventix\Registration\Queries\ApiRegistrationTypeQuery;
 use Konventix\Registration\Queries\RegistrationTypesQuery;
 
+/**
+ * The token API's registration types (ADR-0073). ADR-0015 (addendum §2.3):
+ * the event and the type are found through Queries carrying the route's
+ * capability; writes go through the dispatcher and answer with what the
+ * Action returned.
+ */
 final class RegistrationTypeController
 {
     #[Endpoint(summary: 'List the registration types of an event')]
     #[Returns(list: true, shape: ['id' => 'string', 'reference' => '?string', 'name' => 'string', 'unitAmountNet' => '?string', 'taxClass' => '?string', 'settlement' => 'string', 'visibility' => 'string', 'grants' => 'object[]', 'quotaIds' => 'string[]'])]
     public function index(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
-        $summary = $this->event($event);
+        $summary = $dispatcher->query(ApiEventQuery::class, $event)->firstOrFail();
         $page = $dispatcher->query(RegistrationTypesQuery::class, $summary->event_id)
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
@@ -39,8 +47,9 @@ final class RegistrationTypeController
     #[Returns(shape: ['id' => 'string', 'reference' => '?string', 'name' => 'string', 'unitAmountNet' => '?string', 'taxClass' => '?string', 'settlement' => 'string', 'visibility' => 'string', 'grants' => 'object[]', 'quotaIds' => 'string[]'])]
     public function update(Request $request, string $type, ActionDispatcher $dispatcher): JsonResponse
     {
+        /** @var RegistrationType $model */
         $model = $dispatcher->dispatch(
-            UpdateRegistrationType::class, $this->type($type), RegistrationTypeData::validateAndCreate($request->all()),
+            UpdateRegistrationType::class, $this->type($dispatcher, $type), RegistrationTypeData::validateAndCreate($request->all()),
         );
 
         return response()->json(['data' => self::map($model)]);
@@ -49,7 +58,7 @@ final class RegistrationTypeController
     #[Endpoint(summary: 'Delete an unused registration type', errors: ['in_use'], noContent: true)]
     public function destroy(string $type, ActionDispatcher $dispatcher): Response
     {
-        $dispatcher->dispatch(DeleteUnusedRegistrationType::class, $this->type($type));
+        $dispatcher->dispatch(DeleteUnusedRegistrationType::class, $this->type($dispatcher, $type));
 
         return response()->noContent();
     }
@@ -61,7 +70,7 @@ final class RegistrationTypeController
         $brand = $request->attributes->get('brand');
         $source = (string) $request->query('source', '');
         abort_if($source === '', 422, 'source is required');
-        $summary = $this->event($event);
+        $summary = $dispatcher->query(ApiImportEventQuery::class, $event)->firstOrFail();
 
         return $batches->respond($batches->run(
             (array) $request->input('items', []),
@@ -72,28 +81,15 @@ final class RegistrationTypeController
     }
 
     /**
-     * Registration may not read Event's models (ADR-0004), so the event is
-     * resolved through its own read model: a ULID is the event's id, `slug:<x>`
-     * its slug. The brand scope keeps another brand's event out.
+     * Through `ApiRegistrationTypeQuery` (`manage-registration-types`): a
+     * malformed id is a 404, a token without the capability a 403, an
+     * unknown or foreign type a 404.
      */
-    private function event(string $key): EventSummary
-    {
-        $query = EventSummary::query();
-
-        $summary = match (true) {
-            Str::isUlid($key) => $query->where('event_id', $key)->first(),
-            str_starts_with($key, 'slug:') && strlen($key) > 5 => $query->where('slug', substr($key, 5))->first(),
-            default => null,
-        };
-
-        return $summary ?? abort(404);
-    }
-
-    private function type(string $key): RegistrationType
+    private function type(ActionDispatcher $dispatcher, string $key): RegistrationType
     {
         abort_unless(Str::isUlid($key), 404);
 
-        return RegistrationType::query()->findOrFail($key);
+        return $dispatcher->query(ApiRegistrationTypeQuery::class, $key)->firstOrFail();
     }
 
     /**

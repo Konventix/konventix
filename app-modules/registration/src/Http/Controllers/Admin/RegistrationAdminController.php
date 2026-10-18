@@ -4,41 +4,46 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Http\Controllers\Admin;
 
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\ApproveRegistration;
 use Konventix\Registration\Actions\DecideEntryConditionAssertion;
+use Konventix\Registration\Actions\ExportRegistrations;
 use Konventix\Registration\Actions\ReduceRegistrationQuantity;
 use Konventix\Registration\Data\DecideEntryConditionData;
 use Konventix\Registration\Data\EntryConditionAssertionData;
 use Konventix\Registration\Data\ReduceRegistrationQuantityData;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionReasonCode;
-use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\QuantityReductionReason;
 use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Lookups\ConsoleEventSummaries;
+use Konventix\Registration\Lookups\RegistrantDirectory;
 use Konventix\Registration\Models\EntryCondition;
-use Konventix\Registration\Models\EntryConditionAssertion;
-use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Models\RegistrationQuantityReduction;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Queries\RegistrationEntryConditionsQuery;
+use Konventix\Registration\Queries\RegistrationExportQuery;
+use Konventix\Registration\Queries\RegistrationsQuery;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * Operator console: the organizer-side registration list (SPEC.md "The
@@ -46,8 +51,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * filters, bulk approval, and export"). Registrant display data comes from
  * this module's own read model, never Identity's table (ADR-0004).
  *
- * Registrations are brand-owned; the admin host hardens `BrandScope`, so
- * every query is explicitly `withoutBrandScope()` (ADR-0010/ADR-0029).
+ * ADR-0015 (addendum §2.3): every read goes through a Query —
+ * `RegistrationsQuery` (list, detail row, and the finder of every write,
+ * behaviour change §5 #3), `RegistrationExportQuery`,
+ * `RegistrationEntryConditionsQuery` — and every write through the
+ * dispatcher. The Queries escape `BrandScope` and narrow to the console
+ * scope (ADR-0029, #163); a row outside it is a 404.
  */
 #[ConsoleSelectionClass(SelectionClass::EventBound)]
 class RegistrationAdminController
@@ -56,10 +65,13 @@ class RegistrationAdminController
 
     public function __construct(private readonly SlotRegistry $slots) {}
 
-    public function index(Request $request): Response
-    {
-        Gate::authorize(Permission::ViewRegistrations->value);
-
+    public function index(
+        Request $request,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
+        RegistrantDirectory $directory,
+        ConsoleEventSummaries $events,
+    ): Response {
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['submitted_at', 'status', 'payment_status'], default: 'submitted_at');
 
@@ -69,15 +81,17 @@ class RegistrationAdminController
 
         $filters = $this->declaredFilters($request);
 
-        $registrations = $this->filteredQuery($request, $filters)
+        $registrations = $dispatcher->query(RegistrationsQuery::class, $this->reach($scope, $filters['brand']), $filters, $this->search($request))
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
 
-        $registrants = Registrant::query()
-            ->whereIn('id', $registrations->getCollection()->pluck('registrant_user_id'))
-            ->get()
-            ->keyBy('id');
+        $registrants = $directory->byIds($this->registrantIds($registrations->getCollection()));
+
+        // R3: the list has no single row the two Actions take, so the flags
+        // read their declared capabilities. A reader without one never sees
+        // the button, and the route authorizes again regardless.
+        $viewer = Actor::fromPrincipal($request->user() ?? abort(401));
 
         return Inertia::render('admin/registrations/Index', [
             'registrations' => $registrations->through(function (Registration $registration) use ($registrants): array {
@@ -110,11 +124,9 @@ class RegistrationAdminController
             'statuses' => $this->statusValues(),
             'conditionStates' => $this->conditionFilterValues(),
             'brands' => $this->brandOptions(),
-            'events' => $this->eventOptions($filters['brand']),
-            // The capability, not the row state: a reader without it never
-            // sees the button, and the route authorizes again regardless.
-            'canReduceQuantity' => Gate::allows(Permission::ReduceRegistrationQuantity->value),
-            'canVerifyEntryConditions' => Gate::allows(Permission::VerifyEntryConditions->value),
+            'events' => $events->filterOptions($filters['brand']),
+            'canReduceQuantity' => $viewer->can(ReduceRegistrationQuantity::capability()),
+            'canVerifyEntryConditions' => $viewer->can(DecideEntryConditionAssertion::capability()),
             'reductionReasons' => array_map(
                 fn (QuantityReductionReason $case): string => $case->value,
                 QuantityReductionReason::cases(),
@@ -130,49 +142,39 @@ class RegistrationAdminController
      * declared, what the type demands that it never declared (*not
      * asserted*, no row — the absence is the state), and what it declared
      * for a condition the type has since dropped (*no longer required*, the
-     * row stays because it is evidence).
-     *
-     * Fetched by hand rather than route-model-bound, and escaped per
-     * relation: the admin host resolves no brand and `BrandScope` hardens
-     * every brand-owned query — the parent, the pivot's related model and
-     * the assertions alike — to zero rows (ADR-0029, .ai/rules).
+     * row stays because it is evidence). `RegistrationEntryConditionsQuery`
+     * hands every condition of the brand with the type's demand position and
+     * this registration's assertion; declared ones come first, then the
+     * demanded-but-undeclared ones.
      */
-    public function show(string $registration): Response
-    {
-        Gate::authorize(Permission::ViewRegistrations->value);
+    public function show(
+        string $registration,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
+        RegistrantDirectory $directory,
+        ConsoleEventSummaries $events,
+    ): Response {
+        $model = $this->registration($dispatcher, $scope, $registration);
 
-        /** @var Registration $model */
-        $model = Registration::withoutBrandScope()->findOrFail($registration);
+        $conditions = $dispatcher->query(RegistrationEntryConditionsQuery::class, $model)->get();
+        $demanded = fn (EntryCondition $condition): bool => $condition->getAttribute('demand_position') !== null;
 
-        // A brand-scoped console user may only open its own brands' rows (#163).
-        abort_unless(app(ConsoleScope::class)->allowsRow($model->brand_id), 404);
-
-        /** @var RegistrationType|null $type */
-        $type = RegistrationType::withoutBrandScope()->find($model->registration_type_id);
-
-        $demanded = $type === null
-            ? collect()
-            : $type->entryConditions()->withoutGlobalScope(BrandScope::class)->get()->keyBy('id');
-
-        $assertions = EntryConditionAssertion::withoutBrandScope()
-            ->where('registration_id', $model->getKey())
-            ->with(['entryCondition' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
-            ->get();
-
-        $rows = $assertions
-            ->map(fn (EntryConditionAssertion $assertion): EntryConditionAssertionData => EntryConditionAssertionData::ofAssertion(
-                $assertion,
-                $assertion->entryCondition,
-                stillRequired: $demanded->has($assertion->entry_condition_id),
+        $rows = $conditions
+            ->filter(fn (EntryCondition $condition): bool => $condition->assertions->isNotEmpty())
+            ->map(fn (EntryCondition $condition): EntryConditionAssertionData => EntryConditionAssertionData::ofAssertion(
+                $condition->assertions->firstOrFail(),
+                $condition,
+                stillRequired: $demanded($condition),
             ))
-            ->concat($demanded
-                ->reject(fn (EntryCondition $condition): bool => $assertions->contains('entry_condition_id', $condition->getKey()))
+            ->concat($conditions
+                ->filter(fn (EntryCondition $condition): bool => $condition->assertions->isEmpty() && $demanded($condition))
                 ->map(fn (EntryCondition $condition): EntryConditionAssertionData => EntryConditionAssertionData::ofUnasserted($condition)))
             ->values()
             ->all();
 
         /** @var Registrant|null $registrant */
-        $registrant = Registrant::query()->find($model->registrant_user_id);
+        $registrant = $directory->byIds([$model->registrant_user_id])->get($model->registrant_user_id);
+        $type = $model->getRelation('registrationType');
 
         return Inertia::render('admin/registrations/Show', [
             'registration' => [
@@ -180,19 +182,17 @@ class RegistrationAdminController
                 'registrant' => $registrant->display_name ?? $model->registrant_user_id,
                 'registrantEmail' => $registrant->email ?? null,
                 'organization' => $model->organization_name,
-                'typeName' => $type->name ?? $model->registration_type_id,
-                'eventName' => EventSummary::withoutBrandScope()
-                    ->where('event_id', $model->event_id)
-                    ->value('name') ?? $model->event_id,
+                'typeName' => $type instanceof RegistrationType ? $type->name : $model->registration_type_id,
+                'eventName' => $events->nameOf($model->event_id) ?? $model->event_id,
                 'status' => $model->status->value,
                 'paymentStatus' => $model->payment_status->value,
                 'quantity' => $model->quantity,
                 'submittedAt' => $model->submitted_at->toIso8601String(),
             ],
             'entryConditions' => $rows,
-            // The capability, not the row state: a reader without it never
-            // sees the controls, and the route authorizes again regardless.
-            'canVerifyEntryConditions' => Gate::allows(Permission::VerifyEntryConditions->value),
+            // R3: the row is on the page, so the flag is the Action's own
+            // check for it. The route authorizes again regardless.
+            'canVerifyEntryConditions' => $dispatcher->can(DecideEntryConditionAssertion::class, $model),
             'reasonCodes' => array_map(
                 fn (EntryConditionReasonCode $case): string => $case->value,
                 EntryConditionReasonCode::cases(),
@@ -235,8 +235,8 @@ class RegistrationAdminController
     }
 
     /**
-     * Verify, refuse or waive one declaration (spec §9.1, D-REG-22) behind
-     * `registration.verify-entry-conditions`.
+     * Verify, refuse or waive one declaration (spec §9.1, D-REG-22) through
+     * `DecideEntryConditionAssertion` (`registration.verify-entry-conditions`).
      *
      * Advisory throughout: a refusal records a fact, and it neither cancels
      * the registration nor revokes an admission nor reaches Commerce (T-8,
@@ -247,27 +247,26 @@ class RegistrationAdminController
         string $registration,
         string $entryCondition,
         DecideEntryConditionData $data,
-        DecideEntryConditionAssertion $decide,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
         Request $request,
     ): RedirectResponse {
-        Gate::authorize(Permission::VerifyEntryConditions->value);
-
-        /** @var Registration $model */
-        $model = Registration::withoutBrandScope()->findOrFail($registration);
-
-        /** @var EntryCondition $condition */
-        $condition = EntryCondition::withoutBrandScope()
-            ->where('brand_id', $model->brand_id)
-            ->findOrFail($entryCondition);
+        $model = $this->registration($dispatcher, $scope, $registration);
+        $condition = $dispatcher->query(RegistrationEntryConditionsQuery::class, $model)->whereKey($entryCondition)->firstOrFail();
 
         try {
-            $decide->handle(
+            $dispatcher->dispatch(
+                DecideEntryConditionAssertion::class,
                 registration: $model,
                 condition: $condition,
                 state: $data->state,
                 decidedByUserId: (string) $request->user()?->getKey(),
                 reasonCode: $data->reasonCode,
             );
+        } catch (ModelNotFoundException|AuthorizationDenied $e) {
+            // 404 / 403, not a domain refusal (ADR-0015 step 2): `ModelNotFoundException`
+            // is a `RuntimeException` too.
+            throw $e;
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['state' => $e->getMessage()]);
         }
@@ -290,64 +289,40 @@ class RegistrationAdminController
      * Partial cancellation (D-REG-15): `units` off a confirmed
      * registration's `quantity`, the quota units back, and — through
      * `RegistrationQuantityReduced` — the admissions revoked and the money
-     * for exactly those units returned.
-     *
-     * The registration is fetched by hand rather than route-model-bound:
-     * the admin host resolves no brand and `BrandScope` hardens every
-     * brand-owned query to zero rows (ADR-0029), so implicit binding would
-     * 404 every existing row. The Action then reads the type through
-     * `LoadsRegistrationType`, which escapes the scope per relation (#236).
+     * for exactly those units returned. The Action records the audit row
+     * once the reduction has committed (R9).
      *
      * Every refusal — Admission's included, since its listener runs inside
      * the Action's transaction — arrives here as a `RuntimeException` and
      * becomes a validation message on the dialog. Nothing partial can
      * survive one: the transaction rolled back, so there is no reduction
-     * row, no released quota and no queued refund.
+     * row, no released quota, no queued refund and no audit row.
      */
     public function reduceQuantity(
         string $registration,
         ReduceRegistrationQuantityData $data,
-        ReduceRegistrationQuantity $reduceRegistrationQuantity,
-        AuditRecorder $auditRecorder,
+        ActionDispatcher $dispatcher,
+        ConsoleScope $scope,
         Request $request,
     ): RedirectResponse {
-        Gate::authorize(Permission::ReduceRegistrationQuantity->value);
-
-        /** @var Registration $model */
-        $model = Registration::withoutBrandScope()->findOrFail($registration);
-
-        $previousQuantity = $model->quantity;
+        $model = $this->registration($dispatcher, $scope, $registration);
 
         try {
-            $reduction = $reduceRegistrationQuantity->handle(
+            /** @var RegistrationQuantityReduction $reduction */
+            $reduction = $dispatcher->dispatch(
+                ReduceRegistrationQuantity::class,
                 registration: $model,
                 units: $data->units,
                 reasonCode: $data->reasonCode->value,
                 reasonNote: $data->reasonNote,
                 reducedByUserId: (string) $request->user()?->getKey(),
             );
+        } catch (ModelNotFoundException|AuthorizationDenied $e) {
+            // 404 / 403, not a domain refusal (ADR-0015 step 2).
+            throw $e;
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['units' => $e->getMessage()]);
         }
-
-        // The explicit half of the audit trail (Round 6, D-BATCH), the same
-        // call the refund console makes: `RegistrationQuantityReduced` is no
-        // `AuditableEvent`, so nothing else would record *who* shrank a
-        // paid-for registration. After the Action, never inside it — an
-        // audit write must not take part in a rollback.
-        $auditRecorder->record(
-            action: 'registration.quantity-reduced',
-            subjectId: $model->getKey(),
-            brandId: $model->brand_id,
-            context: [
-                'reduction_id' => $reduction->id,
-                'units' => $reduction->units,
-                'previous_quantity' => $previousQuantity,
-                'new_quantity' => $previousQuantity - $reduction->units,
-                'reason_code' => $reduction->reason_code,
-                'reason_note' => $reduction->reason_note,
-            ],
-        );
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -362,23 +337,36 @@ class RegistrationAdminController
     /**
      * Bulk approval (TODO.md): each id runs through `ApproveRegistration`
      * individually — the Action owns the guards, so a mixed selection
-     * approves what it legally can and reports the rest.
+     * approves what it legally can and reports the rest. The Query is asked
+     * first, so a reader without `view-registrations` gets 403 before any
+     * validation (as before); a reader with view but without approve gets a
+     * hand-crafted invalid request's validation error before the approve
+     * check (§5 #11); ids outside the console scope are skipped (as before);
+     * a missing approve capability is a 403, never "skipped".
      */
-    public function bulkApprove(Request $request, ApproveRegistration $approveRegistration): RedirectResponse
+    public function bulkApprove(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ApproveRegistrations->value);
+        $candidates = $dispatcher->query(RegistrationsQuery::class, $scope->brandIds());
 
         $validated = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['ulid'],
         ]);
 
+        /** @var list<string> $ids */
+        $ids = array_values($validated['ids']);
+
+        $found = $candidates
+            ->whereKey($ids)
+            ->get()
+            ->keyBy(fn (Registration $registration): string => (string) $registration->getKey());
+
+        $approver = (string) $request->user()?->getKey();
         $approved = 0;
         $skipped = 0;
 
-        foreach ($validated['ids'] as $id) {
-            /** @var Registration|null $registration */
-            $registration = Registration::withoutBrandScope()->find($id);
+        foreach ($ids as $id) {
+            $registration = $found->get($id);
 
             if ($registration === null) {
                 $skipped++;
@@ -386,18 +374,13 @@ class RegistrationAdminController
                 continue;
             }
 
-            // BrandScope hardens to nothing on the admin host (.ai/rules):
-            // the Action's loadMissing('registrationType') would read null,
-            // so the relation is pre-set from an unscoped lookup.
-            $registration->setRelation(
-                'registrationType',
-                RegistrationType::withoutBrandScope()->find($registration->registration_type_id),
-            );
-
             try {
-                $approveRegistration->handle($registration, (string) $request->user()?->getKey());
+                $dispatcher->dispatch(ApproveRegistration::class, $registration, $approver);
                 $approved++;
-            } catch (\Throwable) {
+            } catch (ModelNotFoundException|AuthorizationDenied $e) {
+                // 404 / 403 are answers, not a skipped row (ADR-0015 step 2).
+                throw $e;
+            } catch (Throwable) {
                 $skipped++;
             }
         }
@@ -411,34 +394,25 @@ class RegistrationAdminController
     }
 
     /**
-     * CSV export of the current filter set (TODO.md). Streams — an
-     * exhibitor list is small, a visitor list may not be.
+     * CSV export of the current filter set (TODO.md). `ExportRegistrations`
+     * records the audit row first (R9), then the rows stream — an exhibitor
+     * list is small, a visitor list may not be.
      */
-    public function export(Request $request, AuditRecorder $auditRecorder): StreamedResponse
+    public function export(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, RegistrantDirectory $directory): StreamedResponse
     {
-        Gate::authorize(Permission::ExportRegistrations->value);
-
         $filters = $this->declaredFilters($request);
 
-        $query = $this->filteredQuery($request, $filters)->orderBy('submitted_at');
+        $query = $dispatcher->query(RegistrationExportQuery::class, $this->reach($scope, $filters['brand']), $filters, $this->search($request))
+            ->orderBy('submitted_at');
 
-        // The audit trail's explicit half (Round 6 D-BATCH): pulling every
-        // registrant's name and email out of the system changes nothing, so
-        // there is no domain event to subscribe to — and it is exactly the
-        // kind of access worth having a record of. Recorded before the stream
-        // starts, because a download that dies halfway still happened.
-        $auditRecorder->record(
-            action: 'registration.registrations.exported',
-            context: [
-                'brand' => $filters['brand'],
-                'event' => $filters['event'],
-                'status' => $filters['status'],
-                'search' => $request->string('search')->toString() ?: null,
-                'rows' => (clone $query)->count(),
-            ],
-        );
+        $dispatcher->dispatch(ExportRegistrations::class, [
+            'brand' => $filters['brand'],
+            'event' => $filters['event'],
+            'status' => $filters['status'],
+            'search' => $request->string('search')->toString() ?: null,
+        ], (clone $query)->count());
 
-        return response()->streamDownload(function () use ($query): void {
+        return response()->streamDownload(function () use ($query, $directory): void {
             $out = fopen('php://output', 'w');
 
             if ($out === false) {
@@ -448,11 +422,8 @@ class RegistrationAdminController
             ExcelCsv::begin($out);
             ExcelCsv::put($out, ['id', 'event_id', 'registrant', 'email', 'organization', 'status', 'payment_status', 'submitted_at']);
 
-            $query->chunk(200, function ($chunk) use ($out): void {
-                $registrants = Registrant::query()
-                    ->whereIn('id', $chunk->pluck('registrant_user_id'))
-                    ->get()
-                    ->keyBy('id');
+            $query->chunk(200, function ($chunk) use ($out, $directory): void {
+                $registrants = $directory->byIds($this->registrantIds($chunk));
 
                 foreach ($chunk as $registration) {
                     /** @var Registration $registration */
@@ -477,6 +448,46 @@ class RegistrationAdminController
     }
 
     /**
+     * The row every write and the detail page start from: through
+     * `RegistrationsQuery`, so unknown and out-of-scope ids are a 404 and a
+     * reader without `view-registrations` a 403 (addendum §5 #3).
+     */
+    private function registration(ActionDispatcher $dispatcher, ConsoleScope $scope, string $id): Registration
+    {
+        return $dispatcher->query(RegistrationsQuery::class, $scope->brandIds())->whereKey($id)->firstOrFail();
+    }
+
+    /**
+     * The brands a list reads: the brand filter, or the whole console reach.
+     *
+     * @return list<string>
+     */
+    private function reach(ConsoleScope $scope, ?string $brand): array
+    {
+        return $brand === null ? $scope->brandIds() : [$brand];
+    }
+
+    private function search(Request $request): ?string
+    {
+        return $request->filled('search') ? $request->string('search')->toString() : null;
+    }
+
+    /**
+     * @param  iterable<int, Registration>  $registrations
+     * @return list<string>
+     */
+    private function registrantIds(iterable $registrations): array
+    {
+        $ids = [];
+
+        foreach ($registrations as $registration) {
+            $ids[] = $registration->registrant_user_id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * The list's declared filters (P3, `HasDataTableQuery`): the status
      * enum's own cases are the closed set of allowed values. Both the list
      * and the export read this one declaration, so a value the enum does not
@@ -488,10 +499,8 @@ class RegistrationAdminController
      *
      * The two defaults are not independent: the selection's event belongs to
      * the selection's brand, so a query string naming a different brand must
-     * not still inherit it. Defaulting both would filter
-     * `brand=Y AND event=E` and return nothing, with the event Select blank
-     * because `eventOptions('Y')` never contains E. So the event defaults
-     * from the selection only while the brand filter still agrees with it.
+     * not still inherit it. So the event defaults from the selection only
+     * while the brand filter still agrees with it.
      *
      * @return array<string, string|null>
      */
@@ -514,26 +523,6 @@ class RegistrationAdminController
     }
 
     /**
-     * The event filter's options, from this module's own read model — never
-     * Event's tables (ADR-0004). Narrowed by the brand filter, so picking a
-     * brand does not leave another brand's events on offer.
-     *
-     * @return list<array{id: string, name: string}>
-     */
-    private function eventOptions(?string $brand): array
-    {
-        return array_values(EventSummary::withoutBrandScope()
-            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
-            ->orderBy('name')
-            ->get(['event_id', 'name'])
-            ->map(fn (EventSummary $summary): array => [
-                'id' => $summary->event_id,
-                'name' => $summary->name,
-            ])
-            ->all());
-    }
-
-    /**
      * The entry-condition filter's closed set: the four assertion states
      * plus `none` for "declared nothing at all" (spec §9.1).
      *
@@ -553,48 +542,5 @@ class RegistrationAdminController
     private function statusValues(): array
     {
         return array_map(fn (RegistrationStatus $case): string => $case->value, RegistrationStatus::cases());
-    }
-
-    /**
-     * @param  array<string, string|null>  $filters
-     * @return Builder<Registration>
-     */
-    private function filteredQuery(Request $request, array $filters)
-    {
-        return Registration::withoutBrandScope()
-            ->when($filters['brand'] !== null, fn ($query) => $query->forBrand($filters['brand']))
-            ->when($filters['event'] !== null, fn ($query) => $query->where('event_id', $filters['event']))
-            ->when($filters['status'] !== null, fn ($query) => $query->where('status', $filters['status']))
-            // The declaration's state, not the registration's: a row matches
-            // when *any* of its assertions is in that state. `none` is the
-            // other half of the worklist — the registrations that declared
-            // nothing at all.
-            ->when($filters['condition'] === 'none', fn ($query) => $query->whereDoesntHave(
-                'entryConditionAssertions',
-                fn ($inner) => $inner->withoutGlobalScope(BrandScope::class),
-            ))
-            ->when(
-                $filters['condition'] !== null && $filters['condition'] !== 'none',
-                fn ($query) => $query->whereHas(
-                    'entryConditionAssertions',
-                    fn ($inner) => $inner->withoutGlobalScope(BrandScope::class)->where('state', $filters['condition']),
-                ),
-            )
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $search = $request->string('search')->trim();
-                $term = '%'.$search.'%';
-                $usernameTerm = '%'.ltrim((string) $search, '@').'%';
-
-                $query->where(function ($inner) use ($term, $usernameTerm): void {
-                    $inner->where('organization_name', 'ilike', $term)
-                        ->orWhere('billing_recipient_name', 'ilike', $term)
-                        ->orWhere('billing_email', 'ilike', $term)
-                        ->orWhereIn('registrant_user_id', Registrant::query()
-                            ->where('display_name', 'ilike', $term)
-                            ->orWhere('email', 'ilike', $term)
-                            ->orWhere('username', 'ilike', $usernameTerm)
-                            ->select('id'));
-                });
-            });
     }
 }

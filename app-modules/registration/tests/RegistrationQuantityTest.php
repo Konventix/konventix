@@ -8,7 +8,6 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Registration\Actions\AmendRegistration;
@@ -45,7 +44,7 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function quantityTestOperator(array $permissions): array
 {
-    $operator = Operator::factory()->create();
+    $operator = instanceOperator();
     // `operators.admin_host` is unique across the suite — this file needs its
     // own (.ai/rules/tests.md).
     $operator->forceFill(['admin_host' => 'admin.quantity.test'])->save();

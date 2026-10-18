@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\OrderLineSettled;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\RecordOrderPaidForRegistration;
 
 /**
@@ -23,14 +25,13 @@ use Konventix\Registration\Actions\RecordOrderPaidForRegistration;
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as `RecordPaymentOnOrderPaid`.
+ *
+ * Dispatches as `registration:order-paid` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class RecordPaymentOnOrderLineSettled
 {
     private const string KIND_REGISTRATION = 'registration';
-
-    public function __construct(
-        private readonly RecordOrderPaidForRegistration $action,
-    ) {}
 
     public function handle(OrderLineSettled $event): void
     {
@@ -38,9 +39,8 @@ final class RecordPaymentOnOrderLineSettled
             return;
         }
 
-        $this->action->handle(
-            registrationId: $event->refId,
-            brandId: $event->brandId,
-        );
+        app(ActionDispatcher::class)
+            ->as(Actor::system('registration:order-paid'))
+            ->dispatch(RecordOrderPaidForRegistration::class, registrationId: $event->refId, brandId: $event->brandId);
     }
 }

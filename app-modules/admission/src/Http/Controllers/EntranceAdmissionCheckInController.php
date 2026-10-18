@@ -11,37 +11,41 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\CheckInFromDevice;
 use Konventix\Admission\Data\EntranceVerdictData;
+use Konventix\Admission\Doors\TicketTypeLabel;
 use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
-use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
-use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\EntranceDevice;
-use Konventix\Admission\Models\RegistrationSummary;
+use Konventix\Admission\Http\Controllers\Concerns\ActsAsEntranceDevice;
+use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Queries\EntranceAdmissionQuery;
 use Konventix\Admission\Support\OwedDoorChecks;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * Check-in and check-out from a search result (entrance PWA design §5.6).
- * It only translates: validate the body, find the admission in the device's
- * brand (an unknown or foreign one is a 404, and the action repeats the
- * event check under its lock), call `CheckInFromDevice`, answer the verdict.
- * A refusal by the core is a 200 with `result: rejected` — the door shows a
- * red screen — never an error.
+ * It only translates: validate the body, find the admission through
+ * `EntranceAdmissionQuery` (the device's brand and checkpoint event; an
+ * unknown, foreign or other-event one is a 404, and the Action repeats the
+ * event check under its lock), dispatch `CheckInFromDevice` as the
+ * entrance-device actor (addendum R6), answer the verdict. A refusal by the
+ * core is a 200 with `result: rejected` — the door shows a red screen — never
+ * an error.
  */
 final class EntranceAdmissionCheckInController
 {
-    public function checkIn(Request $request, string $admission, CheckInFromDevice $action): JsonResponse
+    use ActsAsEntranceDevice;
+
+    public function checkIn(Request $request, string $admission, ActionDispatcher $dispatcher, TicketTypeLabel $typeLabel): JsonResponse
     {
-        return $this->record($request, $admission, 'in', $action);
+        return $this->record($request, $admission, 'in', $dispatcher, $typeLabel);
     }
 
-    public function checkOut(Request $request, string $admission, CheckInFromDevice $action): JsonResponse
+    public function checkOut(Request $request, string $admission, ActionDispatcher $dispatcher, TicketTypeLabel $typeLabel): JsonResponse
     {
-        return $this->record($request, $admission, 'out', $action);
+        return $this->record($request, $admission, 'out', $dispatcher, $typeLabel);
     }
 
-    private function record(Request $request, string $admissionId, string $direction, CheckInFromDevice $action): JsonResponse
+    private function record(Request $request, string $admissionId, string $direction, ActionDispatcher $dispatcher, TicketTypeLabel $typeLabel): JsonResponse
     {
-        /** @var EntranceDevice $device */
-        $device = $request->attributes->get(EnsureEntranceDevice::ATTRIBUTE);
+        $device = $this->device($request);
 
         $validated = $request->validate([
             'client_scan_id' => ['required', 'string', 'max:64'],
@@ -54,41 +58,39 @@ final class EntranceAdmissionCheckInController
             'conditions_checked.*.source' => ['nullable', Rule::in(['event'])],
         ]);
 
-        $admission = Admission::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
+        $door = $this->asDevice($dispatcher);
+
+        $admission = $door->query(EntranceAdmissionQuery::class, $device)
             ->whereKey($admissionId)
             ->first();
 
         abort_if($admission === null, 404);
 
         try {
-            $checkIn = $action->handle(
-                device: $device,
-                admission: $admission,
-                direction: $direction,
-                conditionsChecked: $validated['conditions_checked'] ?? [],
-                clientScanId: $validated['client_scan_id'],
-                operatorUserId: $validated['operator_user_id'] ?? null,
-                operatorLabel: $validated['operator_label'] ?? null,
+            /** @var CheckIn $checkIn */
+            $checkIn = $door->dispatch(
+                CheckInFromDevice::class,
+                $device,
+                $admission,
+                $direction,
+                $validated['conditions_checked'] ?? [],
+                $validated['client_scan_id'],
+                $validated['operator_user_id'] ?? null,
+                $validated['operator_label'] ?? null,
                 // Date facade, not Carbon::parse: the app runs on CarbonImmutable.
                 // UTC, because the column is a naive timestamp and an offset
                 // would be stored as its wall clock.
-                at: isset($validated['scanned_at']) ? Date::parse($validated['scanned_at'])->utc() : now(),
+                isset($validated['scanned_at']) ? Date::parse($validated['scanned_at'])->utc() : now(),
             );
         } catch (ConsoleCheckInRefusedException $refused) {
             // The answers do not match what the ticket owes: nothing was written.
             throw ValidationException::withMessages(['conditions_checked' => $refused->getMessage()]);
         }
 
-        $typeName = $admission->registration_id === null ? null : RegistrationSummary::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->where('registration_id', $admission->registration_id)
-            ->value('type_name');
-
         return response()->json(EntranceVerdictData::of(
             $checkIn,
             $admission,
-            is_string($typeName) && $typeName !== '' ? $typeName : $admission->role,
+            $typeLabel->of($admission),
             ! $checkIn->wasRecentlyCreated,
         )->toArray());
     }

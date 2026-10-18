@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Tokens\ClaimLinkUrl;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use RuntimeException;
 
 /**
  * Mints a claim link for a holder-less admission (ADR-0032).
  *
- * The signed URL's expiry is the link row's own `expires_at`, exactly as
+ * The signed URL's expiry (`Tokens\ClaimLinkUrl`) is the link row's own `expires_at`, exactly as
  * Registration's waitlist offer does it — passing the domain object's
  * timestamp to `temporarySignedRoute` means the signature and the business
  * rule cannot drift apart and disagree about when the offer closed.
@@ -25,10 +31,30 @@ use RuntimeException;
  * second call, and an organizer re-sending a lost link would be stuck. It
  * also means a forwarded old link stops working the moment a new one is sent,
  * which is the behaviour someone re-sending a link expects.
+ *
+ * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and only the
+ * admission's buyer may issue (a system actor too — the demo seeder).
  */
-final class IssueAdmissionClaimLink
+final class IssueAdmissionClaimLink implements AuthorizesRows, AuthorizingAction
 {
-    public const int LIFETIME_HOURS = 168;
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $admission = $arguments[0] ?? $arguments['admission'] ?? null;
+
+        return $actor->type === ActorType::User
+            && $admission instanceof Admission
+            && $admission->buyer_user_id !== null
+            && $admission->buyer_user_id === $actor->id;
+    }
 
     public function handle(Admission $admission, ?string $intendedEmail = null): AdmissionClaimLink
     {
@@ -45,7 +71,7 @@ final class IssueAdmissionClaimLink
             $link = new AdmissionClaimLink([
                 'admission_id' => $admission->id,
                 'intended_email' => $intendedEmail,
-                'expires_at' => now()->addHours(self::LIFETIME_HOURS),
+                'expires_at' => now()->addHours(ClaimLinkUrl::LIFETIME_HOURS),
             ]);
             // brand_id from the admission, not ambient context (ADR-0010).
             $link->forceFill(['brand_id' => $admission->brand_id])->save();
@@ -59,19 +85,6 @@ final class IssueAdmissionClaimLink
 
             return $link;
         });
-    }
-
-    /**
-     * The signed URL a recipient follows. Built here rather than in a
-     * controller so the expiry can only ever come from the row.
-     */
-    public function urlFor(AdmissionClaimLink $link): string
-    {
-        return URL::temporarySignedRoute(
-            'admission.claim',
-            $link->expires_at,
-            ['link' => $link->id],
-        );
     }
 
     private function guardClaimable(Admission $admission): void

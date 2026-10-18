@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Registration\Models\Registration;
 
 /**
@@ -32,9 +35,14 @@ use Konventix\Registration\Models\Registration;
  * `withoutBrandScope()` scoped to the payload's own `brandId` (ADR-0010's
  * named escape hatch): the unpaid-reversal sweep runs from a console command
  * with no ambient brand.
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:order-undone`
+ * by the two order-undone listeners; it calls `CancelRegistration->handle()` inside.
  */
-final class CancelRegistrationForUndoneOrder
+final class CancelRegistrationForUndoneOrder implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * Registration's own reason codes for an order that stopped standing,
      * free strings spelled the way `cart_expired` already is. They live here

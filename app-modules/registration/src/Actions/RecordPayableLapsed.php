@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\Log;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\Metrics;
 use Konventix\Registration\Models\Registration;
@@ -19,9 +22,14 @@ use Konventix\Registration\Models\Registration;
  *
  * `$trigger` is a closed set: a `CartHoldEnded` value,
  * `payment_window_expired` or `cancelled_unpaid`.
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:order-undone`
+ * by the two order-undone listeners, called inside `CancelPendingRegistrationForCart`.
  */
-final class RecordPayableLapsed
+final class RecordPayableLapsed implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(Registration $registration, string $trigger): void
     {
         $registration->forceFill(['payable_lapsed_at' => now()])->save();

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Events\RegistrationPaymentStatusChanged;
 use Konventix\Registration\Models\Registration;
@@ -31,9 +34,14 @@ use Konventix\Registration\Models\Registration;
  * nothing on the second run. `withoutBrandScope()` scoped to the payload's
  * own `brandId` (ADR-0010's named escape hatch): the lookup must hold
  * regardless of which brand is ambient when a queued replay runs.
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:payment-reversed`
+ * by the two reversal listeners.
  */
-final class RecordPaymentReversedForRegistration
+final class RecordPaymentReversedForRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(string $registrationId, string $brandId): ?Registration
     {
         return DB::transaction(function () use ($registrationId, $brandId): ?Registration {
