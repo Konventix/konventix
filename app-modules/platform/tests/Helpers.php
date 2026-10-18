@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\CompileThemeStylesheet;
@@ -573,4 +574,91 @@ function queryBudgetQueries(Closure $request): array
 function refreshGaugeSnapshots(): void
 {
     app(GaugeSnapshots::class)->refreshAll();
+}
+
+/**
+ * A console user of the instance's operator on `$host` (console dashboards,
+ * #503), holding `platform.access-admin` plus `$permissions` on the
+ * operator team. The instance operator, so the test brand and every factory
+ * brand are this operator's. A second call with the same host adds another
+ * user to the same operator (`admin_host` is unique, .ai/rules/tests.md).
+ *
+ * @param  list<string>  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function dashboardConsoleOperator(array $permissions, string $host): array
+{
+    $operator = instanceOperator();
+    $operator->forceFill(['admin_host' => $host])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $previousTeam = $registrar->getPermissionsTeamId();
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    $granted = ['platform.access-admin', ...$permissions];
+
+    foreach ($granted as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Dashboard '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($granted);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId($previousTeam);
+    $registrar->forgetCachedPermissions();
+
+    return [$operator, $user];
+}
+
+/**
+ * The dashboard's deferred attention list the way the page loads it after
+ * mount (#503): the full GET (for the asset version), then the partial
+ * reload of `attention` — with the request boundary Octane gives between
+ * them (`forgetScopedInstances`, .ai/rules/tests.md).
+ *
+ * @param  array<string, mixed>  $session
+ * @return list<array<string, mixed>>
+ */
+function dashboardAttentionFor(User $user, string $host, array $session = []): array
+{
+    $page = test()->actingAs($user)->withSession($session)
+        ->get("http://{$host}/admin")
+        ->assertOk()
+        ->viewData('page');
+    app()->forgetScopedInstances();
+
+    $items = test()->actingAs($user)->withSession($session)
+        ->get("http://{$host}/admin", [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) ($page['version'] ?? ''),
+            'X-Inertia-Partial-Component' => 'admin/Dashboard',
+            'X-Inertia-Partial-Data' => 'attention',
+        ])
+        ->assertOk()
+        ->json('props.attention');
+    app()->forgetScopedInstances();
+
+    return $items;
+}
+
+/**
+ * One dashboard card endpoint's JSON answer (#503), followed by the
+ * request boundary, so the next call in the same test resolves its scope,
+ * selection and cache versions afresh.
+ *
+ * @param  array<string, mixed>  $session
+ */
+function dashboardCardResponse(User $user, string $url, array $session = []): TestResponse
+{
+    $response = test()->actingAs($user)->withSession($session)->getJson($url);
+    app()->forgetScopedInstances();
+
+    return $response;
 }

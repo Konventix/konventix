@@ -23,6 +23,12 @@ const props = defineProps<{
     // null for a brand user (#163): operator-wide counts are not theirs.
     counts: { brands: number; pages: number } | null;
     slots: SlotContribution[];
+    // Console dashboards (#503): rendered from Task 11b on.
+    period: Konventix.Platform.Data.DashboardPeriodData;
+    cards: Konventix.Platform.Data.DashboardCardData[];
+    attentionOffered: boolean;
+    // Deferred: undefined until the partial reload answers.
+    attention?: Konventix.Platform.Data.AttentionItemData[];
 }>();
 </script>
 

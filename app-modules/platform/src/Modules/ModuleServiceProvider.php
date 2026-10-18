@@ -7,6 +7,8 @@ namespace Konventix\Platform\Modules;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use InterNACHI\Modular\Support\ModuleRegistry;
+use Konventix\Platform\Dashboard\AttentionRegistry;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
@@ -63,6 +65,8 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerSubjectTypes();
         $this->registerRoomSubjects();
         $this->registerSlots();
+        $this->registerDashboardCards($this->app->make(DashboardCards::class));
+        $this->registerAttentionProviders($this->app->make(AttentionRegistry::class));
         $this->registerConsoleEventSources();
         $this->registerTargetProviders();
         $this->registerMessageTemplates();
@@ -316,6 +320,25 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * neither slot names nor contributions.
      */
     protected function registerSlots(): void {}
+
+    /**
+     * Cards this module adds to the console dashboard (#503), registered
+     * with Platform's `DashboardCards`: `$cards->add(new DashboardCard(…))`.
+     * Unconditional at boot like slots; the registry offers a card only
+     * when its module is on for a selected brand and its Query is the
+     * viewer's to run. The card's endpoint is a `routes/admin/` route named
+     * `admin.dashboard.<module>.<card>` that only dispatches that Query.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void {}
+
+    /**
+     * "Needs attention" providers this module contributes to the console
+     * dashboard (#503), registered with Platform's `AttentionRegistry`:
+     * `$registry->add(new …)`. Same unconditional pattern; the registry
+     * gates on the module and the provider's Query, and guards each
+     * provider against failure.
+     */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void {}
 
     /**
      * Options for the console's event selector — see
