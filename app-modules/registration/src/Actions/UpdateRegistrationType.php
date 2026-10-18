@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsTypeConfiguration;
 use Konventix\Registration\Actions\Concerns\SyncsTypeEntryConditions;
@@ -91,7 +92,12 @@ final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
             // rows standing.
             $this->syncEntryConditions($type, $data->entryConditionIds);
 
-            return $type->refresh();
+            // The quotas it now draws on ride along (addendum §2.3), escaped
+            // per relation: `refresh()` reloads relations through the brand
+            // scope, which reads nothing on the admin host.
+            return $type->refresh()->load([
+                'quotas' => fn ($query) => $query->withoutGlobalScope(BrandScope::class),
+            ]);
         });
     }
 }

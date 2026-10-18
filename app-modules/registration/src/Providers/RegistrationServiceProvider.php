@@ -106,7 +106,12 @@ use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvalidateShopOffers;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Queries\EntryConditionsQuery;
+use Konventix\Registration\Queries\MyRegistrationsQuery;
 use Konventix\Registration\Queries\PublicAttendeesQuery;
+use Konventix\Registration\Queries\QuotasAdminQuery;
+use Konventix\Registration\Queries\RegistrationsQuery;
+use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
@@ -313,16 +318,17 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(
-            // The registrant's own, in the account menu. No `permission`,
-            // and none is missing: the menu renders only for a signed-in
-            // user and the controller authorizes on ownership, which is not
-            // a capability anybody can be granted.
+            // The registrant's own, in the account menu. Its page reads
+            // through `MyRegistrationsQuery` (`Capability::Authenticated`):
+            // every signed-in person may run it, and the Query narrows to
+            // their own rows — ownership is not a grantable capability.
             new NavigationItem(
                 module: 'registration',
                 label: 'My registrations',
                 url: '/my/registrations',
                 icon: 'ticket',
                 order: 10,
+                query: MyRegistrationsQuery::class,
                 area: NavigationItem::AREA_ACCOUNT,
             ),
             new NavigationItem(
@@ -331,7 +337,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 url: '/admin/registrations',
                 icon: 'clipboard-list',
                 order: 20,
-                permission: Permission::ViewRegistrations->value,
+                query: RegistrationsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -340,7 +346,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 url: '/admin/registration-types',
                 icon: 'ticket',
                 order: 21,
-                permission: Permission::ManageRegistrationTypes->value,
+                query: RegistrationTypesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             // ADR-0066 §9.1 / D-REG-24: what a reduced fare rests on. Its
@@ -354,7 +360,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 // (ADR-0003), and an unknown name silently falls back.
                 icon: 'badge-percent',
                 order: 22,
-                permission: Permission::ManageEntryConditions->value,
+                query: EntryConditionsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -363,7 +369,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 url: '/admin/quotas',
                 icon: 'gauge',
                 order: 23,
-                permission: Permission::ManageQuotas->value,
+                query: QuotasAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

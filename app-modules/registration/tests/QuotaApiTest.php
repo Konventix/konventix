@@ -127,3 +127,20 @@ it('persists nothing on a dry-run link', function (): void {
 
     expect($type->quotas()->count())->toBe(0);
 });
+
+it('refuses a link without manage-quotas before looking the quota up', function (): void {
+    [, $secret] = quotaApiFixture(['registration.view-registrations']);
+
+    $this->putJson(apiUrl('brands/sxlan/quotas/'.((string) Str::ulid()).'/registration-types'), ['registrationTypes' => []], apiHeaders($secret))
+        ->assertForbidden();
+});
+
+it('answers a link with the type ids its Action returned', function (): void {
+    [, $secret] = quotaApiFixture();
+    [$a, $b] = RegistrationType::factory()->count(2)->create()->all();
+    $quotaId = $this->postJson(apiUrl('brands/sxlan/quotas'), ['name' => 'Q', 'capacity' => 5], apiHeaders($secret))->json('data.id');
+
+    $this->putJson(apiUrl("brands/sxlan/quotas/{$quotaId}/registration-types"), ['registrationTypes' => [$b->id, $a->id]], apiHeaders($secret))
+        ->assertOk()
+        ->assertJsonPath('data.registrationTypeIds', collect([$a->id, $b->id])->sort()->values()->all());
+});

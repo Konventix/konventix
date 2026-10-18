@@ -186,3 +186,41 @@ it('refuses type writes without the capability', function (): void {
 
     $this->deleteJson(apiUrl('brands/sxlan/registration-types/'.$type->id), [], apiHeaders($secret))->assertForbidden();
 });
+
+it('imports types with a token that holds only import-data, the import route\'s capability', function (): void {
+    [$secret] = typeApiFixture(['platform.import-data']);
+
+    typeApiImport($secret, [typeApiItem()])->assertJsonPath('data.0.status', 'created');
+});
+
+it('refuses a type import to a token without import-data for the whole request (§5 #12)', function (): void {
+    [$secret] = typeApiFixture(['registration.view-registrations']);
+
+    typeApiImport($secret, [typeApiItem()])->assertForbidden();
+});
+
+it('refuses the type list to a token without view-registrations', function (): void {
+    [$secret] = typeApiFixture(['platform.import-data', 'registration.manage-registration-types']);
+
+    $this->getJson(apiUrl('brands/sxlan/events/slug:sx31/registration-types'), apiHeaders($secret))->assertForbidden();
+});
+
+it('refuses a type write without the capability before looking the type up', function (): void {
+    [$secret] = typeApiFixture(['registration.view-registrations']);
+
+    $this->deleteJson(apiUrl('brands/sxlan/registration-types/'.((string) Str::ulid())), [], apiHeaders($secret))->assertForbidden();
+});
+
+it('answers an updated type with the quota ids its Action returned', function (): void {
+    [$secret, $eventId] = typeApiFixture();
+    $type = RegistrationType::factory()->create(['event_id' => $eventId]);
+    $quota = Quota::factory()->create();
+
+    $this->putJson(
+        apiUrl('brands/sxlan/registration-types/'.$type->id),
+        [...RegistrationTypeData::fromModel($type)->toArray(), 'quotaIds' => [$quota->id]],
+        apiHeaders($secret),
+    )
+        ->assertOk()
+        ->assertJsonPath('data.quotaIds', [$quota->id]);
+});

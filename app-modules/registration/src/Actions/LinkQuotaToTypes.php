@@ -11,6 +11,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
 use Konventix\Registration\Enums\Permission;
@@ -71,7 +72,12 @@ final class LinkQuotaToTypes implements AuthorizesRows, AuthorizingAction, DryRu
                 $this->syncQuotas($type, $others);
             }
 
-            return $quota->refresh();
+            // The types it now covers ride along (addendum §2.3: the
+            // post-write read belongs to the result, not the controller),
+            // escaped per relation so the result is whole on any host.
+            return $quota->refresh()->load([
+                'registrationTypes' => fn ($query) => $query->withoutGlobalScope(BrandScope::class),
+            ]);
         });
     }
 }
