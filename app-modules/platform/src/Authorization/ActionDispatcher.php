@@ -86,9 +86,7 @@ final class ActionDispatcher
      * it never audits or logs, so a page that asks for a dozen entries does
      * not write a dozen denials. Without an actor the answer is no.
      *
-     * @template TModel of Model
-     *
-     * @param  class-string<Query<TModel>>  $query
+     * @param  class-string<Query<*>>  $query
      */
     public function canQuery(string $query): bool
     {

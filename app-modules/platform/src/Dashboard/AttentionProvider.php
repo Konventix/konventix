@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Dashboard;
 
-use Illuminate\Database\Eloquent\Model;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
 
@@ -27,7 +26,7 @@ interface AttentionProvider
     public function module(): string;
 
     /**
-     * @return class-string<Query<Model>>
+     * @return class-string<Query<*>>
      */
     public function query(): string;
 
