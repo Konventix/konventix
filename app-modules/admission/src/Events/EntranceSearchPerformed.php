@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Events;
 
+use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Compliance\Audit\AuditableEvent;
 use Konventix\Compliance\Audit\AuditEntry;
 
@@ -37,6 +38,8 @@ final readonly class EntranceSearchPerformed implements AuditableEvent
             subjectId: $this->deviceId,
             brandId: $this->brandId,
             actorUserId: null,
+            actorType: 'system',
+            actorId: EnsureEntranceDevice::ACTOR,
             context: [
                 'device_id' => $this->deviceId,
                 'checkpoint_id' => $this->checkpointId,

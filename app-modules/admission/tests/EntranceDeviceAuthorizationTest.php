@@ -135,3 +135,18 @@ it('reads the device Queries for the device actor only, in its own brand and eve
         ->and($person->query(EntranceAdmissionSearchQuery::class, $lane['device'], 'door')->get()->all())->toBe([])
         ->and($person->query(EntranceDeltaQuery::class, $lane['device'], 0)->get()->all())->toBe([]);
 });
+
+// §5 #13: the door search's audit row names the device actor, not ('user', null).
+it('audits a door search as the entrance-device actor', function (): void {
+    $brand = $this->withBrand();
+    $lane = entranceTestLane();
+    ticketSigningKey($brand);
+    entranceSearchTicket($lane['eventId'], 'Door Sample');
+
+    $this->getJson('/api/entrance/search?q=door', entranceTestHeaders($lane['token']))->assertOk();
+
+    $row = AuditLogEntry::query()->where('action', 'admission.entrance-search')->sole();
+
+    expect($row->actor_type)->toBe('system')
+        ->and($row->actor_id)->toBe(EnsureEntranceDevice::ACTOR);
+});
