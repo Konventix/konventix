@@ -6,8 +6,11 @@ namespace Konventix\Registration\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\Quota;
@@ -19,11 +22,24 @@ use Konventix\Registration\Models\Quota;
  * `brand_id` is force-filled from the caller: the operator console creates
  * quotas for a brand it is not resolved into (ADR-0029).
  */
-final class CreateQuota implements AuthorizingAction, DryRunSafe
+final class CreateQuota implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageQuotas;
+    }
+
+    /**
+     * Addendum §2.2: the brand the quota is created for must be in the console scope — for a token,
+     * `ResolveApiBrand` already refused a brand outside it.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments['brandId'] ?? $arguments[0] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     public function handle(string $brandId, QuotaData $data): Quota

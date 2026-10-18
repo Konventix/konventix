@@ -6,7 +6,6 @@ namespace Konventix\Registration\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -14,7 +13,6 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -25,30 +23,29 @@ use Konventix\Registration\Actions\UpdateRegistrationType;
 use Konventix\Registration\Data\RegistrationTypeData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\GrantKind;
-use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\PriceDisplay;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Enums\TaxClass;
-use Konventix\Registration\Models\EntryCondition;
-use Konventix\Registration\Models\EntryConditionAssertion;
-use Konventix\Registration\Models\EventSummary;
-use Konventix\Registration\Models\Quota;
-use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Lookups\ConsoleEventSummaries;
+use Konventix\Registration\Lookups\RegistrationTypeEditorOptions;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Queries\RegistrationTypeQuery;
+use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 
 /**
  * Operator console: the offer itself (ADR-0005, ADR-0029). Until this screen
  * existed, the central object of the whole product was created by seeder or
  * tinker.
  *
- * Types are brand-owned and this is the admin host, where `BrandScope`
- * hardens to zero rows (ADR-0029) — so every query escapes it deliberately,
- * relation loads included (.ai/rules).
- *
- * The event picker reads Registration's own event read model, never Event's
- * table (ADR-0004).
+ * ADR-0015 (addendum §2.3): the list reads through
+ * `RegistrationTypesAdminQuery`, the editor and the save find their type
+ * through `RegistrationTypeQuery` (both `manage-registration-types`), the
+ * writes are `CreateRegistrationType` / `UpdateRegistrationType` through the
+ * dispatcher. The editor's option lists hang off the type row
+ * (`Lookups\RegistrationTypeEditorOptions`); event pickers read
+ * Registration's own event read model, never Event's table (ADR-0004).
  *
  * The seating-fields slot (design §9.3) is resolved with the type's brand in
  * context, because `SlotRegistry` gates a gateable module on that brand's
@@ -61,10 +58,13 @@ class RegistrationTypeAdminController
 
     public function __construct(private readonly SlotRegistry $slots) {}
 
-    public function index(Request $request, BrandUrl $brandUrl, ConsoleScope $scope): Response
-    {
-        Gate::authorize(Permission::ManageRegistrationTypes->value);
-
+    public function index(
+        Request $request,
+        BrandUrl $brandUrl,
+        ConsoleScope $scope,
+        ActionDispatcher $dispatcher,
+        ConsoleEventSummaries $events,
+    ): Response {
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
@@ -83,40 +83,25 @@ class RegistrationTypeAdminController
         $brand = $this->resolveBrandFilter($request);
         $event = $this->resolveEventFilter($request, $brand);
 
-        $types = RegistrationType::withoutBrandScope()
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
-            })
-            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
-            ->when($event !== null, fn ($query) => $query->where('event_id', $event))
-            ->when($sort['column'] === 'event', function ($query) use ($sort): void {
-                $startsAt = fn () => EventSummary::withoutBrandScope()
-                    ->whereColumn('event_id', 'registration_types.event_id')
-                    ->limit(1);
-
-                // Event-less types (summary not arrived) sort last in both
-                // directions: a "has no start" key first, the start second.
-                $query
-                    ->orderBy($startsAt()->selectRaw('starts_at is null'))
-                    ->orderBy($startsAt()->select('starts_at'), $sort['direction'])
-                    ->orderBy('name');
-            })
-            ->when($sort['column'] !== 'event', fn ($query) => $query->orderBy($sort['column'], $sort['direction']))
+        $types = $dispatcher->query(
+            RegistrationTypesAdminQuery::class,
+            $brand === null ? $scope->brandIds() : [$brand],
+            $event,
+            $request->filled('search') ? $request->string('search')->trim()->toString() : null,
+            $sort,
+        )
             ->paginate($perPage)
             ->withQueryString();
 
         // Name and slug in one pass, for the events this page actually
-        // shows: two `pluck()` sweeps over the whole projection read every
-        // event of every brand twice, on a list that never shows more than
-        // one page of types. The slug is Registration's own projection of
-        // Event's contract event (ADR-0004), and it is what "where a type is
-        // actually offered" (A1) is built from — the event's public page on
-        // the brand's own host, whose origin comes from `BrandUrl` because
+        // shows. The slug is Registration's own projection of Event's
+        // contract event (ADR-0004), and it is what "where a type is actually
+        // offered" (A1) is built from — the event's public page on the
+        // brand's own host, whose origin comes from `BrandUrl` because
         // `route()` on the admin host names the admin host (ADR-0029).
-        $events = EventSummary::withoutBrandScope()
-            ->whereIn('event_id', $types->getCollection()->pluck('event_id')->unique()->all())
-            ->get(['event_id', 'name', 'slug'])
-            ->keyBy('event_id');
+        /** @var list<string> $eventIds */
+        $eventIds = array_values(array_unique(array_map(strval(...), $types->getCollection()->pluck('event_id')->all())));
+        $summaries = $events->byEventIds($eventIds);
 
         // Only the brands whose types this page shows: the scope may hold many
         // more, and each is one more domain row read for nothing (#370).
@@ -125,32 +110,24 @@ class RegistrationTypeAdminController
             $scope->brands()->filter(fn (Brand $brand): bool => in_array((string) $brand->getKey(), $pageBrandIds, true)),
         );
 
-        // withCount() re-applies BrandScope on the counted model, which reads
-        // zero on this host — escape it per relation (.ai/rules).
-        $registrationCounts = Registration::withoutBrandScope()
-            ->selectRaw('registration_type_id, count(*) as aggregate')
-            ->whereIn('registration_type_id', $types->getCollection()->pluck('id'))
-            ->groupBy('registration_type_id')
-            ->pluck('aggregate', 'registration_type_id');
-
         return Inertia::render('admin/registration-types/Index', [
             'types' => $types->through(fn (RegistrationType $type): array => [
                 'id' => $type->getKey(),
                 'name' => $type->name,
-                'eventName' => $events[$type->event_id]->name ?? $type->event_id,
+                'eventName' => $summaries->get($type->event_id)->name ?? $type->event_id,
                 'eventPageUrl' => $this->eventPageUrl(
                     $brandBases[$type->brand_id] ?? null,
-                    $events[$type->event_id]->slug ?? null,
+                    $summaries->get($type->event_id)->slug ?? null,
                 ),
                 'visibility' => $type->visibility->value,
                 'approval' => $type->approval->value,
                 'settlement' => $type->settlement->value,
                 'confirmationGate' => $type->confirmation_gate->value,
                 'price' => $type->price_declaration?->unitAmountNet,
-                'registrations' => (int) ($registrationCounts[$type->getKey()] ?? 0),
+                'registrations' => (int) $type->getAttribute('registrations_count'),
             ]),
             'brands' => $this->brandOptions(),
-            'events' => $this->eventOptions(),
+            'events' => $events->typeEditorOptions(),
             'options' => $this->axisOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'event' => $event]),
         ]);
@@ -158,9 +135,9 @@ class RegistrationTypeAdminController
 
     public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRegistrationTypes->value);
-
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
+
+        /** @var RegistrationType $type */
         $type = $dispatcher->dispatch(CreateRegistrationType::class, $brandId, RegistrationTypeData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Registration type created.')]);
@@ -168,22 +145,19 @@ class RegistrationTypeAdminController
         return to_route('admin.registration-types.edit', $type->getKey());
     }
 
-    public function edit(string $registrationType, BrandUrl $brandUrl, ConsoleScope $scope): Response
-    {
-        Gate::authorize(Permission::ManageRegistrationTypes->value);
+    public function edit(
+        string $registrationType,
+        BrandUrl $brandUrl,
+        ConsoleScope $scope,
+        ActionDispatcher $dispatcher,
+        ConsoleEventSummaries $events,
+        RegistrationTypeEditorOptions $options,
+    ): Response {
+        $type = $this->type($dispatcher, $scope, $registrationType);
 
-        $type = $this->find($registrationType);
-
-        $registrations = Registration::withoutBrandScope()
-            ->where('registration_type_id', $type->getKey())
-            ->count();
-
+        $registrations = $options->registrationCount($type);
         $brand = $scope->brand($type->brand_id);
-
-        /** @var string|null $eventSlug */
-        $eventSlug = EventSummary::withoutBrandScope()
-            ->where('event_id', $type->event_id)
-            ->value('slug');
+        $eventSlug = $events->slugOf($type->event_id);
 
         return Inertia::render('admin/registration-types/Edit', [
             'type' => [
@@ -198,19 +172,14 @@ class RegistrationTypeAdminController
                 $brand === null ? null : $brandUrl->baseFor($brand),
                 $eventSlug,
             ),
-            'events' => $this->eventOptions($type->brand_id, include: $type->event_id),
-            'quotas' => $this->quotaOptions($type->brand_id),
-            // ADR-0066 §9.1: the Entry conditions card. The picker offers
-            // the brand's live conditions plus any archived one this type
-            // still holds — hiding the latter would let a save silently drop
-            // a condition the type is still asking for.
-            'entryConditions' => $this->entryConditionOptions($type),
-            // What the warning before saving is made of (spec §4.2): how many
-            // registrations a newly added condition leaves *not asserted*,
-            // and how many historic assertions a removal leaves behind.
-            'entryConditionAssertions' => $this->assertionCounts($type),
+            'events' => $events->typeEditorOptions($type->brand_id, include: $type->event_id),
+            'quotas' => $options->quotas($type->brand_id),
+            // ADR-0066 §9.1: the Entry conditions card.
+            'entryConditions' => $options->entryConditions($type),
+            // What the warning before saving is made of (spec §4.2).
+            'entryConditionAssertions' => $options->assertionCounts($type),
             // D-REG-21: the sibling types this one may point at instead.
-            'alternativeTypes' => $this->alternativeTypeOptions($type),
+            'alternativeTypes' => $options->alternativeTypes($type),
             'options' => $this->axisOptions(),
             'registrations' => $registrations,
             // Terms freeze once anyone has registered under them — the form
@@ -236,11 +205,9 @@ class RegistrationTypeAdminController
         ]);
     }
 
-    public function update(Request $request, string $registrationType, ActionDispatcher $dispatcher): RedirectResponse
+    public function update(Request $request, string $registrationType, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRegistrationTypes->value);
-
-        $type = $this->find($registrationType);
+        $type = $this->type($dispatcher, $scope, $registrationType);
 
         $dispatcher->dispatch(UpdateRegistrationType::class, $type, RegistrationTypeData::validateAndCreate($request->all()));
 
@@ -260,131 +227,13 @@ class RegistrationTypeAdminController
         return $base === null || $slug === null ? null : $base.'/events/'.$slug;
     }
 
-    private function find(string $registrationType): RegistrationType
-    {
-        /** @var RegistrationType */
-        return RegistrationType::withoutBrandScope()
-            ->with([
-                'quotas' => fn ($query) => $query->withoutGlobalScope(BrandScope::class),
-                // BrandScope re-applies on the *related* model in a relation
-                // load and reads nothing on this host (.ai/rules) — the
-                // escape is owed per relation, not once on the parent.
-                'entryConditions' => fn ($query) => $query->withoutGlobalScope(BrandScope::class),
-            ])
-            ->findOrFail($registrationType);
-    }
-
     /**
-     * Archived events are not offered — but one already referenced by the
-     * type stays in the list, or editing that type's name would silently
-     * move it to another event.
-     *
-     * @return list<array{id: string, name: string, brandId: string}>
+     * Through `RegistrationTypeQuery`: a reader without
+     * `manage-registration-types` gets 403, an unknown or out-of-scope id 404.
      */
-    private function eventOptions(?string $brandId = null, ?string $include = null): array
+    private function type(ActionDispatcher $dispatcher, ConsoleScope $scope, string $id): RegistrationType
     {
-        return array_values(EventSummary::withoutBrandScope()
-            ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
-            ->where(fn ($query) => $query->whereNull('archived_at')->orWhere('event_id', $include))
-            ->orderBy('name')
-            ->get()
-            ->map(fn (EventSummary $summary): array => [
-                'id' => $summary->event_id,
-                'name' => $summary->name,
-                'brandId' => $summary->brand_id,
-            ])
-            ->all());
-    }
-
-    /**
-     * The conditions this type may demand: the brand's live catalogue, plus
-     * any archived condition the type already holds (spec §4.2, the same
-     * `include` rule the event picker follows).
-     *
-     * `assertionText` rides along because the card shows it inline — an
-     * operator picking "Student ticket" is picking a sentence somebody will
-     * be asked to tick, and a name alone hides exactly that.
-     *
-     * @return list<array{id: string, key: string, name: string, assertionText: string, verification: string, archived: bool}>
-     */
-    private function entryConditionOptions(RegistrationType $type): array
-    {
-        $held = $type->entryConditions->pluck('id')->all();
-
-        return array_values(EntryCondition::withoutBrandScope()
-            ->where('brand_id', $type->brand_id)
-            ->where(fn ($query) => $query->whereNull('archived_at')->orWhereIn('id', $held))
-            ->orderBy('name')
-            ->get()
-            ->map(fn (EntryCondition $condition): array => [
-                'id' => (string) $condition->getKey(),
-                'key' => $condition->key,
-                'name' => $condition->name,
-                'assertionText' => $condition->assertion_text,
-                'verification' => $condition->verification->value,
-                'archived' => $condition->isArchived(),
-            ])
-            ->all());
-    }
-
-    /**
-     * How many assertions each of this type's registrations left behind, per
-     * condition — the number the card names before a removal (spec §4.2).
-     * Removing a condition keeps every one of them.
-     *
-     * @return array<string, int>
-     */
-    private function assertionCounts(RegistrationType $type): array
-    {
-        return EntryConditionAssertion::withoutBrandScope()
-            ->whereIn('registration_id', Registration::withoutBrandScope()
-                ->where('registration_type_id', $type->getKey())
-                ->select('id'))
-            ->selectRaw('entry_condition_id, count(*) as aggregate')
-            ->groupBy('entry_condition_id')
-            ->pluck('aggregate', 'entry_condition_id')
-            ->map(fn ($count): int => (int) $count)
-            ->all();
-    }
-
-    /**
-     * The sibling types of the same event this one may offer instead
-     * (D-REG-21) — never itself, and never across events: "buy the regular
-     * ticket instead" has to lead somewhere the person can actually buy.
-     *
-     * @return list<array{id: string, name: string}>
-     */
-    private function alternativeTypeOptions(RegistrationType $type): array
-    {
-        return array_values(RegistrationType::withoutBrandScope()
-            ->where('brand_id', $type->brand_id)
-            ->where('event_id', $type->event_id)
-            ->whereKeyNot($type->getKey())
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (RegistrationType $sibling): array => [
-                'id' => (string) $sibling->getKey(),
-                'name' => $sibling->name,
-            ])
-            ->all());
-    }
-
-    /**
-     * @return list<array{id: string, name: string, capacity: int, consumed: int}>
-     */
-    private function quotaOptions(string $brandId): array
-    {
-        return array_values(Quota::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Quota $quota): array => [
-                'id' => (string) $quota->getKey(),
-                'name' => $quota->name,
-                'capacity' => $quota->capacity,
-                'consumed' => $quota->consumed,
-            ])
-            ->all());
+        return $dispatcher->query(RegistrationTypeQuery::class, $scope->brandIds())->whereKey($id)->firstOrFail();
     }
 
     /**

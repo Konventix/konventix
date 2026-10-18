@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Events\EntryConditionArchived;
 use Konventix\Registration\Models\EntryCondition;
 
@@ -28,8 +34,21 @@ use Konventix\Registration\Models\EntryCondition;
  * Idempotent: archiving an archived condition changes nothing and emits
  * nothing.
  */
-final class ArchiveEntryCondition
+final class ArchiveEntryCondition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntryConditions;
+    }
+
+    /** Addendum §2.2: the condition's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(EntryCondition $condition): EntryCondition
     {
         if ($condition->isArchived()) {

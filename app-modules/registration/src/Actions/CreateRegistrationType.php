@@ -6,7 +6,10 @@ namespace Konventix\Registration\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsTypeConfiguration;
 use Konventix\Registration\Actions\Concerns\SyncsTypeEntryConditions;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
@@ -22,8 +25,9 @@ use Konventix\Registration\Models\RegistrationType;
  * `brand_id` is passed in and force-filled: the operator console creates
  * types for a brand it is not resolved into (ADR-0029).
  */
-final class CreateRegistrationType implements AuthorizingAction
+final class CreateRegistrationType implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsTypeConfiguration;
     use SyncsTypeEntryConditions;
     use SyncsTypeQuotas;
@@ -31,6 +35,17 @@ final class CreateRegistrationType implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::ManageRegistrationTypes;
+    }
+
+    /**
+     * Addendum §2.2: the brand the type is created for must be in the console scope. `ImportRegistrationType` calls `handle()` from
+     * inside its own authorized Action and does not pass through here.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments['brandId'] ?? $arguments[0] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     public function handle(string $brandId, RegistrationTypeData $data): RegistrationType

@@ -7,8 +7,11 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\Quota;
@@ -19,13 +22,20 @@ use Konventix\Registration\Models\RegistrationType;
  * quota". Each type keeps its other quotas; the pivot write goes through the
  * same SyncsTypeQuotas the type editor uses (ADR-0005).
  */
-final class LinkQuotaToTypes implements AuthorizingAction, DryRunSafe
+final class LinkQuotaToTypes implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
     use SyncsTypeQuotas;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageQuotas;
+    }
+
+    /** Addendum §2.2: the quota's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     /**

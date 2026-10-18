@@ -7,7 +7,10 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\Quota;
@@ -23,11 +26,19 @@ use Konventix\Registration\Models\Quota;
  * fires on release, so the waitlist is drained by
  * `PromoteFromWaitlist` on the next release rather than by this edit.
  */
-final class UpdateQuota implements AuthorizingAction
+final class UpdateQuota implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageQuotas;
+    }
+
+    /** Addendum §2.2: the quota's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(Quota $quota, QuotaData $data): Quota

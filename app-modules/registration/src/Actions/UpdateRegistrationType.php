@@ -6,7 +6,10 @@ namespace Konventix\Registration\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsTypeConfiguration;
 use Konventix\Registration\Actions\Concerns\SyncsTypeEntryConditions;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
@@ -26,8 +29,9 @@ use Konventix\Registration\Models\RegistrationType;
  * A different offer is a new type; the SPEC says the same about amendments
  * ("a type change re-opens settlement, approval and gate at once").
  */
-final class UpdateRegistrationType implements AuthorizingAction
+final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsTypeConfiguration;
     use SyncsTypeEntryConditions;
     use SyncsTypeQuotas;
@@ -35,6 +39,12 @@ final class UpdateRegistrationType implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::ManageRegistrationTypes;
+    }
+
+    /** Addendum §2.2: the type's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(RegistrationType $type, RegistrationTypeData $data): RegistrationType
