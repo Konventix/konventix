@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ConsumesQuotas;
@@ -68,9 +74,38 @@ use RuntimeException;
  * registrant must be able to pay before anything can confirm); every other
  * gate emits at confirmation — see `ConfirmRegistration`.
  */
-final class SubmitRegistration
+final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
 {
     use ConsumesQuotas;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * A person registers for themselves (addendum §2.2): the registrant is
+     * the actor, and a waitlist conversion converts the actor's own offer.
+     * A system actor passes; an API token never holds the participant
+     * capability. Arguments arrive as `handle()` receives them, positional
+     * or named.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        if ($actor->type !== ActorType::User) {
+            return false;
+        }
+
+        $registrantUserId = $arguments['registrantUserId'] ?? $arguments[1] ?? null;
+        $fromWaitlist = $arguments['fromWaitlist'] ?? $arguments[4] ?? null;
+
+        return $registrantUserId === $actor->id
+            && (! $fromWaitlist instanceof WaitlistEntry || $fromWaitlist->registrant_user_id === $actor->id);
+    }
 
     public function __construct(
         private readonly ConfirmRegistration $confirmRegistration,

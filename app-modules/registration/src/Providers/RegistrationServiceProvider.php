@@ -39,6 +39,8 @@ use Konventix\Messaging\Contracts\RegisteredAudience;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
@@ -104,6 +106,7 @@ use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvalidateShopOffers;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Queries\PublicAttendeesQuery;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
@@ -869,9 +872,14 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             module: 'registration',
             component: 'registration/EventAttendees',
             props: static function (array $context): array {
-                $summary = EventSummary::query()->where('event_id', $context['eventId'])->first();
+                // The page's own public read (ADR-0015 step 2 R1): an `off`
+                // list is absent, so the card gets `null` as before.
+                $summary = app(ActionDispatcher::class)->as(Actor::system('registration:public'))
+                    ->query(PublicAttendeesQuery::class)
+                    ->where('event_id', $context['eventId'])
+                    ->first();
 
-                if ($summary === null || ! $summary->showsAttendeeList()) {
+                if ($summary === null) {
                     return ['listing' => null];
                 }
 

@@ -60,9 +60,10 @@ it('refuses another account\'s registration by ULID', function (): void {
     $user = User::factory()->create();
     $someoneElses = Registration::factory()->create();
 
+    // Addendum §5 #1 (R4): someone else's row answers as a missing one does.
     $this->actingAs($user)
         ->get('/my/registrations/'.$someoneElses->getKey())
-        ->assertForbidden();
+        ->assertNotFound();
 });
 
 it('sends a signed-out visitor to log in rather than showing an empty list', function (): void {

@@ -245,6 +245,18 @@ class RegistrationType extends Model
     }
 
     /**
+     * This module's read model of the event the type is offered at
+     * (ADR-0004) — the waitlist landing reads its slug. Keyed `event_id` on
+     * both sides, narrowed by the ordinary brand scope.
+     *
+     * @return BelongsTo<EventSummary, $this>
+     */
+    public function eventSummary(): BelongsTo
+    {
+        return $this->belongsTo(EventSummary::class, 'event_id', 'event_id');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

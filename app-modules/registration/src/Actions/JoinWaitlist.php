@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Registration\Coupons\RegistrationCouponCodes;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\WaitlistState;
@@ -34,8 +40,27 @@ use Konventix\Registration\Models\WaitlistEntry;
  * once. A re-join after a price rise must not silently reprice the spot the
  * registrant already holds.
  */
-final class JoinWaitlist
+final class JoinWaitlist implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * A person queues for themselves (addendum §2.2): the registrant is the
+     * actor. A system actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        return $actor->type === ActorType::User
+            && ($arguments['registrantUserId'] ?? $arguments[1] ?? null) === $actor->id;
+    }
+
     public function handle(
         RegistrationType $registrationType,
         string $registrantUserId,

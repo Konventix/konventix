@@ -125,6 +125,19 @@ class Registration extends Model
     }
 
     /**
+     * This module's read model of the event the registration is for
+     * (ADR-0004): its name and slug for the registrant's own pages. Keyed
+     * `event_id` on both sides — a summary is addressed by the event's
+     * ULID, not by its own — and narrowed by the ordinary brand scope.
+     *
+     * @return BelongsTo<EventSummary, $this>
+     */
+    public function eventSummary(): BelongsTo
+    {
+        return $this->belongsTo(EventSummary::class, 'event_id', 'event_id');
+    }
+
+    /**
      * The declarations made when this act was submitted (ADR-0066, spec
      * §4.3): one row per condition the type demanded at that moment, with the
      * wording that was shown.
