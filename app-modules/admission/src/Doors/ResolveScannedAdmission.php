@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Doors;
 
-use Konventix\Admission\Tokens\VerifyAdmissionToken;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Tokens\VerifyAdmissionToken;
 
 /**
  * Turns a scanned KVX1 code into the admission it names, for the console's
