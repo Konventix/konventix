@@ -11,6 +11,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Enums\Permission;
 
 /**
@@ -22,14 +23,16 @@ use Konventix\Registration\Enums\Permission;
  * Recorded before the stream starts, because a download that dies halfway
  * still happened.
  *
- * Row rule: a resolved console scope; a system actor passes. The filter's
- * brand is not checked here (today's behaviour, kept): the rows come from
- * `RegistrationExportQuery`, which has already narrowed them to the scope,
- * so a brand filter outside it exports no rows instead of answering 403,
- * and a brand user's filter is their selected brand anyway.
+ * Row rule (addendum §2.2): a resolved console scope, and the filter's
+ * brand, when it names one, inside that scope; a system actor passes. With
+ * no brand filter the export spans the whole scope, which
+ * `RegistrationExportQuery` narrows to anyway. A brand user's filter is
+ * their selected brand, so it is always inside.
  */
 final class ExportRegistrations implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(private readonly AuditRecorder $auditRecorder) {}
 
     public static function capability(): BackedEnum
@@ -39,7 +42,18 @@ final class ExportRegistrations implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $actor->type === ActorType::System || app(ConsoleScope::class)->isResolved();
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        if (! app(ConsoleScope::class)->isResolved()) {
+            return false;
+        }
+
+        $filters = $arguments[0] ?? $arguments['filters'] ?? [];
+        $brand = is_array($filters) ? ($filters['brand'] ?? null) : null;
+
+        return ! is_string($brand) || $brand === '' || $this->mayActOnBrand($actor, $brand);
     }
 
     /**

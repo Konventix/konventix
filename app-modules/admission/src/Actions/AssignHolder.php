@@ -7,6 +7,7 @@ namespace Konventix\Admission\Actions;
 use BackedEnum;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Actions\Concerns\AuthorizesHolderChange;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
@@ -14,11 +15,9 @@ use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Platform\Authorization\Actor;
-use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
-use Konventix\Platform\Permissions\PermissionHolders;
 
 /**
  * Names the holder of a holder-less admission without a claim link (#292
@@ -47,6 +46,8 @@ use Konventix\Platform\Permissions\PermissionHolders;
  */
 final class AssignHolder implements AuthorizesRows, AuthorizingAction
 {
+    use AuthorizesHolderChange;
+
     public const string ACTOR_MANAGER = 'manager';
 
     public const string ACTOR_OPERATOR = 'operator';
@@ -58,25 +59,18 @@ final class AssignHolder implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        if ($actor->type === ActorType::System) {
-            return true;
-        }
-
-        $admission = $arguments[0] ?? $arguments['admission'] ?? null;
-        $actorType = $arguments[2] ?? $arguments['actorType'] ?? null;
-        $actorUserId = $arguments[3] ?? $arguments['actorUserId'] ?? null;
-
-        return $actor->type === ActorType::User
-            && is_string($actorUserId)
-            && $actorUserId === $actor->id
-            && $admission instanceof Admission
-            && is_string($actorType)
-            && $this->refusal($admission, $actorType, $actorUserId) === null;
+        return $this->mayChangeHolder(
+            $actor,
+            $arguments[0] ?? $arguments['admission'] ?? null,
+            $arguments[2] ?? $arguments['actorType'] ?? null,
+            $arguments[3] ?? $arguments['actorUserId'] ?? null,
+            Permission::AssignHolder,
+        );
     }
 
     public function handle(Admission $admission, string $holderUserId, string $actorType, ?string $actorUserId): Admission
     {
-        $refusal = $this->refusal($admission, $actorType, $actorUserId);
+        $refusal = $this->holderChangeRefusal($admission, $actorType, $actorUserId, Permission::AssignHolder);
 
         if ($refusal !== null) {
             throw new AuthorizationException($refusal);
@@ -121,33 +115,5 @@ final class AssignHolder implements AuthorizesRows, AuthorizingAction
 
             return $locked->refresh();
         });
-    }
-
-    /**
-     * Who may name a holder (#292 §3, #16 point 3): the **manager** — the
-     * registrant who bought it, `admissions.buyer_user_id` — by ownership,
-     * or an **operator** by capability, checked through Platform's
-     * `PermissionHolders` so this module imports no User model (ADR-0004).
-     * Null when allowed, else why not.
-     */
-    private function refusal(Admission $admission, string $actorType, ?string $actorUserId): ?string
-    {
-        if ($actorType === self::ACTOR_MANAGER) {
-            return $actorUserId !== null && $admission->buyer_user_id === $actorUserId
-                ? null
-                : 'This ticket belongs to another registration.';
-        }
-
-        if ($actorType === self::ACTOR_OPERATOR) {
-            $holders = $actorUserId === null
-                ? []
-                : app(PermissionHolders::class)->userIdsWithPermission($admission->brand_id, Permission::AssignHolder->value);
-
-            return $actorUserId !== null && in_array($actorUserId, $holders, true)
-                ? null
-                : sprintf('Changing a holder at the desk needs %s.', Permission::AssignHolder->value);
-        }
-
-        return "Unknown actor type [{$actorType}].";
     }
 }

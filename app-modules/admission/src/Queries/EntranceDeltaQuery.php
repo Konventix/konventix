@@ -43,9 +43,8 @@ final class EntranceDeltaQuery implements Query
             return EntranceDeltaEntry::withoutBrandScope()->whereRaw('1 = 0');
         }
 
-        return EntranceDeltaEntry::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->whereIn('event_id', $this->eventOfDevice($device))
+        return $this->narrowToDeviceEvent(EntranceDeltaEntry::withoutBrandScope()
+            ->where('brand_id', $device->brand_id), $device)
             ->where('sequence', '>', $since)
             ->orderBy('sequence')
             ->limit(self::LIMIT);

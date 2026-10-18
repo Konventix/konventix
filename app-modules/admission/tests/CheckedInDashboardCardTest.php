@@ -165,3 +165,12 @@ it('reads live, without the trends cache', function (): void {
 
     expect(dashboardCardResponse($reader, checkedInCardUrl(), $pick)->json('events.0.checkedIn'))->toBe(2);
 });
+
+it('checks the capability first even when no brand has a next event', function (): void {
+    Log::spy();
+    app()->instance(EventTimeline::class, new FixedEventTimeline);
+    [, $other] = dashboardConsoleOperator(['admission.check-in-attendees'], 'admin.dash-checkin.test');
+
+    dashboardCardResponse($other, checkedInCardUrl())->assertForbidden();
+    assertAuthorizationDeniedLogged(EventAdmissionStatsQuery::class);
+});

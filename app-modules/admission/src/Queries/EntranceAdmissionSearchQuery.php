@@ -74,9 +74,8 @@ final class EntranceAdmissionSearchQuery implements Query
         $useReference = mb_strlen($fragment) >= self::REFERENCE_MIN_LENGTH;
         $referencePattern = '%'.AttendeeListQuery::escapeLike($fragment).'%';
 
-        return Admission::withoutBrandScope()
-            ->where('admissions.brand_id', $device->brand_id)
-            ->whereIn('admissions.event_id', $this->eventOfDevice($device))
+        return $this->narrowToDeviceEvent(Admission::withoutBrandScope()
+            ->where('admissions.brand_id', $device->brand_id), $device, 'admissions.event_id')
             ->leftJoin('admission_people as holder', 'holder.id', '=', 'admissions.holder_user_id')
             ->leftJoin('admission_registration_summaries as summary', function (JoinClause $join): void {
                 $join->on('summary.registration_id', '=', 'admissions.registration_id')

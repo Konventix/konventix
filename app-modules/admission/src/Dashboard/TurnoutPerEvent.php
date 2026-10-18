@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Dashboard;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Stats\EventAdmissionStats;
@@ -19,6 +20,9 @@ use Konventix\Platform\Dashboard\EventTimeline;
  * days counts once; crew and revoked tickets are not guests' tickets). An
  * event without a single guest ticket is left out. Per-event reads use the
  * `admissions.event_id` and `check_ins (admission_id, result)` indexes.
+ *
+ * An event still running (ending after now) is not ended: the upper bound is
+ * `min(period end, now)`.
  *
  * Answers plain arrays (DashboardCache). Resolved per request by the
  * controller's method injection, never bound as a singleton.
@@ -38,7 +42,7 @@ final readonly class TurnoutPerEvent
     {
         $rows = [];
 
-        foreach ($this->timeline->endedBetween($brandId, $period->start, $period->end) as $event) {
+        foreach ($this->timeline->endedBetween($brandId, $period->start, $period->end->min(CarbonImmutable::now())) as $event) {
             $ofEvent = (clone $admissions)->forBrand($brandId)->where('event_id', $event->id);
             $guests = $this->stats->guestCheckIns(clone $ofEvent, $brandId, null);
 

@@ -40,8 +40,7 @@ final class EntranceAdmissionQuery implements Query
             return Admission::withoutBrandScope()->whereRaw('1 = 0');
         }
 
-        return Admission::withoutBrandScope()
-            ->where('brand_id', $device->brand_id)
-            ->whereIn('event_id', $this->eventOfDevice($device));
+        return $this->narrowToDeviceEvent(Admission::withoutBrandScope()
+            ->where('brand_id', $device->brand_id), $device);
     }
 }

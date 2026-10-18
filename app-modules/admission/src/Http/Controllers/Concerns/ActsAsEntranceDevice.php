@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Admission\Http\Controllers\Concerns;
 
 use Illuminate\Http\Request;
+use Konventix\Admission\Doors\EntranceDeviceActor;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -30,6 +31,6 @@ trait ActsAsEntranceDevice
 
     private function asDevice(ActionDispatcher $dispatcher): ActionDispatcher
     {
-        return $dispatcher->as(Actor::system(EnsureEntranceDevice::ACTOR));
+        return $dispatcher->as(Actor::system(EntranceDeviceActor::NAME));
     }
 }

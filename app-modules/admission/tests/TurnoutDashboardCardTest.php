@@ -203,3 +203,18 @@ it('caches the turnout for five minutes', function (): void {
 
     expect(dashboardCardResponse($reader, turnoutCardUrl(), $pick)->json('checkedIn'))->toBe(4);
 });
+
+it('does not count an event that is still running as ended', function (): void {
+    [, $reader] = dashboardConsoleOperator(['admission.view-admissions'], 'admin.dash-turnout.test');
+    // Ends at 18:00 UTC today, six hours after the clock; the period's end is tomorrow's start.
+    $tonight = FixedEventTimeline::event($this->a, 'Tonight Kon', '2026-10-16 08:00:00', '2026-10-17 18:00:00');
+    app()->instance(EventTimeline::class, new FixedEventTimeline(ended: [...array_values($this->events), $tonight]));
+    app(BrandContext::class)->set($this->a);
+    turnoutCardTicket($tonight->id, ins: 1);
+
+    $json = dashboardCardResponse($reader, turnoutCardUrl(), [ConsoleSelection::SESSION_BRAND => $this->a->getKey()])
+        ->assertOk()
+        ->json();
+
+    expect(collect($json['events'])->pluck('eventId')->all())->not->toContain($tonight->id);
+});

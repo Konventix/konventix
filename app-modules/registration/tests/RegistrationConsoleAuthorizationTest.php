@@ -225,35 +225,32 @@ it('refuses a console write on a registration of a brand outside the scope with 
         ->and($foreign->refresh()->status)->toBe(RegistrationStatus::Submitted);
 });
 
-it('lets an export whose brand filter names a brand outside the scope through: its Query has already narrowed the rows to the scope, as before', function (): void {
+it('refuses an export whose brand filter names a brand outside the scope (addendum §2.2), and records nothing', function (): void {
     $mine = $this->withBrand();
     $other = Brand::factory()->create(['slug' => 'reg-console-auth-export']);
     $user = brandConsoleUser($mine, ['platform.access-admin', 'registration.export-registrations']);
     registrationConsoleSignIn(instanceOperator(), $user, (string) $mine->getKey());
     $dispatcher = app(ActionDispatcher::class);
 
-    expect($dispatcher->query(RegistrationExportQuery::class, [(string) $other->getKey()])->count())->toBe(0);
+    expect(fn () => $dispatcher->dispatch(ExportRegistrations::class, regConsoleAuthFilters((string) $other->getKey()), 0))
+        ->toThrow(AuthorizationDenied::class)
+        ->and(AuditLogEntry::query()->where('action', 'registration.registrations.exported')->exists())->toBeFalse();
 
-    $dispatcher->dispatch(ExportRegistrations::class, regConsoleAuthFilters((string) $other->getKey()), 0);
     $dispatcher->dispatch(ExportRegistrations::class, regConsoleAuthFilters((string) $mine->getKey()), 0);
 
-    expect(AuditLogEntry::query()->where('action', 'registration.registrations.exported')->count())->toBe(2);
+    expect(AuditLogEntry::query()->where('action', 'registration.registrations.exported')->count())->toBe(1);
 });
 
-it('keeps answering 200 with no rows, not 403, to an operator user exporting with a ?brand= outside the console scope', function (): void {
+it('answers 403 to an operator user exporting with a ?brand= outside the console scope', function (): void {
     $this->withBrand();
     [, $exporter] = registrationTypeOperator(['platform.access-admin', 'registration.export-registrations']);
     Registration::factory()->count(2)->create();
-    $outside = (string) Str::ulid();
 
     $this->actingAs($exporter)
-        ->get('http://admin.regtypes.test/admin/registrations/export?brand='.$outside)
-        ->assertOk();
+        ->get('http://admin.regtypes.test/admin/registrations/export?brand='.(string) Str::ulid())
+        ->assertForbidden();
 
-    $entry = AuditLogEntry::query()->where('action', 'registration.registrations.exported')->sole();
-
-    expect($entry->context['brand'])->toBe($outside)
-        ->and($entry->context['rows'])->toBe(0);
+    expect(AuditLogEntry::query()->where('action', 'registration.registrations.exported')->exists())->toBeFalse();
 });
 
 it('forces a brand user\'s selected brand on the export whatever ?brand= names', function (): void {

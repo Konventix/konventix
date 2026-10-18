@@ -33,6 +33,11 @@ final class RegistrationTypesAdminQuery implements Query
 {
     use NarrowsToConsoleScope;
 
+    /**
+     * The columns the console list may be ordered by.
+     */
+    public const array SORT_COLUMNS = ['event', 'name', 'settlement', 'approval', 'created_at'];
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageRegistrationTypes;
@@ -46,6 +51,12 @@ final class RegistrationTypesAdminQuery implements Query
         $search = $arguments[2] ?? null;
         /** @var array{column: string, direction: 'asc'|'desc'} $sort */
         $sort = $arguments[3] ?? ['column' => 'event', 'direction' => 'desc'];
+
+        // The Query is the authority on what may be ordered by: anything
+        // else falls back to the default sort.
+        if (! in_array($sort['column'], self::SORT_COLUMNS, true)) {
+            $sort = ['column' => 'event', 'direction' => 'desc'];
+        }
 
         $types = (new RegistrationType)->getTable();
         $registrations = (new Registration)->getTable();
