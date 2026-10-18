@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Registration\Actions;
+namespace Konventix\Registration\Settlement;
 
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Data\PriceDeclarationData;
@@ -12,6 +12,11 @@ use Konventix\Registration\Models\RegistrationType;
 use RuntimeException;
 
 /**
+ * Not an operation of its own (ADR-0015 step 2 R2): it writes nothing and
+ * runs only inside the Actions that call it — `SubmitRegistration`,
+ * `ConfirmRegistration`, `AmendRegistration`, `RequestSettlementAgain` — so
+ * it lives outside `src/Actions` and authorizes nothing.
+ *
  * Builds and emits `RegistrationSettlementRequested` for a registration
  * whose settlement moves money through the platform (ADR-0026 inverse:
  * `instant`/`invoice` only — the callers guard on

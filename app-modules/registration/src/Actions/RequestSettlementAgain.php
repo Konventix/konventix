@@ -10,6 +10,7 @@ use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Settlement\RequestSettlement;
 
 /**
  * ADR-0081 point 5 (D-SRO-05): a confirmed registration whose payable

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Enums\WaitlistState;
 use Konventix\Registration\Events\QuotaReleased;
@@ -20,9 +23,14 @@ use Konventix\Registration\Models\WaitlistEntry;
  *
  * Runs from the scheduler (`registration:expire-waitlist-offers`, every
  * fifteen minutes) across all brands — `withoutBrandScope` deliberately.
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as
+ * `registration:expire-waitlist-offers` by its scheduled command.
  */
-final class ExpireWaitlistOffers
+final class ExpireWaitlistOffers implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(): int
     {
         $expired = 0;

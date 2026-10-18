@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Listeners;
 
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\PromoteFromWaitlist;
 use Konventix\Registration\Events\QuotaReleased;
 use Konventix\Registration\Models\Quota;
@@ -16,13 +18,12 @@ use Konventix\Registration\Models\Quota;
  * The quota row supplies the brand id for the cross-context lookup
  * (`QuotaReleased`'s payload carries no brand — pre-waitlist shape kept
  * for compatibility; the row is authoritative anyway).
+ *
+ * Dispatches as `registration:waitlist-promote` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class PromoteOnQuotaReleased
 {
-    public function __construct(
-        private readonly PromoteFromWaitlist $promoteFromWaitlist,
-    ) {}
-
     public function handle(QuotaReleased $event): void
     {
         $quota = Quota::withoutBrandScope()->find($event->quotaId);
@@ -31,6 +32,8 @@ final class PromoteOnQuotaReleased
             return;
         }
 
-        $this->promoteFromWaitlist->handle($event->quotaId, $quota->brand_id);
+        app(ActionDispatcher::class)
+            ->as(Actor::system('registration:waitlist-promote'))
+            ->dispatch(PromoteFromWaitlist::class, $event->quotaId, $quota->brand_id);
     }
 }

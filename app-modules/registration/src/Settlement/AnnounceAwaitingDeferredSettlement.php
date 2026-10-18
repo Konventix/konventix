@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Registration\Actions;
+namespace Konventix\Registration\Settlement;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Brands\BrandContext;
@@ -14,6 +14,10 @@ use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
 use Konventix\Registration\Models\Registration;
 
 /**
+ * Not an operation of its own (ADR-0015 step 2 R2): it only emits, from
+ * inside `ApproveRegistration` and `RecordDeferredSettlementForRegistration`,
+ * so it lives outside `src/Actions` and authorizes nothing.
+ *
  * Tells the other modules that a registration holds its place while it
  * waits for a deferred payment (ADR-0071 point 3/4) — once approval no
  * longer stands in the way, the same precondition `RecordOrderPaidForRegistration`

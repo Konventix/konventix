@@ -18,7 +18,6 @@ use BackedEnum;
  * The using class still declares `implements AuthorizesRows, AuthorizingAction`
  * itself: the architecture guard reads the `implements` clause.
  */
-// @phpstan-ignore trait.unused
 trait SystemOnly
 {
     public static function capability(): BackedEnum

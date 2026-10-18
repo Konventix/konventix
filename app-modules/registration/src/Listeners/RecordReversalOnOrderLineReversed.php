@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\OrderLineReversed;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\RecordPaymentReversedForRegistration;
 
 /**
@@ -22,14 +24,13 @@ use Konventix\Registration\Actions\RecordPaymentReversedForRegistration;
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as `RecordPaymentOnOrderLineSettled`.
+ *
+ * Dispatches as `registration:payment-reversed` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class RecordReversalOnOrderLineReversed
 {
     private const string KIND_REGISTRATION = 'registration';
-
-    public function __construct(
-        private readonly RecordPaymentReversedForRegistration $action,
-    ) {}
 
     public function handle(OrderLineReversed $event): void
     {
@@ -37,9 +38,8 @@ final class RecordReversalOnOrderLineReversed
             return;
         }
 
-        $this->action->handle(
-            registrationId: $event->refId,
-            brandId: $event->brandId,
-        );
+        app(ActionDispatcher::class)
+            ->as(Actor::system('registration:payment-reversed'))
+            ->dispatch(RecordPaymentReversedForRegistration::class, registrationId: $event->refId, brandId: $event->brandId);
     }
 }

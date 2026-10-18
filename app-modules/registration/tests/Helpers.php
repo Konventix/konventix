@@ -2,17 +2,24 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Registration\Data\RegistrationMailData;
 use Konventix\Registration\Data\SubmitRegistrationData;
+use Konventix\Registration\Enums\Permission as RegistrationPermission;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -139,4 +146,103 @@ function registrationTypeEvent(Brand $brand, string $name = 'SXLan 2027'): strin
     ));
 
     return $eventId;
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the
+ * audited `authorization.denied` row carrying the Action's class and
+ * capability with the person as actor, and the `authorization.denied`
+ * WARNING log record (the log is spied from the start of this helper). For
+ * a participant Action (`platform.authenticated`) the person passes the
+ * capability and is refused by the row rule — the same three records.
+ */
+function registrationAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * The operator that owns `$brand`, given an admin host and a user holding
+ * the given capabilities on it, granted the way `permissions:sync`
+ * materialises them — `staffingConsoleOperator()`'s shape, with every
+ * Registration capability as the default. The host is distinct from every
+ * other test's: `operators.admin_host` is unique.
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function registrationConsoleOperator(Brand $brand, ?array $permissions = null, ?Operator $operator = null, string $host = 'admin.registration.test'): array
+{
+    $permissions ??= ['platform.access-admin', ...array_map(static fn (RegistrationPermission $case): string => $case->value, RegistrationPermission::cases())];
+
+    $operator ??= Operator::query()->findOrFail($brand->operator_id);
+    $operator->forceFill(['admin_host' => $host])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Registration Console '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($permissions);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return [$operator, $admin];
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP (ADR-0015): the permission team (the
+ * operator's, or the active brand's for a brand user), the person signed
+ * in, the console scope resolved and — for a brand user — activated on
+ * `$activeBrandId`. Pass `$resolveScope: false` for a request that never
+ * resolved one; `$activeBrandId` activates the brand of a brand user. The
+ * one definition for every Registration task (Tasks 2–5 call it).
+ *
+ * Prefixed with the module: Pest helpers are process-global (.ai/rules/tests.md).
+ */
+function registrationConsoleSignIn(Operator $operator, User $user, ?string $activeBrandId = null, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($activeBrandId ?? $operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    if ($resolveScope) {
+        $scope = app(ConsoleScope::class);
+        $scope->resolve($operator, $user);
+
+        if ($activeBrandId !== null) {
+            $scope->activate($activeBrandId);
+        }
+    }
 }

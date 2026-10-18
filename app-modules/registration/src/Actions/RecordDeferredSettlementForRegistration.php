@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Settlement\AnnounceAwaitingDeferredSettlement;
 
 /**
  * The payer chose a deferred provider for this registration's order
@@ -23,9 +27,14 @@ use Konventix\Registration\Models\Registration;
  *
  * Scalars in, never the Commerce event (the listener unpacks it), and
  * `withoutBrandScope()` scoped to the payload's brand (ADR-0010).
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:order-deferred`
+ * by the two deferred-settlement listeners.
  */
-final class RecordDeferredSettlementForRegistration
+final class RecordDeferredSettlementForRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * @var list<RegistrationStatus>
      */

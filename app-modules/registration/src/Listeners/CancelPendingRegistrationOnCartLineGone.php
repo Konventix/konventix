@@ -6,6 +6,8 @@ namespace Konventix\Registration\Listeners;
 
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Actions\CancelPendingRegistrationForCart;
 use Konventix\Registration\Enums\CartHoldEnded;
 
@@ -41,14 +43,13 @@ use Konventix\Registration\Enums\CartHoldEnded;
  *
  * Core module (never gated) — no `ShortCircuitsInactiveModule`, same
  * reasoning as `RecordPaymentOnOrderPaid`.
+ *
+ * Dispatches as `registration:cart-line-gone` (ADR-0015 step 2 §2.4); the dispatcher is
+ * resolved in `handle()` (`.ai/rules/listeners.md`).
  */
 final class CancelPendingRegistrationOnCartLineGone
 {
     private const string KIND_REGISTRATION = 'registration';
-
-    public function __construct(
-        private readonly CancelPendingRegistrationForCart $action,
-    ) {}
 
     public function handle(CartLineExpired|CartLineRemoved $event): void
     {
@@ -56,12 +57,15 @@ final class CancelPendingRegistrationOnCartLineGone
             return;
         }
 
-        $this->action->handle(
-            brandId: $event->brandId,
-            registrationId: $event->refId,
-            reason: $event instanceof CartLineExpired
-                ? CartHoldEnded::Expired
-                : CartHoldEnded::Removed,
-        );
+        app(ActionDispatcher::class)
+            ->as(Actor::system('registration:cart-line-gone'))
+            ->dispatch(
+                CancelPendingRegistrationForCart::class,
+                brandId: $event->brandId,
+                registrationId: $event->refId,
+                reason: $event instanceof CartLineExpired
+                    ? CartHoldEnded::Expired
+                    : CartHoldEnded::Removed,
+            );
     }
 }

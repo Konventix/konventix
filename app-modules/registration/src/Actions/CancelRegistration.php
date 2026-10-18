@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\ReleasesQuotas;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionException;
@@ -27,8 +33,9 @@ use Konventix\Registration\Models\Registration;
  * nullable — rather than attributed to a synthetic system user, so the audit
  * column never claims a person acted who did not.
  */
-final class CancelRegistration
+final class CancelRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ReleasesQuotas;
 
     /**
@@ -44,6 +51,23 @@ final class CancelRegistration
         RegistrationStatus::Approved,
         RegistrationStatus::Confirmed,
     ];
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::CancelRegistrations;
+    }
+
+    /**
+     * An organiser inside the console scope of the registration's brand, or
+     * a system actor (addendum §2.2, R11). The cascades —
+     * `CancelRegistrationForUndoneOrder`, `CancelPendingRegistrationForCart`
+     * — run it with `->handle()` inside their own dispatch; no console route
+     * cancels yet.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Registration $registration, ?string $cancelledByUserId, string $reasonCode): Registration
     {

@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\ConsumesQuotas;
 use Konventix\Registration\Actions\Concerns\GuardsSeatingGrants;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\GrantKind;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionException;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationAmendment;
+use Konventix\Registration\Settlement\RequestSettlement;
 
 /**
  * Adds grants to an already-confirmed registration as a *delta* (ADR-0036).
@@ -45,10 +52,26 @@ use Konventix\Registration\Models\RegistrationAmendment;
  * re-opens settlement, approval and gate, so ADR-0036 keeps that as
  * cancel-and-recreate.
  */
-final class AmendRegistration
+final class AmendRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ConsumesQuotas;
     use GuardsSeatingGrants;
+
+    /**
+     * No amend permission exists and no UI amends (R11): the approve
+     * capability is the nearest organiser decision on a registration's
+     * grants. The demo seeder calls `handle()`.
+     */
+    public static function capability(): BackedEnum
+    {
+        return Permission::ApproveRegistrations;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function __construct(
         private readonly RequestSettlement $requestSettlement,

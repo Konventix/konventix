@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionDecisionSource;
 use Konventix\Registration\Enums\EntryConditionReasonCode;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Events\RegistrationEntryConditionDecided;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EntryConditionAssertion;
@@ -42,8 +48,26 @@ use RuntimeException;
  * `decided_via` is a parameter rather than a constant because Task 33's door
  * writes the same row from `AdmissionCheckedIn`.
  */
-final class DecideEntryConditionAssertion
+final class DecideEntryConditionAssertion implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::VerifyEntryConditions;
+    }
+
+    /**
+     * Both rows — the registration and the condition — inside the console
+     * scope of a verifier (addendum §2.2). The door writes the same row
+     * through `RecordDoorVerification`, dispatched as
+     * `registration:door-verification`, which passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(
         Registration $registration,
         EntryCondition $condition,

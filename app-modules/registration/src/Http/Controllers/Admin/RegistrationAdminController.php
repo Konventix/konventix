@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Http\Controllers\Admin;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -12,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -247,7 +250,7 @@ class RegistrationAdminController
         string $registration,
         string $entryCondition,
         DecideEntryConditionData $data,
-        DecideEntryConditionAssertion $decide,
+        ActionDispatcher $dispatcher,
         Request $request,
     ): RedirectResponse {
         Gate::authorize(Permission::VerifyEntryConditions->value);
@@ -261,13 +264,19 @@ class RegistrationAdminController
             ->findOrFail($entryCondition);
 
         try {
-            $decide->handle(
+            $dispatcher->dispatch(
+                DecideEntryConditionAssertion::class,
                 registration: $model,
                 condition: $condition,
                 state: $data->state,
                 decidedByUserId: (string) $request->user()?->getKey(),
                 reasonCode: $data->reasonCode,
             );
+        } catch (ModelNotFoundException|AuthorizationDenied $e) {
+            // The dispatcher's brand guard (404) and a denial (403) are not
+            // domain refusals: `ModelNotFoundException` is a
+            // `RuntimeException` and would otherwise become a `state` error.
+            throw $e;
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['state' => $e->getMessage()]);
         }

@@ -33,6 +33,7 @@ use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Models\WaitlistEntry;
+use Konventix\Registration\Settlement\RequestSettlement;
 use RuntimeException;
 
 /**

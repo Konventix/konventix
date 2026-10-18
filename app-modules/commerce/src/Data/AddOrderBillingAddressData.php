@@ -21,7 +21,7 @@ use Spatie\LaravelData\Data;
  * party as JSON (ADR-0048) rather than as Registration's flat columns.
  *
  * The whole party is resubmitted, not merged field by field — the same
- * shape Registration's own `UpdateBillingParty` uses — so this is an edit
+ * shape Registration's former billing-party edit (deleted in 0.28.0) used — so this is an edit
  * form pre-filled with whatever the order already carries (name and email
  * from the payer's account, ADR-0048), not a bolt-on "just the address"
  * patch. Address fields are required here rather than nullable the way

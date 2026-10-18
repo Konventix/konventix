@@ -30,8 +30,9 @@ use RuntimeException;
  * threshold with no postal address gets no Rechnung at all. An issued
  * invoice is immutable (ADR-0031), so "add the address, then invoice" can
  * only ever mean the invoice did not exist yet — this Action completes the
- * party (a whole-form replace, mirroring Registration's own
- * `UpdateBillingParty`, never a field-by-field merge) and, if the order is
+ * party (a whole-form replace, mirroring Registration's former
+ * billing-party edit (deleted in 0.28.0), never a field-by-field merge)
+ * and, if the order is
  * already paid, issues the Rechnung immediately in the same transaction —
  * the exact snapshot `IssueInvoiceOnOrderPaid` would have built at
  * `OrderPaid` time, had the address been there already. An order still
@@ -41,7 +42,7 @@ use RuntimeException;
  * this address and is issued here through `IssueInvoiceAtPlacement`.
  *
  * Refuses once an invoice exists (ADR-0031): the party a sealed document
- * printed is frozen for good, the same freeze `UpdateBillingParty` applies
+ * printed is frozen for good, the same freeze Registration's former billing-party edit applied
  * once a registration's `invoiced_at` is set — correcting it from there
  * needs a credit note and a re-issued invoice, not an edit here.
  *

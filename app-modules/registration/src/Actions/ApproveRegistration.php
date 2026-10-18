@@ -12,6 +12,7 @@ use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationApproved;
 use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionException;
 use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Settlement\AnnounceAwaitingDeferredSettlement;
 use RuntimeException;
 
 /**

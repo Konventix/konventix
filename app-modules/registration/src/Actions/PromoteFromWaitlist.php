@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\URL;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use Konventix\Registration\Data\WaitlistOfferMailData;
@@ -28,9 +31,14 @@ use Konventix\Registration\Models\WaitlistEntry;
  * Runs from the QuotaReleased listener, `withoutBrandScope` scoped to the
  * payload's own brand (ADR-0010) — replays and cross-brand queue workers
  * must not depend on ambient context.
+ *
+ * System-only (ADR-0015 step 2 R7): dispatched as `registration:waitlist-promote`
+ * by `PromoteOnQuotaReleased`; the demo seeder calls `->handle()`.
  */
-final class PromoteFromWaitlist
+final class PromoteFromWaitlist implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const int OFFER_HOURS = 48;
 
     private const string TEMPLATE_KEY = 'registration.waitlist-offer';

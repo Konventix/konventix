@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\BuildsGrantPayload;
@@ -16,6 +19,7 @@ use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionExceptio
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Settlement\RequestSettlement;
 
 /**
  * The one Action that materializes entitlements (ADR-0005, SPEC.md "Public
@@ -45,11 +49,15 @@ use Konventix\Registration\Models\RegistrationType;
  * actually waiting in (#210). Emitted the other way round, the mail was
  * composed a few microseconds before the line it should have linked to
  * existed.
+ *
+ * Inner and system-only (ADR-0015 step 2 R7): Submit, Approve, the order-paid
+ * path and the import call it with `->handle()`; no person dispatches it.
  */
-final class ConfirmRegistration
+final class ConfirmRegistration implements AuthorizesRows, AuthorizingAction
 {
     use BuildsGrantPayload;
     use LoadsRegistrationType;
+    use SystemOnly;
 
     public function __construct(
         private readonly RequestSettlement $requestSettlement,

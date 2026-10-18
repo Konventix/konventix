@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\ReleasesQuotas;
+use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionException;
@@ -16,8 +22,9 @@ use Konventix\Registration\Models\Registration;
  * "the approval workflow"). Releases the quota units the registration
  * consumed at submission time and emits `RegistrationRejected`.
  */
-final class RejectRegistration
+final class RejectRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ReleasesQuotas;
 
     /**
@@ -26,6 +33,21 @@ final class RejectRegistration
     private const array LEGAL_FROM_STATES = [
         RegistrationStatus::Submitted,
     ];
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::RejectRegistrations;
+    }
+
+    /**
+     * A reviewer inside the console scope of the registration's brand
+     * (addendum §2.2, R11). No console route rejects yet; the demo seeder
+     * calls `handle()`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Registration $registration, string $rejectedByUserId, string $reasonCode): Registration
     {
