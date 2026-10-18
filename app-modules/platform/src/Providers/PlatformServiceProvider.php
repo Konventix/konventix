@@ -46,6 +46,8 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\DashboardSelection;
+use Konventix\Platform\Dashboard\EventTimeline;
+use Konventix\Platform\Dashboard\NoEventTimeline;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
@@ -447,6 +449,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // per-brand resolver in its own provider; `singletonIf`, so provider
         // order cannot overwrite it.
         $this->app->singletonIf(BrandTimezones::class, ApplicationBrandTimezones::class);
+
+        // "Which event is next, which came before?" starts out as "none
+        // known" (ADR-0015 step 2 R10). Event binds its reader over the
+        // `events` table in its own provider; `singletonIf`, so provider
+        // order cannot overwrite it.
+        $this->app->singletonIf(EventTimeline::class, NoEventTimeline::class);
 
         // Who else names a sponsor (D-CSP-08): the counters modules tag.
         // Scoped like `EventAudience`, so nothing outlives the request.

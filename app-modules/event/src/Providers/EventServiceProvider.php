@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Event\Blocks\CountdownBlock;
 use Konventix\Event\Blocks\EventHeroBlock;
 use Konventix\Event\Console\ReplayEventDetailsCommand;
+use Konventix\Event\Dashboard\EventsTimeline;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Metrics\EventMetrics;
@@ -20,6 +21,7 @@ use Konventix\Event\Models\Venue;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Dashboard\EventTimeline;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -64,8 +66,23 @@ class EventServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->registerMetrics();
+        $this->rebindEventTimeline();
 
         $this->commands([ReplayEventDetailsCommand::class]);
+    }
+
+    /**
+     * Platform binds an `EventTimeline` that knows no events so the
+     * dashboard can ask "which event is next?" without importing this
+     * module (ADR-0015 step 2 R10); the answer is this module's, so it
+     * rebinds it. Done once the application has booted: providers register
+     * in package order — event before platform — so a bind made while
+     * registering or booting would be overwritten by Platform's default.
+     * Resolved per request (`bind`, not `singleton`): the reader holds no state.
+     */
+    private function rebindEventTimeline(): void
+    {
+        $this->app->booted(fn () => $this->app->bind(EventTimeline::class, EventsTimeline::class));
     }
 
     /**
