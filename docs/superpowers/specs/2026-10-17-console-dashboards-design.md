@@ -1,6 +1,6 @@
 # Console dashboards (operator and brand) — design
 
-Date: 2026-10-17. Target: milestone 1.0.0 (collects further topics; the dashboards build on the 1.0.0 move to action-based gating, ADR-0015).
+Date: 2026-10-17. Target: built up across 0.27.0 – 1.0.0, each module's cards in the step that converts the module to ADR-0015 (`2026-10-18-adr-0015-completion-design.md` §3); all on prod before SX31.
 
 ## Intent
 
@@ -124,4 +124,4 @@ Per card endpoint and attention provider: capability (no capability → not offe
 
 - Aggregates over long periods: bounded by the 24-month cap and indexes; trends cached.
 - Polling load during an event: only live zones, 60 s, visible tabs only.
-- The query-capability check depends on the 1.0.0 action-based gating; cards whose module has not moved yet read through a query added in this work.
+- The query-capability check (`ActionDispatcher::canQuery()`) arrives in 0.27.0; every card is built in its module's conversion step, so it reads through a Query from the start.
