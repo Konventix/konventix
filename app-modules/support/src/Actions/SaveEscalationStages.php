@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Permissions\RoleHolders;
 use Konventix\Platform\Users\UserDirectory;
+use Konventix\Support\Actions\Concerns\ChecksEscalationOperator;
 use Konventix\Support\Actions\Concerns\SerialisesEscalationEdits;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Escalation\EscalationStage;
 use Konventix\Support\Lookups\EscalationGroups;
 use Konventix\Support\Lookups\EscalationStages;
@@ -30,11 +36,24 @@ use Konventix\Support\Lookups\EscalationStages;
  * previous list untouched. Requests already in flight read the new list at their next tick (design
  * §4); nothing is migrated.
  */
-final class SaveEscalationStages
+final class SaveEscalationStages implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksEscalationOperator;
     use SerialisesEscalationEdits;
 
     public const int MAX_STAGES = 10;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEscalation;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $operatorId = $arguments['operatorId'] ?? $arguments[0] ?? null;
+
+        return $this->mayActForOperator($actor, is_string($operatorId) ? $operatorId : null);
+    }
 
     public function __construct(
         private readonly UserDirectory $directory,

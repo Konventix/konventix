@@ -9,7 +9,7 @@ use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Support\Actions\DeleteEscalationGroup;
-use Konventix\Support\Actions\SaveEscalationGroup;
+use Konventix\Support\Actions\UpdateEscalationGroup;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportEscalationGroup;
 
@@ -146,7 +146,7 @@ it('answers 404 for a group deleted meanwhile and audits a second delete once', 
     $stale2 = SupportEscalationGroup::query()->findOrFail($group->id);
     $group->delete();
 
-    expect(fn () => app(SaveEscalationGroup::class)->update($stale, 'Neu', []))
+    expect(fn () => app(UpdateEscalationGroup::class)->handle($stale, 'Neu', []))
         ->toThrow(ModelNotFoundException::class);
 
     app(DeleteEscalationGroup::class)->handle($stale2);

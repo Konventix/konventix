@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Support\Actions;
+namespace Konventix\Support\Escalation;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -14,13 +14,13 @@ use Konventix\Support\Actions\Concerns\SerialisesEscalationEdits;
 use Konventix\Support\Models\SupportEscalationGroup;
 
 /**
- * Creates or saves an escalation group (#495): the name and the member list
+ * Creates or saves an escalation group (#495) for {@see \Konventix\Support\Actions\CreateEscalationGroup} and {@see \Konventix\Support\Actions\UpdateEscalationGroup} — not an Action itself (the dispatcher entry is theirs): the name and the member list
  * are one save. Names are trimmed and unique per operator whatever the case;
  * every member must be an account the directory knows - the id arrives from
  * a browser. An empty group is allowed. The audit entry carries counts, not
  * member ids.
  */
-final class SaveEscalationGroup
+final class EscalationGroupWriter
 {
     use SerialisesEscalationEdits;
 

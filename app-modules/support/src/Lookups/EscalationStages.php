@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Lookups;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Permissions\RoleHolders;
@@ -43,8 +44,18 @@ final class EscalationStages
      */
     public function configured(string $operatorId): array
     {
-        $stages = SupportEscalationStage::query()->where('operator_id', $operatorId)->orderBy('position')->get();
+        return $this->hydrate(SupportEscalationStage::query()->where('operator_id', $operatorId)->orderBy('position')->get());
+    }
 
+    /**
+     * The given stage rows with the targets each names (read model of the
+     * settings page, which gets the rows through `EscalationSettingsQuery`).
+     *
+     * @param  Collection<int, SupportEscalationStage>  $stages
+     * @return list<ConfiguredEscalationStage>
+     */
+    public function hydrate(Collection $stages): array
+    {
         if ($stages->isEmpty()) {
             return [];
         }

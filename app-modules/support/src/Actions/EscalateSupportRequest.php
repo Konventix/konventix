@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Actions;
 
+use BackedEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Support\Data\SupportNoticeData;
+use Konventix\Support\Enums\Permission;
 use Konventix\Support\Escalation\EscalationClock;
 use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Events\SupportRequestEscalated;
@@ -57,10 +63,28 @@ use Throwable;
  * costs nobody else their notice, and no failure here ever fails the report
  * that caused it. Scoped bindings are resolved at call time
  * (`.ai/rules/listeners.md`), not in the constructor.
+ *
+ * The dispatcher entry is `handle()`; `opened()` stays public for
+ * `StartEscalation` and the tests.
  */
-final class EscalateSupportRequest
+final class EscalateSupportRequest implements AuthorizesRows, AuthorizingAction
 {
     use ResolvesConsoleFallbacks;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEscalation;
+    }
+
+    /**
+     * A tick over due requests: nobody asks for it by hand, the scheduler
+     * does, as `support:escalate`. (`opened()` is reached through
+     * `StartEscalation`, `support:escalate-on-open`.)
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System;
+    }
 
     public function __construct(
         private readonly EscalationStages $stages,

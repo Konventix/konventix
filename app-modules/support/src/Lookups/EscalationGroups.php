@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Lookups;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Konventix\Support\Models\SupportEscalationGroup;
 
@@ -20,12 +21,22 @@ final class EscalationGroups
      */
     public function forOperator(string $operatorId): array
     {
-        $groups = SupportEscalationGroup::query()
+        return $this->describe(SupportEscalationGroup::query()
             ->where('operator_id', $operatorId)
             ->orderByRaw('lower(name)')
             ->orderBy('name')
-            ->get();
+            ->get());
+    }
 
+    /**
+     * The given groups with their members (read model of the settings page,
+     * which gets the rows through `EscalationGroupsQuery`).
+     *
+     * @param  Collection<int, SupportEscalationGroup>  $groups
+     * @return list<array{id: string, name: string, userIds: list<string>}>
+     */
+    public function describe(Collection $groups): array
+    {
         if ($groups->isEmpty()) {
             return [];
         }

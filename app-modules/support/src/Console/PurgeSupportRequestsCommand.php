@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Support\Console;
 
 use Illuminate\Console\Command;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Support\Actions\PurgeSupportRequests;
 
 /**
@@ -25,12 +27,12 @@ final class PurgeSupportRequestsCommand extends Command
 
     protected $description = 'Delete closed support requests past the retention window, with their threads (Support).';
 
-    public function handle(PurgeSupportRequests $action): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
         $option = $this->option('days');
         $days = $option === null ? null : (int) $option;
 
-        $deleted = $action->handle($days);
+        $deleted = $dispatcher->as(Actor::system('support:purge-requests'))->dispatch(PurgeSupportRequests::class, $days);
 
         $this->info(sprintf(
             'Support retention sweep complete: %d closed request(s) deleted after %d day(s).',

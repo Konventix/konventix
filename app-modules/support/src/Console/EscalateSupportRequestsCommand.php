@@ -6,6 +6,8 @@ namespace Konventix\Support\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Support\Actions\EscalateSupportRequest;
 use Konventix\Support\Models\SupportRequest;
 use Throwable;
@@ -33,9 +35,10 @@ final class EscalateSupportRequestsCommand extends Command
 
     protected $description = 'Notify the next escalation stage of support requests nobody has reacted to (Support).';
 
-    public function handle(EscalateSupportRequest $action): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
         $escalated = 0;
+        $system = $dispatcher->as(Actor::system('support:escalate'));
 
         $due = SupportRequest::query()
             ->escalationDue(now())
@@ -45,7 +48,7 @@ final class EscalateSupportRequestsCommand extends Command
 
         foreach ($due as $request) {
             try {
-                if ($action->handle($request, $request->escalation_stage + 1) !== null) {
+                if ($system->dispatch(EscalateSupportRequest::class, $request, $request->escalation_stage + 1) !== null) {
                     $escalated++;
                 }
             } catch (Throwable $exception) {

@@ -49,6 +49,7 @@ use Konventix\Support\Listeners\NotifyReporterOnStateChanged;
 use Konventix\Support\Metrics\SupportGauges;
 use Konventix\Support\Metrics\SupportMetrics;
 use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Queries\EscalationSettingsQuery;
 use Konventix\Support\Queries\SupportRequestsQuery;
 use Spatie\Prometheus\Facades\Prometheus;
 
@@ -249,6 +250,7 @@ class SupportServiceProvider extends ModuleServiceProvider
                 icon: 'bell-ring',
                 order: 41,
                 permission: Permission::ManageEscalation->value,
+                query: EscalationSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
