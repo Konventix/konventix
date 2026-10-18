@@ -86,7 +86,9 @@ it('never imports another module internals across a boundary', function (): void
             }
 
             // Messaging's declared send API (its SPEC: "The send API modules
-            // consume is SendMessage::handle(SendMessageRequest)") — the
+            // consume is SendMessage::handle(SendMessageRequest)", in
+            // `Sending\` since 0.27.0, ADR-0015 step 1 R2; `Actions\` stays
+            // allow-listed for the console Actions tests import) — the
             // kernel-tier service every module addresses messages through,
             // plus the template registration surface, plus the topic
             // registration surface (`Topics\Topic`/`TopicRegistry`,
@@ -98,7 +100,7 @@ it('never imports another module internals across a boundary', function (): void
             // the consumer-owned audience contracts Identity, Registration
             // and Admission bind (#354, #102). Models stay forbidden: no
             // module may touch Messaging's log/settings tables.
-            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts'], true)) {
+            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Sending', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts'], true)) {
                 continue;
             }
 

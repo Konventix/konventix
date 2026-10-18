@@ -13,8 +13,8 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\RepaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
 

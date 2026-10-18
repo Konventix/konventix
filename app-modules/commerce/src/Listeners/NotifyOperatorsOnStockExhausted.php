@@ -12,8 +12,8 @@ use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Operations\AdminUrl;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Permissions\PermissionHolders;
 use RuntimeException;
 

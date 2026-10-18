@@ -20,8 +20,8 @@ use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Compliance\Listeners\NotifySubjectOfRequestOutcome;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestVerification;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Brands\BrandContext;
 use Throwable;
 

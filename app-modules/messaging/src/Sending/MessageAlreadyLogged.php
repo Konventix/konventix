@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Messaging\Actions;
+namespace Konventix\Messaging\Sending;
 
 use Konventix\Messaging\Models\MessageRecord;
 

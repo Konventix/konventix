@@ -24,7 +24,7 @@ use Konventix\Platform\Models\Operator;
  *
  * It decides the *shape* of a date, and converts the clock only when asked
  * to. A mail renders an instant on the *brand's* clock (#131/#5): the caller
- * resolves that zone — `Messaging\Actions\ResolveBrandTimezone`, which
+ * resolves that zone — `Messaging\Sending\ResolveBrandTimezone`, which
  * Platform may not import, being the kernel — and passes it in. A value from a
  * `date` column (an invoice's `issued_on`, a repayment deadline) is a day and
  * has no clock to convert: those callers pass nothing, deliberately, because

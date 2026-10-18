@@ -7,10 +7,10 @@ use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\Recipient;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Models\Brand;
 use Spatie\LaravelData\Data;
 

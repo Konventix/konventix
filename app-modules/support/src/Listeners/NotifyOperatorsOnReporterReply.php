@@ -6,8 +6,8 @@ namespace Konventix\Support\Listeners;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Support\Data\SupportNoticeData;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Events\SupportRequestMessagePosted;

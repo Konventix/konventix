@@ -8,7 +8,7 @@ use BackedEnum;
 use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Messaging\Actions\SendAnnouncementTestMail;
+use Konventix\Messaging\Sending\SendAnnouncementTestMail;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;

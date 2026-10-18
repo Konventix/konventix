@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Messaging\Actions;
+namespace Konventix\Messaging\Sending;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -19,7 +19,7 @@ use Konventix\Messaging\Models\MessageRecord;
  * and when it will about be done.
  *
  * This is the cross-module read surface Content's console calls (spec
- * §3.8): Messaging's `Actions`/`Data` are the allow-listed segments, so
+ * §3.8): Messaging's `Sending`/`Data` are the allow-listed segments, so
  * Content gets a `MailWaveSummaryData` and never a model or a query.
  *
  * `expectedDoneAt` is the later of `MailQuota::estimateDrain()` over the

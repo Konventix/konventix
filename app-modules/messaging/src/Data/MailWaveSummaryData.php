@@ -11,7 +11,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * One mail wave at a glance (#354, spec §3 decision 8): its mail-channel
  * rows counted by status, and when the quota will about have let the
  * pending ones through — an ISO 8601 instant with offset, null when
- * nothing is pending. Built by `Actions\SummariseMailWave`; the shape
+ * nothing is pending. Built by `Sending\SummariseMailWave`; the shape
  * Content's console reads, never a Messaging model.
  */
 #[TypeScript]

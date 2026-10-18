@@ -39,10 +39,12 @@ use Konventix\Messaging\Listeners\SendAnnouncementNotifications;
 use Konventix\Messaging\Listeners\SendDunningNotice;
 use Konventix\Messaging\Metrics\MessagingGauges;
 use Konventix\Messaging\Metrics\MessagingMetrics;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandTimezones;
 use Konventix\Platform\Events\CommentModerated;
 use Konventix\Platform\Events\CommentPosted;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -79,6 +81,21 @@ class MessagingServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->registerMetrics();
+        $this->rebindBrandTimezones();
+    }
+
+    /**
+     * Platform binds a default `BrandTimezones` (the application zone) so the
+     * dashboard can ask for a brand's zone without importing Messaging; the
+     * brand's own zone is Messaging's setting, so this module rebinds it.
+     * Done once the application has booted: providers register in package
+     * order — messaging before platform — so a bind made while registering or
+     * booting would be overwritten by Platform's default. Resolved per
+     * request (`bind`, not `singleton`): the resolver holds no state.
+     */
+    private function rebindBrandTimezones(): void
+    {
+        $this->app->booted(fn () => $this->app->bind(BrandTimezones::class, ResolveBrandTimezone::class));
     }
 
     protected function registerBindings(): void

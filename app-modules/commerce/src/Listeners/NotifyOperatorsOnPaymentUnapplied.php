@@ -12,8 +12,8 @@ use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Permissions\PermissionHolders;
 use RuntimeException;
 

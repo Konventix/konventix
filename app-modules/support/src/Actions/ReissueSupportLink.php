@@ -6,8 +6,8 @@ namespace Konventix\Support\Actions;
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Konventix\Messaging\Actions\SendMessage;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Support\Data\SupportLinkData;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Models\SupportRequest;

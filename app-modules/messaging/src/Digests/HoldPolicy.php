@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Digests;
 
 use Carbon\CarbonImmutable;
-use Konventix\Messaging\Actions\ResolveBrandTimezone;
 use Konventix\Messaging\Contracts\QuietHours;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Topics\Topic;
 
 /**

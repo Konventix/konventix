@@ -23,6 +23,14 @@ Using Messaging is not a cross-module coupling in the ADR-0004 sense. No Eloquen
 model and no domain state crosses the boundary; the interface is a contract over
 scalars and ULIDs, which is exactly what the rule asks for.
 
+The send API lives in `Konventix\Messaging\Sending` (since 0.27.0; it sat in
+`Actions` before ADR-0015 reached this module): `SendMessage::handle(SendMessageRequest)`
+and its readers `MessageAlreadyLogged`, `ResolveBrandTimezone` (also bound as
+Platform's `BrandTimezones`), `SummariseMailWave` and `SendAnnouncementTestMail`.
+They are services every module calls, not operations performed for an actor, so
+they are not authorizing Actions; the console and participant operations stay in
+`Actions`.
+
 ## Owns
 
 - **Channel abstraction**: a `MessageChannel` driver contract with mail,

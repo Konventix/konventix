@@ -7,7 +7,7 @@ namespace Konventix\Registration\Listeners;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
-use Konventix\Messaging\Actions\MessageAlreadyLogged;
+use Konventix\Messaging\Sending\MessageAlreadyLogged;
 use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Data\RegistrationMailData;

@@ -11,6 +11,7 @@ use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Sending\SendMessage;
 use LogicException;
 use Spatie\LaravelData\DataCollection;
 
