@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Sponsoring\Queries;
+namespace Konventix\Sponsoring\Support;
 
 use Carbon\CarbonInterface;
 use Konventix\Sponsoring\Models\CompetitionSponsor;

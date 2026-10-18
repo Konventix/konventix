@@ -439,6 +439,341 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
         ->and($violations)->toBe([]);
 });
 
+/*
+|--------------------------------------------------------------------------
+| ADR-0015 everywhere: the authorization guard
+|--------------------------------------------------------------------------
+|
+| Umbrella spec 2026-10-18 §5. Every module that has been converted is listed
+| in authorizationConvertedModules(); each conversion step appends its
+| modules as its last task, and in 0.31.0 the list becomes every module and
+| the per-module AuthorizationArchitectureTest copies fold into this section.
+| The rules read source text (no booted app) and pin `app-modules/<m>/src`:
+|
+|  1. every file in src/Actions (except Concerns/) is a final AuthorizingAction;
+|     every file in src/Queries is a Query;
+|  2. no controller (webhooks and Api/ included) uses Gate::, ->authorize(,
+|     ->handle(, or reaches a module's model statically (`Model::`, `new Model`);
+|  3. no Job, Listener or Console class runs an authorizing Action with
+|     ->handle() — they dispatch as a named system actor (projection and merge
+|     listeners write their own tables and call no Action, so they are not
+|     affected);
+|  4. nothing imports the Gate facade or contract, registers a policy, or asks
+|     a user ->can( / ->cannot( / ->hasPermissionTo( — except the files in
+|     authorizationGateAllowlist().
+|
+| The rules are pure functions over `path => contents`, so the planted
+| fixtures under tests/Fixtures/AuthorizationGuard prove each one fails.
+*/
+
+/**
+ * The modules the guard covers. Append a module as the last step of the task
+ * that converts it.
+ *
+ * @return list<string>
+ */
+function authorizationConvertedModules(): array
+{
+    return [
+        'agenda', 'commerce', 'community', 'content', 'gallery', 'game-ops', 'sponsoring',
+    ];
+}
+
+/**
+ * The only files allowed to touch a Laravel gate or ask a principal for a
+ * permission, each with its reason.
+ *
+ * @return array<string, string> relative path => reason
+ */
+function authorizationGateAllowlist(): array
+{
+    return [
+        'app-modules/platform/src/Authorization/Actor.php' => 'the capability primitive: the one place that asks the principal',
+        'app/Providers/ObservabilityServiceProvider.php' => 'Pulse, Horizon and Telescope accept only a Laravel gate',
+    ];
+}
+
+/**
+ * Every PHP file below `app-modules/<module>/src/<relative>`, recursive.
+ *
+ * @return array<string, string> relative path => contents
+ */
+function authorizationSources(string $module, string $relative): array
+{
+    $path = projectPath("app-modules/{$module}/src/{$relative}");
+
+    if (! is_dir($path)) {
+        return [];
+    }
+
+    $files = [];
+
+    foreach (Finder::create()->files()->in($path)->name('*.php') as $file) {
+        $files[str_replace(projectPath().'/', '', (string) $file->getRealPath())] = $file->getContents();
+    }
+
+    ksort($files);
+
+    return $files;
+}
+
+/** The planted fixture `tests/Fixtures/AuthorizationGuard/<relative>` as a one-entry source map. */
+function authorizationFixture(string $relative): array
+{
+    $path = 'tests/Fixtures/AuthorizationGuard/'.$relative;
+
+    return [$path => (string) file_get_contents(projectPath($path))];
+}
+
+/** Source without comments, so a docblock that names `Gate::authorize` is not a violation. */
+function authorizationCode(string $source): string
+{
+    return preg_replace('~/\*.*?\*/|(?<![:"\'])//[^\n]*~s', '', $source) ?? $source;
+}
+
+/**
+ * Rule 1, Actions: a final class implementing AuthorizingAction.
+ *
+ * @param  array<string, string>  $sources
+ * @return list<string>
+ */
+function authorizationActionViolations(array $sources): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        if (str_contains($path, '/Concerns/')) {
+            continue;
+        }
+
+        if (preg_match('/^(?:abstract\s+)?final\s+class\s+\w+[^{]*\bimplements\b[^{]*\bAuthorizingAction\b/m', $source) !== 1) {
+            $violations[] = "{$path} is in src/Actions but is not a final AuthorizingAction";
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Rule 1, Queries: a final class implementing Query.
+ *
+ * @param  array<string, string>  $sources
+ * @return list<string>
+ */
+function authorizationQueryViolations(array $sources): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        if (preg_match('/^(?:abstract\s+)?final\s+class\s+\w+[^{]*\bimplements\b[^{]*\bQuery\b/m', $source) !== 1) {
+            $violations[] = "{$path} is in src/Queries but does not implement Query";
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Rule 2: a controller neither checks a gate, nor runs an Action itself, nor
+ * reaches past a Query to a model. `ModuleGate::` is the module switch, not
+ * the Gate facade; a model imported only as a type hint is fine, a static
+ * call or `new` on it is not.
+ *
+ * @param  array<string, string>  $sources
+ * @return list<string>
+ */
+function authorizationControllerViolations(array $sources): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        $code = authorizationCode($source);
+
+        if (preg_match('/(?<![A-Za-z])Gate::/', $code) === 1) {
+            $violations[] = "{$path} uses the Gate facade";
+        }
+
+        foreach (['->authorize(', '->handle('] as $needle) {
+            if (str_contains($code, $needle)) {
+                $violations[] = "{$path} uses {$needle}";
+            }
+        }
+
+        if (preg_match_all('/Konventix\\\\\w+\\\\Models\\\\(\w+)/', $code, $models) > 0) {
+            foreach (array_unique($models[1]) as $model) {
+                if (preg_match('/\b'.$model.'::(?!class\b)|new\s+'.$model.'\b/', $code) === 1) {
+                    $violations[] = "{$path} reaches the {$model} model directly instead of through a Query";
+                }
+            }
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Rule 3: a Job, Listener or Console class that imports an authorizing
+ * Action must not run it with ->handle() — through a typed property or
+ * parameter, or through `app(X::class)` / `resolve(X::class)`.
+ *
+ * @param  array<string, string>  $sources
+ * @param  list<string>  $actions  fully-qualified AuthorizingAction classes
+ * @return list<string>
+ */
+function authorizationDispatchViolations(array $sources, array $actions): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        $code = authorizationCode($source);
+
+        foreach ($actions as $fqcn) {
+            $name = substr($fqcn, strrpos($fqcn, '\\') + 1);
+
+            if (! str_contains($code, 'use '.$fqcn.';')) {
+                continue;
+            }
+
+            $receivers = ['(?:app|resolve)\(\s*'.$name.'::class\s*\)->handle\('];
+
+            if (preg_match_all('/\b'.$name.'\s+\$(\w+)/', $code, $variables) > 0) {
+                foreach ($variables[1] as $variable) {
+                    $receivers[] = '\$(?:this->)?'.$variable.'->handle\(';
+                }
+            }
+
+            if (preg_match('/'.implode('|', $receivers).'/', $code) === 1) {
+                $violations[] = "{$path} calls {$name}->handle() instead of dispatching it";
+            }
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Rule 4: no Gate facade or contract, no policy registration, no permission
+ * asked of a user. `$actor->can(`, `$dispatcher->can(` and
+ * `Actor::fromPrincipal($user)->can(` are the sanctioned forms and do not
+ * match.
+ *
+ * @param  array<string, string>  $sources
+ * @param  list<string>  $allowed  relative paths exempt from the rule
+ * @return list<string>
+ */
+function authorizationGateViolations(array $sources, array $allowed = []): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        if (in_array($path, $allowed, true)) {
+            continue;
+        }
+
+        $code = authorizationCode($source);
+
+        foreach ([
+            '/^use\s+Illuminate\\\\Support\\\\Facades\\\\Gate;/m' => 'imports the Gate facade',
+            '/^use\s+Illuminate\\\\Contracts\\\\Auth\\\\Access\\\\Gate;/m' => 'imports the Gate contract',
+            '/(?<![A-Za-z])Gate::policy\(/' => 'registers a policy',
+            '/(?:\$user|\$principal|\$request->user\(\)|auth\(\)->user\(\)|Auth::user\(\)|\$this->principal)\??->(?:can|cannot|hasPermissionTo)\(/' => 'asks a user for a permission',
+        ] as $pattern => $what) {
+            if (preg_match($pattern, $code) === 1) {
+                $violations[] = "{$path} {$what}";
+            }
+        }
+    }
+
+    return $violations;
+}
+
+it('authorization guard: rule 1 fails on a planted Action and a planted Query, and passes a conforming one', function (): void {
+    $conforming = [
+        'app-modules/x/src/Actions/Ok.php' => "<?php\nfinal class Ok implements AuthorizesRows, AuthorizingAction\n{\n}\n",
+        'app-modules/x/src/Actions/Concerns/Helper.php' => "<?php\ntrait Helper\n{\n}\n",
+    ];
+
+    expect(authorizationActionViolations(authorizationFixture('Actions/PlantedAction.php.stub')))->toHaveCount(1)
+        ->and(authorizationQueryViolations(authorizationFixture('Queries/PlantedQuery.php.stub')))->toHaveCount(1)
+        ->and(authorizationActionViolations($conforming))->toBe([])
+        ->and(authorizationQueryViolations(['app-modules/x/src/Queries/Ok.php' => "<?php\nfinal class Ok implements Query\n{\n}\n"]))->toBe([]);
+});
+
+it('authorization guard: rule 2 fails on a planted controller that checks a gate, runs an Action and reads a model', function (): void {
+    $violations = implode("\n", authorizationControllerViolations(authorizationFixture('Http/Controllers/PlantedController.php.stub')));
+
+    expect($violations)->toContain('uses the Gate facade')
+        ->toContain('uses ->authorize(')
+        ->toContain('uses ->handle(')
+        ->toContain('reaches the Order model directly')
+        ->and(authorizationControllerViolations([
+            'app-modules/x/src/Http/Controllers/Ok.php' => "<?php\nuse Konventix\\Commerce\\Models\\Order;\nfinal class Ok\n{\n    // Gate::authorize was here\n    public function show(Order \$order, ModuleGate \$gate): mixed\n    {\n        return \$gate->x(ModuleGate::class);\n    }\n}\n",
+        ]))->toBe([]);
+});
+
+it('authorization guard: rule 3 fails on a planted listener that runs an authorizing Action with ->handle()', function (): void {
+    $actions = authorizingActionClasses();
+
+    expect($actions)->toContain('Konventix\Sponsoring\Actions\SyncCompetitionSponsors')
+        ->and(authorizationDispatchViolations(authorizationFixture('Listeners/PlantedListener.php.stub'), $actions))->toHaveCount(1)
+        ->and(authorizationDispatchViolations([
+            'app-modules/x/src/Listeners/Ok.php' => "<?php\nuse Konventix\\Sponsoring\\Actions\\SyncCompetitionSponsors;\nfinal class Ok\n{\n    public function handle(object \$event): void\n    {\n        \$this->dispatcher->as(Actor::system('x:y'))->dispatch(SyncCompetitionSponsors::class, \$event->summary, []);\n    }\n}\n",
+        ], $actions))->toBe([]);
+});
+
+it('authorization guard: rule 4 fails on a planted provider that imports the Gate, registers a policy and asks a user, unless allowlisted', function (): void {
+    $planted = authorizationFixture('Providers/PlantedProvider.php.stub');
+    $violations = implode("\n", authorizationGateViolations($planted));
+
+    expect($violations)->toContain('imports the Gate facade')
+        ->toContain('registers a policy')
+        ->toContain('asks a user for a permission')
+        ->and(authorizationGateViolations($planted, array_keys($planted)))->toBe([])
+        ->and(authorizationGateViolations(['app-modules/x/src/Ok.php' => "<?php\n\$allowed = Actor::fromPrincipal(\$user)->can(Permission::X) && \$dispatcher->can(Y::class) && \$actor->can('z');\n"]))->toBe([]);
+});
+
+it('authorization guard: every allowlisted file exists and still needs its exception', function (): void {
+    foreach (authorizationGateAllowlist() as $path => $reason) {
+        expect($reason)->not->toBe('')
+            ->and(is_file(projectPath($path)))->toBeTrue("{$path} is allowlisted but missing")
+            ->and(authorizationGateViolations([$path => (string) file_get_contents(projectPath($path))]))->not->toBe([], "{$path} no longer needs its exception: drop it from authorizationGateAllowlist()");
+    }
+});
+
+it('authorization guard: every converted module keeps its Actions, Queries, controllers, jobs and permission checks on the pattern', function (): void {
+    $actions = authorizingActionClasses();
+    $violations = [];
+    $inspected = ['actions' => 0, 'queries' => 0, 'controllers' => 0, 'dispatching' => 0];
+
+    foreach (authorizationConvertedModules() as $module) {
+        $actionFiles = authorizationSources($module, 'Actions');
+        $queryFiles = authorizationSources($module, 'Queries');
+        $controllerFiles = authorizationSources($module, 'Http/Controllers');
+        $dispatchingFiles = [...authorizationSources($module, 'Jobs'), ...authorizationSources($module, 'Listeners'), ...authorizationSources($module, 'Console')];
+
+        $inspected['actions'] += count($actionFiles);
+        $inspected['queries'] += count($queryFiles);
+        $inspected['controllers'] += count($controllerFiles);
+        $inspected['dispatching'] += count($dispatchingFiles);
+
+        $violations = [
+            ...$violations,
+            ...authorizationActionViolations($actionFiles),
+            ...authorizationQueryViolations($queryFiles),
+            ...authorizationControllerViolations($controllerFiles),
+            ...authorizationDispatchViolations($dispatchingFiles, $actions),
+            ...authorizationGateViolations(phpSources("app-modules/{$module}/src"), array_keys(authorizationGateAllowlist())),
+        ];
+    }
+
+    // A guard that iterates nothing passes forever.
+    expect($inspected['actions'])->toBeGreaterThan(0)
+        ->and($inspected['queries'])->toBeGreaterThan(0)
+        ->and($inspected['controllers'])->toBeGreaterThan(0)
+        ->and($inspected['dispatching'])->toBeGreaterThan(0)
+        ->and($violations)->toBe([], implode("\n", ['ADR-0015: a converted module slipped off the pattern.', ...$violations]));
+});
+
 it('keeps SendMessage the single funnel to the wire: no direct Mail, Notification or notify() outside Messaging', function (): void {
     // Spec §4.4: imports send nothing because everything that sends goes
     // through Messaging's SendMessage, which checks ImportContext. Anything
