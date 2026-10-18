@@ -73,8 +73,8 @@ const summary = computed(
             <div role="img" :aria-label="summary">
                 <ul class="flex flex-col gap-2">
                     <li
-                        v-for="item in items"
-                        :key="item.label"
+                        v-for="(item, index) in items"
+                        :key="`${index}-${item.label}`"
                         class="flex flex-col gap-1"
                         data-test="progress-item"
                     >
@@ -131,7 +131,10 @@ const summary = computed(
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow v-for="item in items" :key="item.label">
+                        <TableRow
+                            v-for="(item, index) in items"
+                            :key="`${index}-${item.label}`"
+                        >
                             <TableCell>{{ item.label }}</TableCell>
                             <TableCell align="right">{{
                                 item.value

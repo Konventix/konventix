@@ -23,9 +23,9 @@ use Illuminate\Http\Request;
  * midnight, so a mail sent at 23:30 local lands on its local day.
  *
  * Buckets are days up to 90 days and ISO weeks (Monday, the same start
- * Postgres' `date_trunc('week', …)` uses) beyond. A custom range is capped
- * at 24 months, a `to` after today is clamped to today, and anything that
- * does not read — an unknown preset, a reversed range, a day that does not
+ * Postgres' `date_trunc('week', …)` uses) beyond. A custom range longer
+ * than 24 months is capped (its start moves to the end minus 24 months), a `to` after
+ * today is clamped to today, and anything that does not read — an unknown preset, a reversed range, a day that does not
  * exist — falls back to `30d` rather than answering an error: the period
  * is a view setting in a shareable link, not a form.
  */
@@ -119,8 +119,15 @@ final readonly class DashboardPeriod
             $last = $today;
         }
 
-        if ($first->greaterThan($last) || $first->lessThan($last->subMonthsNoOverflow(self::MAX_MONTHS))) {
+        if ($first->greaterThan($last)) {
             return null;
+        }
+
+        // Capped, not refused: the end stays, the start moves up.
+        $earliest = $last->subMonthsNoOverflow(self::MAX_MONTHS);
+
+        if ($first->lessThan($earliest)) {
+            $first = $earliest;
         }
 
         return self::span('custom', "custom:{$first->toDateString()}:{$last->toDateString()}", $first, $last, $timezone);

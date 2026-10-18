@@ -284,8 +284,8 @@ const summary = computed(() => {
                 class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted"
             >
                 <li
-                    v-for="line in lines"
-                    :key="`legend-${line.label}`"
+                    v-for="(line, index) in lines"
+                    :key="`legend-${index}-${line.label}`"
                     class="flex items-center gap-1.5"
                     data-test="legend-item"
                 >
@@ -307,8 +307,8 @@ const summary = computed(() => {
                         <TableRow>
                             <TableHead>{{ labelHeader }}</TableHead>
                             <TableHead
-                                v-for="line in lines"
-                                :key="`head-${line.label}`"
+                                v-for="(line, index) in lines"
+                                :key="`head-${index}-${line.label}`"
                                 align="right"
                                 >{{
                                     multi ? line.label : valueLabel
@@ -320,8 +320,8 @@ const summary = computed(() => {
                         <TableRow v-for="(label, i) in labels" :key="i">
                             <TableCell>{{ label }}</TableCell>
                             <TableCell
-                                v-for="line in lines"
-                                :key="`cell-${line.label}`"
+                                v-for="(line, lineIndex) in lines"
+                                :key="`cell-${lineIndex}-${line.label}`"
                                 align="right"
                                 >{{ pointValue(line, i) }}</TableCell
                             >

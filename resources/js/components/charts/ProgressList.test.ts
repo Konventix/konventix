@@ -44,4 +44,29 @@ describe('ProgressList', () => {
         expect(wrapper.text()).toContain('No limits.');
         expect(wrapper.find('[role="img"]').exists()).toBe(false);
     });
+
+    it('renders two items that share a label, each in its own row', async () => {
+        const item = (label: string, value: number) => ({
+            label,
+            value,
+            max: 10,
+        });
+        const wrapper = mount(ProgressList, {
+            props: { ...base, items: [item('A', 1), item('B', 2)] },
+        });
+
+        await wrapper.setProps({
+            items: [
+                item('A', 1),
+                item('Same', 3),
+                item('Same', 4),
+                item('B', 2),
+            ],
+        });
+
+        expect(wrapper.findAll('rect[data-test="progress-bar"]')).toHaveLength(
+            4,
+        );
+        expect(wrapper.findAll('tbody tr')).toHaveLength(4);
+    });
 });

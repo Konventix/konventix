@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Platform\Models\Brand;
@@ -12,6 +13,7 @@ use Konventix\Support\Actions\DeleteEscalationGroup;
 use Konventix\Support\Actions\UpdateEscalationGroup;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportEscalationGroup;
+use Konventix\Support\Queries\EscalationGroupsQuery;
 
 beforeEach(function (): void {
     $this->operator = supportOperator('admin.escalation-groups.test');
@@ -23,6 +25,15 @@ beforeEach(function (): void {
     ], 'Escalation Manager');
     $this->a = supportEscalationDesk($this->brand->id, 'Desk A');
     $this->b = supportEscalationDesk($this->brand->id, 'Desk B');
+});
+
+it('logs the refusal of a group create', function (): void {
+    Log::spy();
+    $plain = supportConsoleUser($this->operator, [Permission::ViewRequests->value], 'Plain Desk');
+
+    $this->actingAs($plain)->postJson($this->url, [])->assertForbidden();
+
+    assertAuthorizationDeniedLogged(EscalationGroupsQuery::class);
 });
 
 it('answers 403 without the permission, on every group route', function (): void {

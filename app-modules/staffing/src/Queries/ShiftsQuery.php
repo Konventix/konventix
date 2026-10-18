@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Staffing\Concerns\NarrowsToConsoleScope;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\Shift;
 
@@ -20,6 +21,8 @@ use Konventix\Staffing\Models\Shift;
  */
 final class ShiftsQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ViewRoster;
@@ -28,7 +31,7 @@ final class ShiftsQuery implements Query
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
         /** @var list<string> $brandIds */
-        $brandIds = $arguments[0] ?? [];
+        $brandIds = $this->withinScope($actor, $arguments[0] ?? []);
 
         return Shift::withoutBrandScope()->whereIn('brand_id', $brandIds);
     }

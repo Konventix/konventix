@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { beforeAll, describe, expect, it } from 'vitest';
 import LineChart from './LineChart.vue';
+import type { ChartColorIndex } from './series';
 
 beforeAll(() => {
     globalThis.ResizeObserver = class {
@@ -122,5 +123,32 @@ describe('LineChart', () => {
 
         expect(wrapper.findAll('[data-test="legend-item"]')).toHaveLength(0);
         expect(wrapper.findAll('thead th')).toHaveLength(2);
+    });
+
+    it('renders two series that share a label, each in its own row', async () => {
+        const points = [
+            { label: '1 Oct', value: 2 },
+            { label: '2 Oct', value: 3 },
+        ];
+        const serie = (label: string, colorIndex: ChartColorIndex) => ({
+            label,
+            colorIndex,
+            points,
+        });
+        const wrapper = mount(LineChart, {
+            props: { ...base, series: [serie('A', 1), serie('B', 2)] },
+        });
+
+        await wrapper.setProps({
+            series: [
+                serie('A', 1),
+                serie('Same', 3),
+                serie('Same', 4),
+                serie('B', 2),
+            ],
+        });
+
+        expect(wrapper.findAll('thead th')).toHaveLength(5);
+        expect(wrapper.findAll('tbody tr:first-child td')).toHaveLength(5);
     });
 });

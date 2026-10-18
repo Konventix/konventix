@@ -90,7 +90,7 @@ final class EscalationSettingsAdminController
 
         // Validated after the capability: a Data parameter would validate
         // first and answer 422 to a caller who may not know the page exists.
-        abort_unless($dispatcher->canQuery(EscalationSettingsQuery::class), 403);
+        $dispatcher->query(EscalationSettingsQuery::class, $operatorId);
 
         $data = EscalationStagesInputData::validateAndCreate($request->all());
         $dispatcher->dispatch(SaveEscalationStages::class, $operatorId, array_map(fn (EscalationStageInputData $stage): array => [
@@ -106,10 +106,10 @@ final class EscalationSettingsAdminController
         return to_route('admin.support.escalation.index');
     }
 
-    public function members(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $directory, RequestViewers $viewers): JsonResponse
+    public function members(Request $request, OperatorContext $operators, ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $directory, RequestViewers $viewers): JsonResponse
     {
         // The search is part of the settings page.
-        abort_unless($dispatcher->canQuery(EscalationSettingsQuery::class), 403);
+        $dispatcher->query(EscalationSettingsQuery::class, $this->operatorId($operators));
 
         // `?q[]=x` is a validation error, not a 500.
         $request->validate(['q' => ['nullable', 'string', 'max:100']]);

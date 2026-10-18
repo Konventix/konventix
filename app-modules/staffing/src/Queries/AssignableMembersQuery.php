@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Staffing\Concerns\NarrowsToConsoleScope;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
@@ -24,6 +25,8 @@ use Konventix\Staffing\Models\StafferProfile;
  */
 final class AssignableMembersQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageAssignments;
@@ -34,7 +37,7 @@ final class AssignableMembersQuery implements Query
         $brandId = (string) ($arguments[0] ?? '');
         $term = trim((string) ($arguments[1] ?? ''));
 
-        $members = StafferMembership::withoutBrandScope()->where('brand_id', $brandId)->select('user_id');
+        $members = StafferMembership::withoutBrandScope()->whereIn('brand_id', $this->withinScope($actor, [$brandId]))->select('user_id');
         $profiles = StafferProfile::query()->whereIn('id', $members);
 
         if ($term === '') {

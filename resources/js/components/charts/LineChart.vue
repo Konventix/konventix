@@ -250,8 +250,8 @@ const tooltipLeft = computed(() => {
                         fill-opacity="0.12"
                     />
                     <path
-                        v-for="line in lines"
-                        :key="`line-${line.label}`"
+                        v-for="(line, index) in lines"
+                        :key="`line-${index}-${line.label}`"
                         :d="pathOf(line)"
                         fill="none"
                         :stroke="chartColour(line.colorIndex)"
@@ -280,7 +280,10 @@ const tooltipLeft = computed(() => {
                         {{ labels[count - 1] }}
                     </text>
 
-                    <template v-for="line in lines" :key="`end-${line.label}`">
+                    <template
+                        v-for="(line, index) in lines"
+                        :key="`end-${index}-${line.label}`"
+                    >
                         <circle
                             v-if="line.points.length"
                             :cx="x(line.points.length - 1)"
@@ -303,8 +306,8 @@ const tooltipLeft = computed(() => {
                             class="text-text-muted"
                         />
                         <circle
-                            v-for="row in hoverRows"
-                            :key="`hover-${row.label}`"
+                            v-for="(row, index) in hoverRows"
+                            :key="`hover-${index}-${row.label}`"
                             :cx="x(hovered)"
                             :cy="y(row.value)"
                             r="4"
@@ -329,8 +332,8 @@ const tooltipLeft = computed(() => {
                     </template>
                     <template v-else>
                         <span
-                            v-for="row in hoverRows"
-                            :key="`tip-${row.label}`"
+                            v-for="(row, index) in hoverRows"
+                            :key="`tip-${index}-${row.label}`"
                             class="flex items-center gap-1.5"
                         >
                             <span
@@ -349,8 +352,8 @@ const tooltipLeft = computed(() => {
                 class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted"
             >
                 <li
-                    v-for="line in lines"
-                    :key="`legend-${line.label}`"
+                    v-for="(line, index) in lines"
+                    :key="`legend-${index}-${line.label}`"
                     class="flex items-center gap-1.5"
                     data-test="legend-item"
                 >
@@ -372,8 +375,8 @@ const tooltipLeft = computed(() => {
                         <TableRow>
                             <TableHead>{{ labelHeader }}</TableHead>
                             <TableHead
-                                v-for="line in lines"
-                                :key="`head-${line.label}`"
+                                v-for="(line, index) in lines"
+                                :key="`head-${index}-${line.label}`"
                                 align="right"
                                 >{{
                                     multi ? line.label : valueLabel
@@ -385,8 +388,8 @@ const tooltipLeft = computed(() => {
                         <TableRow v-for="(label, i) in labels" :key="i">
                             <TableCell>{{ label }}</TableCell>
                             <TableCell
-                                v-for="line in lines"
-                                :key="`cell-${line.label}`"
+                                v-for="(line, lineIndex) in lines"
+                                :key="`cell-${lineIndex}-${line.label}`"
                                 align="right"
                                 >{{ line.points[i]?.value ?? 0 }}</TableCell
                             >

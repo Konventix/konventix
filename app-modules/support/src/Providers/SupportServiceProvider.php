@@ -198,6 +198,16 @@ class SupportServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * Open and unseen requests in the console dashboard's "needs attention"
+     * list (#504). The registry offers them to whoever may run
+     * `SupportRequestsQuery` (`support.view-requests`).
+     */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new SupportAttention);
+    }
+
+    /**
      * The console's one Support entry (design §9.3), with the open count as
      * a badge (D-SUP-13).
      *
@@ -225,16 +235,6 @@ class SupportServiceProvider extends ModuleServiceProvider
      * operator's own tools; the entry carries no feature, because Support
      * cannot be switched off (ADR-0063).
      */
-    /**
-     * Open and unseen requests in the console dashboard's "needs attention"
-     * list (#504). The registry offers them to whoever may run
-     * `SupportRequestsQuery` (`support.view-requests`).
-     */
-    protected function registerAttentionProviders(AttentionRegistry $registry): void
-    {
-        $registry->add(new SupportAttention);
-    }
-
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(

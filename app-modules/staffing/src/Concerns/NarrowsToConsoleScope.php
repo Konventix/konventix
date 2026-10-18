@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Staffing\Concerns;
+
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Operators\ConsoleScope;
+
+/**
+ * A Query is the only line of defence of a read (`query()` has no brand
+ * guard), so it narrows the brand ids a caller passes to the resolved
+ * console scope itself, the way Messaging's `MailsSentQuery` does. A system
+ * actor, and a request whose scope is not resolved, read what they ask for.
+ */
+trait NarrowsToConsoleScope
+{
+    /**
+     * @param  list<string>  $brandIds
+     * @return list<string>
+     */
+    private function withinScope(Actor $actor, array $brandIds): array
+    {
+        $scope = app(ConsoleScope::class);
+
+        if ($actor->type === ActorType::System || ! $scope->isResolved()) {
+            return $brandIds;
+        }
+
+        return array_values(array_filter($brandIds, fn (string $brandId): bool => $scope->allows($brandId)));
+    }
+}

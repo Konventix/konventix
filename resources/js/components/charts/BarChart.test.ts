@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { beforeAll, describe, expect, it } from 'vitest';
 import BarChart from './BarChart.vue';
-import type { ChartSeries } from './series';
+import type { ChartColorIndex, ChartSeries } from './series';
 
 beforeAll(() => {
     globalThis.ResizeObserver = class {
@@ -99,5 +99,32 @@ describe('BarChart', () => {
 
         expect(wrapper.text()).toContain('Nothing sent.');
         expect(wrapper.find('svg').exists()).toBe(false);
+    });
+
+    it('renders two series that share a label, each in its own row', async () => {
+        const points = [
+            { label: '1 Oct', value: 2 },
+            { label: '2 Oct', value: 3 },
+        ];
+        const serie = (label: string, colorIndex: ChartColorIndex) => ({
+            label,
+            colorIndex,
+            points,
+        });
+        const wrapper = mount(BarChart, {
+            props: { ...base, series: [serie('A', 1), serie('B', 2)] },
+        });
+
+        await wrapper.setProps({
+            series: [
+                serie('A', 1),
+                serie('Same', 3),
+                serie('Same', 4),
+                serie('B', 2),
+            ],
+        });
+
+        expect(wrapper.findAll('thead th')).toHaveLength(5);
+        expect(wrapper.findAll('tbody tr:first-child td')).toHaveLength(5);
     });
 });

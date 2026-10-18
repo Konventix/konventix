@@ -73,11 +73,13 @@ it('clamps a custom end in the future to today', function (): void {
         ->toBe('custom:2026-08-01:2026-10-17');
 });
 
-it('allows a custom range of exactly 24 months and refuses a longer one', function (): void {
+it('allows a custom range of exactly 24 months and caps a longer one by moving its start', function (): void {
     expect(dashboardPeriodOf(['period' => 'custom', 'from' => '2024-10-17', 'to' => '2026-10-17'])->key())
         ->toBe('custom:2024-10-17:2026-10-17')
         ->and(dashboardPeriodOf(['period' => 'custom', 'from' => '2024-10-16', 'to' => '2026-10-17'])->key())
-        ->toBe('30d');
+        ->toBe('custom:2024-10-17:2026-10-17')
+        ->and(dashboardPeriodOf(['period' => 'custom', 'from' => '2000-01-01', 'to' => '2026-10-17'])->key())
+        ->toBe('custom:2024-10-17:2026-10-17');
 });
 
 it('falls back to 30 days for anything it cannot read', function (array $query): void {

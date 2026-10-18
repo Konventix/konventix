@@ -29,7 +29,8 @@ final class EscalationGroupAdminController
 {
     public function store(Request $request, OperatorContext $operators, ActionDispatcher $dispatcher): RedirectResponse
     {
-        abort_unless($dispatcher->canQuery(EscalationGroupsQuery::class), 403);
+        // The probe logs a refusal (authorization.denied); canQuery would not.
+        $dispatcher->query(EscalationGroupsQuery::class, $this->operatorId($operators));
 
         $data = EscalationGroupInputData::validateAndCreate($request->all());
         $dispatcher->dispatch(CreateEscalationGroup::class, $this->operatorId($operators), $data->name, $data->userIds);

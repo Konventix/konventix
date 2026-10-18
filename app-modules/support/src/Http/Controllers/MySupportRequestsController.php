@@ -28,9 +28,9 @@ use Konventix\Support\Queries\ReporterMessagesQuery;
  * **Authorization is ownership and nothing else.** `user_id === the signed
  * in account`, checked in {@see MySupportRequestsQuery}, and everything else is a 404 rather
  * than a 403: a 403 on an id confirms that the id names something, and the
- * ids here are eight characters long in print. There is no capability for
- * this and none is missing — reading your own report is not something
- * anybody can be granted, which is the same reasoning `/my/orders` and
+ * ids here are eight characters long in print. The Query's capability is
+ * `Capability::Authenticated`, which any signed-in account holds —
+ * reading your own report is not something anybody can be granted, which is the same reasoning `/my/orders` and
  * `/my/tickets` already carry.
  *
  * **No brand filter, and that is deliberate.** Every other `/my/*` list in

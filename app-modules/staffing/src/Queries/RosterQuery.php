@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Staffing\Concerns\NarrowsToConsoleScope;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Team;
@@ -26,6 +27,8 @@ use Konventix\Staffing\Models\Team;
  */
 final class RosterQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ViewRoster;
@@ -37,7 +40,7 @@ final class RosterQuery implements Query
         $event = $arguments[0];
 
         return Team::withoutBrandScope()
-            ->where('brand_id', $event->brand_id)
+            ->whereIn('brand_id', $this->withinScope($actor, [$event->brand_id]))
             ->where('event_id', $event->event_id)
             ->withCount(['shifts' => fn ($query) => $query->withoutGlobalScopes()])
             ->orderBy('name');
