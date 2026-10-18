@@ -25,7 +25,10 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function messageLogOperator(array $permissions = ['platform.access-admin', 'messaging.view-message-log', 'messaging.view-message-content', 'messaging.resend-message']): array
 {
-    $operator = Operator::factory()->create();
+    // The instance's one operator (ADR-0001): the one every `Brand::factory()`
+    // brand belongs to. The message log is narrowed to the console scope, so a
+    // second operator here would leave the test's brands outside it.
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.messages.test'])->save();
 
     $admin = messageLogUserFor($operator, $permissions);
@@ -483,4 +486,44 @@ it('refuses to resend a message an import suppressed, and pushes nothing', funct
 
     expect(MessageRecord::withoutBrandScope()->where('resent_from_id', $record->getKey())->exists())->toBeFalse();
     Queue::assertNothingPushed();
+});
+
+it('answers 404 to an operator user for a message of a brand outside the operator, and never resends it (#499)', function (): void {
+    [$operator, $admin] = messageLogOperator();
+    $mine = Brand::factory()->for($operator)->create(['slug' => 'ml-scope-mine']);
+    $foreign = Brand::factory()->for(Operator::factory()->create())->create(['slug' => 'ml-scope-foreign']);
+    $own = messageLogOf($mine, ['status' => MessageStatus::Sent, 'template_key' => 'scope.mine']);
+    $theirs = messageLogOf($foreign, ['status' => MessageStatus::Sent, 'template_key' => 'scope.foreign']);
+
+    Queue::fake();
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages/'.$own->getKey())
+        ->assertOk();
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages/'.$theirs->getKey())
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->post("http://admin.messages.test/admin/messages/{$theirs->getKey()}/resend")
+        ->assertNotFound();
+
+    expect(MessageRecord::withoutBrandScope()->where('resent_from_id', $theirs->getKey())->exists())->toBeFalse();
+    Queue::assertNothingPushed();
+});
+
+it('lists, and offers as template filter options, only the rows of the console scope (#499)', function (): void {
+    [$operator, $admin] = messageLogOperator();
+    $mine = Brand::factory()->for($operator)->create(['slug' => 'ml-opts-mine']);
+    $foreign = Brand::factory()->for(Operator::factory()->create())->create(['slug' => 'ml-opts-foreign']);
+    messageLogOf($mine, ['recipient_email' => 'mine@example.test', 'template_key' => 'scope.mine']);
+    messageLogOf($foreign, ['recipient_email' => 'theirs@example.test', 'template_key' => 'scope.foreign']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages?brand=all')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('messages.data', fn ($rows) => collect($rows)->pluck('recipientEmail')->all() === ['mine@example.test'])
+            ->where('templates', ['scope.mine']));
 });

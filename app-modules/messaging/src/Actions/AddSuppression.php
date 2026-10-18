@@ -4,18 +4,41 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use InvalidArgumentException;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Events\RecipientSuppressionAdded;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Adds a live suppression for a brand (ADR-0041). Idempotent: an existing
  * live entry for the same key is returned untouched — a second hard bounce
  * is not a second fact.
  */
-final class AddSuppression
+final class AddSuppression implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSuppressionList;
+    }
+
+    /**
+     * The row is a brand named by its ULID: it must be inside the console scope.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments[0] ?? null;
+
+        return $this->mayActOnBrand($actor, is_string($brandId) ? $brandId : '');
+    }
+
     public function handle(
         string $brandId,
         Channel $channel,

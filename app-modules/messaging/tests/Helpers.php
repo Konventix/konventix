@@ -2,9 +2,21 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
+use Spatie\Permission\PermissionRegistrar;
 
 /*
 |--------------------------------------------------------------------------
@@ -44,4 +56,94 @@ function announcementWaveMember(string $brandId, string $email, ?string $locale,
     ));
 
     return (string) $user->getKey();
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, an
+ * audited `authorization.denied` row carrying the Action's class and
+ * capability with the person as actor, and the `authorization.denied`
+ * WARNING log record (root `assertAuthorizationDeniedLogged()`).
+ */
+function messagingAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * A console user holding exactly `$permissions` through one role on the
+ * operator team (ADR-0029).
+ *
+ * @param  list<string>  $permissions
+ */
+function messagingConsoleUser(Operator $operator, array $permissions): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Messaging console '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+
+    return $user;
+}
+
+/**
+ * What the console middleware does for a request: the operator's team for
+ * the permission lookup, the person signed in, the console scope resolved.
+ */
+function messagingConsoleSignIn(Operator $operator, User $user, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    if ($resolveScope) {
+        app(ConsoleScope::class)->resolve($operator, $user);
+    }
+}
+
+/**
+ * A log row planted directly on a brand: the admin host resolves none, so the
+ * row is stamped explicitly rather than through the ambient BrandContext.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function messagingLogRow(Brand $brand, array $attributes = []): MessageRecord
+{
+    $record = MessageRecord::factory()->make($attributes);
+    $record->brand_id = $brand->getKey();
+    $record->save();
+
+    return $record;
 }

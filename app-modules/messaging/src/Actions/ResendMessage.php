@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Messaging\Data\ArrayPayloadData;
 use Konventix\Messaging\Data\AttachmentData;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use LogicException;
 use Spatie\LaravelData\DataCollection;
 
@@ -35,9 +41,21 @@ use Spatie\LaravelData\DataCollection;
  * a row an import suppressed (`suppressed_import`, spec §4.4): it records
  * history that must never be mailed.
  */
-final class ResendMessage
+final class ResendMessage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     private const array IN_FLIGHT = [MessageStatus::Queued, MessageStatus::Held];
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ResendMessage;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function __construct(private readonly SendMessage $sendMessage) {}
 

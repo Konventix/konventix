@@ -179,8 +179,8 @@ it('refuses an unsafe fragment on save, and writes nothing', function (string $f
 })->with('overrideGuardUnsafeFragments');
 
 it('refuses an unsafe fragment on preview, with a 422 and never renders it', function (string $fragment): void {
-    [, $admin] = overrideGuardOperator();
-    $brand = Brand::factory()->create();
+    [$operator, $admin] = overrideGuardOperator();
+    $brand = Brand::factory()->for($operator)->create();
 
     $this->actingAs($admin)
         ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey()])
@@ -209,8 +209,8 @@ it('accepts a safe override end to end on save', function (string $key, string $
 })->with('overrideGuardSafeIntegrationFragments');
 
 it('accepts a safe override end to end on preview', function (string $key, string $fragment): void {
-    [, $admin] = overrideGuardOperator();
-    $brand = Brand::factory()->create();
+    [$operator, $admin] = overrideGuardOperator();
+    $brand = Brand::factory()->for($operator)->create();
 
     $this->actingAs($admin)
         ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey()])

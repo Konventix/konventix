@@ -9,7 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,14 +19,15 @@ use Konventix\Messaging\Data\SaveTemplateOverrideData;
 use Konventix\Messaging\Data\TemplateEditData;
 use Konventix\Messaging\Data\TemplatePreviewData;
 use Konventix\Messaging\Data\TemplateSummaryData;
-use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Exceptions\UnsafeTemplateException;
 use Konventix\Messaging\Mail\MailLayout;
 use Konventix\Messaging\Models\TemplateOverride;
+use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateOverrideGuard;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -64,9 +64,10 @@ class TemplateAdminController
         private readonly BrandMailIdentityResolver $identity,
     ) {}
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleSelection $selection): Response
     {
-        Gate::authorize(Permission::ManageMessageTemplates->value);
+        // The Query first: the capability check, narrowed to the console scope.
+        $overrides = $dispatcher->query(TemplateOverridesQuery::class);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['key', 'module'], default: 'key');
@@ -74,7 +75,7 @@ class TemplateAdminController
 
         $overriddenByKey = $brandId === null
             ? collect()
-            : TemplateOverride::withoutBrandScope()
+            : $overrides
                 ->where('brand_id', $brandId)
                 ->get()
                 ->groupBy('template_key');
@@ -113,9 +114,9 @@ class TemplateAdminController
         ]);
     }
 
-    public function edit(string $key, ConsoleSelection $selection, ConsoleScope $scope): Response|RedirectResponse
+    public function edit(string $key, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): Response|RedirectResponse
     {
-        Gate::authorize(Permission::ManageMessageTemplates->value);
+        $overrides = $dispatcher->query(TemplateOverridesQuery::class);
 
         $brandId = $selection->brandId();
 
@@ -132,7 +133,7 @@ class TemplateAdminController
         $template = $this->registry->get($key);
         $brand = $scope->brand($brandId) ?? abort(404);
 
-        $overridesByLocale = TemplateOverride::withoutBrandScope()
+        $overridesByLocale = $overrides
             ->where('brand_id', $brandId)
             ->where('template_key', $key)
             ->get()
@@ -175,9 +176,11 @@ class TemplateAdminController
         ]);
     }
 
-    public function update(string $key, SaveTemplateOverrideData $data, ConsoleSelection $selection, SaveTemplateOverride $action, ConsoleScope $scope): RedirectResponse
+    public function update(string $key, SaveTemplateOverrideData $data, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageMessageTemplates->value);
+        // The capability stays the first answer (403 before the selection and
+        // the locale are looked at); the probe reads nothing.
+        $dispatcher->query(TemplateOverridesQuery::class);
 
         $brandId = $selection->brandId();
 
@@ -199,16 +202,16 @@ class TemplateAdminController
 
         $brand = $scope->brand($brandId) ?? abort(404);
 
-        $action->handle($brand, $key, $data->locale, $data->subject, $data->body);
+        $dispatcher->dispatch(SaveTemplateOverride::class, $brand, $key, $data->locale, $data->subject, $data->body);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Override saved.')]);
 
         return to_route('admin.messages.templates.edit', $key);
     }
 
-    public function reset(string $key, string $locale, ConsoleSelection $selection, ResetTemplateOverride $action, ConsoleScope $scope): RedirectResponse
+    public function reset(string $key, string $locale, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageMessageTemplates->value);
+        $dispatcher->query(TemplateOverridesQuery::class);
 
         $brandId = $selection->brandId();
 
@@ -218,7 +221,7 @@ class TemplateAdminController
 
         $brand = $scope->brand($brandId) ?? abort(404);
 
-        $action->handle($brand, $key, $locale);
+        $dispatcher->dispatch(ResetTemplateOverride::class, $brand, $key, $locale);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Override reset to default.')]);
 
@@ -231,15 +234,20 @@ class TemplateAdminController
      * draft that was never saved, so the allow-list guard runs here too,
      * not just on save.
      */
-    public function preview(string $key, TemplatePreviewData $data, ConsoleSelection $selection): JsonResponse
+    public function preview(string $key, TemplatePreviewData $data, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): JsonResponse
     {
-        Gate::authorize(Permission::ManageMessageTemplates->value);
+        // A read of the editor: the Query call is the capability check.
+        $dispatcher->query(TemplateOverridesQuery::class);
 
         $brandId = $selection->brandId();
 
         if ($brandId === null) {
             return response()->json(['message' => __('Pick a brand first.')], 422);
         }
+
+        // Like edit, save and reset: the selected brand must be one the
+        // console scope reaches (ADR-0015 step 1, §8 #2).
+        $scope->brand($brandId) ?? abort(404);
 
         if (! $this->registry->has($key)) {
             return response()->json(['message' => __('Unknown template.')], 404);

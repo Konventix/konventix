@@ -7,7 +7,6 @@ namespace Konventix\Messaging\Http\Controllers\Admin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,8 +16,13 @@ use Konventix\Messaging\Data\MessageLogRowData;
 use Konventix\Messaging\Data\MessageResendRowData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
-use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Queries\MessageContentQuery;
+use Konventix\Messaging\Queries\MessageLogQuery;
+use Konventix\Messaging\Queries\MessageQuery;
+use Konventix\Messaging\Queries\MessageToResendQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -31,19 +35,23 @@ use LogicException;
  * Operator console: the delivery log and Resend (ADR-0048 decision 6) —
  * "did they get the mail", and a second chance when they did not. Route
  * middleware already requires the admin host, auth and
- * `platform.access-admin`; per-operation capabilities are checked here.
+ * `platform.access-admin`; per-operation capabilities are checked by the
+ * Queries it reads through and the Action it dispatches (ADR-0015).
  *
- * `MessageRecord` is brand-owned; the admin host hardens `BrandScope` to
- * zero rows (ADR-0029), so every query here escapes it deliberately.
+ * Every read is narrowed to the brands of the console scope by the Query, so
+ * a message of another brand is a 404 whatever its id, and the template
+ * filter offers only keys that logged inside that scope.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MessageLogAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, UserDirectory $users): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope, UserDirectory $users): Response
     {
-        Gate::authorize(Permission::ViewMessageLog->value);
+        // The Query first: the capability check, and the rows it returns are
+        // already narrowed to the console scope.
+        $log = $dispatcher->query(MessageLogQuery::class);
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['queued_at', 'sent_at', 'failed_at', 'status'], default: 'queued_at');
@@ -64,7 +72,7 @@ class MessageLogAdminController
 
         $brandNames = $scope->brandNames();
 
-        $messages = MessageRecord::withoutBrandScope()
+        $messages = $log
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
             ->when($filters['status'] !== null, fn ($query) => $query->where('status', $filters['status']))
             ->when($filters['channel'] !== null, fn ($query) => $query->where('channel', $filters['channel']))
@@ -92,26 +100,24 @@ class MessageLogAdminController
             'brands' => $this->brandOptions(),
             'statuses' => $this->statusValues(),
             'channels' => $this->channelValues(),
-            'templates' => $this->templateValues(),
+            'templates' => $this->templateValues($dispatcher),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandId, ...$filters]),
         ]);
     }
 
-    public function show(string $message, ConsoleScope $scope, UserDirectory $users): Response
+    public function show(string $message, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, UserDirectory $users): Response
     {
-        Gate::authorize(Permission::ViewMessageLog->value);
-
         /** @var MessageRecord $record */
-        $record = MessageRecord::withoutBrandScope()->findOrFail($message);
+        $record = $dispatcher->query(MessageQuery::class, $message)->firstOrFail();
         $brandName = $scope->brandNames()[$record->brand_id] ?? '—';
 
         // Seeing that a message was sent and reading what it said are
         // separate capabilities (SPEC.md "Capabilities") — this only
         // decides what MessageLogDetailData reveals, never whether the
         // page itself renders.
-        $canViewContent = Gate::allows(Permission::ViewMessageContent->value);
+        $canViewContent = $dispatcher->canQuery(MessageContentQuery::class);
 
-        $resends = array_values(MessageRecord::withoutBrandScope()
+        $resends = array_values($dispatcher->query(MessageQuery::class)
             ->where('resent_from_id', $record->getKey())
             ->orderByDesc('queued_at')
             ->get()
@@ -119,11 +125,13 @@ class MessageLogAdminController
             ->all());
 
         // The recipient as a person, within the reader's reach (#486); the
-        // link only for a reader who may open the users page.
+        // link only for a reader who may open the users page. The capability
+        // is Identity's until Identity converts (0.31.0).
         $recipient = $record->recipient_id === null
             ? null
             : ($users->namesFor([$record->recipient_id], $scope->allBrandsAllowed() ? null : $scope->brandIds())[$record->recipient_id] ?? null);
-        $recipientUrl = $recipient !== null && Gate::allows('identity.view-users')
+        $viewer = $request->user();
+        $recipientUrl = $recipient !== null && $viewer !== null && Actor::fromPrincipal($viewer)->can('identity.view-users')
             ? route('admin.users.edit', ['user' => $record->recipient_id], false)
             : null;
 
@@ -143,17 +151,17 @@ class MessageLogAdminController
     /**
      * Resend requires its own capability, separate from viewing the log
      * (ADR-0013) — being able to see what was sent does not imply being
-     * allowed to send it again.
+     * allowed to send it again. The record is found through the Query that
+     * carries that capability, then the Action checks the record's brand.
      */
-    public function resend(string $message, ResendMessage $resend): RedirectResponse
+    public function resend(string $message, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ResendMessage->value);
-
         /** @var MessageRecord $record */
-        $record = MessageRecord::withoutBrandScope()->findOrFail($message);
+        $record = $dispatcher->query(MessageToResendQuery::class, $message)->firstOrFail();
 
         try {
-            $new = $resend->handle($record, (string) Auth::id());
+            /** @var MessageRecord $new */
+            $new = $dispatcher->dispatch(ResendMessage::class, $record, (string) Auth::id());
         } catch (LogicException $exception) {
             throw ValidationException::withMessages(['resend' => $exception->getMessage()]);
         }
@@ -181,14 +189,15 @@ class MessageLogAdminController
 
     /**
      * The template filter's options: every key that has actually logged a
-     * message, not the full template registry — an operator filtering the
-     * log wants to narrow what is there, not browse the catalogue.
+     * message inside the console scope, not the full template registry — an
+     * operator filtering the log wants to narrow what is there, not browse
+     * the catalogue.
      *
      * @return list<string>
      */
-    private function templateValues(): array
+    private function templateValues(ActionDispatcher $dispatcher): array
     {
-        return array_values(MessageRecord::withoutBrandScope()
+        return array_values($dispatcher->query(MessageLogQuery::class)
             ->select('template_key')
             ->distinct()
             ->orderBy('template_key')

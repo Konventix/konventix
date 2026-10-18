@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Messaging\Data\MailSettingsData;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Caching\BrandCache;
 
 /**
@@ -17,8 +23,25 @@ use Konventix\Platform\Caching\BrandCache;
  * The stored transport keeps its password when the form submits none — a
  * secret is entered once, never echoed back for re-submission.
  */
-final class UpdateBrandMailSettings
+final class UpdateBrandMailSettings implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSenderIdentity;
+    }
+
+    /**
+     * The row is a brand named by its ULID: it must be inside the console scope.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments[0] ?? null;
+
+        return $this->mayActOnBrand($actor, is_string($brandId) ? $brandId : '');
+    }
+
     public function handle(string $brandId, MailSettingsData $data): BrandMailSettings
     {
         return DB::transaction(function () use ($brandId, $data): BrandMailSettings {

@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Messaging\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Exceptions\UnsafeTemplateException;
 use Konventix\Messaging\Models\TemplateOverride;
 use Konventix\Messaging\Templates\TemplateOverrideGuard;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Brand;
 use Throwable;
 
@@ -25,8 +31,20 @@ use Throwable;
  * find out at the next real send, which is exactly the failure mode a
  * preview and this compile check exist to prevent.
  */
-final class SaveTemplateOverride
+final class SaveTemplateOverride implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageMessageTemplates;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function __construct(
         private readonly TemplateRegistry $registry,
         private readonly TemplateRenderer $renderer,
