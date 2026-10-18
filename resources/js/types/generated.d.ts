@@ -80,6 +80,17 @@ declare namespace Konventix {
                 readonly cancelledByDeviceLabel: string | null;
                 readonly cancelledByNameTag: string | null;
             };
+            export type CheckedInCardData = {
+                readonly events: Konventix.Admission.Data.CheckedInEventData[];
+            };
+            export type CheckedInEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly checkedIn: number;
+                readonly guestTickets: number;
+            };
             export type CheckpointOptionData = {
                 readonly id: string;
                 readonly name: string;
@@ -277,6 +288,19 @@ declare namespace Konventix {
                 readonly bookingId: string;
                 readonly placeRef: string | null;
                 readonly placeLabel: string;
+            };
+            export type TurnoutCardData = {
+                readonly events: Konventix.Admission.Data.TurnoutEventData[];
+                readonly checkedIn: number;
+                readonly guestTickets: number;
+            };
+            export type TurnoutEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly checkedIn: number;
+                readonly guestTickets: number;
             };
         }
         namespace Enums {

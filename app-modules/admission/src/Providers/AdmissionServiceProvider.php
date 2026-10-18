@@ -60,7 +60,9 @@ use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Queries\EventAdmissionStatsQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
+use Konventix\Admission\Queries\TurnoutQuery;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventCancelled;
@@ -81,6 +83,8 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAttendance;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Hub\HubLink;
@@ -589,5 +593,35 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new AdmissionGdprHandler);
+    }
+
+    /**
+     * Admission's console-dashboard cards (#515, step-2 addendum §4): guests
+     * checked in today at a running next event (live) and the turnout of
+     * the events that ended in the period (cached). Both need
+     * `admission.view-admissions` through their Query — the Entrance Desk
+     * role does not hold it and sees neither.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'admission.checked-in',
+            module: 'admission',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'admission/dashboard/CheckedInCard',
+            endpoint: 'admin.dashboard.admission.checked-in',
+            query: EventAdmissionStatsQuery::class,
+            order: 40,
+        ));
+
+        $cards->add(new DashboardCard(
+            key: 'admission.turnout',
+            module: 'admission',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'admission/dashboard/TurnoutCard',
+            endpoint: 'admin.dashboard.admission.turnout',
+            query: TurnoutQuery::class,
+            order: 40,
+        ));
     }
 }
