@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Dashboard;
 
-use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Konventix\Platform\Authorization\Query;
 
@@ -30,7 +29,7 @@ final readonly class DashboardCard
     public const array ZONES = [self::ZONE_OPERATOR, self::ZONE_NEXT_EVENT, self::ZONE_TRENDS, self::ZONE_COMMUNITY];
 
     /**
-     * @param  class-string<Query<Model>>  $query
+     * @param  class-string<Query<*>>  $query
      */
     public function __construct(
         public string $key,

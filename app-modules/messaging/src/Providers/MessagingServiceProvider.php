@@ -39,6 +39,7 @@ use Konventix\Messaging\Listeners\SendDunningNotice;
 use Konventix\Messaging\Metrics\MessagingGauges;
 use Konventix\Messaging\Metrics\MessagingMetrics;
 use Konventix\Messaging\Queries\MailSettingsQuery;
+use Konventix\Messaging\Queries\MailsSentQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
@@ -47,6 +48,8 @@ use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Brands\BrandTimezones;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Events\CommentModerated;
 use Konventix\Platform\Events\CommentPosted;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -202,6 +205,23 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * "Mails versendet" in the console dashboard's community zone (#504):
+     * offered to whoever may run `MailsSentQuery` (`messaging.view-message-log`).
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'messaging.mails-sent',
+            module: 'messaging',
+            zone: DashboardCard::ZONE_COMMUNITY,
+            component: 'messaging/dashboard/MailsSentCard',
+            endpoint: 'admin.dashboard.messaging.mails-sent',
+            query: MailsSentQuery::class,
+            order: 30,
+        ));
     }
 
     /**

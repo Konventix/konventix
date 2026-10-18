@@ -2827,6 +2827,17 @@ declare namespace Konventix {
                 readonly imprintUrl: string | null;
                 readonly privacyUrl: string | null;
             };
+            export type MailQuotaBudgetData = {
+                readonly key: string;
+                readonly label: string;
+                readonly shared: boolean;
+                readonly brandNames: string[];
+                readonly hourUsed: number;
+                readonly hourLimit: number;
+                readonly dayUsed: number;
+                readonly dayLimit: number;
+                readonly timezone: string;
+            };
             export type MailSettingsData = {
                 fromName: string;
                 fromAddress: string;
@@ -2851,6 +2862,25 @@ declare namespace Konventix {
                 readonly withheld: number;
                 readonly total: number;
                 readonly expectedDoneAt: string | null;
+            };
+            export type MailsSentBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly sent: number;
+            };
+            export type MailsSentCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly total: number;
+                readonly series: Konventix.Messaging.Data.MailsSentSeriesData[];
+                readonly breakdown: Konventix.Messaging.Data.MailsSentBrandData[];
+                readonly budgets: Konventix.Messaging.Data.MailQuotaBudgetData[];
+            };
+            export type MailsSentSeriesData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly values: number[];
             };
             export type MessageLogDetailData = {
                 readonly id: string;
