@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Http\Controllers\Admin\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -14,6 +15,9 @@ use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
 use Konventix\Staffing\Providers\StaffingServiceProvider;
+use Konventix\Staffing\Queries\EventSummaryQuery;
+use Konventix\Staffing\Queries\ShiftsQuery;
+use Konventix\Staffing\Queries\TeamsQuery;
 
 /**
  * Keeps Staffing's console to the admin host's own brands (ADR-0029, design
@@ -37,6 +41,44 @@ use Konventix\Staffing\Providers\StaffingServiceProvider;
  */
 trait ScopesToOperator
 {
+    /**
+     * The event of the route as Staffing knows it, read through
+     * `EventSummaryQuery` (so the capability check, 403, comes first): 404
+     * when the event is outside the console scope or this module has no
+     * summary of it, the console's "module not enabled" page when its brand
+     * has Staffing off (`ensureOperatorOwns()`).
+     */
+    private function resolveEventSummary(ActionDispatcher $dispatcher, string $event): EventSummary
+    {
+        $summary = $dispatcher->query(EventSummaryQuery::class, app(ConsoleScope::class)->brandIds())
+            ->where('event_id', $event)
+            ->first();
+
+        abort_if($summary === null, 404);
+
+        $this->ensureOperatorOwns($summary->brand_id);
+
+        return $summary;
+    }
+
+    /**
+     * A team of this event, or 404: pinned to the event's brand and event, so
+     * a ULID of another event — the same brand's included — never resolves.
+     */
+    private function resolveTeam(ActionDispatcher $dispatcher, EventSummary $summary, string $team): Team
+    {
+        return $dispatcher->query(TeamsQuery::class, [$summary->brand_id])
+            ->where('event_id', $summary->event_id)
+            ->findOrFail($team);
+    }
+
+    private function resolveShift(ActionDispatcher $dispatcher, EventSummary $summary, string $shift): Shift
+    {
+        return $dispatcher->query(ShiftsQuery::class, [$summary->brand_id])
+            ->where('event_id', $summary->event_id)
+            ->findOrFail($shift);
+    }
+
     /**
      * The event as Staffing knows it, if its brand is in the console scope and
      * runs Staffing; 404 otherwise, and 404 for an event this module has no

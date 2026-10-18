@@ -243,18 +243,27 @@ it('lets a planner without manage-shift-roles edit a shift only while its roles 
     'with manage-shift-roles' => [['staffing.manage-shifts', 'staffing.manage-shift-roles'], true],
 ]);
 
-it('answers a stale version before the missing manage-shift-roles capability', function (): void {
+// Addendum §8 #4: the capability is the Action's `authorize()`, checked
+// before the version that `handle()` compares under the lock.
+it('answers the missing manage-shift-roles capability before a stale version', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('staffing', $brand);
     [$operator, $planner] = staffingConsoleOperator($brand, ['platform.access-admin', 'staffing.view-roster', 'staffing.manage-shifts']);
     $summary = staffingSummary();
     $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
     $shift = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
+    $role = $shift->shiftRoles()->withoutGlobalScopes()->firstOrFail();
     $url = "http://{$operator->admin_host}/admin/events/{$summary->event_id}/staffing/shifts/{$shift->id}";
     $body = [...staffingInput($team->id, roles: [['name' => 'Runner', 'admissionRole' => 'crew', 'requiredHeadcount' => 1]])->toArray(), 'version' => $shift->version + 1];
+    $stored = ['id' => $role->id, 'name' => $role->name, 'admissionRole' => $role->admission_role, 'requiredHeadcount' => $role->required_headcount];
 
-    $this->actingAs($planner)->put($url, $body)->assertSessionHasErrors('version');
+    // Roles changed, no capability: 403 whatever the version says.
+    $this->actingAs($planner)->put($url, $body)->assertForbidden();
     $this->actingAs($planner)->put($url, [...$body, 'version' => $shift->version])->assertForbidden();
+
+    // Roles as stored, stale version: still the version error.
+    $this->actingAs($planner)->put($url, [...staffingInput($team->id, roles: [$stored])->toArray(), 'version' => $shift->version + 1])
+        ->assertSessionHasErrors('version');
 });
 
 it('refuses a role id the shift does not hold instead of re-creating it', function (): void {

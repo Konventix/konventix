@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftCancelled;
 use Konventix\Staffing\Models\Assignment;
@@ -24,11 +30,22 @@ use Konventix\Staffing\Models\Shift;
  *
  * Idempotent: cancelling a cancelled shift returns it and emits nothing.
  */
-final class CancelShift
+final class CancelShift implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use ChecksConsoleBrand;
 
     public const string REASON = 'shift_cancelled';
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageShifts;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function __construct(private readonly ReleaseAssignment $release) {}
 

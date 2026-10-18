@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftPublished;
 use Konventix\Staffing\Exceptions\StaffingRefused;
@@ -17,9 +23,20 @@ use Konventix\Staffing\Models\Shift;
  * cancelled. `ShiftPublished` and the `staffing.shift-published` audit entry
  * follow the commit.
  */
-final class PublishShift
+final class PublishShift implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageShifts;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Shift $shift, ?string $actorUserId = null): Shift
     {

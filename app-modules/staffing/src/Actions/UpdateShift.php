@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\RoleNameTaken;
@@ -37,11 +43,74 @@ use Konventix\Staffing\Models\Team;
  *
  * `ShiftChanged` fires only for a published, live shift whose time or team
  * moved — the edits the people on it need to hear about.
+ *
+ * Capability `manage-shifts`; a submission whose roles differ from the stored
+ * ones also needs `manage-shift-roles` (spec §5, addendum §5). That check is
+ * `authorize()`, which runs before `handle()` compares the version: a stale
+ * save with changed roles and no capability is refused as forbidden, not as
+ * a version conflict (addendum §8 #4).
  */
-final class UpdateShift
+final class UpdateShift implements AuthorizesRows, AuthorizingAction
 {
     use AnnouncesAfterCommit;
+    use ChecksConsoleBrand;
     use ResolvesShiftWindow;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageShifts;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if (! $this->mayActOnRows($actor, ...$arguments)) {
+            return false;
+        }
+
+        $shift = null;
+        $input = null;
+
+        foreach ($arguments as $argument) {
+            $shift = $argument instanceof Shift ? $argument : $shift;
+            $input = $argument instanceof ShiftInput ? $argument : $input;
+        }
+
+        if ($shift === null || $input === null) {
+            return true;
+        }
+
+        return ! $this->rolesChanged($shift, $input) || $actor->can(Permission::ManageShiftRoles);
+    }
+
+    /**
+     * Whether the submitted roles differ from the stored ones, compared as
+     * sorted `[id, name, admissionRole, requiredHeadcount]` tuples. A role
+     * without an id is new, so always a change.
+     */
+    private function rolesChanged(Shift $shift, ShiftInput $input): bool
+    {
+        $submitted = [];
+
+        foreach ($input->roles as $role) {
+            if ($role->id === null) {
+                return true;
+            }
+
+            $submitted[] = [$role->id, $role->name, $role->admissionRole, $role->requiredHeadcount];
+        }
+
+        $stored = ShiftRole::withoutBrandScope()
+            ->where('brand_id', $shift->brand_id)
+            ->where('shift_id', $shift->id)
+            ->get()
+            ->map(static fn (ShiftRole $role): array => [$role->id, $role->name, $role->admission_role, $role->required_headcount])
+            ->all();
+
+        sort($submitted);
+        sort($stored);
+
+        return $submitted !== $stored;
+    }
 
     public function handle(Shift $shift, ShiftInput $input, int $expectedVersion): Shift
     {

@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -16,10 +22,37 @@ use Konventix\Staffing\Models\Team;
 /**
  * Creates a draft shift with its roles. Drafts are invisible to volunteers
  * until `PublishShift`; the brand comes from the team (ADR-0010).
+ *
+ * Capability `manage-shifts`; a shift created **with roles** also needs
+ * `manage-shift-roles` (spec §5, addendum §5), checked in `authorize()` so a
+ * planner without it creates a shift with no roles. The roles are told apart
+ * by the `ShiftInput` among the arguments; a check without one (the roster
+ * page's "may create shifts" flag) asks the first half only.
  */
-final class CreateShift
+final class CreateShift implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ResolvesShiftWindow;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageShifts;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if (! $this->mayActOnRows($actor, ...$arguments)) {
+            return false;
+        }
+
+        foreach ($arguments as $argument) {
+            if ($argument instanceof ShiftInput && $argument->roles !== [] && ! $actor->can(Permission::ManageShiftRoles)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public function handle(EventSummary $event, Team $team, ShiftInput $input): Shift
     {

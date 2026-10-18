@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Exceptions\TeamHasShifts;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
@@ -13,8 +19,20 @@ use Konventix\Staffing\Models\Team;
  * Deletes an empty team. A team with shifts — drafts included — is refused:
  * the lead moves or deletes them first.
  */
-final class DeleteTeam
+final class DeleteTeam implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageTeams;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Team $team): void
     {
         DB::transaction(static function () use ($team): void {
