@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsSideMembership;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Actions\Concerns\SettlesAMatch;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\MatchDisputeResolved;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * The desk decides a disputed match (design §8.4).
@@ -43,25 +52,53 @@ use Konventix\Competition\Models\CompetitionMatch;
  *   of §8.5 runs with the resolution note as the note that voided rows
  *   carry.
  *
- * The capability itself is checked at the route by the console slice that
- * owns the screen (ADR-0015 leaves the gate on the operation; §9's slice
- * wires it).
+ * The capability is the Action's own `authorize()`: `record-results` before a
+ * result exists, `correct-results` after, on the match's brand.
  *
  * The winner is given explicitly rather than derived from the scores. A desk
  * resolving a dispute may award a match on something the score line does not
  * say — a forfeit, a cheat, a disconnect — and `null` is a legitimate answer
  * for a drawn or voided match.
  */
-final class ResolveDispute
+final class ResolveDispute implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
     use GuardsSideMembership;
+    use ReadsArguments;
     use SettlesAMatch;
 
     public function __construct(
         private readonly RecordMatchHistory $history,
         private readonly CorrectMatchResult $corrections,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * R24 (§8.4): "`RecordResults` before a result exists, `CorrectResults`
+     * after" — the capability follows the state of the match handed in —
+     * plus the console row rule. A system actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $match = $this->argument($arguments, 0, 'match');
+
+        if (! $match instanceof CompetitionMatch) {
+            return false;
+        }
+
+        $needed = $match->state === MatchState::Finished ? Permission::CorrectResults : Permission::RecordResults;
+
+        return $actor->can($needed) && $this->mayActOnBrand($actor, $match->brand_id);
+    }
 
     /**
      * @param  array<int, int|null>  $scoresByPosition  slot position => score

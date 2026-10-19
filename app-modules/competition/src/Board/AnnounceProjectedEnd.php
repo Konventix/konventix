@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Competition\Actions;
+namespace Konventix\Competition\Board;
 
 use Illuminate\Support\Facades\DB;
-use Konventix\Competition\Board\CompetitionTimeline;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Models\Competition;

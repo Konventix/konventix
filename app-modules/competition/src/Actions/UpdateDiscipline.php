@@ -7,11 +7,14 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsDisciplineGame;
 use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
@@ -27,13 +30,24 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * switching it changes nothing that exists. No entrant or roster is
  * touched, and the rule applies at the next entry or join.
  */
-final class UpdateDiscipline implements AuthorizingAction
+final class UpdateDiscipline implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsDisciplineGame;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageDisciplines;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
     }
 
     public function handle(Discipline $discipline, DisciplineData $data): Discipline

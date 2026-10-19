@@ -205,3 +205,12 @@ it('groups console entries under the category they name, not only their module',
         'Roles' => 'identity',
     ]);
 });
+
+it('carries the English source of the label next to the translated one', function (): void {
+    app()->setLocale('de');
+
+    $entry = (new NavigationItem(module: 'commerce', label: 'Orders', url: '/admin/orders'))->toArray();
+
+    expect($entry['label'])->toBe('Bestellungen')
+        ->and($entry['labelSource'])->toBe('Orders');
+});

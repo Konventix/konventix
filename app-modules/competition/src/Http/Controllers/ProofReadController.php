@@ -6,8 +6,9 @@ namespace Konventix\Competition\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Proofs\ProofReaders;
+use Konventix\Competition\Queries\PublicCompetitionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Media\ProtectedMedia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -24,16 +25,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class ProofReadController
 {
-    public function __invoke(Request $request, string $competition, string $media, ProofReaders $readers, ProtectedMedia $protected, MediaLibrary $library): StreamedResponse
+    public function __invoke(Request $request, string $competition, string $media, ActionDispatcher $dispatcher, ProofReaders $readers, ProtectedMedia $protected, MediaLibrary $library): StreamedResponse
     {
+        // The tournament pages' own rule, as for every participant route
+        // (`PublicCompetitionsQuery`, ADR-0015 step 4 R27), then the reader
+        // rule over the proof itself (R12).
         /** @var Competition|null $model */
-        $model = Competition::query()->whereKey($competition)->first();
+        $model = $dispatcher->query(PublicCompetitionsQuery::class)->whereKey($competition)->first();
 
-        // The tournament pages' own rule, as for every participant route.
-        abort_if($model === null
-            || ! $model->status->isPubliclyVisible()
-            || ! EventSummary::isPublicEvent($model->event_id), 404);
-
+        abort_if($model === null, 404);
         abort_unless($readers->mayRead($model, $media, (string) $request->user()?->getAuthIdentifier()), 404);
         abort_unless($library->belongsToBrand($media, $model->brand_id), 404);
 

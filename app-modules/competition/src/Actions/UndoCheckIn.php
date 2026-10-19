@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The desk takes a check-in back (design §6).
@@ -27,9 +33,28 @@ use Konventix\Competition\Models\Entrant;
  * No contract event, deliberately: design §12 names `EntrantCheckedIn` and
  * nothing around undoing it, and a "never mind" travelling as a fact would be
  * consumed as one. See the note on `Events\EntrantCheckedIn`.
+ *
+ * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
  */
-final class UndoCheckIn
+final class UndoCheckIn implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::CheckInEntrants;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(Entrant $entrant): Entrant
     {
         return DB::transaction(function () use ($entrant): Entrant {

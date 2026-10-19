@@ -16,36 +16,42 @@ use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Data\DisputeResultData;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Http\Controllers\Concerns\AnswersTheParticipant;
-use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Http\Controllers\Concerns\ReadsPublicPages;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
-use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Competition\Queries\MySideQuery;
+use Konventix\Competition\Queries\PublicCompetitionsQuery;
+use Konventix\Competition\Queries\PublicMatchesQuery;
 use Konventix\Competition\Rooms\ChatSlots;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Caching\GuestPageCache;
 
 /**
- * A match's page (design §10) and §8.2/§8.4's three participant writes:
- * report, confirm, dispute.
+ * A match's page (design §10) and §8.2/§8.4's participant writes: start,
+ * report, confirm, confirm the game server's result, dispute.
  *
  * The page is public; its history and its buttons are for a member of a side
  * (`TournamentPages::matchPage`). The writes are `auth` and throttled
- * (routes file), and the side they speak for is the viewer's own — the
- * entrant in one of the match's slots whose roster they are on, derived here
- * and never taken from the request. Somebody on no side gets a 404.
+ * (routes file), and the side they speak for is the viewer's own —
+ * `MySideQuery`, never taken from the request (ADR-0015 step 4, R27).
+ * Somebody on no side gets a 404; the Actions check the same membership
+ * again in `authorize()` (R23).
  *
  * A dispute raised here lands where the desk already looks: the match's
  * `disputed_at` and its history, which the desk's open-dispute panel reads
- * (§8.4, Task 6). There is no participant-side dispute the desk cannot see.
+ * (§8.4). There is no participant-side dispute the desk cannot see.
  */
 final class MatchPageController
 {
     use AnswersTheParticipant;
+    use ReadsPublicPages;
 
-    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages, ChatSlots $chat): Response
+    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages, ChatSlots $chat, ActionDispatcher $dispatcher): Response
     {
-        $event = $pages->event($slug);
-        $owner = $pages->competition($event, $competition);
+        $reader = $this->reader($request, $dispatcher);
+        $event = $this->publicEvent($reader, $slug);
+        $owner = $this->publicCompetition($reader, $event, $competition);
         $page = $pages->matchPage($event, $owner, $match, $this->viewerId($request));
 
         // A live page polls faster than the guest page cache expires.
@@ -54,7 +60,7 @@ final class MatchPageController
         }
 
         /** @var CompetitionMatch $model */
-        $model = CompetitionMatch::query()->where('competition_id', $owner->id)->whereKey($match)->firstOrFail();
+        $model = $reader->query(PublicMatchesQuery::class)->where('competition_id', $owner->id)->whereKey($match)->firstOrFail();
 
         return Inertia::render('competition/Match', [
             'page' => $page,
@@ -62,30 +68,30 @@ final class MatchPageController
         ]);
     }
 
-    public function start(Request $request, string $competition, string $match, TournamentPages $pages, StartMatch $start): RedirectResponse
+    public function start(Request $request, string $competition, string $match, ActionDispatcher $dispatcher): RedirectResponse
     {
-        [$model, , $userId] = $this->resolveSide($request, $competition, $match, $pages);
+        [$model, , $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
 
-        $this->attempt(fn () => $start->handle($model, $userId), 'result');
+        $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $userId), 'result');
 
         return $this->done(__('Match started. Good luck!'));
     }
 
-    public function report(Request $request, string $competition, string $match, TournamentPages $pages, ReportMatchResult $report): RedirectResponse
+    public function report(Request $request, string $competition, string $match, ActionDispatcher $dispatcher): RedirectResponse
     {
-        [$model, $side, $userId] = $this->resolveSide($request, $competition, $match, $pages);
+        [$model, $side, $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
         $data = MatchReportData::validateAndCreate($request->all());
 
-        $this->attempt(fn () => $report->handle($model, $side, $data, $userId), 'scores');
+        $this->attempt(fn () => $dispatcher->dispatch(ReportMatchResult::class, $model, $side, $data, $userId), 'scores');
 
         return $this->done(__('Result reported.'));
     }
 
-    public function confirm(Request $request, string $competition, string $match, TournamentPages $pages, ConfirmMatchResult $confirm): RedirectResponse
+    public function confirm(Request $request, string $competition, string $match, ActionDispatcher $dispatcher): RedirectResponse
     {
-        [$model, $side, $userId] = $this->resolveSide($request, $competition, $match, $pages);
+        [$model, $side, $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
 
-        $this->attempt(fn () => $confirm->handle($model, $side, $userId), 'result');
+        $this->attempt(fn () => $dispatcher->dispatch(ConfirmMatchResult::class, $model, $side, $userId), 'result');
 
         return $this->done(__('Result confirmed.'));
     }
@@ -94,21 +100,21 @@ final class MatchPageController
      * The viewer's side agrees with the game server's pending result (spec
      * A8, `sides_confirm`); it is recorded once every side has.
      */
-    public function confirmServer(Request $request, string $competition, string $match, TournamentPages $pages, ConfirmServerResult $confirm): RedirectResponse
+    public function confirmServer(Request $request, string $competition, string $match, ActionDispatcher $dispatcher): RedirectResponse
     {
-        [$model, $side, $userId] = $this->resolveSide($request, $competition, $match, $pages);
+        [$model, $side, $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
 
-        $this->attempt(fn () => $confirm->handle($model, $side, $userId), 'result');
+        $this->attempt(fn () => $dispatcher->dispatch(ConfirmServerResult::class, $model, $side, $userId), 'result');
 
         return $this->done(__('Game server result confirmed.'));
     }
 
-    public function dispute(Request $request, string $competition, string $match, TournamentPages $pages, DisputeMatchResult $dispute): RedirectResponse
+    public function dispute(Request $request, string $competition, string $match, ActionDispatcher $dispatcher): RedirectResponse
     {
-        [$model, $side, $userId] = $this->resolveSide($request, $competition, $match, $pages);
+        [$model, $side, $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
         $data = DisputeResultData::validateAndCreate($request->all());
 
-        $this->attempt(fn () => $dispute->handle($model, $side, $data->reason, $userId), 'reason');
+        $this->attempt(fn () => $dispatcher->dispatch(DisputeMatchResult::class, $model, $side, $data->reason, $userId), 'reason');
 
         return $this->done(__('Result disputed. The organizers decide.'));
     }
@@ -119,24 +125,20 @@ final class MatchPageController
      *
      * @return array{0: CompetitionMatch, 1: Entrant, 2: string}
      */
-    private function resolveSide(Request $request, string $competition, string $match, TournamentPages $pages): array
+    private function resolveSide(Request $request, ActionDispatcher $dispatcher, string $competition, string $match): array
     {
-        /** @var Competition|null $owner */
-        $owner = Competition::query()->whereKey($competition)->first();
-        abort_if($owner === null
-            || ! $owner->status->isPubliclyVisible()
-            || ! EventSummary::isPublicEvent($owner->event_id), 404);
+        $owner = $dispatcher->query(PublicCompetitionsQuery::class)->whereKey($competition)->firstOrFail();
 
-        /** @var CompetitionMatch|null $model */
-        $model = CompetitionMatch::query()
+        /** @var CompetitionMatch $model */
+        $model = $dispatcher->query(PublicMatchesQuery::class)
             ->where('competition_id', $owner->id)
             ->whereKey($match)
-            ->first();
-        abort_if($model === null, 404);
+            ->firstOrFail();
 
         $userId = $this->actorId($request);
-        $side = $pages->ownSide($model, $userId);
-        abort_if($side === null, 404);
+
+        /** @var Entrant $side */
+        $side = $dispatcher->query(MySideQuery::class, $model)->firstOrFail();
 
         return [$model, $side, $userId];
     }

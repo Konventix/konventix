@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Competition\Board\Broadcasting;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\Gate;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
+use Konventix\Competition\Queries\CompetitionsAdminQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
 
@@ -33,7 +34,8 @@ final class BoardChannel
 
     public function join(Authenticatable $user, string $eventId): bool
     {
-        if (! Gate::forUser($user)->allows(Permission::ViewCompetitions->value)) {
+        // The board page's own Query, asked as the joining user (umbrella §4.3).
+        if (! app(ActionDispatcher::class)->as(Actor::fromPrincipal($user))->canQuery(CompetitionsAdminQuery::class)) {
             return false;
         }
 

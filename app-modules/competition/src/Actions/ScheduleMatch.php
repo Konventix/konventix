@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\ReadsPendingServerReport;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\Competition;
@@ -20,6 +23,9 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Gives a match a time, and tells GameOps about it (ADR-0012).
@@ -56,8 +62,9 @@ use Konventix\Competition\Models\Stage;
  * are on at 14:00" and "you are no longer on at 14:00" — and the timeline is
  * shown to the sides, not only to the desk.
  */
-final class ScheduleMatch
+final class ScheduleMatch implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
     use ReadsPendingServerReport;
 
@@ -69,6 +76,21 @@ final class ScheduleMatch
     public function __construct(
         private readonly RecordMatchHistory $history,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(
         CompetitionMatch $match,

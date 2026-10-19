@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Edits a competition and its first stage (design §7.1, §9).
@@ -41,13 +47,29 @@ use Konventix\Competition\Models\Stage;
  * moving emit `CompetitionDetailsChanged` (#332) — for a draft too since 0.23.4,
  * because Sponsoring keeps a copy of every competition (R1).
  */
-final class UpdateCompetition
+final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Competition $competition, CompetitionData $data): Competition
     {

@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\ReadsPendingServerReport;
 use Konventix\Competition\Actions\Concerns\SettlesAMatch;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The desk takes the game server's result over (spec A8: `desk_confirm`,
@@ -25,8 +31,9 @@ use Konventix\Competition\Models\CompetitionMatch;
  * result nobody saw, and one that has not gone to the desk (`escalated_at`
  * null) is still the sides' to confirm and is refused too.
  */
-final class ConfirmServerResultAtDesk
+final class ConfirmServerResultAtDesk implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
     use ReadsPendingServerReport;
     use SettlesAMatch;
@@ -35,6 +42,21 @@ final class ConfirmServerResultAtDesk
         private readonly RecordResultAtDesk $record,
         private readonly RecordMatchHistory $history,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::RecordResults;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(CompetitionMatch $match, string $byUserId, string $reportId): CompetitionMatch
     {

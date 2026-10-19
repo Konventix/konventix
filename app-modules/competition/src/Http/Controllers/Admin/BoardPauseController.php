@@ -6,32 +6,29 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Actions\CreatePause;
 use Konventix\Competition\Actions\DeletePause;
 use Konventix\Competition\Actions\UpdatePause;
 use Konventix\Competition\Data\PauseData;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Competition\Models\CompetitionPause;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleEventSources;
 
 /**
  * The board's pause editor (board design §7.3): hand-entered pauses per
- * event. The event must be one of the console user's operator's, with
- * `competition` on (`ScopesToOperator`); an Agenda-sourced pause is refused
- * by the Action. `ManageSchedule`.
+ * event. A new pause's event must be one of the console's
+ * (`operatorEvents()`, 404 otherwise); an existing pause is read through
+ * `PausesAdminQuery`. The Actions carry `ManageSchedule` and refuse an
+ * Agenda-sourced pause (ADR-0015 step 4).
  */
 final class BoardPauseController
 {
     use AnswersTheDesk;
     use ScopesToOperator;
 
-    public function store(Request $request, ConsoleEventSources $sources, CreatePause $create): RedirectResponse
+    public function store(Request $request, ConsoleEventSources $sources, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSchedule->value);
-
         $eventId = $request->string('event')->toString();
         $event = collect($this->operatorEvents($sources))->firstWhere('id', $eventId);
 
@@ -39,40 +36,27 @@ final class BoardPauseController
 
         $data = PauseData::validateAndCreate($request->except('event'));
 
-        $this->attempt(fn () => $create->handle($event['brandId'], $eventId, $data));
+        $this->attempt(fn () => $dispatcher->dispatch(CreatePause::class, $event['brandId'], $eventId, $data));
 
         return $this->done(__('Pause saved.'));
     }
 
-    public function update(Request $request, string $pause, UpdatePause $update): RedirectResponse
+    public function update(Request $request, string $pause, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSchedule->value);
-
-        $model = $this->findPause($pause);
+        $model = $this->pauseRow($dispatcher, $pause);
         $data = PauseData::validateAndCreate($request->all());
 
-        $this->attempt(fn () => $update->handle($model, $data));
+        $this->attempt(fn () => $dispatcher->dispatch(UpdatePause::class, $model, $data));
 
         return $this->done(__('Pause saved.'));
     }
 
-    public function destroy(string $pause, DeletePause $delete): RedirectResponse
+    public function destroy(string $pause, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageSchedule->value);
+        $model = $this->pauseRow($dispatcher, $pause);
 
-        $model = $this->findPause($pause);
-
-        $this->attempt(fn () => $delete->handle($model));
+        $this->attempt(fn () => $dispatcher->dispatch(DeletePause::class, $model));
 
         return $this->done(__('Pause deleted.'));
-    }
-
-    private function findPause(string $pause): CompetitionPause
-    {
-        /** @var CompetitionPause $model */
-        $model = CompetitionPause::withoutBrandScope()->findOrFail($pause);
-        $this->ensureOperatorOwns($model->brand_id);
-
-        return $model;
     }
 }

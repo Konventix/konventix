@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
-use Konventix\Competition\Actions\AnnounceProjectedEnd;
 use Konventix\Competition\Actions\CreatePause;
 use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Actions\UpdateStagePlan;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\CompetitionTimeline;
 use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Data\StagePlanData;

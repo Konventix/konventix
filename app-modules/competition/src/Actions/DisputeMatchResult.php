@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsSideMembership;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
@@ -18,6 +21,11 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A side says the reported result is wrong (design §8.2, §8.4).
@@ -49,16 +57,46 @@ use Konventix\Competition\Models\MatchSlot;
  * and the second only means anything if a side can contest a result that was
  * already recorded. `ResolveDispute` then resolves it as a correction, with
  * the cascade of §8.5 and no second `MatchFinished`.
+ *
+ * ADR-0015 step 4 (R23): `platform.authenticated`; `authorize()` holds §11's
+ * rule — the user speaks only as themselves, for an entrant whose roster
+ * they are on, on the brand host the match belongs to. The guards in
+ * `handle()` (side of the match, mode, state, proof policy) keep their
+ * German sentences.
  */
-final class DisputeMatchResult
+final class DisputeMatchResult implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksParticipant;
     use GuardsCompetitionLifecycle;
     use GuardsSideMembership;
     use NotifiesRosterMembers;
+    use ReadsArguments;
 
     public function __construct(
         private readonly RecordMatchHistory $history,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $match = $this->argument($arguments, 0, 'match');
+        $entrant = $this->argument($arguments, 1, 'entrant');
+
+        return $match instanceof CompetitionMatch
+            && $entrant instanceof Entrant
+            && $entrant->brand_id === $match->brand_id
+            && $this->onRequestBrand($match->brand_id)
+            && $this->actsAsThemselves($actor, $this->argument($arguments, 3, 'disputedByUserId'))
+            && $this->onRosterOf($actor, $entrant);
+    }
 
     public function handle(
         CompetitionMatch $match,

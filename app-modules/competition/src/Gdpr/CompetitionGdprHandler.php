@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Gdpr;
 
-use Konventix\Competition\Actions\DeletePersonsProofs;
-use Konventix\Competition\Actions\ForgetPerson;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionTeamMember;
@@ -45,7 +43,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * recreate the row on their next run, bringing an erased person's name back
  * into every roster and public page they had ever appeared on.
  * `ParticipantProfile::isErased()` is what every writer of a `user_id` or
- * `holder_user_id` in this module now checks first, and `Actions\ForgetPerson`
+ * `holder_user_id` in this module now checks first, and `Gdpr\ForgetPerson`
  * is the one place that both this method and `Listeners\ForgetAnonymizedParticipant`
  * — Identity's `UserAnonymized`, the second way this module learns of an
  * erasure — call to do it, so the two cannot drift apart.
@@ -86,7 +84,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  *
  * **The proof an erased person filed is deleted, not nulled** (#322): the
  * image — a screenshot that may carry names and chat lines — is deleted
- * through `Actions\DeletePersonsProofs` (shared with
+ * through `Gdpr\DeletePersonsProofs` (shared with
  * `Listeners\ForgetAnonymizedParticipant`) and every reference to it is nulled, the
  * history row's copy included. The report's scores and the score entry's
  * value stay (design §14). So does a proof they uploaded and never attached:
@@ -231,7 +229,7 @@ final class CompetitionGdprHandler implements GdprHandler
         }
 
         // The name read model becomes a tombstone rather than a delete
-        // (#336) — see the class docblock for why, and `Actions\ForgetPerson`
+        // (#336) — see the class docblock for why, and `Gdpr\ForgetPerson`
         // for the eligibility and door-presence statements this also runs,
         // shared with `Listeners\ForgetAnonymizedParticipant` so the two
         // paths that forget a person cannot drift apart.

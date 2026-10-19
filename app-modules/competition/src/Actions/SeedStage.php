@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\SeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Writes a stage's seed order into `entrants.seed` (design §7.3, §7.5).
@@ -43,14 +49,30 @@ use Konventix\Competition\Seeding\SeedSourceRegistry;
  * standings calculator, so renumbering after a result rewrites the table the
  * results produced.
  */
-final class SeedStage
+final class SeedStage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
     use RefusesOnceAResultIsRecorded;
 
     public function __construct(
         private readonly SeedSourceRegistry $sources,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     /**
      * @return list<string> the seed order actually written; index 0 is seed 1

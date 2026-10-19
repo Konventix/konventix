@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionFinished;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\StageCompletion;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Closes the tournament: `Running → Finished` (D-CMP-15, design §4).
@@ -26,13 +32,29 @@ use Konventix\Competition\Seeding\StageCompletion;
  * (board design §9.3, ruling 1 of the board plan) — the organizer presses
  * Finish either way, but a last stage still being played refuses it.
  */
-final class FinishCompetition
+final class FinishCompetition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use TransitionsCompetitionStatus;
 
     public function __construct(
         private readonly StageCompletion $completion,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Competition $competition): Competition
     {

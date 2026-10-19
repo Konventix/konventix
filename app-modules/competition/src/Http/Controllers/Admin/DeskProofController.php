@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Http\Controllers\Admin;
 
-use Illuminate\Support\Facades\Gate;
-use Konventix\Competition\Enums\Permission;
+use Illuminate\Http\Request;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Proofs\ProofReaders;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Media\ProtectedMedia;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -31,14 +30,11 @@ class DeskProofController
 {
     use ScopesToOperator;
 
-    public function __invoke(string $competition, string $media, ProofReaders $readers, ProtectedMedia $protected, MediaLibrary $library): StreamedResponse
+    public function __invoke(Request $request, string $competition, string $media, ActionDispatcher $dispatcher, ProofReaders $readers, ProtectedMedia $protected, MediaLibrary $library): StreamedResponse
     {
-        abort_unless(Gate::any([Permission::RecordResults->value, Permission::CorrectResults->value]), 403);
+        abort_unless($this->deskPowers($request)->opensProofs(), 403);
 
-        /** @var Competition $model */
-        $model = Competition::withoutBrandScope()->findOrFail($competition);
-
-        $this->ensureOperatorOwns($model->brand_id);
+        $model = $this->competitionRow($dispatcher, $competition);
 
         abort_unless($readers->isProofOf($model, $media) && $library->belongsToBrand($media, $model->brand_id), 404);
 

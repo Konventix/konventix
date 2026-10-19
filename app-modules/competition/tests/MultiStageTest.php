@@ -250,7 +250,11 @@ it('refuses a previous_stage entry without an advance count, and ManageCompetiti
     competitionGeneratedStage($competition, 'group_stage');
 
     [, $viewer] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
-    $this->actingAs($viewer)->post(multiStageUrl("/competitions/{$competition->id}/stages"), [])->assertForbidden();
+    // A valid stage, so the refusal is `AddStage`'s capability (ADR-0015
+    // step 4 §8 #2: the body is validated before the Action is asked).
+    $this->actingAs($viewer)->post(multiStageUrl("/competitions/{$competition->id}/stages"), [
+        'name' => 'Playoffs', 'format' => 'single_elimination', 'entrySource' => 'previous_stage', 'advanceCount' => 4,
+    ])->assertForbidden();
 
     [, $admin] = competitionOperator();
     $this->actingAs($admin)

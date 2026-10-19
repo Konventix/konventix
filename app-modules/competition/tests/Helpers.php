@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\ReportMatchResult;
@@ -35,6 +36,7 @@ use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Data\SponsorChoiceData;
 use Konventix\Platform\Data\SponsorDisplayData;
@@ -46,6 +48,7 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleEventSources;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationSubmitted;
@@ -692,12 +695,17 @@ function competitionFakeSponsorDisplay(array $choices = [], array $visible = [],
 
 /**
  * Dispatches `$action` as a signed-in person holding no capability and
- * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied` and
- * an audited `authorization.denied` naming the Action and its capability —
- * `sponsoringAssertDenied()`'s twin.
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, an
+ * audited `authorization.denied` naming the Action and its capability, and
+ * the `authorization.denied` WARNING log record - `eventAssertDenied()`'s
+ * twin. For an inner Action (`platform.authenticated` + `SystemOnly`) the
+ * person passes the capability and is refused by the row rule: the same three
+ * records.
  */
 function competitionAssertDenied(string $action, mixed ...$arguments): void
 {
+    Log::spy();
+
     $user = User::factory()->create();
     test()->actingAs($user);
 
@@ -710,5 +718,56 @@ function competitionAssertDenied(string $action, mixed ...$arguments): void
         ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
 
     expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
         ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * Which actors wrote to `$tables` while `$act` ran (ADR-0015 step 4, addendum
+ * 6): the distinct ids `ActorContext` held at every insert, update and
+ * delete on those tables, `'none'` where nobody was acting. Resources'
+ * `resourcesActorsWriting()` with this module's prefix (Pest helpers are
+ * process-global, .ai/rules/tests.md).
+ *
+ * @param  list<string>  $tables
+ * @return list<string>
+ */
+function competitionActorsWriting(array $tables, Closure $act): array
+{
+    $seen = [];
+    $pattern = '/^(insert into|update|delete from)\s+"?('.implode('|', array_map(fn (string $table): string => preg_quote($table, '/'), $tables)).')"?\s/i';
+
+    DB::listen(function ($query) use (&$seen, $pattern): void {
+        if (preg_match($pattern, $query->sql) === 1) {
+            $seen[] = app(ActorContext::class)->current()?->id ?? 'none';
+        }
+    });
+
+    $act();
+
+    return array_values(array_unique($seen));
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP (ADR-0015): the permission team (the operator's,
+ * or the active brand's for a brand user), the person signed in, the console
+ * scope resolved and, for a brand user, activated on `$activeBrandId`.
+ */
+function competitionConsoleSignIn(Operator $operator, User $user, ?string $activeBrandId = null): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($activeBrandId ?? $operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    $scope = app(ConsoleScope::class);
+    $scope->resolve($operator, $user);
+
+    if ($activeBrandId !== null) {
+        $scope->activate($activeBrandId);
+    }
 }

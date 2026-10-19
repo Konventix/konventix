@@ -17,6 +17,8 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Queries\CompetitionsAdminQuery;
+use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -389,9 +391,10 @@ it('renders the create and edit pages with the Data object and the arrows out of
             ]));
 });
 
-it('contributes three admin navigation entries gated by capability', function (): void {
-    // Admin-area entries gate on their capability and on the module being on
-    // for the console's brands (#420) — `NavigationRegistry`.
+it('contributes three admin navigation entries gated by the Query of their page', function (): void {
+    // Admin-area entries gate on their Query's capability (ADR-0015 step 4,
+    // §5.3) and on the module being on for the console's brands (#420) —
+    // `NavigationRegistry`.
     $entries = app(NavigationRegistry::class)->all()
         ->filter(fn (NavigationItem $item): bool => $item->module === 'competition' && $item->area === NavigationItem::AREA_ADMIN)
         ->values();
@@ -399,11 +402,11 @@ it('contributes three admin navigation entries gated by capability', function ()
     expect($entries)->toHaveCount(3)
         ->and($entries[0]->label)->toBe('Competitions')
         ->and($entries[0]->url)->toBe('/admin/competitions')
-        ->and($entries[0]->permission)->toBe('competition.view-competitions')
+        ->and($entries[0]->query)->toBe(CompetitionsAdminQuery::class)
         ->and($entries[1]->label)->toBe('Competition board')
         ->and($entries[1]->url)->toBe('/admin/competitions/board')
-        ->and($entries[1]->permission)->toBe('competition.view-competitions')
+        ->and($entries[1]->query)->toBe(CompetitionsAdminQuery::class)
         ->and($entries[2]->label)->toBe('Disciplines')
         ->and($entries[2]->url)->toBe('/admin/disciplines')
-        ->and($entries[2]->permission)->toBe('competition.manage-disciplines');
+        ->and($entries[2]->query)->toBe(DisciplinesAdminQuery::class);
 });

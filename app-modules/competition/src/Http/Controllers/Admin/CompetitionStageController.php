@@ -6,50 +6,39 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Actions\AddStage;
 use Konventix\Competition\Actions\RemoveStage;
 use Konventix\Competition\Data\StageData;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * A competition's stages (board design §9.3): add one behind the last, or
- * remove an undrawn later one. `ManageCompetitions`, like the rest of the
- * competition form. Console copy is English.
+ * remove an undrawn later one. The rows through the view finders, the writes
+ * dispatched; `AddStage` and `RemoveStage` carry `manage-competitions`, like
+ * the rest of the competition form (ADR-0015 step 4). Console copy is English.
  */
 final class CompetitionStageController
 {
     use AnswersTheDesk;
     use ScopesToOperator;
 
-    public function store(Request $request, string $competition, AddStage $add): RedirectResponse
+    public function store(Request $request, string $competition, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageCompetitions->value);
-
-        /** @var Competition $model */
-        $model = Competition::withoutBrandScope()->findOrFail($competition);
-        $this->ensureOperatorOwns($model->brand_id);
-
+        $model = $this->competitionRow($dispatcher, $competition);
         $data = StageData::validateAndCreate($request->all());
 
-        $this->attempt(fn () => $add->handle($model, $data));
+        $this->attempt(fn () => $dispatcher->dispatch(AddStage::class, $model, $data));
 
         return $this->done(__('Stage added.'));
     }
 
-    public function destroy(string $stage, RemoveStage $remove): RedirectResponse
+    public function destroy(string $stage, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageCompetitions->value);
+        $model = $this->stageRow($dispatcher, $stage);
 
-        /** @var Stage $model */
-        $model = Stage::withoutBrandScope()->findOrFail($stage);
-        $this->ensureOperatorOwns($model->brand_id);
-
-        $this->attempt(fn () => $remove->handle($model));
+        $this->attempt(fn () => $dispatcher->dispatch(RemoveStage::class, $model));
 
         return $this->done(__('Stage removed.'));
     }

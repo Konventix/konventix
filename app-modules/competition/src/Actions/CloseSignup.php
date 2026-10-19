@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\SignupClosed;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Shuts signup: `Published → SignupClosed` (D-CMP-15, design §4).
@@ -19,15 +25,32 @@ use Konventix\Competition\Models\Entrant;
  * bracket is seeded and generated here, and only then does the tournament
  * start. Called by the console and, once `signup_closes_at` passes, by the
  * scheduler tick (`competition:signup-tick`, design §4).
+ * `competition:signup-clock` dispatches it when the window ends (§4).
  *
  * The window itself is deliberately left alone: the state is what closes
  * signup (`Competition::signupIsOpen()` refuses outside `Published`
  * whatever the dates say), so an early close does not rewrite the dates the
  * organizer announced.
  */
-final class CloseSignup
+final class CloseSignup implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use TransitionsCompetitionStatus;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Competition $competition): Competition
     {

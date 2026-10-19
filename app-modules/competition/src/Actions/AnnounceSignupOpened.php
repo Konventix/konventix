@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Events\SignupOpened;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Says that a `Published` competition's signup window has opened (design §4:
@@ -28,9 +31,15 @@ use Konventix\Competition\Models\Entrant;
  *
  * Under the competition's row lock, the one every lifecycle Action takes, so
  * two ticks, or a tick and a console click, cannot both announce.
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class AnnounceSignupOpened
+final class AnnounceSignupOpened implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * @return bool whether `SignupOpened` was announced
      */

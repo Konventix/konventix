@@ -6,6 +6,7 @@ namespace Konventix\Competition\Queries;
 
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Competition\Concerns\NarrowsToConsoleScope;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Competition;
 use Konventix\Platform\Authorization\Actor;
@@ -17,10 +18,15 @@ use Konventix\Platform\Authorization\Query;
  * holds the row's brand to the module gate (`ScopesToOperator`). Escapes
  * `BrandScope` (ADR-0029).
  *
+ * The brands are narrowed to the console scope (ADR-0015 step 4, R26); callers
+ * pass what they passed before, so nothing visible changes.
+ *
  * @implements Query<Competition>
  */
 final class ConsoleCompetitionsQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageCompetitions;
@@ -28,9 +34,6 @@ final class ConsoleCompetitionsQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        /** @var list<string> $brandIds */
-        $brandIds = $arguments[0] ?? [];
-
-        return Competition::withoutBrandScope()->whereIn('brand_id', $brandIds);
+        return Competition::withoutBrandScope()->whereIn('brand_id', $this->withinScope($actor, $this->brandIdsArgument($arguments)));
     }
 }

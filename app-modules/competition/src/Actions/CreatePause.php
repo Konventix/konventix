@@ -4,16 +4,43 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsPauseWrites;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\PauseData;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\CompetitionPause;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /** Enters a pause on the board by hand (board design §4.2, §7.3). `ManageSchedule`. */
-final class CreatePause
+final class CreatePause implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsPauseWrites;
+    use ReadsArguments;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): the pause's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $this->argument($arguments, 0, 'brandId');
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
+    }
 
     public function handle(string $brandId, string $eventId, PauseData $data): CompetitionPause
     {

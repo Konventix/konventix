@@ -20,6 +20,9 @@ use Konventix\Competition\Standings\ScoredEntry;
 use Konventix\Competition\Standings\StandingEntry;
 use Konventix\Competition\Standings\StandingsCalculatorRegistry;
 use Konventix\Competition\Standings\StandingsEntrant;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Recomputes a stage's standings from its finished matches and persists them.
@@ -45,9 +48,15 @@ use Konventix\Competition\Standings\StandingsEntrant;
  * What they share is the table they land in, which has to be one table —
  * every page that reads standings reads `competition_standings`, whatever
  * produced them.
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class CalculateStandings
+final class CalculateStandings implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function __construct(
         private readonly StandingsCalculatorRegistry $calculators,
         private readonly LeaderboardStandingsCalculator $leaderboard,

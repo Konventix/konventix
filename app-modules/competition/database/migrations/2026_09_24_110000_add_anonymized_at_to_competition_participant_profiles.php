@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Schema;
  * marks the row as belonging to somebody this module must never project
  * again (`ParticipantProfile::isErased()`); every projection that writes a
  * `user_id`/`holder_user_id` checks it first (`Listeners\ProjectAdmissionPresence`,
- * `Actions\ProjectEligibleRegistration`, `Listeners\ProjectParticipantProfile`)
+ * `Projections\ProjectEligibleRegistration`, `Listeners\ProjectParticipantProfile`)
  * and refuses.
  *
  * `username` becomes nullable in the same migration: the tombstone writes it

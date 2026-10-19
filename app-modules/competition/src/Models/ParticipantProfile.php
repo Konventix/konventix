@@ -29,7 +29,7 @@ use Illuminate\Support\Carbon;
  * projections here, and Registration's and Admission's — asks before
  * writing it again. `Listeners\ForgetAnonymizedParticipant` and
  * `Gdpr\CompetitionGdprHandler::delete()` are the only two places that set
- * it, through the shared `Actions\ForgetPerson::forever()`.
+ * it, through the shared `Gdpr\ForgetPerson::forever()`.
  *
  * @property string $user_id
  * @property string $display_name

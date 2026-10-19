@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Board\Listeners;
 
-use Konventix\Competition\Actions\AnnounceProjectedEnd;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Events\CompetitionDetailsChanged;

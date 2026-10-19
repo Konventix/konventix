@@ -6,38 +6,38 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Data\DeskInboxData;
 use Konventix\Competition\Desk\DeskInbox;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Queries\DeskInboxCompetitionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * The desk's chat inbox (spec A7.2, D-CHT-11): every room of one
  * competition, the page and its JSON refetch (pings and the 15-second poll).
- * Open to `competition.record-results` or `community.moderate-community`
- * (Community's capability, by name). A brand without Community has no
- * chat: the console's "module not enabled" answer. The room panel talks to
- * Community's own console routes (`admin.rooms.*`) from the browser;
- * nothing here calls Community.
+ * Open to the desk and to community moderators (`DeskPowers`, asked first —
+ * 403 otherwise); the competition is read through
+ * `DeskInboxCompetitionsQuery`, which needs no Competition capability
+ * because a moderator holds none (ADR-0015 step 4, R25, R26). A brand
+ * without Community has no chat: the console's "module not enabled" answer.
+ * Nothing here calls Community.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class DeskInboxController
 {
     use ScopesToOperator;
 
-    private const string MODERATE_COMMUNITY = 'community.moderate-community';
-
-    public function show(Request $request, string $competition, DeskInbox $inbox): Response
+    public function show(Request $request, string $competition, DeskInbox $inbox, ActionDispatcher $dispatcher): Response
     {
-        $data = $this->inbox($request, $competition, $inbox);
+        $data = $this->inbox($request, $competition, $inbox, $dispatcher);
 
         // The props carry previews of private team chat: keep them out of
         // the browser's readable history after logout, like the desk page.
@@ -48,17 +48,18 @@ final class DeskInboxController
         ]);
     }
 
-    public function data(Request $request, string $competition, DeskInbox $inbox): JsonResponse
+    public function data(Request $request, string $competition, DeskInbox $inbox, ActionDispatcher $dispatcher): JsonResponse
     {
-        return response()->json($this->inbox($request, $competition, $inbox));
+        return response()->json($this->inbox($request, $competition, $inbox, $dispatcher));
     }
 
-    private function inbox(Request $request, string $competition, DeskInbox $inbox): DeskInboxData
+    private function inbox(Request $request, string $competition, DeskInbox $inbox, ActionDispatcher $dispatcher): DeskInboxData
     {
-        abort_unless(Gate::any([Permission::RecordResults->value, self::MODERATE_COMMUNITY]), 403);
+        $powers = $this->deskPowers($request);
+        abort_unless($powers->opensChatInbox(), 403);
 
         /** @var Competition $model */
-        $model = Competition::withoutBrandScope()->findOrFail($competition);
+        $model = $dispatcher->query(DeskInboxCompetitionsQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($competition)->firstOrFail();
 
         $this->ensureOperatorOwns($model->brand_id);
 
@@ -67,6 +68,6 @@ final class DeskInboxController
             new ModuleInactiveInConsole('community'),
         );
 
-        return $inbox->for($model, (string) ($request->user() ?? abort(401))->getAuthIdentifier());
+        return $inbox->for($model, (string) ($request->user() ?? abort(401))->getAuthIdentifier(), $powers);
     }
 }

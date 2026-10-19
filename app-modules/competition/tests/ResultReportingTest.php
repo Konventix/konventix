@@ -909,8 +909,8 @@ describe('the proof upload route (§8.7)', function (): void {
             'event_id' => competitionPublicEvent($brand->id),
         ]);
 
-        // Any signed-in account: the policy is asked before the roster is.
-        $this->actingAs(User::factory()->create())
+        // A roster member (addendum §8 #3: anybody else's entrant is a 404 now): the policy refuses before a byte is stored.
+        $this->actingAs(competitionProofMember($field[0]))
             ->withHeader('Accept', 'application/json')
             ->post('/tournaments/'.$competition->getKey().'/proofs', [
                 'entrant_id' => $field[0]->getKey(),
@@ -939,7 +939,7 @@ describe('the proof upload route (§8.7)', function (): void {
             'proof_policy' => ProofPolicy::None,
             'event_id' => competitionPublicEvent($brand->id),
         ]);
-        $user = User::factory()->create();
+        $user = competitionProofMember($field[0]);
 
         for ($attempt = 1; $attempt <= 10; $attempt++) {
             $this->actingAs($user)

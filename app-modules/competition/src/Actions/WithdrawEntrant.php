@@ -4,15 +4,25 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\ForfeitsOpenMatches;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Actions\Concerns\RetiresAnEntrant;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\WithdrawalReason;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A team leaves the field (design §5.5).
@@ -35,10 +45,47 @@ use Konventix\Competition\Models\Entrant;
  * start, the start itself, whose changed-field check could then never pass
  * (design §14, fix wave A round 2, N2).
  */
-final class WithdrawEntrant
+final class WithdrawEntrant implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+    use ChecksParticipant;
     use ForfeitsOpenMatches;
+    use ReadsArguments;
     use RetiresAnEntrant;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * R24: the reason names the path. `organizer_withdrew` is the console's
+     * (`manage-entrants`, console brand), `captain_withdrew` the captain's on
+     * the entry's brand host (§5.5). `incomplete_roster` and `disqualified`
+     * are written by `DeclineIncompleteEntrant` and `DisqualifyEntrant`, never
+     * through this Action, so nobody dispatches them here.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $entrant = $this->argument($arguments, 0, 'entrant');
+        $reason = $this->argument($arguments, 1, 'reason');
+
+        if (! $entrant instanceof Entrant) {
+            return false;
+        }
+
+        return match ($reason) {
+            WithdrawalReason::OrganizerWithdrew => $actor->can(Permission::ManageEntrants) && $this->mayActOnBrand($actor, $entrant->brand_id),
+            WithdrawalReason::CaptainWithdrew => $this->onRequestBrand($entrant->brand_id)
+                && ($team = $this->teamOfEntrant($entrant)) !== null
+                && $this->captainOf($actor, $team),
+            default => false,
+        };
+    }
 
     public function handle(Entrant $entrant, WithdrawalReason $reason): Entrant
     {
