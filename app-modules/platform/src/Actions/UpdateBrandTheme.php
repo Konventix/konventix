@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 use Konventix\Platform\Theming\ThemeDocumentValidator;
 
 /**

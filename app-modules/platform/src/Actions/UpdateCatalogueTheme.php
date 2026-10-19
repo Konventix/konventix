@@ -7,6 +7,7 @@ namespace Konventix\Platform\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeDocumentValidator;
 use LogicException;
 

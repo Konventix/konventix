@@ -12,13 +12,13 @@ use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission as GameOpsPermission;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\SaveRole;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Konventix\Platform\Permissions\PermissionCatalog;
 use Spatie\Permission\PermissionRegistrar;
 

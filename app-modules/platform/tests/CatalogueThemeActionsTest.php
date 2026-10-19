@@ -6,8 +6,6 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\DeleteCatalogueTheme;
 use Konventix\Platform\Actions\DuplicateTheme;
-use Konventix\Platform\Actions\EnsureBrandTheme;
-use Konventix\Platform\Actions\ExportTheme;
 use Konventix\Platform\Actions\UpdateCatalogueTheme;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Data\CatalogueThemeRowData;
@@ -15,6 +13,8 @@ use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeSummaryData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\EnsureBrandTheme;
+use Konventix\Platform\Theming\ExportTheme;
 use Konventix\Platform\Theming\ThemeUsage;
 
 /**

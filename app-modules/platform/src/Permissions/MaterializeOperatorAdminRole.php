@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Permissions;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;

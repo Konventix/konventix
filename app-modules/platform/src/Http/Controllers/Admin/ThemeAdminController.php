@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Platform\Actions\ExportBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Data\BrandSummaryData;
 use Konventix\Platform\Data\BrandThemeData;
@@ -25,6 +24,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Theming\ExportBrandTheme;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 

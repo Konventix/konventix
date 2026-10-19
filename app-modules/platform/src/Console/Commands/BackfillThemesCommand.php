@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Platform\Console\Commands;
 
 use Illuminate\Console\Command;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
-use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 use Throwable;
 
 /**

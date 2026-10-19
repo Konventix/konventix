@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Konventix\Platform\Actions\ExportBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\BrandThemeExportData;
@@ -14,6 +13,7 @@ use Konventix\Platform\Data\ThemeShapeGroupData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Theming\ExportBrandTheme;
 use Konventix\Platform\Theming\TokenCatalog;
 
 /**

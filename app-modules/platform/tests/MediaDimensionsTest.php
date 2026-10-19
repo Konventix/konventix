@@ -5,8 +5,8 @@ declare(strict_types=1);
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\MediaItem;
 
 /**

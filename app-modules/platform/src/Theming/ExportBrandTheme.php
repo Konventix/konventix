@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Theming;
 
 use Konventix\Platform\Data\BrandThemeExportData;
 use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
-use Konventix\Platform\Theming\ThemeCanonicalJson;
 
 /**
  * A brand's theme as canonical JSON (ADR-0008, ADR-0074) — the console

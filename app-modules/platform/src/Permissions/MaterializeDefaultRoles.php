@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Permissions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Brands\BrandContext;
@@ -11,9 +11,6 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
-use Konventix\Platform\Permissions\DefaultRole;
-use Konventix\Platform\Permissions\MaterializationReport;
-use Konventix\Platform\Permissions\PermissionCatalog;
 use Spatie\Permission\PermissionRegistrar;
 
 /**

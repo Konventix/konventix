@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Media;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Platform\Jobs\GenerateMediaVariants;
-use Konventix\Platform\Media\ThumbnailGenerator;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Storage\DiskResolver;
 

@@ -12,13 +12,13 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
-use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
+use Konventix\Platform\Permissions\MaterializeOperatorAdminRole;
 use Spatie\Permission\PermissionRegistrar;
 
 /**

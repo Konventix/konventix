@@ -2,11 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Theming;
 
 use Konventix\Platform\Data\BrandThemeExportData;
 use Konventix\Platform\Models\Theme;
-use Konventix\Platform\Theming\ThemeCanonicalJson;
 
 /**
  * A catalogue theme as a `konventix.brand-theme/v3` file — the same

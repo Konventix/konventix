@@ -13,7 +13,6 @@ use Inertia\Response;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\DeleteCatalogueTheme;
 use Konventix\Platform\Actions\DuplicateTheme;
-use Konventix\Platform\Actions\ExportTheme;
 use Konventix\Platform\Actions\UpdateCatalogueTheme;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Data\CatalogueThemeRowData;
@@ -28,6 +27,7 @@ use Konventix\Platform\Http\Controllers\Admin\Concerns\ReadsThemeFile;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Theming\ExportTheme;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 

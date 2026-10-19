@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Theming;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Data\ThemeDocumentData;

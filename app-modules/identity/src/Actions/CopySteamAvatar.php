@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Media\StoreMediaUpload;
 use Psr\Http\Message\StreamInterface;
 use Throwable;
 

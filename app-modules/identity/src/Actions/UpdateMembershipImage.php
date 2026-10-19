@@ -9,9 +9,9 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\StoreMediaUpload;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Media\StoreMediaUpload;
 
 /**
  * The single source for setting, pointing at, and removing a membership's

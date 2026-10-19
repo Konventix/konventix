@@ -11,6 +11,7 @@ use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 
 /**
  * Creates a brand with its hosts under an operator. Reverb credentials are

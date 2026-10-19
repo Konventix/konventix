@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Data\ThemeFontUploadData;
 use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Storage\DiskResolver;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeUsage;
 use RuntimeException;
 

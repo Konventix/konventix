@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 
 /**
  * Copies a theme into the catalogue (spec §4 "duplicate") — a catalogue

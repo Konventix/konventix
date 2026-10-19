@@ -6,8 +6,8 @@ namespace Konventix\Platform\Http\Controllers;
 
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Throwable;
 
 /**

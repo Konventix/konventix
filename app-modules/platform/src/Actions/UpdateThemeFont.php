@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Data\ThemeFontUpdateData;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeUsage;
 
 /**

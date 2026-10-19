@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions;
 
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Laravel\Pennant\Feature;
 
 /**

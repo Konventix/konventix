@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Platform\Actions;
+namespace Konventix\Platform\Theming;
 
 use Konventix\Platform\Data\ThemeFontsData;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
-use Konventix\Platform\Theming\ThemeFontFace;
-use Konventix\Platform\Theming\ThemeStylesheet;
 
 /**
  * Compiles a theme's stylesheet (ADR-0074, D-THM-05) and stores it on the

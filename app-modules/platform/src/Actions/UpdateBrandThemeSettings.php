@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 
 /**
  * Saves a brand's theme settings (D-THM-06): the catalogue themes it offers

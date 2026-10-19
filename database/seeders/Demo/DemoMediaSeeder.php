@@ -8,7 +8,7 @@ use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\StoreMediaUpload;
+use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
