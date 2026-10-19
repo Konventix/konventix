@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use BackedEnum;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Konventix\Identity\Actions\Concerns\ActsOnOwnAccount;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\MembershipImages;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\StoreMediaUpload;
 use Psr\Http\Message\StreamInterface;
@@ -17,11 +24,13 @@ use Throwable;
 /**
  * Copies the avatar from a member's linked Steam identity into the current
  * brand's media library and points the membership at it, once (Task 5) —
- * reuses {@see UpdateMembershipImage::pointAt()} rather than duplicating the
+ * reuses {@see MembershipImages::pointAt()} rather than duplicating the
  * usage bookkeeping.
  */
-final class CopySteamAvatar
+final class CopySteamAvatar implements AuthorizesRows, AuthorizingAction
 {
+    use ActsOnOwnAccount;
+
     /**
      * Steam's Web API hands avatars out on its own CDN — `avatars.steamstatic.com`
      * and `avatars.akamai.steamstatic.com` are what it returns today, and both
@@ -59,7 +68,7 @@ final class CopySteamAvatar
     private const FETCH_TIMEOUT_SECONDS = 10.0;
 
     public function __construct(
-        private readonly UpdateMembershipImage $images,
+        private readonly MembershipImages $images,
         private readonly StoreMediaUpload $uploads,
         /**
          * Overridable so a test can watch the deadline fire without sleeping
@@ -67,6 +76,16 @@ final class CopySteamAvatar
          */
         private readonly float $timeoutSeconds = self::FETCH_TIMEOUT_SECONDS,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->isOwnAccount($actor, $arguments);
+    }
 
     public function handle(User $user): void
     {
@@ -179,9 +198,9 @@ final class CopySteamAvatar
             } catch (ValidationException $e) {
                 // Every failure of this flow surfaces keyed 'steam' — the user
                 // clicked a Steam button, not a file input, so an error keyed
-                // 'file' (e.g. UpdateMembershipImage::membershipFor()'s
+                // 'file' (e.g. MembershipImages::membershipFor()'s
                 // no-membership rejection) would point Profile.vue's error
-                // rendering at the wrong field. UpdateMembershipImage itself
+                // rendering at the wrong field. MembershipImages itself
                 // stays 'file'-keyed for the upload flows that legitimately use
                 // it; this remaps only at the Steam entry point.
                 throw ValidationException::withMessages(['steam' => collect($e->errors())->flatten()->implode(' ')]);

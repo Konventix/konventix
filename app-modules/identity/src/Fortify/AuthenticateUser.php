@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Identity\Actions;
+namespace Konventix\Identity\Fortify;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;

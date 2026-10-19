@@ -129,13 +129,13 @@ person behind it. The value here is in what is left out.
       it when a person asks for it.
 - [ ] The session list on the Security page has no way to scope to "this
       brand's sessions" — the `sessions` table carries no `brand_id` column
-      (Laravel's own table), so `Queries\ActiveSessionsQuery` lists every
+      (Laravel's own table), so `Sessions\ActiveSessions` lists every
       session for the account across every brand it has logged into. The UI
       copy says "sessions on this brand" per the task brief that added it, but
       nothing enforces that today. Revisit if a brand-scoped list turns out to
       matter (e.g. a `brand_id` column populated from `BrandContext` when the
       row is written, or filtering by decoding `payload`).
-- [ ] `Actions\AuthenticateUser` (the `Fortify::authenticateUsing` override
+- [ ] `Fortify\AuthenticateUser` (the `Fortify::authenticateUsing` override
       that enforces `AccountState::Locked`) bypasses
       `EloquentUserProvider::rehashPasswordIfRequired()`, so a login through
       this path never upgrades an old password hash. Low priority — the
@@ -271,7 +271,7 @@ person behind it. The value here is in what is left out.
       Registration and Steam signup share the shape: `RegisterData`/
       `CompleteSocialSignupData` validate the address's format only
       (`ProfileValidationRules::emailFormatRules()`, no `Rule::unique`), and
-      `Actions\CreateNewUser`/`Actions\CompleteSocialSignup` answer the
+      `Fortify\CreateNewUser`/`Actions\CompleteSocialSignup` answer the
       "does this address already exist" question themselves — a real
       account for a new address, `null` for a duplicate, and a notice mail
       (`AuthMailer::sendRegistrationAttemptNotice()`,
@@ -426,18 +426,18 @@ person behind it. The value here is in what is left out.
       `Register.vue`/`VerifyEmail.vue`/`TwoFactorChallenge.vue`/
       `ConfirmPassword.vue` pages.
 - [x] Account state (`AccountState::Active`/`Locked`) enforced at login via
-      `Fortify::authenticateUsing` (`Actions\AuthenticateUser`) — a locked
+      `Fortify::authenticateUsing` (`Fortify\AuthenticateUser`) — a locked
       account fails authentication even with the correct password, on both
       the plain and two-factor-redirect login paths.
 - [x] Session list + revocation on the Security settings page:
       `Models\Session` (a model over Laravel's own `sessions` table, not a
       module-owned table — see its docblock for why it is exempt from
-      ADR-0014's ULID-key rule), `Queries\ActiveSessionsQuery`,
+      ADR-0014's ULID-key rule), `Sessions\ActiveSessions`,
       `SessionController` (`sessions.destroy` behind `password.confirm`,
       `sessions.destroy-others` a direct delete), `SessionList.vue`.
 
 - [x] The session list is honest about what it knows (bugfix round
-      2026-09-21). `ActiveSessionsQuery` lists only rows the session handler
+      2026-09-21). `ActiveSessions` lists only rows the session handler
       still honours (`last_activity` within `session.lifetime`) — before, every
       row ever written stayed listed with a "Revoke" button that acted on
       nothing. `SessionData.device` is a readable line from the in-house

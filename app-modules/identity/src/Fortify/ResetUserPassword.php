@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Identity\Actions;
+namespace Konventix\Identity\Fortify;
 
 use Illuminate\Support\Facades\Validator;
 use Konventix\Identity\Concerns\PasswordValidationRules;

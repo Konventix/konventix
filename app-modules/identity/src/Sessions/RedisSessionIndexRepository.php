@@ -16,7 +16,7 @@ use Konventix\Identity\Models\User;
  * the two gaps that leaves — an id still in the set whose hash expired
  * underneath it is pruned on the spot, and a hash whose `last_activity` is
  * older than the lifetime is not listed, the same honesty
- * `ActiveSessionsQuery` applies to the database rows (listing it would
+ * `ActiveSessions` applies to the database rows (listing it would
  * offer a "Revoke" button for a session that is already gone).
  */
 final class RedisSessionIndexRepository implements SessionRepository

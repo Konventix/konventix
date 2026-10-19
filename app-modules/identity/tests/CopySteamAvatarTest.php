@@ -9,17 +9,17 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Actions\CopySteamAvatar;
-use Konventix\Identity\Actions\UpdateMembershipImage;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\MembershipImages;
 use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 
 /**
  * Copying a linked Steam avatar into the brand's media library and pointing
- * the membership at it (Task 5) — reuses `UpdateMembershipImage::pointAt()`
+ * the membership at it (Task 5) — reuses `MembershipImages::pointAt()`
  * rather than duplicating the usage bookkeeping (ADR-0051 §1).
  */
 function steamAvatarPngBytes(): string
@@ -156,7 +156,7 @@ it('rejects the copy when the user has no membership on the current brand', func
         '*' => Http::response(steamAvatarPngBytes(), 200, ['Content-Type' => 'image/png']),
     ]);
 
-    // UpdateMembershipImage::membershipFor() throws keyed 'file' — every
+    // MembershipImages::membershipFor() throws keyed 'file' — every
     // failure of the Steam flow must surface keyed 'steam' instead, since
     // the user clicked a Steam button, not a file input (see
     // CopySteamAvatar::handle()'s ValidationException remap).
@@ -417,7 +417,7 @@ it('gives up when the download passes its deadline', function (): void {
     ]);
 
     $action = new CopySteamAvatar(
-        app(UpdateMembershipImage::class),
+        app(MembershipImages::class),
         app(StoreMediaUpload::class),
         0.05,
     );

@@ -2,45 +2,23 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Identity\Actions;
+namespace Konventix\Identity\Profile;
 
-use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Media\StoreMediaUpload;
 
 /**
- * The single source for setting, pointing at, and removing a membership's
- * avatar or banner (ADR-0051 §1) — `$kind` is `'avatar'|'banner'`. Task 5's
- * Steam avatar sync reuses `pointAt()` rather than duplicating the usage
- * bookkeeping.
+ * Where a member's avatar and banner point (step-5 R56): the shared half of
+ * `SetMembershipImage`, `RemoveMembershipImage` and `CopySteamAvatar`. Not an
+ * operation of its own — the three Actions are, and they decide who may.
+ * Errors stay keyed `file`; `CopySteamAvatar` remaps them to `steam`.
  */
-final class UpdateMembershipImage
+final readonly class MembershipImages
 {
-    public function __construct(
-        private readonly MediaLibrary $media,
-        private readonly StoreMediaUpload $uploads,
-    ) {}
-
-    public function set(User $user, string $kind, UploadedFile $file): void
-    {
-        // BrandContext is a scoped binding — resolved here, at call time,
-        // never captured on this action (it is not per-request itself).
-        $brandId = app(BrandContext::class)->currentOrFail()->getKey();
-
-        $item = $this->uploads->handle(
-            brandId: $brandId,
-            file: $file,
-            altText: null,
-            uploadedByUserId: $user->getKey(),
-        );
-
-        $this->pointAt($user, $kind, $item->getKey());
-    }
+    public function __construct(private MediaLibrary $media) {}
 
     public function pointAt(User $user, string $kind, string $mediaId): void
     {
@@ -62,7 +40,7 @@ final class UpdateMembershipImage
         $this->announce($membership);
     }
 
-    public function remove(User $user, string $kind): void
+    public function clear(User $user, string $kind): void
     {
         $membership = $this->membershipFor($user);
         $column = $kind.'_media_id';

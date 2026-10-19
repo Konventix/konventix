@@ -31,7 +31,7 @@ use Konventix\Platform\Legal\SignupLegalTexts;
  * signup that skipped either would produce an account the rest of the system
  * had never heard of. Both are fired here, not by `SocialAuthController`,
  * because this Action is the only thing that knows whether a real account
- * exists to fire them about — `Konventix\Identity\Actions\CreateNewUser`
+ * exists to fire them about — `Konventix\Identity\Fortify\CreateNewUser`
  * leaves them to `AccountRegistrationController` instead only because that
  * one path has to answer through Fortify's shared `RegisterResponse`
  * contract; this one does not.

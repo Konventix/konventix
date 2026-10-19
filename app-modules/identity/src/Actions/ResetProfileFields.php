@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\MembershipImages;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Models\Brand;
@@ -16,7 +17,7 @@ use Konventix\Platform\Models\Brand;
  * Resets parts of an account's public profile on a moderator's request (#110).
  * `tagline`, `status_emoji` and `social_links` are operator-wide columns on
  * `users`; `avatar` and `banner` belong to the membership on `$brandId` and
- * go through {@see UpdateMembershipImage::remove()}, which releases the media
+ * go through {@see MembershipImages::clear()}, which releases the media
  * usage and announces `BrandMembershipProfileUpdated`. A changed column is
  * announced with `UserProfileUpdated` so every projection converges — the
  * same event a self-service save emits. Username and display name are never
@@ -78,7 +79,7 @@ final class ResetProfileFields
             }
 
             foreach ($kinds as $kind) {
-                app(UpdateMembershipImage::class)->remove($user, $kind);
+                app(MembershipImages::class)->clear($user, $kind);
             }
         });
     }

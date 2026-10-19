@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Identity\Queries;
+namespace Konventix\Identity\Sessions;
 
 use Illuminate\Support\Collection;
 use Konventix\Identity\Models\Session;
@@ -30,7 +30,7 @@ use Konventix\Identity\Models\User;
  * refuse to read and the garbage collector will delete, so it is not listed
  * — listing it offered a "Revoke" button for a session that was already gone.
  */
-final class ActiveSessionsQuery
+final class ActiveSessions
 {
     /**
      * @return Collection<int, Session>
