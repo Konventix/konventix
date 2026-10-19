@@ -64,7 +64,7 @@ return [
         'admin_token' => env('GARAGE_ADMIN_TOKEN'),
     ],
 
-    // Steam is OpenID 2.0, not OAuth2 (decision log D-IDN-01 as amended): there
+    // Steam is OpenID 2.0, not OAuth2 (decision log D-IDN-01, amended twice): there
     // is no app to register, so `client_id` and `redirect` exist only because
     // Socialite's config contract expects them. `client_secret` is the Steam
     // Web API key and is genuinely optional — without it a Steam login still
@@ -76,6 +76,20 @@ return [
     'steam' => [
         'client_id' => null,
         'client_secret' => env('STEAM_API_KEY'),
+        'redirect' => null,
+    ],
+
+    // Discord sign-in (#533, ADR-0082): one Discord application per operator,
+    // OAuth 2.0. The operator may enter the pair in the console instead,
+    // where it is stored encrypted and wins (`Social\SocialProviderSettings`).
+    // Without both, Discord is offered nowhere.
+    //
+    // `redirect` stays null on purpose, as for Steam: the callback is built
+    // per request on the host the person came from, and every host is
+    // registered at Discord (the console lists them).
+    'discord' => [
+        'client_id' => env('DISCORD_CLIENT_ID'),
+        'client_secret' => env('DISCORD_CLIENT_SECRET'),
         'redirect' => null,
     ],
 

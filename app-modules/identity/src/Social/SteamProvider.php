@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Contracts\Factory as Socialite;
+use SocialiteProviders\Manager\Config;
 use SocialiteProviders\Steam\Provider as SteamDriver;
 use Throwable;
 
@@ -45,8 +46,6 @@ final class SteamProvider implements SocialProvider
      * Steam's nonce with its own.
      */
     private const SESSION_NONCE = 'identity.social.steam.nonce';
-
-    public function __construct(private readonly Socialite $socialite) {}
 
     public function key(): string
     {
@@ -156,7 +155,7 @@ final class SteamProvider implements SocialProvider
      * The Steam Web API key is optional by design, and the package is not: its
      * `getUserByToken()` throws outright when the key is empty, which would
      * turn "no key configured" into a 500 on every login. So the profile call
-     * only happens when a key exists; without one the identity carries the
+     * only happens when a key resolves (console or STEAM_API_KEY, #533); without one the identity carries the
      * SteamID64 alone and onboarding collects a display name, which it does
      * anyway.
      *
@@ -164,7 +163,7 @@ final class SteamProvider implements SocialProvider
      */
     private function profileFor(SteamDriver $driver): array
     {
-        if ((string) config('services.steam.client_secret', '') === '') {
+        if ($this->apiKey() === null) {
             return ['nickname' => null, 'avatarUrl' => null];
         }
 
@@ -197,15 +196,29 @@ final class SteamProvider implements SocialProvider
     private function driver(string $nonce): SteamDriver
     {
         /** @var SteamDriver $driver */
-        $driver = $this->socialite->driver(self::KEY);
+        $driver = app(Socialite::class)->driver(self::KEY);
 
         $driver->setRequest(request());
 
-        $driver->redirectUrl(route('social.callback', [
+        $callback = route('social.callback', [
             'provider' => self::KEY,
             'nonce' => $nonce,
-        ]));
+        ]);
+
+        // #533: the Web API key resolves per request — the console's value
+        // before STEAM_API_KEY — and is set on the driver every time, like
+        // the callback, because the driver is cached across requests.
+        // `setConfig()` sets the redirect URL too.
+        $driver->setConfig(new Config('', (string) $this->apiKey(), $callback));
 
         return $driver;
+    }
+
+    /**
+     * The Steam Web API key for this request, or null (#533).
+     */
+    private function apiKey(): ?string
+    {
+        return app(SocialProviderSettings::class)->credentials(self::KEY)->apiKey;
     }
 }

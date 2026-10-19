@@ -68,6 +68,7 @@ use Konventix\Identity\Sessions\RedisSessionIndex;
 use Konventix\Identity\Sessions\RedisSessionIndexRepository;
 use Konventix\Identity\Sessions\SessionIndex;
 use Konventix\Identity\Sessions\SessionRepository;
+use Konventix\Identity\Social\DiscordProvider;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SocialProviderSettings;
 use Konventix\Identity\Social\SteamProvider;
@@ -104,6 +105,7 @@ use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContr
 use Laravel\Passkeys\Passkey as BasePasskey;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Socialite\Contracts\Factory as SocialiteFactory;
+use SocialiteProviders\Discord\DiscordExtendSocialite;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Steam\SteamExtendSocialite;
 
@@ -198,8 +200,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The social drivers this deployment offers (decision log D-IDN-01 as
-     * amended: Steam only). Registering a driver here is the whole cost of
+     * The social drivers this deployment offers (decision log D-IDN-01,
+     * amended twice: Steam and Discord; ADR-0082). Registering a driver here is the whole cost of
      * adding one — nothing downstream of `SocialProviderRegistry` names a
      * provider.
      *
@@ -214,6 +216,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
             $registry = new SocialProviderRegistry;
 
             $registry->register($app->make(SteamProvider::class));
+            $registry->register($app->make(DiscordProvider::class));
 
             return $registry;
         });
@@ -250,7 +253,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // release that carried the afterResolving fix (v0.6.4, 2026-09-21).
         // Tests never notice, there both containers are the same object.
         $this->app->afterResolving(SocialiteFactory::class, function (SocialiteFactory $factory, Container $app): void {
-            (new SteamExtendSocialite)->handle($app->make(SocialiteWasCalled::class));
+            $event = $app->make(SocialiteWasCalled::class);
+
+            (new SteamExtendSocialite)->handle($event);
+            (new DiscordExtendSocialite)->handle($event);
         });
 
         // Compliance's public verification link resolves an address to an

@@ -7,10 +7,12 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Laravel\Socialite\Two\User as SocialiteUser;
 
 /*
 |--------------------------------------------------------------------------
@@ -140,4 +142,50 @@ function identityProjectRecipient(User $user, string $brandId): User
     ));
 
     return $user;
+}
+
+/**
+ * #533: Discord switched on and available — every switch on in the
+ * configuration and a client pair in the environment. Shared by
+ * DiscordProviderTest, SocialSignInSwitchesTest and SocialSignInPagesTest.
+ */
+function identityEnableDiscord(): void
+{
+    config([
+        'services.discord.client_id' => 'discord-env-client',
+        'services.discord.client_secret' => 'discord-env-secret',
+        'identity.social.providers.discord' => ['signup' => true, 'login' => true, 'link' => true],
+    ]);
+}
+
+/**
+ * #533: drive the Discord callback as if Discord had answered for
+ * `$discordId`. Socialite's own fake stands in for the token exchange and
+ * `/users/@me`; everything after the handshake runs for real. Shared by
+ * DiscordProviderTest and SocialSignInSwitchesTest.
+ */
+function identityDiscordCallback(
+    object $test,
+    string $discordId,
+    ?string $email = 'ada@discord.test',
+    ?string $globalName = 'Ada L.',
+    string $username = 'ada_l',
+    string $host = 'localhost',
+): TestResponse {
+    Socialite::fake('discord', (new SocialiteUser)->setRaw([
+        'id' => $discordId,
+        'username' => $username,
+        'global_name' => $globalName,
+        'email' => $email,
+        'verified' => $email !== null,
+        'avatar' => 'a1b2c3',
+    ])->map([
+        'id' => $discordId,
+        'nickname' => $username,
+        'name' => $username,
+        'email' => $email,
+        'avatar' => 'https://cdn.discordapp.com/avatars/'.$discordId.'/a1b2c3.png',
+    ]));
+
+    return $test->get("http://{$host}/auth/discord/callback?code=fake-code&state=fake-state");
 }
