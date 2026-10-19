@@ -125,8 +125,8 @@ function acceptConsentWithdrawal(): void {
             </Button>
         </AdminPageHeader>
 
-        <div class="grid gap-6 lg:grid-cols-3">
-            <Card class="lg:col-span-2">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <Card class="min-w-0 lg:col-span-2">
                 <CardHeader>
                     <CardTitle>{{ $t('Module responses') }}</CardTitle>
                 </CardHeader>
@@ -175,7 +175,7 @@ function acceptConsentWithdrawal(): void {
                 </CardContent>
             </Card>
 
-            <div class="flex flex-col gap-6">
+            <div class="flex min-w-0 flex-col gap-6">
                 <Card>
                     <CardHeader>
                         <CardTitle>{{ $t('Request') }}</CardTitle>

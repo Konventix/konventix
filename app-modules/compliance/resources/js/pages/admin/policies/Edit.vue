@@ -269,7 +269,7 @@ function openVersion(id: string): void {
             }}
         </p>
 
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div class="flex flex-col gap-6 lg:col-span-2">
                 <Card>
                     <CardHeader>
@@ -320,7 +320,7 @@ function openVersion(id: string): void {
                                 }}
                             </p>
 
-                            <div class="grid gap-4 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div class="grid gap-2">
                                     <Label for="version-label">{{
                                         $t('Version')

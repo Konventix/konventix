@@ -201,8 +201,8 @@ const pagination = computed(() => ({
         />
         <CouponTabs :coupon-id="props.coupon.id" current="codes" />
 
-        <div class="grid gap-6 lg:grid-cols-2">
-            <Card>
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <Card class="min-w-0">
                 <CardHeader>
                     <CardTitle>{{ $t('Shared code') }}</CardTitle>
                 </CardHeader>
@@ -241,7 +241,7 @@ const pagination = computed(() => ({
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card class="min-w-0">
                 <CardHeader>
                     <CardTitle>{{ $t('Single-use codes') }}</CardTitle>
                 </CardHeader>

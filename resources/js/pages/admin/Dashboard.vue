@@ -98,7 +98,10 @@ function changePeriod(query: DashboardPeriodQuery): void {
                 {{ $t('Operator') }}
             </h2>
 
-            <div v-if="counts" class="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
+            <div
+                v-if="counts"
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-xl"
+            >
                 <div class="rounded-xl border border-border p-4">
                     <div class="text-3xl font-semibold">
                         {{ counts.brands }}
@@ -115,7 +118,7 @@ function changePeriod(query: DashboardPeriodQuery): void {
                 </div>
             </div>
 
-            <div class="grid gap-4 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <template v-for="card in cardsIn('operator')" :key="card.key">
                     <component
                         :is="resolveRegisteredComponent(card.component)"
@@ -179,7 +182,10 @@ function changePeriod(query: DashboardPeriodQuery): void {
             :period="queryString"
         />
 
-        <div v-if="!showsOperatorZone" class="grid gap-4 md:grid-cols-2">
+        <div
+            v-if="!showsOperatorZone"
+            class="grid grid-cols-1 gap-4 md:grid-cols-2"
+        >
             <template
                 v-for="slot in slots"
                 :key="`${slot.module}-${slot.component}`"

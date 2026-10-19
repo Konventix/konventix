@@ -696,7 +696,7 @@ const stateBadgeClass: Record<string, string> = {
                         }}
                     </h3>
 
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div class="grid gap-2 sm:col-span-2">
                             <Label for="item-title">{{ $t('Title') }}</Label>
                             <Input id="item-title" v-model="itemForm.title" />

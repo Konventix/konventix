@@ -298,7 +298,7 @@ function submit(): void {
                                 <Input id="event-slug" v-model="form.slug" />
                                 <InputError :message="form.errors.slug" />
                             </div>
-                            <div class="grid gap-4 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <DateField
                                     id="event-starts-date"
                                     v-model="startsOn"

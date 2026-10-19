@@ -93,7 +93,7 @@ function blankToNull(value: number | string | null): number | null {
         />
 
         <form class="flex flex-col gap-6" @submit.prevent="submit">
-            <div class="grid gap-6 xl:grid-cols-2">
+            <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle>{{ $t('Sender identity') }}</CardTitle>
@@ -188,7 +188,7 @@ function blankToNull(value: number | string | null): number | null {
                         </p>
 
                         <template v-if="form.useCustomTransport">
-                            <div class="grid gap-4 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div class="grid gap-2">
                                     <Label for="smtp-host">{{
                                         $t('Host')
@@ -275,7 +275,7 @@ function blankToNull(value: number | string | null): number | null {
                         <CardTitle>{{ $t('Sending quota') }}</CardTitle>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-4">
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="mail-quota-per-hour">{{
                                     $t('Mail per hour')

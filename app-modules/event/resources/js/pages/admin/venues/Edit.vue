@@ -154,7 +154,7 @@ function textOrNull(value: string | number | null): string | null {
                 <CardHeader
                     ><CardTitle>{{ $t('Coordinates') }}</CardTitle></CardHeader
                 >
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div
                         v-for="field in coordinateFields"
                         :key="field.key"

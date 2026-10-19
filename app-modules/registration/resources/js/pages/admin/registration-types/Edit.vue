@@ -189,7 +189,7 @@ function submit(): void {
         </AdminPageHeader>
 
         <form
-            class="grid gap-6 lg:grid-cols-3"
+            class="grid grid-cols-1 gap-6 lg:grid-cols-3"
             novalidate
             @submit.prevent="submit"
         >
@@ -216,7 +216,7 @@ function submit(): void {
                             <InputError :message="form.errors.name" />
                         </div>
 
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="type-event">{{
                                     $t('Event')

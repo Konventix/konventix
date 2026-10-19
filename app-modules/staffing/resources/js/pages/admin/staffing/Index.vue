@@ -87,7 +87,7 @@ const { selectionDefs, chips, onFilterChange, onReset } =
 
         <ul
             v-else
-            class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+            class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
             data-test="staffing-events"
         >
             <li v-for="event in props.events" :key="event.eventId">
