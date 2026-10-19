@@ -55,9 +55,13 @@ final class RedirectMandatoryEmailChange
 
     public function handle(Request $request, Closure $next): Response
     {
+        if (! $request->hasSession()) {
+            return $next($request);
+        }
+
         $user = Auth::guard('web')->user();
 
-        if (! $user instanceof User || ! $request->hasSession()) {
+        if (! $user instanceof User) {
             return $next($request);
         }
 
@@ -88,6 +92,12 @@ final class RedirectMandatoryEmailChange
 
         if ($request->header('X-Inertia-Partial-Component') !== null || $request->header('Purpose') === 'prefetch') {
             return false;
+        }
+
+        // An Inertia visit is a page navigation although the browser sends
+        // `Sec-Fetch-Dest: empty` and its own `Accept` on that XHR.
+        if ($request->header('X-Inertia') !== null) {
+            return true;
         }
 
         // Absent in tests and old clients; present and not `document` for a

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
@@ -149,4 +150,30 @@ it('still resends the verification mail to an ordinary unverified account', func
     $this->post(route('verification.send'));
 
     Queue::assertPushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.verify-email');
+});
+
+it('redirects an Inertia visit once, although the browser sends Sec-Fetch-Dest empty, but not a partial reload', function (): void {
+    $this->withBrand();
+    $this->actingAs(User::factory()->undeliverable()->create());
+
+    $headers = [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'Sec-Fetch-Dest' => 'empty',
+        'Accept' => 'text/html, application/xhtml+xml',
+    ];
+
+    $partial = $this->get(route('home.plain'), [
+        ...$headers,
+        'X-Inertia-Partial-Component' => 'Welcome',
+        'X-Inertia-Partial-Data' => 'status',
+    ]);
+    expect($partial->headers->get('Location'))->not->toBe(route('verification.notice'));
+    expect(session()->has(RedirectMandatoryEmailChange::SESSION_KEY))->toBeFalse();
+
+    $this->get(route('home.plain'), $headers)
+        ->assertRedirect(route('verification.notice'))
+        ->assertSessionHas(RedirectMandatoryEmailChange::SESSION_KEY, true);
+
+    $this->get(route('home.plain'), $headers)->assertOk();
 });
