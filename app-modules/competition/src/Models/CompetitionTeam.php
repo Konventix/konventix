@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Konventix\Competition\Database\Factories\CompetitionTeamFactory;
 use Konventix\Competition\Enums\TeamRole;
+use Konventix\Competition\Teams\InviteCode;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -93,7 +94,7 @@ class CompetitionTeam extends Model
      */
     public static function normalizeInviteCode(string $code): string
     {
-        return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code) ?? '');
+        return InviteCode::normalize($code);
     }
 
     /**

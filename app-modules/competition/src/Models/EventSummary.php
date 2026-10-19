@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
@@ -84,6 +85,19 @@ class EventSummary extends Model
         $event = self::query()->where('event_id', $eventId)->first();
 
         return $event !== null && $event->name !== null && $event->isPublic();
+    }
+
+    /**
+     * `isPublicEvent()` in SQL, for a Query that must narrow many rows at
+     * once (ADR-0015 step 4, R27): a projected name and a public lifecycle
+     * state.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopePubliclyVisible(Builder $query): Builder
+    {
+        return $query->whereNotNull('name')->whereIn('state', self::PUBLIC_STATES);
     }
 
     /** The event's start as an instant, or null until `EventCreated`/`EventRescheduled` was heard. */

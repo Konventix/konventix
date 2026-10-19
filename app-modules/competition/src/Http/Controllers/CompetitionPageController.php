@@ -15,11 +15,12 @@ use Konventix\Competition\Data\EnterCompetitionData;
 use Konventix\Competition\Data\ScoreEntryData;
 use Konventix\Competition\Http\Controllers\Concerns\AnswersTheParticipant;
 use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\CompetitionTeam;
-use Konventix\Competition\Models\EligibleRegistration;
-use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Competition\Queries\MyTeamsQuery;
+use Konventix\Competition\Queries\PublicCompetitionsQuery;
 use Konventix\Competition\Rooms\ChatSlots;
+use Konventix\Competition\Support\EntryEligibility;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Caching\GuestPageCache;
 
 /**
@@ -57,39 +58,36 @@ final class CompetitionPageController
 
     /**
      * The captain enters one of their teams (§5.2). A team they do not
-     * captain is a 404: a 403 would say the ULID names a team.
+     * captain is a 404 (`MyTeamsQuery`, captains only): a 403 would say the
+     * ULID names a team.
      */
-    public function enter(Request $request, string $competition, EnterCompetition $enter): RedirectResponse
+    public function enter(Request $request, string $competition, ActionDispatcher $dispatcher, EntryEligibility $eligibility): RedirectResponse
     {
-        $model = $this->find($competition);
+        $model = $this->find($dispatcher, $competition);
         $data = EnterCompetitionData::validateAndCreate($request->all());
         $userId = $this->actorId($request);
 
-        /** @var CompetitionTeam|null $team */
-        $team = CompetitionTeam::query()->whereKey($data->teamId)->first();
-        abort_if($team === null || ! $team->isCaptain($userId), 404);
+        $team = $dispatcher->query(MyTeamsQuery::class, true)->whereKey($data->teamId)->first();
+        abort_if($team === null, 404);
 
         // §5.1: everyone who enters holds a confirmed registration for the
         // event, or since #330 a ticket in their own name (§5.1 addendum).
-        // The roster is handed to the Action as the entering members,
-        // which is what makes `EnterCompetition` check each of them — a
-        // registration cancelled after the team was formed must not still
-        // get the team in. Asked here first only to answer in German with
-        // one sentence rather than the Action's English cause.
+        // The roster is handed to the Action as the entering members, which
+        // is what makes `EnterCompetition` check each of them. Asked here
+        // first only to answer in German with one sentence rather than the
+        // Action's English cause.
         $roster = $team->memberUserIds();
 
-        foreach ($roster as $memberId) {
-            if (! EligibleRegistration::userMayEnter($model->brand_id, $model->event_id, $memberId)) {
-                throw ValidationException::withMessages([
-                    'teamId' => __('Everyone on the team needs a confirmed registration for the event or a ticket in their name before you can sign up.'),
-                ]);
-            }
+        if (! $eligibility->everyoneMayEnter($model, $roster)) {
+            throw ValidationException::withMessages([
+                'teamId' => __('Everyone on the team needs a confirmed registration for the event or a ticket in their name before you can sign up.'),
+            ]);
         }
 
         // §5.6's linked-account rule is the Action's alone, so a closed
         // signup or a double entry is refused first, as it should be.
         // `attempt()` answers it in German and says "du" to the captain.
-        $this->attempt(fn () => $enter->handle($model, $team, $roster), 'teamId', $userId);
+        $this->attempt(fn () => $dispatcher->dispatch(EnterCompetition::class, $model, $team, $roster), 'teamId', $userId);
 
         return $this->done(__('Your team is signed up.'));
     }
@@ -98,9 +96,9 @@ final class CompetitionPageController
      * A score for the viewer's own entrant on a leaderboard (§8.3). It counts
      * once the desk has verified it.
      */
-    public function submitScore(Request $request, string $competition, TournamentPages $pages, SubmitScoreEntry $submit): RedirectResponse
+    public function submitScore(Request $request, string $competition, TournamentPages $pages, SubmitScoreEntry $submit, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $model = $this->find($competition);
+        $model = $this->find($dispatcher, $competition);
         $userId = $this->actorId($request);
 
         $entrant = $pages->ownEntrant($model, $userId);
@@ -115,19 +113,12 @@ final class CompetitionPageController
     }
 
     /**
-     * A competition of this brand that the public may see; anything else is a
-     * 404 (§4).
+     * A competition the public may see under the brand of the request
+     * (`PublicCompetitionsQuery`); anything else is a 404 (§4).
      */
-    private function find(string $competition): Competition
+    private function find(ActionDispatcher $dispatcher, string $competition): Competition
     {
-        /** @var Competition|null $model */
-        $model = Competition::query()->whereKey($competition)->first();
-        // The page's own rule: a draft competition, or any competition of an
-        // event that is not public, does not exist here (fix wave B, item 3).
-        abort_if($model === null
-            || ! $model->status->isPubliclyVisible()
-            || ! EventSummary::isPublicEvent($model->event_id), 404);
-
-        return $model;
+        /** @var Competition */
+        return $dispatcher->query(PublicCompetitionsQuery::class)->whereKey($competition)->firstOrFail();
     }
 }

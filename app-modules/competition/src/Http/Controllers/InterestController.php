@@ -11,7 +11,8 @@ use Konventix\Competition\Actions\ExpressInterest;
 use Konventix\Competition\Actions\WithdrawInterest;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\EventSummary;
+use Konventix\Competition\Queries\PublicCompetitionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The public "Ich würde mitspielen" list (design §5.3).
@@ -30,7 +31,7 @@ use Konventix\Competition\Models\EventSummary;
  */
 final class InterestController
 {
-    public function store(Request $request, string $competition, ExpressInterest $express): RedirectResponse
+    public function store(Request $request, string $competition, ActionDispatcher $dispatcher): RedirectResponse
     {
         $validated = $request->validate([
             // §5.3 caps the note at 140 characters — a line, not an essay,
@@ -38,12 +39,12 @@ final class InterestController
             'note' => ['nullable', 'string', 'max:140'],
         ]);
 
-        $model = $this->find($competition);
+        $model = $this->find($dispatcher, $competition);
         $user = $request->user();
         abort_if($user === null, 403);
 
         try {
-            $express->handle($model, (string) $user->getAuthIdentifier(), $validated['note'] ?? null);
+            $dispatcher->dispatch(ExpressInterest::class, $model, (string) $user->getAuthIdentifier(), $validated['note'] ?? null);
         } catch (CompetitionEntryException $e) {
             return back()->withErrors(['note' => $e->participantMessage()]);
         }
@@ -53,13 +54,13 @@ final class InterestController
         return back();
     }
 
-    public function destroy(Request $request, string $competition, WithdrawInterest $withdraw): RedirectResponse
+    public function destroy(Request $request, string $competition, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $model = $this->find($competition);
+        $model = $this->find($dispatcher, $competition);
         $user = $request->user();
         abort_if($user === null, 403);
 
-        $withdraw->handle($model, (string) $user->getAuthIdentifier());
+        $dispatcher->dispatch(WithdrawInterest::class, $model, (string) $user->getAuthIdentifier());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('You are no longer on the list.')]);
 
@@ -67,21 +68,13 @@ final class InterestController
     }
 
     /**
-     * Brand-scoped by the ambient `BrandScope` on the brand host, so a
-     * competition of another brand is simply not there — a 404, and no
-     * answer about whether it exists. A draft competition, and any
-     * competition of an event that is not public, is not there either: the
-     * page's rule, as in the other participant controllers (final review,
-     * part 2, M4; fix wave B, item 3).
+     * A competition the public pages show, under the brand of the request
+     * (`PublicCompetitionsQuery`): another brand's, a draft, or one of an
+     * event that is not public is a 404 and no answer about whether it exists.
      */
-    private function find(string $competition): Competition
+    private function find(ActionDispatcher $dispatcher, string $competition): Competition
     {
-        /** @var Competition|null $model */
-        $model = Competition::query()->whereKey($competition)->first();
-        abort_if($model === null
-            || ! $model->status->isPubliclyVisible()
-            || ! EventSummary::isPublicEvent($model->event_id), 404);
-
-        return $model;
+        /** @var Competition */
+        return $dispatcher->query(PublicCompetitionsQuery::class)->whereKey($competition)->firstOrFail();
     }
 }
