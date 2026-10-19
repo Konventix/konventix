@@ -32,6 +32,19 @@ person behind it. The value here is in what is left out.
       `timezone`.
 - [x] Console: show, set and clear the "address undeliverable" mark; an operator address change mails a confirmation link on the brand host (or marks the address verified) and is audited; user-list filter (#529).
 - [ ] Convert the console user actions (UpdateUserAccount, LockUserAccount, …) and the controller to ADR-0015 with the rest of Identity (0.31.0); #529 left them in the current style on purpose.
+- [x] Console sign-in through OIDC (#534, ADR-0083): PKCE flow on the console
+      host, account creation only with a mapped role, group -> role sync that
+      owns only its grants, "SSO only" with a configured break-glass list and
+      `identity:console-sso:disable`, the Console sign-in page (Identity
+      sidebar group), read-only identity with "Verbindung lösen" on the user
+      page.
+- [ ] Re-check OIDC grants on a schedule through the identity provider
+      (#534 spec §5, "optional later"); today a revocation waits for the
+      person's next OIDC sign-in.
+- [ ] RP-initiated logout from the console (#534 spec §10, out of scope in
+      0.30.0).
+- [ ] A break-glass reset mail is not sent for an account without brand
+      membership on a multi-brand instance (#534); the CLI is the way out.
 
 ## Backlog
 

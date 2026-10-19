@@ -174,6 +174,83 @@ user's role on another brand does not count here. `permissions:sync` strips
 operator-only grants from brand roles (customised or not) and lists them, one
 `Revoked operator-only grants from [role] on [brand]: …` line per role.
 
+## Console sign-in through OIDC
+
+Staff log in to the console with the operator's identity provider (#534,
+ADR-0083). Off until an issuer, a client id and a secret are set and the
+switch is on (Helm or the console's "Konsolen-Login" page).
+
+### Registering the console at the identity provider
+
+- A confidential client using the authorization-code flow; PKCE (S256) is
+  always sent.
+- One redirect URI: `https://<admin host>/auth/oidc/callback`. Brand hosts
+  never take part.
+- The issuer and the endpoints it announces must be https (http only with
+  `APP_ENV=local`).
+- Scopes `openid profile email groups` (the default; `CONSOLE_OIDC_SCOPES`
+  or the page change it). The ID token, or else userinfo, must carry the
+  groups claim (default name `groups`) and `email`; `email_verified` must be
+  `true`, and the existing account must have confirmed its own address, for
+  an existing account to be linked by its address.
+  - Authentik: the default `profile` scope mapping already emits `groups`
+    (group names).
+  - Keycloak: add a "Group Membership" mapper with claim name `groups`
+    ("Full group path" off, unless the mapping uses paths such as `/staff`).
+  - Entra ID: "Token configuration -> Add groups claim"; it emits group object
+    ids, so the console mapping lists the ids.
+- Map at least one group to a console role on the page before anyone tries:
+  without a mapping nobody is created or let in.
+
+### Helm values
+
+`consoleOidc.enabled`, `.issuer`, `.clientId`, `.scopes`, `.buttonLabel`,
+`.groupsClaim`, `.enforce` render `CONSOLE_OIDC_*` into the ConfigMap when
+set; `consoleOidc.breakGlassEmails` (a list) renders
+`CONSOLE_OIDC_BREAK_GLASS_EMAILS`, falling back to `install.adminEmail`.
+The client secret is `CONSOLE_OIDC_CLIENT_SECRET` in the `social` secret
+group (OpenBao path of `secrets.social.baoPath`); writing it to OpenBao is
+an operator step. The client secret is the only encrypted field of the
+console page's row. A value saved on the page wins over the configuration,
+except the break-glass list, which exists only in the configuration. With
+"SSO only" on and `install.adminEmail` empty the list is empty: set
+`consoleOidc.breakGlassEmails` (the chart warns in `values.yaml` and
+`NOTES.txt`), or the CLI below is the only way back.
+
+### When the identity provider is broken
+
+With "SSO only" in force (sign-in on, SSO only on, issuer, client id and
+secret set) the console host refuses password, passkey, reset and social
+login to every address off the break-glass list, also while the provider
+cannot be reached. The break-glass addresses can still log in with a
+password or passkey (login page -> "Notfallzugang"). Without one at hand:
+
+```
+kubectl -n <namespace> exec deploy/<fullname>-web -- php artisan identity:console-sso:disable
+```
+
+`<fullname>` is the chart's release fullname (the deployment is
+`<fullname>-web`). The command clears the console page's "enabled" and "SSO
+only" values (audited as `identity.console-sso.switches-reset`); the
+configuration then decides. If the command warns that the configuration
+itself enforces, set `consoleOidc.enforce: false` in the values and redeploy.
+
+Known limitation: a break-glass reset mail ("Passwort vergessen") is not sent
+for an account without a brand membership on an instance with more than one
+brand. The CLI above is the way out there.
+
+### Reading a refused sign-in
+
+The Platform dashboard's row "Console sign-in" counts
+`konventix_identity_console_oidc_sign_ins_total` by `outcome`. Each refusal
+also logs `identity.console_oidc.refused` with `outcome` and a `reason` code
+(for example `token_exchange`, `signature`, `expired`, `audience`, `nonce`,
+`issuer`, `userinfo`; empty when there is none) and never a name or an
+address. `no_role` / `no_console_access` mean the group mapping grants
+nothing that opens the console; `address_conflict` means the provider sent no
+verified address, or the address belongs to a local account that has not
+confirmed it, or the account is linked to a different subject.
+
 ## Closing sign-up
 
 Operator settings in the console, "Let visitors create accounts": off, the

@@ -79,6 +79,44 @@ next screen. Keep roles narrow: the entrance crew needs no access to orders.
 **Identity › Users** (`/admin/users`) lists every account. There you can lock
 and unlock an account, or merge two accounts of the same person.
 
+## Console sign-in with single sign-on
+
+If your team already uses an identity provider (Authentik, Keycloak, Entra
+ID, …), it can sign in to the console with it. The settings are in the
+sidebar's Identity group under **Console sign-in**
+(`/admin/settings/console-sso`); only the operator holds the permission.
+
+- **Connection:** issuer URL, client ID and client secret normally come from
+  the configuration (Helm). A value you enter here applies instead; every
+  field says where the current value comes from. The secret is never shown.
+  **Test connection** reads the discovery document and the keys without
+  signing anyone in; when it fails, the page only says that it failed. The
+  identity provider must be reachable over https. The redirect URL to
+  register at the provider is at the top of the page.
+- **Group to role mapping:** each row gives a console role to everyone the
+  provider puts in that group. The group name must match exactly what the
+  provider sends. Without a mapping nobody gets in. The first sign-in creates
+  the account, but only when a role is mapped. You can save the mapping only
+  if you may also assign roles. An existing account with the same address is
+  linked when the provider reports the address as verified and the account
+  itself has confirmed it; otherwise the sign-in stops and an operator
+  administrator has to sort it out.
+- **Roles change at the next sign-in.** Take someone out of the group and
+  they lose the role at their next single sign-on; open sessions keep it
+  until then. Roles you assigned by hand are never touched.
+- **No second factor from Konventix:** after single sign-on the console asks
+  for no two-factor code of its own. The provider handles that.
+- **SSO only:** password, passkey and "forgot password" on the console are
+  then for the emergency accounts from the configuration only (default: the
+  address from the installation). On the login page they sit under
+  **Emergency access**. Brand sites do not change. If the provider cannot be
+  reached, the password stays closed for everyone else too. If it is down
+  and no emergency account is at hand, the technical team can run
+  `php artisan identity:console-sso:disable` (see
+  [`docs/operations.md`](../../operations.md)).
+- On an account's page under **Users** you see whether it is linked to the
+  provider and can remove the link with **Remove connection**.
+
 ## When a page says "403"
 
 - Check that the brand picker shows the right brand — a role on another brand
