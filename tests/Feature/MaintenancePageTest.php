@@ -4,12 +4,21 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
 
+// `down` writes storage/framework/down, which every parallel test worker
+// shares: another worker's request would meet the maintenance page (#527).
+// The array driver keeps the state inside this test's application.
+beforeEach(function (): void {
+    config(['app.maintenance.driver' => 'array']);
+});
+
 afterEach(function (): void {
     Artisan::call('up');
 });
 
 it('serves the Konventix maintenance page with Retry-After while the app is down', function (): void {
     Artisan::call('down', ['--retry' => 60]);
+
+    expect(file_exists(storage_path('framework/down')))->toBeFalse();
 
     $this->get('/')
         ->assertStatus(503)
