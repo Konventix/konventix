@@ -2828,6 +2828,17 @@ declare namespace Konventix {
             export type RegistrationAttemptMailData = {
                 readonly resetUrl: string;
             };
+            export type SaveSocialProviderSettingsData = {
+                readonly signup: boolean | null;
+                readonly login: boolean | null;
+                readonly link: boolean | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly apiKey: string | null;
+                readonly clearClientId: boolean;
+                readonly clearClientSecret: boolean;
+                readonly clearApiKey: boolean;
+            };
             export type SessionData = {
                 readonly id: string;
                 readonly ipAddress: string | null;

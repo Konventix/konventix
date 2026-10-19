@@ -12,7 +12,12 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Laravel\Socialite\Two\User as SocialiteUser;
+use Spatie\Permission\PermissionRegistrar;
 
 /*
 |--------------------------------------------------------------------------
@@ -188,4 +193,52 @@ function identityDiscordCallback(
     ]));
 
     return $test->get("http://{$host}/auth/discord/callback?code=fake-code&state=fake-state");
+}
+
+/**
+ * An operator console admin holding `$permissions` through an operator-team role
+ * (the console host set, nobody signed in yet). Shared by SaveSocialProviderSettingsTest
+ * and the console-page tests of #533.
+ *
+ * @param  list<string>  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function identityConsoleAdmin(array $permissions = ['platform.access-admin', 'identity.manage-social-providers']): array
+{
+    $operator = instanceOperator();
+    $operator->forceFill(['admin_host' => 'admin.console-admin.test'])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    // A unique name: one test may create several of these under one operator team.
+    $role = Role::query()->create(['name' => 'Sign-in Admin '.Str::random(6), 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo($permissions);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+
+    return [$operator, $admin];
+}
+
+/**
+ * Sign `$admin` in under the operator's team and, unless told not to, resolve the
+ * console scope the way the admin host's middleware would.
+ */
+function identityConsoleSignIn(Operator $operator, User $admin, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($admin->fresh());
+
+    if ($resolveScope) {
+        app(ConsoleScope::class)->resolve($operator, $admin);
+    }
 }
