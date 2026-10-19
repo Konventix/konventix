@@ -59,6 +59,7 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\ForgetAvatarUrl;
+use Konventix\Identity\Profile\MaskedEmail;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -481,17 +482,24 @@ class IdentityServiceProvider extends ModuleServiceProvider
             ...app(OperatorPresence::class)->props(),
         ]));
 
-        // One route, two screens (#293): an account still on a placeholder
-        // address has nothing a verification link could be sent to, so the
-        // notice becomes the form that collects the address. Fortify's
-        // controller has already established the account is unverified
-        // before this closure runs.
+        // One route, two screens (#293, #529): an account that must change its
+        // address — a placeholder with nothing a verification link could be
+        // sent to, or an address that stopped receiving mail — gets the form
+        // that collects one, in the matching variant (the placeholder wins when
+        // both apply). Fortify's controller has already established the
+        // account is unverified before this closure runs (`hasVerifiedEmail()`
+        // is false while marked, U2).
         Fortify::verifyEmailView(function (Request $request) {
             $user = $request->user();
 
-            if ($user instanceof User && $user->hasPlaceholderEmail()) {
+            if ($user instanceof User && $user->mustChangeEmail()) {
+                $variant = $user->hasPlaceholderEmail() ? 'placeholder' : 'undeliverable';
+
                 return Inertia::render('auth/SetEmail', [
                     'status' => $request->session()->get('status'),
+                    'variant' => $variant,
+                    'maskedEmail' => $variant === 'undeliverable' ? MaskedEmail::of($user->email) : null,
+                    'hasPassword' => $user->hasPassword(),
                     ...app(OperatorPresence::class)->props(),
                 ]);
             }

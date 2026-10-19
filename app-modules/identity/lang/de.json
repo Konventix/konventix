@@ -133,6 +133,7 @@
     "Tagline": "Motto",
     "That :provider account is already linked to the account “:username”. Sign in there to disconnect it first, or contact support if that account is not yours.": "Dieses :provider-Konto ist bereits mit dem Konto „:username“ verknüpft. Logge dich dort ein, um es zuerst zu trennen, oder wende dich an den Support, wenn das Konto nicht dir gehört.",
     "That account cannot be merged — it has already been anonymized or merged.": "Dieses Konto kann nicht zusammengeführt werden — es wurde bereits anonymisiert oder zusammengeführt.",
+    "That address no longer receives mail. Please enter a different one, or contact support if it works again.": "An diese Adresse kommen keine E-Mails mehr an. Bitte gib eine andere ein oder melde dich beim Support, falls sie wieder funktioniert.",
     "That is this account — name the other one to merge in.": "Das ist dieses Konto — gib das andere an, das übernommen werden soll.",
     "That sign-in could not be completed. Please try again.": "Das Einloggen konnte nicht abgeschlossen werden. Bitte versuch es noch einmal.",
     "That sign-in has expired. Please start again.": "Dieser Login-Vorgang ist abgelaufen. Bitte fang noch einmal an.",

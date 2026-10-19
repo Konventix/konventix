@@ -26,6 +26,7 @@ use Inertia\Inertia;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Extensibility\Http\Problems\ProblemRenderer;
 use Konventix\Identity\Http\Middleware\EnsureAccountIsActive;
+use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
@@ -123,6 +124,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             // A locked or merged account's live session ends here (#432).
             EnsureAccountIsActive::class,
+            // A marked or placeholder account is sent to the address form once
+            // per session (#529); needs the session, so after the group's
+            // StartSession and next to the account-state check.
+            RedirectMandatoryEmailChange::class,
             // Locale before Inertia shares it (ADR-0068).
             SetRequestLocale::class,
             HandleAppearance::class,
