@@ -15,7 +15,8 @@ import { computed } from 'vue';
  * Accessibility: the bar is `role="img"` with a one-sentence summary and every
  * number is printed in the legend below it, so nothing is colour-only. A
  * segment is never drawn narrower than its share; zero-width ones are skipped
- * in the bar but stay in the legend.
+ * in the bar but stay in the legend. Two segments may share a label; the
+ * keys carry the position.
  */
 const props = defineProps<{
     segments: { label: string; value: number; color: string }[];
@@ -28,11 +29,12 @@ const total = computed(() =>
 
 const drawn = computed(() =>
     props.segments
-        .filter((segment) => segment.value > 0)
-        .map((segment) => ({
+        .map((segment, index) => ({
             ...segment,
+            key: `${index}-${segment.label}`,
             width: total.value ? (segment.value / total.value) * 100 : 0,
-        })),
+        }))
+        .filter((segment) => segment.value > 0),
 );
 
 const summary = computed(
@@ -53,7 +55,7 @@ const summary = computed(
         >
             <div
                 v-for="segment in drawn"
-                :key="segment.label"
+                :key="segment.key"
                 class="h-full"
                 :style="{
                     width: `${segment.width}%`,
@@ -64,8 +66,8 @@ const summary = computed(
         </div>
         <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">
             <li
-                v-for="segment in segments"
-                :key="segment.label"
+                v-for="(segment, index) in segments"
+                :key="`${index}-${segment.label}`"
                 class="flex items-center gap-1.5"
             >
                 <span

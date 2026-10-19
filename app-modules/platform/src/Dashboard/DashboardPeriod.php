@@ -24,10 +24,11 @@ use Illuminate\Http\Request;
  *
  * Buckets are days up to 90 days and ISO weeks (Monday, the same start
  * Postgres' `date_trunc('week', …)` uses) beyond. A custom range longer
- * than 24 months is capped (its start moves to the end minus 24 months), a `to` after
- * today is clamped to today, and anything that does not read — an unknown preset, a reversed range, a day that does not
- * exist — falls back to `30d` rather than answering an error: the period
- * is a view setting in a shareable link, not a form.
+ * than 24 months is capped (its start moves to the end minus 24 months),
+ * and a `to` after today is clamped to today. Anything that does not read
+ * — an unknown preset, a reversed range, a day that does not exist —
+ * falls back to `30d` rather than answering an error: the period is a
+ * view setting in a shareable link, not a form.
  */
 final readonly class DashboardPeriod
 {

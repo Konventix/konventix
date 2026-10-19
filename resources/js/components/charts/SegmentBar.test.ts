@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import SegmentBar from './SegmentBar.vue';
 
 describe('SegmentBar', () => {
@@ -35,5 +35,34 @@ describe('SegmentBar', () => {
         });
 
         expect(wrapper.findAll('[data-test="segment"]')).toHaveLength(0);
+    });
+
+    it('renders two segments that share a label, each in its own bar part and legend row', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const segment = (label: string, value: number, color: string) => ({
+            label,
+            value,
+            color,
+        });
+        const wrapper = mount(SegmentBar, {
+            props: {
+                title: 'Seats',
+                segments: [segment('A', 1, 'red'), segment('B', 2, 'blue')],
+            },
+        });
+
+        await wrapper.setProps({
+            segments: [
+                segment('A', 1, 'red'),
+                segment('Same', 3, 'green'),
+                segment('Same', 4, 'orange'),
+                segment('B', 2, 'blue'),
+            ],
+        });
+
+        expect(wrapper.findAll('[data-test="segment"]')).toHaveLength(4);
+        expect(wrapper.findAll('li')).toHaveLength(4);
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });

@@ -69,4 +69,26 @@ describe('ProgressList', () => {
         );
         expect(wrapper.findAll('tbody tr')).toHaveLength(4);
     });
+
+    it('draws a limit of zero or less as a full, danger-coloured bar, consistently', () => {
+        const wrapper = mount(ProgressList, {
+            props: {
+                ...base,
+                items: [
+                    { label: 'Closed', value: 0, max: 0 },
+                    { label: 'Negative', value: 2, max: -5 },
+                    { label: 'Open', value: 1, max: 4 },
+                ],
+            },
+        });
+
+        const bars = wrapper.findAll('rect[data-test="progress-bar"]');
+        expect(bars).toHaveLength(3);
+        expect(bars[0].attributes('width')).toBe('100');
+        expect(bars[0].classes()).toContain('fill-danger');
+        expect(bars[1].attributes('width')).toBe('100');
+        expect(bars[1].classes()).toContain('fill-danger');
+        expect(bars[2].attributes('width')).toBe('25');
+        expect(bars[2].classes()).toContain('fill-chart-1');
+    });
 });

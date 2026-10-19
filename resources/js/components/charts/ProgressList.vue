@@ -13,7 +13,8 @@ import {
  * Labelled progress bars against a limit — ticket types against capacity,
  * a mail budget's hour and day against their limits (console dashboards,
  * #503). An item without a limit (`max: null`, "unlimited") prints its
- * number and draws no bar; a bar at or past its limit turns `danger`.
+ * number and draws no bar; a bar at or past its limit turns `danger`; a
+ * limit of zero or less is full from the start.
  *
  * The fill is an SVG `rect` whose `width` is the share in a 0..100 viewBox,
  * so there is no inline style at all. Accessibility: the list is
@@ -37,8 +38,13 @@ const props = withDefaults(
 );
 
 function share(item: ProgressItem): number {
-    if (item.max === null || item.max <= 0) {
+    if (item.max === null) {
         return 0;
+    }
+
+    // A limit of zero or less admits nothing: the bar is full, as `full()` says.
+    if (item.max <= 0) {
+        return 100;
     }
 
     return Math.round(
@@ -47,7 +53,8 @@ function share(item: ProgressItem): number {
 }
 
 function full(item: ProgressItem): boolean {
-    return item.max !== null && item.value >= item.max;
+    // A limit of zero or less is full whatever the value (even a negative one).
+    return item.max !== null && (item.max <= 0 || item.value >= item.max);
 }
 
 const summary = computed(

@@ -35,6 +35,21 @@ function answer(body: unknown, ok = true): void {
     fetchMock.mockResolvedValue({ ok, json: async () => body });
 }
 
+type Reply = { ok: boolean; json: () => Promise<unknown> };
+
+function deferred() {
+    let resolve!: (value: Reply) => void;
+    const promise = new Promise<Reply>((done) => {
+        resolve = done;
+    });
+
+    return { promise, resolve };
+}
+
+function reply(body: unknown, ok = true): Reply {
+    return { ok, json: async () => body };
+}
+
 function mountCard(props: Record<string, unknown> = {}) {
     return mount(DashboardCard, {
         props: {
@@ -176,5 +191,97 @@ describe('DashboardCard', () => {
         await vi.advanceTimersByTimeAsync(180_000);
 
         expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops an answer that a newer request has overtaken', async () => {
+        const first = deferred();
+        const second = deferred();
+        fetchMock
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
+        const wrapper = mountCard();
+
+        await wrapper.setProps({ period: 'period=90d' });
+        second.resolve(reply({ n: 2 }));
+        await vi.advanceTimersByTimeAsync(0);
+        first.resolve(reply({ n: 1 }));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(wrapper.find('[data-test="content"]').text()).toBe('2');
+    });
+
+    it('ignores the failure of an overtaken request', async () => {
+        const first = deferred();
+        const second = deferred();
+        fetchMock
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
+        const wrapper = mountCard();
+
+        await wrapper.setProps({ period: 'period=90d' });
+        second.resolve(reply({ n: 2 }));
+        await vi.advanceTimersByTimeAsync(0);
+        first.resolve(reply({}, false));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(wrapper.find('[data-test="card-error"]').exists()).toBe(false);
+        expect(wrapper.find('[data-test="content"]').text()).toBe('2');
+    });
+
+    it('loads again, behind the skeleton, when the period or the endpoint changes', async () => {
+        answer({ n: 1 });
+        const wrapper = mountCard();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(wrapper.find('[data-test="content"]').text()).toBe('1');
+
+        const byPeriod = deferred();
+        fetchMock.mockReturnValueOnce(byPeriod.promise);
+        await wrapper.setProps({ period: 'period=90d' });
+
+        expect(wrapper.find('[data-test="card-loading"]').exists()).toBe(true);
+        expect(wrapper.find('[data-test="content"]').exists()).toBe(false);
+
+        byPeriod.resolve(reply({ n: 2 }));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            '/admin/dashboard/messaging/mails-sent?period=90d',
+            expect.anything(),
+        );
+        expect(wrapper.find('[data-test="content"]').text()).toBe('2');
+
+        const byEndpoint = deferred();
+        fetchMock.mockReturnValueOnce(byEndpoint.promise);
+        await wrapper.setProps({
+            endpoint: '/admin/dashboard/messaging/other',
+        });
+
+        expect(wrapper.find('[data-test="card-loading"]').exists()).toBe(true);
+
+        byEndpoint.resolve(reply({ n: 3 }));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            '/admin/dashboard/messaging/other?period=90d',
+            expect.anything(),
+        );
+        expect(wrapper.find('[data-test="content"]').text()).toBe('3');
+    });
+
+    it('marks the skeleton as busy and announces a failed load as an alert', async () => {
+        const pending = deferred();
+        fetchMock.mockReturnValueOnce(pending.promise);
+        const wrapper = mountCard();
+
+        expect(
+            wrapper.find('[data-test="card-loading"]').attributes('aria-busy'),
+        ).toBe('true');
+
+        pending.resolve(reply({}, false));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(
+            wrapper.find('[data-test="card-error"] [role="alert"]').text(),
+        ).toContain('Could not load this card.');
     });
 });

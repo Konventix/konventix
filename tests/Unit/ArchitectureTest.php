@@ -528,10 +528,30 @@ function authorizationFixture(string $relative): array
     return [$path => (string) file_get_contents(projectPath($path))];
 }
 
-/** Source without comments, so a docblock that names `Gate::authorize` is not a violation. */
+/**
+ * Source without comments, so a docblock that names `Gate::authorize` is not
+ * a violation. Tokenised, not regex-stripped: a `/*` or `//` inside a string
+ * literal is not a comment, and cutting from it would hide real code.
+ */
 function authorizationCode(string $source): string
 {
-    return preg_replace('~/\*.*?\*/|(?<![:"\'])//[^\n]*~s', '', $source) ?? $source;
+    $code = '';
+
+    foreach (token_get_all($source) as $token) {
+        if (is_array($token)) {
+            if (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+
+            $code .= $token[1];
+
+            continue;
+        }
+
+        $code .= $token;
+    }
+
+    return $code;
 }
 
 /**
@@ -656,9 +676,11 @@ function authorizationDispatchViolations(array $sources, array $actions): array
 
 /**
  * Rule 4: no Gate facade or contract, no policy registration, no permission
- * asked of a user. `$actor->can(`, `$dispatcher->can(` and
- * `Actor::fromPrincipal($user)->can(` are the sanctioned forms and do not
- * match.
+ * asked of a user — by the shape of the receiver (a variable named for a user,
+ * principal, member, account, operator or admin; `$this->user`; `->user()`;
+ * `Auth::user()`), not by a list of spellings. `$actor->can(`,
+ * `$viewer->can(`, `$dispatcher->can(` and `Actor::fromPrincipal($user)->can(`
+ * are the sanctioned forms and do not match.
  *
  * @param  array<string, string>  $sources
  * @param  list<string>  $allowed  relative paths exempt from the rule
@@ -679,7 +701,7 @@ function authorizationGateViolations(array $sources, array $allowed = []): array
             '/^use\s+Illuminate\\\\Support\\\\Facades\\\\Gate;/m' => 'imports the Gate facade',
             '/^use\s+Illuminate\\\\Contracts\\\\Auth\\\\Access\\\\Gate;/m' => 'imports the Gate contract',
             '/(?<![A-Za-z])Gate::policy\(/' => 'registers a policy',
-            '/(?:\$user|\$principal|\$request->user\(\)|auth\(\)->user\(\)|Auth::user\(\)|\$this->principal)\??->(?:can|cannot|hasPermissionTo)\(/' => 'asks a user for a permission',
+            '/(?:\$\w*(?:[uU]ser|[pP]rincipal|[mM]ember|[aA]ccount|[oO]perator|[aA]dmin)\w*|\$this->(?:user|principal)|->user\(\)|Auth::user\(\))\??->(?:can|cannot|hasPermissionTo)\(/' => 'asks a user for a permission',
         ] as $pattern => $what) {
             if (preg_match($pattern, $code) === 1) {
                 $violations[] = "{$path} {$what}";
@@ -733,6 +755,38 @@ it('authorization guard: rule 4 fails on a planted provider that imports the Gat
         ->toContain('asks a user for a permission')
         ->and(authorizationGateViolations($planted, array_keys($planted)))->toBe([])
         ->and(authorizationGateViolations(['app-modules/x/src/Ok.php' => "<?php\n\$allowed = Actor::fromPrincipal(\$user)->can(Permission::X) && \$dispatcher->can(Y::class) && \$actor->can('z');\n"]))->toBe([]);
+});
+
+it('authorization guard: the comment filter strips comments but keeps code behind a /* inside a string', function (): void {
+    $hidden = [
+        'app-modules/x/src/Http/Controllers/Hidden.php' => "<?php\nfinal class Hidden\n{\n    public function a(): void\n    {\n        \$glob = 'cache/*';\n        Gate::authorize('x');\n    }\n\n    /** closes the comment the old filter saw start in the string above */\n    public function b(): void {}\n}\n",
+    ];
+    $commented = [
+        'app-modules/x/src/Http/Controllers/Commented.php' => "<?php\nfinal class Commented\n{\n    // Gate::authorize('line')\n    # Gate::authorize('hash')\n    /* Gate::authorize('block') */\n    /** Gate::authorize('doc'); \$url = 'http://example.test'; */\n    public function a(): string\n    {\n        return 'http://example.test';\n    }\n}\n",
+    ];
+
+    expect(authorizationControllerViolations($hidden))->toBe(['app-modules/x/src/Http/Controllers/Hidden.php uses the Gate facade'])
+        ->and(authorizationControllerViolations($commented))->toBe([]);
+});
+
+it('authorization guard: rule 4 asks every spelling of a user receiver, and still passes actors and the dispatcher', function (string $call): void {
+    $path = 'app-modules/x/src/Bad.php';
+
+    expect(authorizationGateViolations([$path => "<?php\nif ({$call}('x')) {\n}\n"]))->toBe(["{$path} asks a user for a permission"]);
+})->with([
+    '$member->can(',
+    '$account->cannot(',
+    '$operatorUser?->can(',
+    '$currentUser->hasPermissionTo(',
+    '$this->user->can(',
+    '$this->principal?->can(',
+    '$request->user()?->can(',
+    'auth()->user()->can(',
+    'Auth::user()->can(',
+]);
+
+it('authorization guard: rule 4 does not mistake an actor, a viewer or the dispatcher for a user', function (): void {
+    expect(authorizationGateViolations(['app-modules/x/src/Ok.php' => "<?php\n\$a = \$viewer->can(X::capability()) && \$asViewer->can(Y::class, \$event) && \$actor->can('z') && \$dispatcher->can(W::class) && Actor::fromPrincipal(\$user)->can(P::X);\n"]))->toBe([]);
 });
 
 it('authorization guard: every allowlisted file exists and still needs its exception', function (): void {
