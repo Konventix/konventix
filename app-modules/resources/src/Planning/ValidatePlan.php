@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Resources\Actions;
+namespace Konventix\Resources\Planning;
 
 use Illuminate\Validation\ValidationException;
 use Konventix\Resources\Data\PlanDocumentData;
@@ -30,7 +30,7 @@ final class ValidatePlan
         private readonly PlanConflicts $conflicts,
     ) {}
 
-    public function handle(Plan $plan, PlanSaveData $data): PlanValidationData
+    public function dryRun(Plan $plan, PlanSaveData $data): PlanValidationData
     {
         if ($data->expectedVersion !== $plan->version) {
             throw new PlanStaleException($plan->version);

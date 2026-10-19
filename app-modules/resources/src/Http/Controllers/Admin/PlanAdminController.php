@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Http\Controllers\Admin;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
-use Konventix\Platform\Users\UserDirectory;
 use Konventix\Resources\Actions\ChangePlanVenue;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\ExportPlan;
@@ -28,37 +28,21 @@ use Konventix\Resources\Actions\ReleaseOperatorReservation;
 use Konventix\Resources\Actions\ReservePlaceForOperator;
 use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Actions\UnpublishPlan;
-use Konventix\Resources\Actions\ValidatePlan;
-use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanConflictData;
 use Konventix\Resources\Data\PlanData;
 use Konventix\Resources\Data\PlanEditorData;
-use Konventix\Resources\Data\PlanOccupancyData;
-use Konventix\Resources\Data\PlanOccupancyPlaceData;
 use Konventix\Resources\Data\PlanRowData;
 use Konventix\Resources\Data\PlanSaveData;
-use Konventix\Resources\Data\PlanVenueOptionData;
 use Konventix\Resources\Data\PlanViewData;
-use Konventix\Resources\Enums\BookingState;
-use Konventix\Resources\Enums\Permission;
-use Konventix\Resources\Enums\PlaceState;
 use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Exceptions\PlanStaleException;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Plan;
-// Aliased: an unqualified "Resource" in a docblock generic collides with
-// PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
-// it (the same trap fixed in AssignPlacesToRegistration.php).
-use Konventix\Resources\Models\Resource;
-use Konventix\Resources\Models\Resource as BookableResource;
-use Konventix\Resources\Models\ResourceAdmission;
-use Konventix\Resources\Models\ResourceBooking;
-use Konventix\Resources\Models\ResourceClaim;
-use Konventix\Resources\Models\ResourceEventVenue;
-use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Models\ResourceType;
-use Konventix\Resources\Plans\PlanGeometry;
+use Konventix\Resources\Planning\ValidatePlan;
+use Konventix\Resources\Queries\PlanForExportQuery;
+use Konventix\Resources\Queries\PlansAdminQuery;
+use Konventix\Resources\Support\PlanConsoleReader;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -67,11 +51,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * occupancy, operator reservations, and the editor (`edit`, `update`,
  * `validate`, design §8.3).
  *
- * Runs on the admin host with no brand in context (ADR-0029): every query
- * escapes `BrandScope` explicitly and every created row gets its
- * `brand_id` from the request or from the plan row (design §8, §10).
- * Booking writes go only through the booking Actions (§10); this class
- * never touches `resource_bookings` directly.
+ * Runs on the admin host with no brand in context (ADR-0029). Every plan is
+ * found through `PlansAdminQuery` (or `PlanForExportQuery` for the download)
+ * and every write is dispatched (ADR-0015): the controller decides nothing.
+ * The page furniture that hangs off a proven plan comes from
+ * `PlanConsoleReader`. Booking writes go only through the booking Actions
+ * (§10); this class never touches `resource_bookings` directly.
  */
 #[ConsoleSelectionClass(SelectionClass::EventBound)]
 class PlanAdminController
@@ -81,10 +66,8 @@ class PlanAdminController
     /** Registration's permission (its `Permission::ViewRegistrations`); ADR-0004 keeps its enum out of this module. */
     private const string VIEW_REGISTRATIONS = 'registration.view-registrations';
 
-    public function index(Request $request): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'version', 'published_at', 'created_at'], default: 'name');
         // D-SEL-01: brand and event default from the console selection, `all`
@@ -96,8 +79,7 @@ class PlanAdminController
 
         // #451: the console scope bounds every read — an explicit ?brand= of
         // a stranger's brand finds nothing instead of listing their plans.
-        $plans = Plan::withoutBrandScope()
-            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
+        $plans = $this->plans($dispatcher, $scope)
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
             })
@@ -108,39 +90,27 @@ class PlanAdminController
             ->paginate($perPage)
             ->withQueryString();
 
-        $eventNames = ResourceEventWindow::withoutBrandScope()
-            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
-            ->whereIn('event_id', $plans->getCollection()->pluck('event_id')->unique()->all())
-            ->pluck('name', 'event_id');
-
-        // Grouped count, not withCount(): the latter re-applies BrandScope
-        // on the counted model and reads zero on this host. Soft-deleted
-        // places are excluded by the model's own scope.
-        $placeCounts = Resource::withoutBrandScope()
-            ->selectRaw('plan_id, count(*) as aggregate')
-            ->whereIn('plan_id', $plans->getCollection()->pluck('id'))
-            ->groupBy('plan_id')
-            ->pluck('aggregate', 'plan_id');
+        $figures = $reader->listFigures($plans->getCollection(), $scope->brandIds());
 
         return Inertia::render('admin/plans/Index', [
             'plans' => $plans->through(fn (Plan $plan): array => (new PlanRowData(
                 id: (string) $plan->getKey(),
                 name: $plan->name,
-                eventName: $eventNames[$plan->event_id] ?? $plan->event_id,
+                eventName: $figures['eventNames'][$plan->event_id] ?? $plan->event_id,
                 floorLabel: $plan->floor_label,
-                places: (int) ($placeCounts[$plan->getKey()] ?? 0),
+                places: (int) ($figures['placeCounts'][$plan->getKey()] ?? 0),
                 version: $plan->version,
                 publishedAt: $plan->published_at?->toIso8601String(),
             ))->toArray()),
             'brands' => $this->brandOptions(),
-            'events' => $this->eventOptions(),
+            'events' => $reader->eventOptions($scope->brandIds()),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
         ]);
     }
 
-    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
+        $this->plans($dispatcher, $scope);
 
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
 
@@ -162,11 +132,9 @@ class PlanAdminController
      * the page refreshes occupancy through the `occupancy` action after a
      * reservation.
      */
-    public function edit(string $plan): Response
+    public function edit(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        $plan = $this->find($plan);
+        $plan = $this->find($dispatcher, $scope, $plan);
 
         return Inertia::render('admin/plans/Edit', [
             'editor' => new PlanEditorData(
@@ -184,11 +152,11 @@ class PlanAdminController
                 snapStep: $plan->snap_step,
                 unitDisplay: $plan->unit_display,
                 publishedAt: $plan->published_at?->toIso8601String(),
-                canReserve: Gate::allows(Permission::BookOnBehalf->value),
-                categories: $this->editorCategories($plan),
-                occupancy: $this->occupancyFor($plan),
+                canReserve: $dispatcher->can(ReservePlaceForOperator::class, $plan),
+                categories: $reader->categories($plan),
+                occupancy: $reader->occupancy($plan, $this->mayOpenRegistrations($request)),
                 venueId: $plan->venue_id,
-                venues: $this->venueOptions($plan->brand_id, $plan->event_id),
+                venues: $reader->venueOptions($plan),
             ),
         ]);
     }
@@ -197,13 +165,13 @@ class PlanAdminController
      * The header edit's venue (#378): one of the event's venues, or none.
      * The Action validates membership and carries the venue onto the places.
      */
-    public function venue(Request $request, string $plan, ActionDispatcher $dispatcher): RedirectResponse
+    public function venue(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
+        $model = $this->find($dispatcher, $scope, $plan);
 
         $validated = $request->validate(['venueId' => ['present', 'nullable', 'ulid']]);
 
-        $dispatcher->dispatch(ChangePlanVenue::class, $this->find($plan), $validated['venueId']);
+        $dispatcher->dispatch(ChangePlanVenue::class, $model, $validated['venueId']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Plan venue changed.')]);
 
@@ -222,11 +190,9 @@ class PlanAdminController
      * `errors.conflicts` because Inertia's `useHttp` hands a 422's `errors`
      * key to `onError` and nothing else of the body.
      */
-    public function update(Request $request, string $plan, SavePlan $savePlan): JsonResponse
+    public function update(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope): JsonResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        $plan = $this->find($plan);
+        $plan = $this->find($dispatcher, $scope, $plan);
 
         if ($request->integer('expectedVersion', -1) !== $plan->version) {
             return response()->json(['currentVersion' => $plan->version], 409);
@@ -235,7 +201,7 @@ class PlanAdminController
         $data = PlanSaveData::validateAndCreate($request->all());
 
         try {
-            $result = $savePlan->handle($plan, $data, $request->user()?->getKey(), PlanVersionSource::Editor);
+            $result = $dispatcher->dispatch(SavePlan::class, $plan, $data, $request->user()?->getKey(), PlanVersionSource::Editor);
         } catch (PlanStaleException $exception) {
             return response()->json(['currentVersion' => $exception->currentVersion], 409);
         } catch (PlanConflictException $exception) {
@@ -254,11 +220,9 @@ class PlanAdminController
      * The dry run behind the editor's "Check" button: the same pipeline
      * without step 6, answering the conflict and warning lists as data.
      */
-    public function validate(Request $request, string $plan, ValidatePlan $validatePlan): JsonResponse
+    public function validate(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope, ValidatePlan $validatePlan): JsonResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        $plan = $this->find($plan);
+        $plan = $this->find($dispatcher, $scope, $plan);
 
         if ($request->integer('expectedVersion', -1) !== $plan->version) {
             return response()->json(['currentVersion' => $plan->version], 409);
@@ -267,28 +231,24 @@ class PlanAdminController
         $data = PlanSaveData::validateAndCreate($request->all());
 
         try {
-            return response()->json($validatePlan->handle($plan, $data));
+            return response()->json($validatePlan->dryRun($plan, $data));
         } catch (PlanStaleException $exception) {
             return response()->json(['currentVersion' => $exception->currentVersion], 409);
         }
     }
 
-    public function publish(string $plan, ActionDispatcher $dispatcher): RedirectResponse
+    public function publish(string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        $dispatcher->dispatch(PublishPlan::class, $this->find($plan));
+        $dispatcher->dispatch(PublishPlan::class, $this->find($dispatcher, $scope, $plan));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Plan published — its places are now bookable.')]);
 
         return back();
     }
 
-    public function unpublish(string $plan, UnpublishPlan $unpublishPlan): RedirectResponse
+    public function unpublish(string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        $unpublishPlan->handle($this->find($plan));
+        $dispatcher->dispatch(UnpublishPlan::class, $this->find($dispatcher, $scope, $plan));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Plan unpublished — its places are hidden from the picker.')]);
 
@@ -298,14 +258,13 @@ class PlanAdminController
     /**
      * The canonical document as a file (design §6.4): the same bytes
      * `resources:plan-export` writes, so a round trip through the console
-     * and the command is byte-stable.
+     * and the command is byte-stable. A viewer may download it (R14, #385).
      */
-    public function export(string $plan, ExportPlan $exportPlan): StreamedResponse
+    public function export(string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope): StreamedResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        $model = $this->find($plan);
-        $json = $exportPlan->handle($model);
+        /** @var Plan $model */
+        $model = $dispatcher->query(PlanForExportQuery::class, $scope->brandIds())->findOrFail($plan);
+        $json = $dispatcher->dispatch(ExportPlan::class, $model);
 
         return response()->streamDownload(
             function () use ($json): void {
@@ -322,9 +281,9 @@ class PlanAdminController
      * `ImportPlan`'s to validate through `SavePlan`, whose validation
      * errors reach the dialog like any other 422.
      */
-    public function import(Request $request, ActionDispatcher $dispatcher): RedirectResponse
+    public function import(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
+        $this->plans($dispatcher, $scope);
 
         $validated = $request->validate([
             'brand_id' => ['required', 'ulid', new VisibleBrand],
@@ -344,11 +303,11 @@ class PlanAdminController
             ]);
         }
 
-        // `ImportPlan` (S2) replaces the document of an existing plan and
-        // takes the model, not a brand id: the row is created here first,
-        // with a placeholder canvas that the import's own projection then
-        // grows past — `width_mm`/`height_mm` are re-derived from the
-        // document bounds below, exactly as `PlanImportCommand` does.
+        // `ImportPlan` replaces the document of an existing plan and takes
+        // the model, not a brand id: the row is created first with a 1 m
+        // placeholder canvas, and the import then grows the canvas to the
+        // document's bounds (`fitCanvas`), exactly as `ImportPlanDocument`
+        // does for the token API.
         $plan = $dispatcher->dispatch(
             CreatePlan::class,
             $validated['brand_id'],
@@ -362,16 +321,7 @@ class PlanAdminController
             $request->user()?->getKey(),
         );
 
-        $dispatcher->dispatch(ImportPlan::class, $plan, $document, $request->user()?->getKey());
-
-        $bounds = (new PlanGeometry($plan->refresh()->document))->bounds();
-
-        if ($bounds !== null) {
-            $plan->forceFill([
-                'width_mm' => max(1000, (int) (ceil($bounds->maxX / 1000) * 1000) + 1000),
-                'height_mm' => max(1000, (int) (ceil($bounds->maxY / 1000) * 1000) + 1000),
-            ])->save();
-        }
+        $dispatcher->dispatch(ImportPlan::class, $plan, $document, $request->user()?->getKey(), fitCanvas: true);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Plan imported.')]);
 
@@ -384,11 +334,9 @@ class PlanAdminController
      * column on the place (§6.2); the vocabulary matches the picker's
      * `PlaceState` minus `mine`, which has no meaning for an operator.
      */
-    public function occupancy(string $plan): JsonResponse
+    public function occupancy(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): JsonResponse
     {
-        Gate::authorize(Permission::ManagePlans->value);
-
-        return response()->json($this->occupancyFor($this->find($plan)));
+        return response()->json($reader->occupancy($this->find($dispatcher, $scope, $plan), $this->mayOpenRegistrations($request)));
     }
 
     /**
@@ -396,15 +344,18 @@ class PlanAdminController
      * holder `operator`. A taken place fails through the exclusion
      * constraint inside the Action and comes back as a field error.
      */
-    public function reserve(Request $request, string $plan, string $place, ReservePlaceForOperator $reservePlace): RedirectResponse
+    public function reserve(Request $request, string $plan, string $place, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): RedirectResponse
     {
-        Gate::authorize(Permission::BookOnBehalf->value);
+        $planModel = $this->find($dispatcher, $scope, $plan);
 
-        $model = $this->find($plan);
-        $resource = $this->findPlace($model, $place);
+        // 403 first, as in unreserve: the capability and row rule, asked without an audit
+        // row, before the place lookup answers 404 to a viewer who may not reserve at all.
+        abort_unless($dispatcher->can(ReservePlaceForOperator::class, $planModel), 403);
+
+        $resource = $reader->place($planModel, $place);
 
         try {
-            $reservePlace->handle($resource, (string) $request->user()->getKey());
+            $dispatcher->dispatch(ReservePlaceForOperator::class, $resource, (string) $request->user()->getKey());
         } catch (ResourceUnavailableException) {
             throw ValidationException::withMessages([
                 'place' => __('Place :ref is already taken.', ['ref' => $resource->ref ?? $resource->label]),
@@ -416,19 +367,15 @@ class PlanAdminController
         return back();
     }
 
-    public function unreserve(string $plan, string $place, ReleaseOperatorReservation $releaseReservation): RedirectResponse
+    public function unreserve(string $plan, string $place, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): RedirectResponse
     {
-        Gate::authorize(Permission::BookOnBehalf->value);
+        $resource = $reader->place($this->find($dispatcher, $scope, $plan), $place);
 
-        $model = $this->find($plan);
-        $resource = $this->findPlace($model, $place);
+        // 403 first, as before: the capability and row rule of ReleaseOperatorReservation,
+        // asked without an audit row (a `can()`), before the "no reservation" answer.
+        abort_unless($dispatcher->can(ReservePlaceForOperator::class, $resource), 403);
 
-        /** @var ResourceBooking|null $booking */
-        $booking = ResourceBooking::withoutBrandScope()
-            ->where('resource_id', $resource->getKey())
-            ->where('holder_type', ResourceBooking::HOLDER_OPERATOR)
-            ->whereIn('state', BookingState::occupyingValues())
-            ->first();
+        $booking = $reader->operatorReservation($resource);
 
         if ($booking === null) {
             throw ValidationException::withMessages([
@@ -436,7 +383,7 @@ class PlanAdminController
             ]);
         }
 
-        $releaseReservation->handle($booking);
+        $dispatcher->dispatch(ReleaseOperatorReservation::class, $booking);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Reservation released.')]);
 
@@ -444,164 +391,34 @@ class PlanAdminController
     }
 
     /**
+     * The page's Query: the capability check of the console's plans and the
+     * builder every finder narrows. Calling it first keeps the old order on
+     * the create endpoints — a role without `manage-plans` gets 403 before a
+     * validation error — and logs the denial.
+     *
+     * @return Builder<Plan>
+     */
+    private function plans(ActionDispatcher $dispatcher, ConsoleScope $scope): Builder
+    {
+        return $dispatcher->query(PlansAdminQuery::class, $scope->brandIds());
+    }
+
+    /**
      * 404 for a plan outside the console scope (#451): every brand of the
      * operator for an operator user, the active brand for a brand user. The
      * console does not confirm that a stranger's plan exists.
      */
-    private function find(string $plan): Plan
+    private function find(ActionDispatcher $dispatcher, ConsoleScope $scope, string $plan): Plan
     {
         /** @var Plan */
-        return Plan::withoutBrandScope()
-            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds())
-            ->findOrFail($plan);
+        return $this->plans($dispatcher, $scope)->findOrFail($plan);
     }
 
-    /**
-     * A place of *this* plan — the plan id in the URL is not decoration: a
-     * place id from another plan or brand 404s rather than being acted on.
-     */
-    private function findPlace(Plan $plan, string $place): Resource
+    /** Whether the person may open a registration: decides the occupancy's registration links. */
+    private function mayOpenRegistrations(Request $request): bool
     {
-        /** @var BookableResource */
-        return Resource::withoutBrandScope()
-            ->where('plan_id', $plan->getKey())
-            ->findOrFail($place);
-    }
+        $user = $request->user();
 
-    /**
-     * @return list<array{id: string, name: string, brandId: string, venues: list<PlanVenueOptionData>}>
-     */
-    private function eventOptions(): array
-    {
-        $brandIds = app(ConsoleScope::class)->brandIds();
-
-        $venues = ResourceEventVenue::withoutBrandScope()
-            ->whereIn('brand_id', $brandIds)
-            ->orderByDesc('is_primary')
-            ->orderBy('name')
-            ->get()
-            ->groupBy(fn (ResourceEventVenue $venue): string => $venue->brand_id.'|'.$venue->event_id);
-
-        return array_values(ResourceEventWindow::withoutBrandScope()
-            ->whereIn('brand_id', $brandIds)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (ResourceEventWindow $window): array => [
-                'id' => $window->event_id,
-                'name' => (string) ($window->name ?? $window->event_id),
-                'brandId' => $window->brand_id,
-                'venues' => array_values(($venues[$window->brand_id.'|'.$window->event_id] ?? collect())
-                    ->map(fn (ResourceEventVenue $venue): PlanVenueOptionData => $this->venueOption($venue))
-                    ->all()),
-            ])
-            ->all());
-    }
-
-    /**
-     * @return list<PlanVenueOptionData>
-     */
-    private function venueOptions(string $brandId, string $eventId): array
-    {
-        return array_values(ResourceEventVenue::forEvent($brandId, $eventId)
-            ->get()
-            ->map(fn (ResourceEventVenue $venue): PlanVenueOptionData => $this->venueOption($venue))
-            ->all());
-    }
-
-    private function venueOption(ResourceEventVenue $venue): PlanVenueOptionData
-    {
-        return new PlanVenueOptionData(
-            id: $venue->venue_id,
-            name: $venue->city !== null && $venue->city !== '' ? "{$venue->name}, {$venue->city}" : $venue->name,
-            isPrimary: $venue->is_primary,
-        );
-    }
-
-    /**
-     * The categories a place of this plan may carry: the plan's event and
-     * brand only, in the operator's sort order.
-     *
-     * @return list<CategoryData>
-     */
-    private function editorCategories(Plan $plan): array
-    {
-        return array_values(ResourceType::withoutBrandScope()
-            ->where('brand_id', $plan->brand_id)
-            ->where('event_id', $plan->event_id)
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (ResourceType $type): CategoryData => new CategoryData(
-                id: $type->getKey(),
-                name: $type->name,
-                token: $type->token,
-                symbol: $type->symbol,
-                description: $type->description,
-                mode: $type->mode,
-            ))
-            ->all());
-    }
-
-    /**
-     * Who holds what, per place (design §8.2 `PlanOccupancyData`): shared
-     * by the `occupancy` action and the editor's initial props, so the two
-     * never compute it differently.
-     */
-    private function occupancyFor(Plan $plan): PlanOccupancyData
-    {
-        $places = Resource::withoutBrandScope()
-            ->where('plan_id', $plan->getKey())
-            ->get(['id', 'blocked']);
-
-        $mayOpenRegistrations = Gate::allows(self::VIEW_REGISTRATIONS);
-
-        $occupying = ResourceBooking::withoutBrandScope()
-            ->whereIn('resource_id', $places->pluck('id'))
-            ->whereIn('state', BookingState::occupyingValues())
-            ->get()
-            ->keyBy('resource_id');
-
-        // Occupant names: three batched reads in total, never one per place.
-        // A ticket-bound booking names the ticket's holder, else the claim's
-        // registrant; ids the directory cannot reach stay null (the UI falls
-        // back to the registration id).
-        $claims = ResourceClaim::withoutBrandScope()
-            ->whereIn('id', $occupying->pluck('claim_id')->filter()->unique()->all())
-            ->pluck('registrant_user_id', 'id');
-        $admissions = ResourceAdmission::withoutBrandScope()
-            ->whereIn('id', $occupying->pluck('admission_id')->filter()->unique()->all())
-            ->pluck('holder_user_id', 'id');
-        $userIdFor = static fn (ResourceBooking $booking): ?string => ($booking->admission_id === null ? null : $admissions->get($booking->admission_id))
-            ?? ($booking->claim_id === null ? null : $claims->get($booking->claim_id));
-        // Once per booking: the batch lookup below and `holderName` share it.
-        $userIds = $occupying->map($userIdFor);
-        $names = app(UserDirectory::class)->namesFor(
-            array_values(array_unique(array_filter($userIds->all()))),
-            [$plan->brand_id],
-        );
-
-        /** @var array<string, PlanOccupancyPlaceData> $result */
-        $result = [];
-
-        foreach ($places as $place) {
-            /** @var ResourceBooking|null $booking */
-            $booking = $occupying->get($place->getKey());
-
-            $result[(string) $place->getKey()] = new PlanOccupancyPlaceData(
-                state: match (true) {
-                    $place->blocked => PlaceState::Unavailable,
-                    $booking === null => PlaceState::Free,
-                    $booking->state === BookingState::Held => PlaceState::Held,
-                    default => PlaceState::Booked,
-                },
-                holderType: $booking?->holder_type,
-                registrationId: $booking?->registration_id,
-                bookingId: $booking === null ? null : (string) $booking->getKey(),
-                holderName: $booking === null ? null : ($names[$userIds->get($place->getKey()) ?? '']['name'] ?? null),
-                registrationUrl: $booking?->registration_id === null || ! $mayOpenRegistrations ? null : route('admin.registrations.show', $booking->registration_id),
-            );
-        }
-
-        return new PlanOccupancyData(places: $result);
+        return $user !== null && Actor::fromPrincipal($user)->can(self::VIEW_REGISTRATIONS);
     }
 }

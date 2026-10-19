@@ -9,7 +9,6 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Actions\PublishPlan;
 use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Actions\UnpublishPlan;
-use Konventix\Resources\Actions\ValidatePlan;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Enums\BookingState;
@@ -25,6 +24,7 @@ use Konventix\Resources\Exceptions\PlanStaleException;
 use Konventix\Resources\Models\PlanVersion;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Planning\ValidatePlan;
 
 /**
  * The save pipeline (design §6.1) and its projection (§6.2): every place in
@@ -270,7 +270,7 @@ it('validates a document as a dry run without writing anything', function (): vo
     $b = seatingPlace($type->id, 'A-02', ['x' => 800]);
     seatingSave($plan, seatingDocument([$a]));
 
-    $validation = app(ValidatePlan::class)->handle(
+    $validation = app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 1, document: seatingDocument([$a, $b]), resolutions: []),
     );
@@ -283,7 +283,7 @@ it('validates a document as a dry run without writing anything', function (): vo
         ->and(seatingPlaces($plan))->toHaveCount(1)
         ->and($plan->fresh()->version)->toBe(1);
 
-    expect(fn () => app(ValidatePlan::class)->handle(
+    expect(fn () => app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 0, document: seatingDocument([$a]), resolutions: []),
     ))->toThrow(PlanStaleException::class);
@@ -406,7 +406,7 @@ it('refuses the same document in the dry run', function (): void {
 
     $orphan = seatingPlace($type->id, 'A-01', ['parentId' => (string) Str::ulid()]);
 
-    expect(fn () => app(ValidatePlan::class)->handle(
+    expect(fn () => app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 0, document: seatingDocument([$orphan]), resolutions: []),
     ))->toThrow(ValidationException::class);

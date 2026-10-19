@@ -8,6 +8,8 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Resources\Actions\AssignPlacesToRegistration;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\Resource;
@@ -23,10 +25,11 @@ use Konventix\Resources\Models\ResourceClaim;
  * `AssignPlacesToRegistration` the picker uses. Nothing here is a second
  * booking path.
  *
- * Runs as the `operator` actor with no user id: there is no signed-in user
- * behind an artisan call, and being able to run artisan at all is the
- * trust boundary — the `BookOnBehalf` check applies to the console UI, not
- * here (recorded in the design's §13). No brand in context, so every query
+ * Runs as the system actor `resources:assign-place` in `operator` mode with no
+ * user id: there is no signed-in user behind an artisan call, and being able
+ * to run artisan at all is the trust boundary — the `BookOnBehalf` check
+ * applies to the console UI, not here (recorded in the design's §13). No brand
+ * in context, so every query
  * is `withoutBrandScope()`; `--brand` narrows when the same registration id
  * should ever appear under two brands (it cannot, ULIDs are unique, but the
  * option makes the intent explicit on a shared dev database).
@@ -43,7 +46,7 @@ final class AssignPlaceCommand extends Command
 
     protected $description = 'Place a registration\'s seat claim on places named by ref, as the operator (Resources).';
 
-    public function handle(AssignPlacesToRegistration $assignPlaces): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
         $registrationId = (string) $this->argument('registration');
         /** @var list<string> $refs */
@@ -85,7 +88,13 @@ final class AssignPlaceCommand extends Command
         $placeIds = $places->map(fn (Collection $rows): string => (string) $rows->first()->id)->values()->all();
 
         try {
-            $bookings = $assignPlaces->handle($claim, $placeIds, AssignPlacesToRegistration::ACTOR_OPERATOR, null);
+            $bookings = $dispatcher->as(Actor::system('resources:assign-place'))->dispatch(
+                AssignPlacesToRegistration::class,
+                $claim,
+                $placeIds,
+                AssignPlacesToRegistration::ACTOR_OPERATOR,
+                null,
+            );
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $messages) {
                 foreach ($messages as $message) {

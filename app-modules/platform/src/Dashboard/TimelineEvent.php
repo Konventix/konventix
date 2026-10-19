@@ -22,4 +22,18 @@ final readonly class TimelineEvent
         public CarbonImmutable $endsAt,
         public bool $running,
     ) {}
+
+    /**
+     * Calendar days from the local day of `$now` to the local day of the
+     * start, in `$timezone`, counted on the calendar (a daylight-saving day
+     * has 23 or 25 hours), and never below 0: the start day answers 0, and so
+     * does an event that has already started.
+     */
+    public function daysToStart(CarbonImmutable $now, string $timezone): int
+    {
+        $today = CarbonImmutable::parse($now->setTimezone($timezone)->toDateString(), 'UTC');
+        $startDay = CarbonImmutable::parse($this->startsAt->setTimezone($timezone)->toDateString(), 'UTC');
+
+        return max(0, (int) round($today->diffInDays($startDay, false)));
+    }
 }

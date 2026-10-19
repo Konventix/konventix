@@ -10,13 +10,14 @@ use Konventix\Compliance\Audit\AuditEntry;
 /**
  * An operator revoked a door device from the console (entrance PWA design
  * §4.2): its next request answers 401. `revokedBy` is `console` for an
- * operator and `device` when the tablet revoked itself from its own "Reset
- * device" button (no actor user then). Raised once per device — a repeat
+ * operator, `device` when the tablet revoked itself from its own "Reset
+ * device" button, and `system` for any other system actor (no actor user in
+ * either case). Raised once per device — a repeat
  * revoke finds the device already revoked and raises nothing.
  *
- * `actorId` names the system actor of a device's own revocation
- * (`admission:entrance-device`, ADR-0015 step 2 §5 #13); null keeps the
- * anonymous `system` entry.
+ * `actorId` names the system actor of a device's own or another
+ * system actor's revocation (`admission:entrance-device`, ADR-0015 step 2
+ * §5 #13); null keeps the anonymous `system` entry.
  */
 final readonly class EntranceDeviceRevoked implements AuditableEvent
 {

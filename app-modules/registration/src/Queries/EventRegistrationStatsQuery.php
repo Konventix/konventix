@@ -19,10 +19,14 @@ use Konventix\Registration\Models\Registration;
  * card read, through `Stats\EventRegistrationStats`. Argument `[0]`: the
  * event ULID.
  *
- * A person reads the rows of the brands in their resolved console scope; an
- * event of another brand, or no event at all, is simply empty — the stats
- * endpoint answers 200 with zeros for it, as it always did. A system actor
- * and an unresolved scope read the event as given. Escapes `BrandScope`
+ * A person reads the registrations of the brands in their resolved console
+ * scope; for an event of another brand, or no event at all, this Query
+ * yields no registration rows, so the counts and "sold" figures that
+ * `Stats\EventRegistrationStats` derives from it are zero and the endpoint
+ * answers 200, as it always did. It narrows nothing else: the event's type
+ * rows and quota capacities are read by `EventRegistrationStats` itself
+ * (`withoutBrandScope()`, see its docblock). A system actor and an
+ * unresolved scope read the event as given. Escapes `BrandScope`
  * (ADR-0029).
  *
  * @implements Query<Registration>

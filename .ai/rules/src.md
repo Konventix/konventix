@@ -43,11 +43,10 @@ while every listener has already been told, so a contract event announces a
 result, a correction or a withdrawal that never happened. Build the event where
 the data is, and hand the dispatch to `DB::afterCommit()`: it runs at the
 outermost commit and is dropped on rollback, including a rollback of a savepoint
-the Action was nested in. The reference is Resources:
-`AssignPlacesToRegistration` (`SeatClaimPlaced`), with `HoldResourceBooking` and
-`ConfirmResourceBooking` alongside; it also captures the ambient brand and
-restores it around the deferred dispatch, which a listener that reads
-`BrandContext` needs. Outside a transaction `afterCommit()` runs the callback at
+the Action was nested in. The reference is Platform's `AfterCommit::dispatch()`, which Resources uses at
+every site: it captures the dispatching actor and the ambient brand and
+restores both around the deferred dispatch, which an audited event and a
+listener that reads `BrandContext` need. Never hand-roll that closure. Outside a transaction `afterCommit()` runs the callback at
 once, so the call is safe in a concern whose callers may or may not open one.
 Under `RefreshDatabase` the callbacks fire when the Action's own transaction
 commits (tests.md), so `Event::fake()` still sees a committed dispatch and a test

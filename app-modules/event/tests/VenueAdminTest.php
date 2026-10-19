@@ -27,7 +27,7 @@ use Spatie\Permission\PermissionRegistrar;
  * reads it: an admin-host request resolves no brand and BrandScope hardens
  * brand-owned queries to nothing (ADR-0029, .ai/rules/tests.md).
  */
-function venuesAdminOperator(array $permissions = ['platform.access-admin', 'event.manage-venues']): array
+function venuesAdminOperator(array $permissions = ['platform.access-admin', 'event.view-venues', 'event.manage-venues']): array
 {
     $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.venuesadmin.test'])->save();

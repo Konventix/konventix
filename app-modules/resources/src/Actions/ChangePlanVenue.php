@@ -7,8 +7,11 @@ namespace Konventix\Resources\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
@@ -24,11 +27,18 @@ use Konventix\Resources\Models\ResourceEventVenue;
  * (ADR-0004); null clears the venue. No version bump and no document
  * change: the venue is header data, not geometry.
  */
-final class ChangePlanVenue implements AuthorizingAction, DryRunSafe
+final class ChangePlanVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(Plan $plan, ?string $venueId): Plan

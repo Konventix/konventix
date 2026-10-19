@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Admission\Doors\EntranceDeviceActor;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\EntranceDeviceRevoked;
 use Konventix\Admission\Models\Checkpoint;
@@ -29,9 +30,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `admission.manage-checkpoints` for the device's brand, or the device itself
  * ("Reset device" in the door app), which the entrance API dispatches as the
  * system actor `admission:entrance-device` (R6). Who revoked follows from the
- * actor: a user is named and the event says `console`; the system actor is no
- * user and the event says `device`. Called without an actor (a test calling
- * `handle()` directly), a null `$actorUserId` is the device, as before.
+ * actor: a user is named and the event says `console`; the entrance-device
+ * system actor is no user and the event says `device`; any other system actor
+ * is named by its own name and the event says `system`. Called without an
+ * actor (a test calling `handle()` directly), a null `$actorUserId` is the
+ * device, as before.
  */
 final class RevokeEntranceDevice implements AuthorizesRows, AuthorizingAction
 {
@@ -51,15 +54,23 @@ final class RevokeEntranceDevice implements AuthorizesRows, AuthorizingAction
     public function handle(EntranceDevice $device, ?string $actorUserId = null): void
     {
         $actor = app(ActorContext::class)->current();
-        $byDevice = $actor === null ? $actorUserId === null : $actor->type === ActorType::System;
+
+        // The tablet's own reset is the entrance-device actor (or, with no
+        // actor at all and no user id, the anonymous call of old); any other
+        // system actor is the system's act, not the device's.
+        $revokedBy = match (true) {
+            $actor === null => $actorUserId === null ? 'device' : 'console',
+            $actor->type === ActorType::System => $actor->id === EntranceDeviceActor::NAME ? 'device' : 'system',
+            default => 'console',
+        };
         $revokerId = $actor === null ? $actorUserId : ($actor->type === ActorType::User ? $actor->id : null);
 
-        // §5 #13: the device's own revocation names its system actor in the
-        // audit row (`admission:entrance-device`); without an actor it stays
-        // the anonymous `system` entry of today.
-        $deviceActorId = $byDevice && $actor?->type === ActorType::System ? $actor->id : null;
+        // §5 #13: a system actor's revocation names it in the audit row
+        // (`admission:entrance-device`, or the other actor's name); without
+        // an actor it stays the anonymous `system` entry of today.
+        $systemActorId = $actor?->type === ActorType::System ? $actor->id : null;
 
-        DB::transaction(function () use ($device, $byDevice, $revokerId, $deviceActorId): void {
+        DB::transaction(function () use ($device, $revokedBy, $revokerId, $systemActorId): void {
             $locked = EntranceDevice::withoutBrandScope()
                 ->where('brand_id', $device->brand_id)
                 ->whereKey($device->id)
@@ -82,10 +93,10 @@ final class RevokeEntranceDevice implements AuthorizesRows, AuthorizingAction
                 checkpointId: $locked->checkpoint_id,
                 eventId: $eventId,
                 brandId: $locked->brand_id,
-                actorUserId: $byDevice ? null : $revokerId,
-                revokedBy: $byDevice ? 'device' : 'console',
+                actorUserId: $revokerId,
+                revokedBy: $revokedBy,
                 label: $locked->label,
-                actorId: $deviceActorId,
+                actorId: $systemActorId,
             ));
         });
     }

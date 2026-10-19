@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Resources\Queries;
+namespace Konventix\Resources\Support;
 
 use Illuminate\Support\Collection;
 use Konventix\Resources\Enums\BookingState;

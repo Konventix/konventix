@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Konventix\Resources\Actions\ValidatePlan;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Enums\BookingState;
@@ -13,6 +12,7 @@ use Konventix\Resources\Enums\ConflictReason;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Planning\ValidatePlan;
 
 /**
  * Design §6.3: deleting, recategorising or blocking an occupied place is a
@@ -158,7 +158,7 @@ it('reports the same conflicts from the dry run without writing', function (): v
     seatingSave($plan, seatingDocument([$a, $b]));
     $booking = seatingOccupy(seatingPlaces($plan)->get($a['id']));
 
-    $validation = app(ValidatePlan::class)->handle(
+    $validation = app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 1, document: seatingDocument([$b]), resolutions: []),
     );

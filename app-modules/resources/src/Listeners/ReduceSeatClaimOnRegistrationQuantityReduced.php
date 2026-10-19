@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Listeners;
 
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Resources\Actions\ReduceSeatClaim;
 
@@ -24,17 +26,15 @@ use Konventix\Resources\Actions\ReduceSeatClaim;
  * `'seating'` stays a literal: the string is the contract, not
  * Registration's enum (ADR-0004).
  *
- * The Action is resolved inside `handle()`, never constructor-injected
- * alongside a scoped binding, and it reads `BrandContext` at call time
- * (`.ai/rules/listeners.md`).
+ * The Action is dispatched as `resources:claim-reduction` and the dispatcher is
+ * resolved inside `handle()`, never constructor-injected next to a scoped
+ * binding (`.ai/rules/listeners.md`).
  */
 final class ReduceSeatClaimOnRegistrationQuantityReduced
 {
     private const string SEATING_GRANT_KIND = 'seating';
 
-    public function __construct(
-        private readonly ReduceSeatClaim $action,
-    ) {}
+    private const string ACTOR = 'resources:claim-reduction';
 
     public function handle(RegistrationQuantityReduced $event): void
     {
@@ -50,7 +50,8 @@ final class ReduceSeatClaimOnRegistrationQuantityReduced
             return;
         }
 
-        $this->action->handle(
+        app(ActionDispatcher::class)->as(Actor::system(self::ACTOR))->dispatch(
+            ReduceSeatClaim::class,
             registrationId: $event->registrationId,
             reductionId: $event->reductionId,
             removedSeats: $removedSeats,

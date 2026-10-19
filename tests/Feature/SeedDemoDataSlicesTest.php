@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Database\Seeders\Demo\DemoEventSeeder;
 use Database\Seeders\Demo\DemoPlatformSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
@@ -21,7 +23,12 @@ use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Event\Actions\ConcludeEvent;
+use Konventix\Event\Actions\CreateEvent;
+use Konventix\Event\Actions\PublishEvent;
+use Konventix\Event\Actions\StartEvent;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Models\Event as EventModel;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\Venue;
 use Konventix\Messaging\Models\BrandMailSettings;
@@ -32,6 +39,7 @@ use Konventix\Messaging\Models\Suppression;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\UpdateBrandThemeSettings;
 use Konventix\Platform\Actions\UpdateCatalogueTheme;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Media\MediaAccess;
@@ -459,4 +467,31 @@ it('seeds the theme catalogue idempotently, repairs a stale Retro and keeps the 
         // Offered once, appended after the existing offer.
         ->and($fresh->offeredThemeIds())->toBe([(string) $own->getKey(), (string) $retro->getKey()])
         ->and($fresh->default_theme_id)->toBe((string) $own->getKey());
+});
+
+/**
+ * ADR-0015 step 3 (addendum §3.3): the demo seeder runs the Event lifecycle
+ * Actions as the named `event:demo-seed` system actor, through the
+ * dispatcher, and no longer holds the Actions itself.
+ */
+it('seeds the event lifecycle as the named event:demo-seed actor', function () {
+    releaseLocalhostForTest();
+
+    $actors = new ArrayObject;
+    EventFacade::listen('eloquent.saved: '.EventModel::class, function () use ($actors): void {
+        $actors->append(app(ActorContext::class)->current()?->id);
+    });
+
+    seedDemoDataForTest($this, registrations: 6, events: 2);
+
+    $injected = array_map(
+        fn (ReflectionParameter $parameter): string => (string) $parameter->getType(),
+        (new ReflectionClass(DemoEventSeeder::class))->getConstructor()->getParameters(),
+    );
+
+    expect($actors->getArrayCopy())->toContain('event:demo-seed')
+        ->and($injected)->not->toContain(CreateEvent::class)
+        ->and($injected)->not->toContain(PublishEvent::class)
+        ->and($injected)->not->toContain(StartEvent::class)
+        ->and($injected)->not->toContain(ConcludeEvent::class);
 });

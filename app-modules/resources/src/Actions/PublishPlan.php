@@ -6,8 +6,11 @@ namespace Konventix\Resources\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanPublished;
 use Konventix\Resources\Models\Plan;
@@ -20,11 +23,18 @@ use Konventix\Resources\Models\Resource;
  * the projection. Idempotent — publishing a published plan changes nothing
  * and emits nothing. Soft-deleted places stay as they are: history.
  */
-final class PublishPlan implements AuthorizingAction
+final class PublishPlan implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(Plan $plan): Plan

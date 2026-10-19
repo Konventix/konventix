@@ -7,6 +7,8 @@ namespace Konventix\Resources\Console;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Environment\DeploymentEnvironment;
 use Konventix\Resources\Actions\AssignPlacesToRegistration;
 use Konventix\Resources\Actions\ReleaseResourceBooking;
@@ -48,7 +50,7 @@ final class ProbeSeatRace extends Command
 
     protected $description = 'Prove that parallel picks of one place have exactly one winner — writes real rows, never run on production (Resources).';
 
-    public function handle(DeploymentEnvironment $environment, AssignPlacesToRegistration $assignPlaces, ReleaseResourceBooking $release): int
+    public function handle(DeploymentEnvironment $environment): int
     {
         if ($environment->isProduction()) {
             $this->components->error('Refusing to run on production: the probe books a real place (ADR-0053).');
@@ -59,22 +61,29 @@ final class ProbeSeatRace extends Command
         $placeId = (string) $this->argument('place');
 
         if ($this->option('worker')) {
-            return $this->runAsWorker($assignPlaces, $placeId, (string) $this->option('claim'));
+            return $this->runAsWorker($placeId, (string) $this->option('claim'));
         }
 
-        return $this->runAsParent($release, $placeId, max(1, (int) $this->option('workers')));
+        return $this->runAsParent($placeId, max(1, (int) $this->option('workers')));
     }
 
     /**
      * One child: one pick, one word on stdout — `won` or `lost` — which the
-     * parent parses. Nothing else is printed.
+     * parent parses. Nothing else is printed. Each child is its own process
+     * and so builds its own system actor, `resources:probe-seat-race`.
      */
-    private function runAsWorker(AssignPlacesToRegistration $assignPlaces, string $placeId, string $claimId): int
+    private function runAsWorker(string $placeId, string $claimId): int
     {
         $claim = ResourceClaim::withoutBrandScope()->whereKey($claimId)->firstOrFail();
 
         try {
-            $assignPlaces->handle($claim, [$placeId], AssignPlacesToRegistration::ACTOR_OPERATOR, null);
+            app(ActionDispatcher::class)->as(Actor::system('resources:probe-seat-race'))->dispatch(
+                AssignPlacesToRegistration::class,
+                $claim,
+                [$placeId],
+                AssignPlacesToRegistration::ACTOR_OPERATOR,
+                null,
+            );
             $this->output->writeln('won');
         } catch (ValidationException) {
             $this->output->writeln('lost');
@@ -83,7 +92,7 @@ final class ProbeSeatRace extends Command
         return self::SUCCESS;
     }
 
-    private function runAsParent(ReleaseResourceBooking $release, string $placeId, int $workers): int
+    private function runAsParent(string $placeId, int $workers): int
     {
         $place = Resource::withoutBrandScope()
             ->select('resources.*', 'resource_plans.event_id as plan_event_id', 'resource_plans.published_at as plan_published_at')
@@ -129,7 +138,7 @@ final class ProbeSeatRace extends Command
         }
 
         if (! $this->option('keep')) {
-            $this->cleanUp($release, $placeId, $claimIds);
+            $this->cleanUp($placeId, $claimIds);
         }
 
         return ($failures === [] && $won === 1 && $lost === $workers - 1 && $confirmed === 1 && $placed === 1)
@@ -255,12 +264,12 @@ final class ProbeSeatRace extends Command
 
     /**
      * Gives the place back and closes the probe claims, so a dev plan is not
-     * left with a phantom occupant. Through `ReleaseResourceBooking` like
-     * every other release — never a direct write to `resource_bookings`.
+     * left with a phantom occupant. Through `ReleaseResourceBooking`, dispatched as
+     * `resources:probe-seat-race` — never a direct write to `resource_bookings`.
      *
      * @param  list<string>  $claimIds
      */
-    private function cleanUp(ReleaseResourceBooking $release, string $placeId, array $claimIds): void
+    private function cleanUp(string $placeId, array $claimIds): void
     {
         $bookings = ResourceBooking::withoutBrandScope()
             ->where('resource_id', $placeId)
@@ -268,8 +277,10 @@ final class ProbeSeatRace extends Command
             ->whereIn('state', BookingState::occupyingValues())
             ->get();
 
+        $system = app(ActionDispatcher::class)->as(Actor::system('resources:probe-seat-race'));
+
         foreach ($bookings as $booking) {
-            $release->handle($booking, BookingState::Released, 'operator_released');
+            $system->dispatch(ReleaseResourceBooking::class, $booking, BookingState::Released, 'operator_released');
         }
 
         ResourceClaim::withoutBrandScope()

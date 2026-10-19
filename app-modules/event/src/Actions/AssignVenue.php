@@ -6,10 +6,14 @@ namespace Konventix\Event\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -18,16 +22,34 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * Making a venue primary demotes the previous primary — exactly one
  * primary exists whenever any assignment is primary; zero venues stays a
  * legal state (online-only).
+ *
+ * An event may only be assigned venues of its own brand. The console finds
+ * both rows outside the ambient scope (ADR-0029), so the invariant is
+ * checked here rather than assumed by a controller (R19).
  */
-final class AssignVenue implements AuthorizingAction, DryRunSafe
+final class AssignVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::UpdateEvent;
     }
 
+    /** R19: the event's brand, and the venue's, must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Event $event, Venue $venue, bool $isPrimary = false): Event
     {
+        if ($event->brand_id !== $venue->brand_id) {
+            throw ValidationException::withMessages([
+                'venue_id' => __('This venue belongs to a different brand than the event.'),
+            ]);
+        }
+
         return DB::transaction(function () use ($event, $venue, $isPrimary): Event {
             if ($isPrimary) {
                 $event->venues()->newPivotStatement()

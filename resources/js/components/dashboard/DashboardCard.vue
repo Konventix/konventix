@@ -23,7 +23,9 @@ import { useSelectedEventRunning } from './useSelectedEventRunning';
  * The first load shows a skeleton; a failed first load an error line
  * with a retry; a refresh keeps the last content until the new one arrives,
  * and a failed refresh keeps it too, with a small error line below. A
- * response overtaken by a newer request is dropped.
+ * response overtaken by a newer request is dropped. The skeleton is
+ * `aria-busy`; a failed first load is announced as an alert, a failed refresh
+ * as a status.
  */
 const props = withDefaults(
     defineProps<{
@@ -115,6 +117,7 @@ const empty = computed(
             <div
                 v-if="state === 'loading'"
                 class="flex flex-col gap-2"
+                aria-busy="true"
                 data-test="card-loading"
             >
                 <Skeleton class="h-8 w-24" />
@@ -125,7 +128,7 @@ const empty = computed(
                 class="flex flex-col items-start gap-2"
                 data-test="card-error"
             >
-                <p class="text-sm text-danger">
+                <p class="text-sm text-danger" role="alert">
                     {{ $t('Could not load this card.') }}
                 </p>
                 <Button size="sm" variant="outline" @click="load">

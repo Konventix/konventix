@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Opens the doors: Published → Running (SPEC.md "Event lifecycle"). An
@@ -16,8 +22,21 @@ use Konventix\Event\Models\Event;
  * docblock) — and the missing link that made `Running` legally reachable
  * through the Action layer at all (TODO.md).
  */
-final class StartEvent
+final class StartEvent implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishEvent;
+    }
+
+    /** R19: the event's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Event $event): Event
     {
         return DB::transaction(function () use ($event): Event {

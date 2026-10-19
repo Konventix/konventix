@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Konventix\Event\Actions\CreateVenue;
 use Konventix\Event\Actions\UpdateVenue;
 use Konventix\Event\Data\VenueData;
-use Konventix\Event\Models\Venue;
+use Konventix\Event\Queries\ManagedVenuesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
@@ -25,7 +25,7 @@ final class VenueController
         // A slug-less POST would create a duplicate on every replay.
         $request->validate(['slug' => ['required', 'string']]);
         $data = VenueData::from($request);
-        $existing = Venue::query()->where('slug', $data->slug)->first();
+        $existing = $dispatcher->query(ManagedVenuesQuery::class)->where('slug', $data->slug)->first();
 
         $venue = $existing === null
             ? $dispatcher->dispatch(CreateVenue::class, (string) $brand->getKey(), $data)

@@ -7,7 +7,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceType;
-use Konventix\Resources\Queries\ClaimAdmissions;
+use Konventix\Resources\Support\ClaimAdmissions;
 
 /**
  * #480: the tickets a claim may seat, minus those seated through another

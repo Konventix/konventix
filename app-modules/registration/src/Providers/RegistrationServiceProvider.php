@@ -115,7 +115,6 @@ use Konventix\Registration\Queries\PublicAttendeesQuery;
 use Konventix\Registration\Queries\QuotasAdminQuery;
 use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
-use Konventix\Registration\Queries\SalesCurveQuery;
 use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
@@ -1044,7 +1043,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             zone: DashboardCard::ZONE_TRENDS,
             component: 'registration/dashboard/SalesCurveCard',
             endpoint: 'admin.dashboard.registration.sales-curve',
-            query: SalesCurveQuery::class,
+            query: ConfirmedTicketsQuery::class,
             order: 25,
         ));
     }

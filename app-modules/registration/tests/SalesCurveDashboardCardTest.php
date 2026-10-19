@@ -12,7 +12,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
-use Konventix\Registration\Queries\SalesCurveQuery;
+use Konventix\Registration\Queries\ConfirmedTicketsQuery;
 use Konventix\Registration\Tests\Fixtures\FixedEventTimeline;
 
 /**
@@ -72,7 +72,7 @@ it('offers the card and answers its figures only to a reader of registrations', 
 
     dashboardCardResponse($reader, salesCurveCardUrl(), [ConsoleSelection::SESSION_BRAND => $this->a->getKey()])->assertOk();
     dashboardCardResponse($other, salesCurveCardUrl(), [ConsoleSelection::SESSION_BRAND => $this->a->getKey()])->assertForbidden();
-    assertAuthorizationDeniedLogged(SalesCurveQuery::class);
+    assertAuthorizationDeniedLogged(ConfirmedTicketsQuery::class);
 });
 
 it('draws the next and the previous event by days before start, in the brand\'s zone', function (): void {
@@ -180,4 +180,17 @@ it('caches the curve for five minutes', function (): void {
     $this->travel(301)->seconds();
 
     expect(dashboardCardResponse($reader, salesCurveCardUrl(), $pick)->json('next.total'))->toBe(2);
+});
+
+it('counts down to the start at the brand\'s midnight although the curve is cached', function (): void {
+    [, $reader] = dashboardConsoleOperator(['registration.view-registrations'], 'admin.dash-curve.test');
+    $pick = [ConsoleSelection::SESSION_BRAND => $this->a->getKey()];
+
+    // 23:58 on 17 October in Berlin (UTC+2): seven days to the 24th.
+    $this->travelTo(CarbonImmutable::parse('2026-10-17 21:58:00', 'UTC'));
+    expect(dashboardCardResponse($reader, salesCurveCardUrl(), $pick)->json('days.0'))->toBe(7);
+
+    // 00:01 on the 18th: three minutes later, inside the five-minute cache.
+    $this->travelTo(CarbonImmutable::parse('2026-10-17 22:01:00', 'UTC'));
+    expect(dashboardCardResponse($reader, salesCurveCardUrl(), $pick)->json('days.0'))->toBe(6);
 });

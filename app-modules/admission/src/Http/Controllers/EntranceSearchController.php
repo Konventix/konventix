@@ -17,11 +17,12 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The door's name search endpoint (entrance PWA design §5.5). The one entrance
- * response that carries names, so `NoStoreResponses` (route group) marks it `no-store` and it is rate-limited per
- * device (`admission-entrance-search`, registered in the service provider).
- * The query is validated, matched by `EntranceAdmissionSearchQuery` as the
- * entrance-device actor and mapped by `Doors\EntranceSearchResults`
- * (addendum R6, R12); it is never logged, audited or echoed back.
+ * response that carries names, so `NoStoreResponses` (route group) marks it
+ * `no-store` and it is rate-limited per device (`admission-entrance-search`,
+ * registered in the service provider). The query is validated, matched by
+ * `EntranceAdmissionSearchQuery` as the entrance-device actor and mapped by
+ * `Doors\EntranceSearchResults` (addendum R6, R12); it is never logged,
+ * audited or echoed back.
  */
 final class EntranceSearchController
 {

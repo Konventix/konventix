@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Actions\ArchiveEntryCondition;
@@ -33,6 +34,10 @@ use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Queries\ApiEventQuery;
+use Konventix\Registration\Queries\ApiImportEventQuery;
+use Konventix\Registration\Queries\ApiQuotaQuery;
+use Konventix\Registration\Queries\ApiRegistrationTypeQuery;
 use Konventix\Registration\Queries\EntryConditionQuery;
 use Konventix\Registration\Queries\EntryConditionsQuery;
 use Konventix\Registration\Queries\QuotaQuery;
@@ -283,3 +288,37 @@ it('refuses the catalogue writes with 403 before looking the row up, for a reade
     $this->actingAs($reader)->put("http://admin.regtypes.test/admin/registration-types/{$unknown}", [])->assertForbidden();
     $this->actingAs($reader)->post("http://admin.regtypes.test/admin/entry-conditions/{$unknown}/archive")->assertForbidden();
 });
+
+it('orders the type list by a direction it knows and falls back for one it does not', function (): void {
+    $mine = $this->withBrand();
+    RegistrationType::factory()->create(['name' => 'Beta']);
+    RegistrationType::factory()->create(['name' => 'Alpha']);
+    [$operator, $admin] = registrationTypeOperator(['platform.access-admin', 'registration.manage-registration-types']);
+    registrationConsoleSignIn($operator, $admin);
+    $dispatcher = app(ActionDispatcher::class);
+    $names = fn (array $sort): array => $dispatcher
+        ->query(RegistrationTypesAdminQuery::class, [(string) $mine->getKey()], null, null, $sort)
+        ->get()
+        ->pluck('name')
+        ->all();
+
+    expect($names(['column' => 'name', 'direction' => 'sideways']))->toBe(['Alpha', 'Beta'])
+        ->and($names(['column' => 'name', 'direction' => 'DESC']))->toBe(['Beta', 'Alpha'])
+        ->and($names(['column' => 'name']))->toBe(['Alpha', 'Beta'])
+        ->and($names(['column' => 'nonsense', 'direction' => 'asc']))->toHaveCount(2);
+});
+
+it('refuses a non-string key for the token API Queries instead of reading it as an empty key', function (string $query): void {
+    $this->withBrand();
+    $dispatcher = app(ActionDispatcher::class)->as(Actor::system('registration:test'));
+
+    expect(fn () => $dispatcher->query($query, 12345))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => $dispatcher->query($query))->toThrow(InvalidArgumentException::class)
+        // A string of no accepted shape still matches nothing (the controller's 404).
+        ->and($dispatcher->query($query, 'not-a-key')->get())->toHaveCount(0);
+})->with([
+    ApiEventQuery::class,
+    ApiImportEventQuery::class,
+    ApiQuotaQuery::class,
+    ApiRegistrationTypeQuery::class,
+]);

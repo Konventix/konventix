@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Closes an event for all operations (SPEC.md "Event lifecycle").
@@ -17,8 +23,21 @@ use Konventix\Event\Models\Event;
  * is definitively over, one way or the other. Controllers never write
  * `state` or `archived_at` directly.
  */
-final class ArchiveEvent
+final class ArchiveEvent implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ArchiveEvent;
+    }
+
+    /** R19: the event's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     /**
      * @var list<EventLifecycleState>
      */

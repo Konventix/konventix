@@ -9,6 +9,8 @@ use Illuminate\Support\Str;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Resources\Actions\ShiftEventBookings;
 use Konventix\Resources\Models\ResourceEventWindow;
 
@@ -40,8 +42,6 @@ use Konventix\Resources\Models\ResourceEventWindow;
  */
 final class ProjectEventWindow
 {
-    public function __construct(private readonly ShiftEventBookings $shift) {}
-
     public function handleCreated(EventCreated $event): void
     {
         $this->upsert($event->eventId, $event->brandId, [
@@ -74,7 +74,15 @@ final class ProjectEventWindow
 
         // No old window (a replay creating it) or an unchanged one: nothing to move.
         if ($old !== null && ($old->starts_at->utc()->format('Y-m-d H:i:s') !== $startsAt || $old->ends_at->utc()->format('Y-m-d H:i:s') !== $endsAt)) {
-            $this->shift->handle($brandId, $event->eventId, $old->starts_at, $old->ends_at, $startsAt, $endsAt);
+            app(ActionDispatcher::class)->as(Actor::system('resources:event-reschedule'))->dispatch(
+                ShiftEventBookings::class,
+                $brandId,
+                $event->eventId,
+                $old->starts_at,
+                $old->ends_at,
+                $startsAt,
+                $endsAt,
+            );
         }
     }
 

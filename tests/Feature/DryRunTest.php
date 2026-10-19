@@ -372,7 +372,7 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
     }
 
     // The seat picker and its availability poll both authorize on the
-    // claim's registrant (`FindSeatClaimForRegistrant`) and 404 for anyone
+    // claim's registrant (`MySeatClaimQuery`) and 404 for anyone
     // else — the ownership rule working exactly as designed, the same shape
     // as `registration.mine.show` above. It is correct behaviour, not a
     // screen this walk can skip past: `DemoResourcesSeeder::seedSeatClaims()`
@@ -396,7 +396,7 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
 
     // The per-ticket picker and its poll (`resources.admission-seat.show`
     // and `.availability`, #292 §6.4) authorise through
-    // `FindSeatClaimForAdmission`: the admission must be in Resources' own
+    // `MyAdmissionSeatQuery`: the admission must be in Resources' own
     // read model, live, belong to a registration with a live claim, and the
     // caller must be that claim's registrant or the admission's holder —
     // 404 otherwise, by design. The

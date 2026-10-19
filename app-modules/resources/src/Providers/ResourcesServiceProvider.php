@@ -21,6 +21,11 @@ use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Dashboard\AttentionRegistry;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
@@ -36,20 +41,14 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
-use Konventix\Resources\Actions\FindSeatClaimForAdmission;
-use Konventix\Resources\Actions\HasFreePlaceForClaim;
 use Konventix\Resources\Console\AssignPlaceCommand;
 use Konventix\Resources\Console\ExpireResourceHoldsCommand;
 use Konventix\Resources\Console\PlanExportCommand;
 use Konventix\Resources\Console\PlanImportCommand;
 use Konventix\Resources\Console\ProbeSeatRace;
 use Konventix\Resources\Console\ReplaySeatsCommand;
-use Konventix\Resources\Data\AdmissionSeatRowData;
+use Konventix\Resources\Dashboard\ResourcesAttention;
 use Konventix\Resources\Data\CategoryData;
-use Konventix\Resources\Data\SeatSummaryData;
-use Konventix\Resources\Data\TicketSeatActionData;
-use Konventix\Resources\Enums\BookingState;
-use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanSaved;
 use Konventix\Resources\Events\PlanSaveRefused;
@@ -75,12 +74,15 @@ use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationRejected;
 use Konventix\Resources\Metrics\ResourcesGauges;
 use Konventix\Resources\Metrics\ResourcesMetrics;
 use Konventix\Resources\Models\Resource;
-use Konventix\Resources\Models\ResourceAdmission;
-use Konventix\Resources\Models\ResourceBooking;
-use Konventix\Resources\Models\ResourceClaim;
-use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Models\ResourceType;
-use Konventix\Resources\Queries\RegistrationSeatCardQuery;
+use Konventix\Resources\Queries\EventPlanSeatsQuery;
+use Konventix\Resources\Queries\MyAdmissionSeatQuery;
+use Konventix\Resources\Queries\PlansAdminQuery;
+use Konventix\Resources\Queries\ResourceTypesAdminQuery;
+use Konventix\Resources\Support\BuildRegistrationSeatCard;
+use Konventix\Resources\Support\BuildSeatSummary;
+use Konventix\Resources\Support\BuildTicketSeat;
+use Konventix\Resources\Support\HasFreePlaceForClaim;
+use Konventix\Resources\Support\SeatingCategoryOptions;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -134,6 +136,31 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * Resources' console-dashboard card (#524, addendum §4): the next event's
+     * places booked / held / free and the seats still without a place, live.
+     * Offered only to whoever may run `EventPlanSeatsQuery`
+     * (`resources.view-resources`), and only for a brand with the module on.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'resources.seats',
+            module: 'resources',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'resources/dashboard/SeatsCard',
+            endpoint: 'admin.dashboard.resources.seats',
+            query: EventPlanSeatsQuery::class,
+            order: 30,
+        ));
+    }
+
+    /** Resources' line in the "needs attention" list (#524): claims without a place. */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new ResourcesAttention);
+    }
+
+    /**
      * ADR-0045, design §9.1: two starting points per brand. The planner
      * builds and publishes hall plans and may reseat; the desk only books
      * and releases on somebody's behalf. `permissions:sync` materializes
@@ -180,7 +207,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 url: '/admin/resource-types',
                 icon: 'tags',
                 order: 40,
-                permission: Permission::ManageResourceTypes->value,
+                query: ResourceTypesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -189,7 +216,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 url: '/admin/plans',
                 icon: 'armchair',
                 order: 41,
-                permission: Permission::ManagePlans->value,
+                query: PlansAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -218,8 +245,8 @@ class ResourcesServiceProvider extends ModuleServiceProvider
      * therefore never a claim, and a registration whose seats nobody
      * claimed has none either. The picker's own answer for all of them is
      * a 404, so offering the link at all was offering a dead end. Asking
-     * the same action the controller asks is what keeps the two from
-     * drifting apart.
+     * the same Query the controller asks (`MyAdmissionSeatQuery`, as the
+     * member) is what keeps the two from drifting apart.
      */
     protected function registerHub(): void
     {
@@ -227,10 +254,12 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             module: 'resources',
             key: 'resources.my-seat',
             label: 'My seat',
-            url: static fn (ActiveEventData $event, Authenticatable $user): ?string => app(FindSeatClaimForAdmission::class)
-                ->handle($event->admissionId, (string) $user->getAuthIdentifier()) === null
-                    ? null
-                    : route('resources.admission-seat.show', $event->admissionId, absolute: false),
+            url: static fn (ActiveEventData $event, Authenticatable $user): ?string => app(ActionDispatcher::class)
+                ->as(Actor::fromPrincipal($user))
+                ->query(MyAdmissionSeatQuery::class, $event->admissionId)
+                ->exists()
+                    ? route('resources.admission-seat.show', $event->admissionId, absolute: false)
+                    : null,
             icon: 'armchair',
             order: 10,
         ));
@@ -284,33 +313,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             slot: 'registration.type-editor.seating-fields',
             module: 'resources',
             component: 'resources/SeatingGrantFields',
-            props: static function (array $context): array {
-                $types = ResourceType::query()
-                    ->where('event_id', $context['eventId'])
-                    ->orderBy('sort_order')
-                    ->orderBy('name')
-                    ->get();
-
-                // Bookable, not raw — the number an operator reads to size a
-                // Registration quota, never a count including draft, blocked
-                // or deleted places. A grouped count rather than per-type
-                // queries, mirroring ResourceTypeAdminController's list.
-                $placeCounts = Resource::query()
-                    ->bookable()
-                    ->whereIn('resource_type_id', $types->pluck('id'))
-                    ->selectRaw('resource_type_id, count(*) as aggregate')
-                    ->groupBy('resource_type_id')
-                    ->pluck('aggregate', 'resource_type_id');
-
-                return [
-                    'categories' => $types
-                        ->map(fn (ResourceType $type): array => [
-                            ...CategoryData::fromModel($type)->toArray(),
-                            'bookablePlaces' => (int) ($placeCounts[$type->getKey()] ?? 0),
-                        ])
-                        ->all(),
-                ];
-            },
+            props: static fn (array $context): array => app(SeatingCategoryOptions::class)->forTypeEditor($context['eventId']),
             order: 10,
         );
 
@@ -330,23 +333,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             slot: 'registration.quota-form.categories',
             module: 'resources',
             component: 'resources/CategoryOptions',
-            props: static function (): array {
-                $types = ResourceType::query()->orderBy('name')->get(['id', 'name', 'event_id']);
-
-                $eventNames = ResourceEventWindow::query()
-                    ->whereIn('event_id', $types->pluck('event_id')->unique())
-                    ->pluck('name', 'event_id');
-
-                return [
-                    'categories' => $types
-                        ->map(fn (ResourceType $type): array => [
-                            'id' => $type->id,
-                            'name' => $type->name,
-                            'eventName' => $eventNames[$type->event_id] ?? null,
-                        ])
-                        ->all(),
-                ];
-            },
+            props: static fn (): array => app(SeatingCategoryOptions::class)->forQuotaForm(),
             order: 10,
         );
 
@@ -354,68 +341,9 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             slot: 'registration.mine.show',
             module: 'resources',
             component: 'resources/SeatSummarySlot',
-            props: static function (array $context): array {
-                $claim = ResourceClaim::query()
-                    ->where('registration_id', $context['registrationId'])
-                    ->where('state', '!=', ClaimState::Released)
-                    ->orderByDesc('created_at')
-                    ->first();
-
-                if ($claim === null) {
-                    return ['summary' => null];
-                }
-
-                $placeIds = ResourceBooking::query()
-                    ->where('claim_id', $claim->getKey())
-                    ->whereIn('state', BookingState::occupyingValues())
-                    ->pluck('resource_id');
-
-                $refs = array_values(Resource::query()
-                    ->whereKey($placeIds)
-                    ->get(['id', 'ref', 'label'])
-                    ->map(fn (Resource $place): string => $place->ref ?? $place->label)
-                    ->sort(SORT_NATURAL)
-                    ->values()
-                    ->all());
-
-                $noFreePlaces = ! app(HasFreePlaceForClaim::class)->handle($claim);
-
-                // #282, 2026-09-24: the names behind the claim's
-                // `resourceTypeIds`, so the explicit "category full" state
-                // can name them without the frontend reading another table.
-                $categoryNames = array_values(ResourceType::query()
-                    ->whereKey($claim->resource_type_ids)
-                    ->orderBy('sort_order')
-                    ->orderBy('name')
-                    ->pluck('name')
-                    ->all());
-
-                // Per ticket (#292 §6.4): each admission of the registration
-                // and the place bound to it, so the page shows "Ticket 2 —
-                // A12" rather than a bag of refs. Numbered in issue order.
-                $admissions = ResourceAdmission::query()
-                    ->where('registration_id', $claim->registration_id)
-                    ->where('state', '!=', ResourceAdmission::STATE_REVOKED)
-                    ->orderBy('created_at')
-                    ->get();
-                $bound = ResourceBooking::query()
-                    ->where('claim_id', $claim->getKey())
-                    ->whereNotNull('admission_id')
-                    ->whereIn('state', BookingState::occupyingValues())
-                    ->pluck('resource_id', 'admission_id');
-                $boundRefs = Resource::query()
-                    ->whereKey($bound->values())
-                    ->get(['id', 'ref', 'label'])
-                    ->mapWithKeys(fn (Resource $place): array => [$place->id => $place->ref ?? $place->label]);
-                $rows = array_values($admissions->values()->map(fn (ResourceAdmission $admission, int $index): AdmissionSeatRowData => new AdmissionSeatRowData(
-                    admissionId: $admission->id,
-                    number: $index + 1,
-                    placeRef: $bound->has($admission->id) ? ($boundRefs->get($bound->get($admission->id)) ?? null) : null,
-                    isHeld: $admission->holder_user_id !== null,
-                ))->all());
-
-                return ['summary' => SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames)->toArray()];
-            },
+            props: static fn (array $context): array => [
+                'summary' => app(BuildSeatSummary::class)->handle($context['registrationId'])?->toArray(),
+            ],
             order: 20,
         );
 
@@ -428,7 +356,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             module: 'resources',
             component: 'resources/RegistrationSeatCard',
             props: static fn (array $context): array => [
-                'card' => app(RegistrationSeatCardQuery::class)
+                'card' => app(BuildRegistrationSeatCard::class)
                     ->handle($context['registrationId'], $context['brandId'])
                     ?->toArray(),
             ],
@@ -437,36 +365,16 @@ class ResourcesServiceProvider extends ModuleServiceProvider
 
         // The ticket page (#292 §6.4): the way into the per-ticket picker,
         // offered only when this viewer may act on the ticket's claim —
-        // `FindSeatClaimForAdmission` is the whole decision, and null means
-        // the slot renders nothing. Reads nothing of Admission's tables: the
+        // `MyAdmissionSeatQuery` is the whole decision, and null means the
+        // slot renders nothing. Reads nothing of Admission's tables: the
         // admission comes from this module's own read model.
         $slots->add(
             slot: 'admission.ticket.show',
             module: 'resources',
             component: 'resources/TicketSeatSlot',
-            props: static function (array $context): array {
-                $found = app(FindSeatClaimForAdmission::class)->handle($context['admissionId'], (string) auth()->id());
-
-                if ($found === null) {
-                    return ['seat' => null];
-                }
-
-                $placeId = ResourceBooking::query()
-                    ->where('claim_id', $found['claim']->getKey())
-                    ->where('admission_id', $found['admission']->id)
-                    ->whereIn('state', BookingState::occupyingValues())
-                    ->value('resource_id');
-
-                /** @var \Konventix\Resources\Models\Resource|null $place */
-                $place = $placeId === null ? null : Resource::query()->whereKey($placeId)->first();
-
-                return ['seat' => (new TicketSeatActionData(
-                    admissionId: $found['admission']->id,
-                    placeLabel: $place === null ? null : ($place->ref ?? $place->label),
-                    seatingMode: $found['claim']->seating_mode->value,
-                    noFreePlaces: $placeId === null && ! app(HasFreePlaceForClaim::class)->handle($found['claim']),
-                ))->toArray()];
-            },
+            props: static fn (array $context): array => [
+                'seat' => app(BuildTicketSeat::class)->handle($context['admissionId'])?->toArray(),
+            ],
             order: 10,
         );
     }

@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Platform\Models\Brand;
@@ -74,7 +73,7 @@ it('seats a ticket on a place: one confirmed booking bound to the admission, the
     Event::assertDispatched(SeatClaimPlaced::class, fn (SeatClaimPlaced $e): bool => $e->placeIds === [$a1->id]);
 });
 
-it('lets the manager seat any ticket of the group, and refuses a stranger', function (): void {
+it('refuses a stranger through the dispatcher and lets the manager seat any ticket of the group', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources');
     [$eventId, $type, $plan] = admissionSeatScene($brand);
@@ -82,8 +81,7 @@ it('lets the manager seat any ticket of the group, and refuses a stranger', func
     [$claim, $registrationId, $managerId] = admissionSeatClaim($eventId, $type, $brand->id);
     $admission = seatingAdmission($registrationId, $eventId, (string) Str::ulid(), $managerId);
 
-    expect(fn () => admissionSeatAction()->handle($claim, $admission, $a1->id, AssignPlaceToAdmission::ACTOR_REGISTRANT, (string) Str::ulid()))
-        ->toThrow(AuthorizationException::class);
+    resourcesAssertDenied(AssignPlaceToAdmission::class, $claim, $admission, $a1->id, AssignPlaceToAdmission::ACTOR_REGISTRANT, (string) Str::ulid());
 
     $booking = admissionSeatAction()->handle($claim, $admission, $a1->id, AssignPlaceToAdmission::ACTOR_REGISTRANT, $managerId);
 

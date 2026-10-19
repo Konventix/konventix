@@ -6,11 +6,14 @@ namespace Konventix\Event\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Actions\Concerns\SavesVenueDetails;
 use Konventix\Event\Data\VenueData;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
@@ -21,13 +24,19 @@ use Konventix\Platform\Media\MediaLibrary;
  * the media library's usage rows are settled in
  * `Concerns\SavesVenueDetails`, shared with `CreateVenue`.
  */
-final class UpdateVenue implements AuthorizingAction, DryRunSafe
+final class UpdateVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
-    use SavesVenueDetails;
+    use ChecksConsoleBrand, SavesVenueDetails;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageVenues;
+    }
+
+    /** R19: the venue's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function __construct(private readonly MediaLibrary $media) {}

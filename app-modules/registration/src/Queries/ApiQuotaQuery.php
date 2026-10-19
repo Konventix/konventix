@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Registration\Concerns\RequiresStringArgument;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\Quota;
 
@@ -21,6 +22,8 @@ use Konventix\Registration\Models\Quota;
  */
 final class ApiQuotaQuery implements Query
 {
+    use RequiresStringArgument;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageQuotas;
@@ -28,8 +31,6 @@ final class ApiQuotaQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        $quotaId = $arguments[0] ?? '';
-
-        return Quota::query()->whereKey(is_string($quotaId) ? $quotaId : '');
+        return Quota::query()->whereKey($this->stringArgument($arguments[0] ?? null, 'the quota id'));
     }
 }

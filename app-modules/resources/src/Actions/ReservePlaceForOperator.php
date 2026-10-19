@@ -4,18 +4,25 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * An orga reservation (design §7.3, Q7): hold plus confirm in one
@@ -44,14 +51,26 @@ use Konventix\Resources\Models\ResourceType;
  * Registration quota, exactly as a sale would (design §12b/#282):
  * `PlaceSupplyChanged` fires with `reason: reserved`, `direction: consumed`.
  *
- * `Permission::BookOnBehalf` is checked by the console controller.
+ * `book-on-behalf` on the place's brand (R15), checked by the dispatcher.
  */
-final class ReservePlaceForOperator
+final class ReservePlaceForOperator implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(
         private readonly HoldResourceBooking $hold,
         private readonly ConfirmResourceBooking $confirm,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookOnBehalf;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Resource $place, string $actorUserId): ResourceBooking
     {
@@ -79,11 +98,6 @@ final class ReservePlaceForOperator
 
                 $confirmed = $this->confirm->handle($booking);
 
-                // Idiom copied from `ReleaseResourceBooking`: whatever brand
-                // is ambient now is captured and restored around the
-                // deferred dispatch alone, since a console request usually
-                // has none.
-                $brand = app(BrandContext::class)->current();
                 $event = new PlaceSupplyChanged(
                     changeId: (string) Str::ulid(),
                     brandId: $place->brand_id,
@@ -94,23 +108,16 @@ final class ReservePlaceForOperator
                     places: 1,
                 );
 
-                DB::afterCommit(static function () use ($event, $brand): void {
-                    if ($brand === null) {
-                        event($event);
-
-                        return;
-                    }
-
-                    app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                        event($event);
-                    });
-                });
+                // At the outermost commit, as the actor and under the brand
+                // that are ambient here (R13); a console request usually has
+                // no brand, and AfterCommit then leaves the context alone.
+                AfterCommit::dispatch($event);
 
                 return $confirmed;
             } catch (DeadlockException) {
                 throw ResourceUnavailableException::alreadyBooked($place->id);
             } catch (QueryException $exception) {
-                if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+                if (SeatRace::isRaceFailure($exception)) {
                     throw ResourceUnavailableException::alreadyBooked($place->id);
                 }
 

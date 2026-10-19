@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Resources\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\ResourceBookingReleased;
@@ -30,13 +34,18 @@ use Konventix\Resources\Models\ResourceBooking;
  * transaction (design §6.1 step 7). Callers such as
  * `ReleaseBookingsForRegistration` and `ExpireResourceHolds` set the
  * booking's own brand in context for the duration of the release so
- * downstream listeners can read it ambiently; deferring the dispatch would
- * silently lose that brand once the caller's own `BrandContext::withBrand()`
- * restores whatever was there before, so whatever brand is ambient when the
- * event is built is captured and restored for the deferred callback alone.
+ * downstream listeners can read it ambiently; `AfterCommit` restores that
+ * brand and the actor around the delivery, after the caller's own
+ * `BrandContext::withBrand()` has put the previous brand back (R13).
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class ReleaseResourceBooking
+final class ReleaseResourceBooking implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(ResourceBooking $booking, BookingState $to = BookingState::Released, string $reason = 'released'): ResourceBooking
     {
         return DB::transaction(function () use ($booking, $to, $reason): ResourceBooking {
@@ -71,24 +80,10 @@ final class ReleaseResourceBooking
             // and the seat assignment release inside their own transaction,
             // and a listener must never see a release the caller then rolls
             // back. Without an open transaction the callback runs at once.
-            // Whatever brand is ambient right now (a caller such as
-            // ReleaseBookingsForRegistration set it for this release) is
-            // captured and restored around the deferred dispatch, because by
-            // the time it runs the caller's own withBrand() has already put
-            // the previous brand back.
-            $brand = app(BrandContext::class)->current();
-
-            DB::afterCommit(static function () use ($event, $brand): void {
-                if ($brand === null) {
-                    event($event);
-
-                    return;
-                }
-
-                app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                    event($event);
-                });
-            });
+            // A caller such as ReleaseBookingsForRegistration sets the brand
+            // for this release; AfterCommit restores it, and the actor, around
+            // the delivery (R13).
+            AfterCommit::dispatch($event);
 
             return $booking->refresh();
         });

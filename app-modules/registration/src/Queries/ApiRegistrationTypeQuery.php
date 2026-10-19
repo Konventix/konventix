@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Registration\Concerns\RequiresStringArgument;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\RegistrationType;
 
@@ -22,6 +23,8 @@ use Konventix\Registration\Models\RegistrationType;
  */
 final class ApiRegistrationTypeQuery implements Query
 {
+    use RequiresStringArgument;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageRegistrationTypes;
@@ -29,8 +32,6 @@ final class ApiRegistrationTypeQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        $typeId = $arguments[0] ?? '';
-
-        return RegistrationType::query()->whereKey(is_string($typeId) ? $typeId : '');
+        return RegistrationType::query()->whereKey($this->stringArgument($arguments[0] ?? null, 'the registration type id'));
     }
 }

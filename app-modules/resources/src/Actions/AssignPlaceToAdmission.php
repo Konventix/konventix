@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
-use Illuminate\Auth\Access\AuthorizationException;
+use BackedEnum;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -23,9 +28,9 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Queries\EligiblePlaces;
-use Konventix\Resources\Support\OnBehalfCapability;
+use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\PlaceRef;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * Seats one admission on one place (#292 §6.3) — the pick path behind the
@@ -51,11 +56,12 @@ use Konventix\Resources\Support\PlaceRef;
  * A null place gives the seat up. The claim goes back to `unplaced` only
  * when no booking of it remains.
  *
- * Actors: `registrant` when the user is the claim's registrant (the
- * manager) **or** the admission's holder; `operator` needs
- * `resources.book-on-behalf`. Last write wins by construction.
+ * Authority is `authorize()` (R16): the claim's registrant (the manager)
+ * **or** the admission's holder in `registrant` mode, a holder of
+ * `resources.book-on-behalf` in `operator` mode, any system actor. Last write
+ * wins by construction.
  */
-final class AssignPlaceToAdmission
+final class AssignPlaceToAdmission implements AuthorizesRows, AuthorizingAction
 {
     public const string ACTOR_REGISTRANT = AssignPlacesToRegistration::ACTOR_REGISTRANT;
 
@@ -71,13 +77,54 @@ final class AssignPlaceToAdmission
         private readonly ReleaseResourceBooking $release,
     ) {}
 
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
     /**
+     * R16 (ADR-0015 step 3), the ticket's variant of
+     * `AssignPlacesToRegistration::authorize()`: a system actor passes; a
+     * person must be the one the pick is attributed to and, in `registrant`
+     * mode, the claim's registrant (the manager) **or** the admission's holder;
+     * in `operator` mode they must hold `resources.book-on-behalf`.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $claim = $arguments[0] ?? $arguments['claim'] ?? null;
+        $admission = $arguments[1] ?? $arguments['admission'] ?? null;
+        $actorType = $arguments[3] ?? $arguments['actorType'] ?? null;
+        $actorUserId = $arguments[4] ?? $arguments['actorUserId'] ?? null;
+
+        if (! $claim instanceof ResourceClaim || ! $admission instanceof ResourceAdmission) {
+            return false;
+        }
+
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        if ($actor->type !== ActorType::User || $actorUserId !== $actor->id) {
+            return false;
+        }
+
+        return match ($actorType) {
+            SeatRace::ACTOR_REGISTRANT => $claim->registrant_user_id === $actor->id || $admission->holder_user_id === $actor->id,
+            SeatRace::ACTOR_OPERATOR => $actor->can(Permission::BookOnBehalf),
+            default => false,
+        };
+    }
+
+    /**
+     * @param  string|null  $actorUserId  the person the pick is attributed to; `authorize()` has proven it is the actor
+     *
      * @throws ValidationException keyed `placeIds`
-     * @throws AuthorizationException
      */
     public function handle(ResourceClaim $claim, ResourceAdmission $admission, ?string $placeId, string $actorType, ?string $actorUserId): ?ResourceBooking
     {
-        $this->guardActor($claim, $admission, $actorType, $actorUserId);
+        if (! in_array($actorType, [self::ACTOR_REGISTRANT, self::ACTOR_OPERATOR], true)) {
+            throw new InvalidArgumentException(sprintf('Unknown actor type [%s].', $actorType));
+        }
 
         $raceRefusalReason = null;
 
@@ -178,7 +225,7 @@ final class AssignPlaceToAdmission
 
                 throw $this->taken($place);
             } catch (QueryException $exception) {
-                if (AssignPlacesToRegistration::isRaceFailure($exception)
+                if (SeatRace::isRaceFailure($exception)
                     || str_contains($exception->getMessage(), 'resource_bookings_one_place_per_admission')) {
                     $raceRefusalReason = (string) $exception->getCode() === '40P01' ? 'deadlock' : 'unavailable';
 
@@ -199,7 +246,7 @@ final class AssignPlaceToAdmission
             $locked->save();
             $claim->setRawAttributes($locked->getAttributes(), true);
 
-            $this->dispatchAfterCommit(new SeatClaimPlaced(
+            AfterCommit::dispatch(new SeatClaimPlaced(
                 claimId: $locked->id,
                 registrationId: $locked->registration_id,
                 eventId: $locked->event_id,
@@ -249,55 +296,6 @@ final class AssignPlaceToAdmission
     private function eligiblePlace(ResourceClaim $claim, string $placeId): ?Resource
     {
         return app(EligiblePlaces::class)->forClaim($claim, [$placeId])->first();
-    }
-
-    private function guardActor(ResourceClaim $claim, ResourceAdmission $admission, string $actorType, ?string $actorUserId): void
-    {
-        if ($actorType === self::ACTOR_REGISTRANT) {
-            $isManager = $actorUserId !== null && $claim->registrant_user_id === $actorUserId;
-            $isHolder = $actorUserId !== null && $admission->holder_user_id === $actorUserId;
-
-            if (! $isManager && ! $isHolder) {
-                throw new AuthorizationException('This ticket belongs to somebody else.');
-            }
-
-            return;
-        }
-
-        if ($actorType === self::ACTOR_OPERATOR) {
-            if ($actorUserId === null) {
-                return;
-            }
-
-            if (! app(OnBehalfCapability::class)->holds($claim->brand_id, $actorUserId, Permission::BookOnBehalf)) {
-                throw new AuthorizationException(sprintf('Seating a ticket on behalf of a registration needs %s.', Permission::BookOnBehalf->value));
-            }
-
-            return;
-        }
-
-        throw new InvalidArgumentException(sprintf('Unknown actor type [%s].', $actorType));
-    }
-
-    /**
-     * Deferred to the outermost commit, the ambient brand captured and
-     * restored around it — exactly as `AssignPlacesToRegistration` does.
-     */
-    private function dispatchAfterCommit(object $event): void
-    {
-        $brand = app(BrandContext::class)->current();
-
-        DB::afterCommit(static function () use ($event, $brand): void {
-            if ($brand === null) {
-                event($event);
-
-                return;
-            }
-
-            app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                event($event);
-            });
-        });
     }
 
     private function taken(Resource $place): ValidationException

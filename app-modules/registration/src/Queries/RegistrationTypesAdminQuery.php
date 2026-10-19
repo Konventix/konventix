@@ -22,7 +22,8 @@ use Konventix\Registration\Models\RegistrationType;
  *
  * Arguments: `[0]` brand ULIDs (narrowed to the console scope), `[1]` the
  * event filter, `[2]` the search term, `[3]` the sort
- * (`{column, direction}`; `event` sorts by the event's start, newest first
+ * (`{column, direction}`; an unknown column or direction falls
+ * back, see `SORT_COLUMNS`; `event` sorts by the event's start, newest first
  * by default, event-less types last in both directions). Each row carries
  * `registrations_count`. Escapes `BrandScope` (ADR-0029); the counted
  * subselect too.
@@ -49,14 +50,24 @@ final class RegistrationTypesAdminQuery implements Query
         $brandIds = $this->withinScope($actor, $arguments[0] ?? []);
         $eventId = $arguments[1] ?? null;
         $search = $arguments[2] ?? null;
-        /** @var array{column: string, direction: 'asc'|'desc'} $sort */
-        $sort = $arguments[3] ?? ['column' => 'event', 'direction' => 'desc'];
+        $requested = is_array($arguments[3] ?? null) ? $arguments[3] : [];
+        $column = $requested['column'] ?? null;
 
-        // The Query is the authority on what may be ordered by: anything
-        // else falls back to the default sort.
-        if (! in_array($sort['column'], self::SORT_COLUMNS, true)) {
-            $sort = ['column' => 'event', 'direction' => 'desc'];
+        // The Query is the authority on what may be ordered by, and in which
+        // direction: an unknown column falls back to the default sort, an
+        // unknown direction to ascending (newest first for the event sort).
+        if (! is_string($column) || ! in_array($column, self::SORT_COLUMNS, true)) {
+            $column = 'event';
+            $requested = [];
         }
+
+        $direction = is_string($requested['direction'] ?? null) ? strtolower($requested['direction']) : null;
+
+        /** @var array{column: string, direction: 'asc'|'desc'} $sort */
+        $sort = [
+            'column' => $column,
+            'direction' => in_array($direction, ['asc', 'desc'], true) ? $direction : ($column === 'event' ? 'desc' : 'asc'),
+        ];
 
         $types = (new RegistrationType)->getTable();
         $registrations = (new Registration)->getTable();

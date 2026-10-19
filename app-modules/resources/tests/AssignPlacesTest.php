@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Actions\AssignPlacesToRegistration;
@@ -18,6 +18,8 @@ use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\SeatRace;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Placing a seat claim (seating design §7.3): hold plus confirm per place in
@@ -256,8 +258,13 @@ it('lets only the claim owner act as registrant', function (): void {
     $place = seatingPlaceRow($plan, $type, 'A-01');
     $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id])], registrantUserId: (string) Str::ulid());
 
-    expect(fn () => assignTestAction()->handle(seatingClaimFor($registrationId), [$place->id], AssignPlacesToRegistration::ACTOR_REGISTRANT, (string) Str::ulid()))
-        ->toThrow(AuthorizationException::class);
+    resourcesAssertDenied(
+        AssignPlacesToRegistration::class,
+        seatingClaimFor($registrationId),
+        [$place->id],
+        AssignPlacesToRegistration::ACTOR_REGISTRANT,
+        (string) Str::ulid(),
+    );
 
     expect(ResourceBooking::query()->count())->toBe(0);
 });
@@ -269,12 +276,25 @@ it('requires BookOnBehalf from an operator actor with a user id', function (): v
     $place = seatingPlaceRow($plan, $type, 'A-01');
     $registrationId = seatingConfirm($eventId, $brand->id, [seatingGrantPayload([$type->id])]);
 
-    expect(fn () => assignTestAction()->handle(seatingClaimFor($registrationId), [$place->id], AssignPlacesToRegistration::ACTOR_OPERATOR, (string) Str::ulid()))
-        ->toThrow(AuthorizationException::class);
+    resourcesAssertDenied(
+        AssignPlacesToRegistration::class,
+        seatingClaimFor($registrationId),
+        [$place->id],
+        AssignPlacesToRegistration::ACTOR_OPERATOR,
+        (string) Str::ulid(),
+    );
 
     $desk = seatingUserWithBookOnBehalf($brand->id);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($brand->id);
+    $this->actingAs($desk);
 
-    $bookings = assignTestAction()->handle(seatingClaimFor($registrationId), [$place->id], AssignPlacesToRegistration::ACTOR_OPERATOR, $desk->id);
+    $bookings = app(ActionDispatcher::class)->dispatch(
+        AssignPlacesToRegistration::class,
+        seatingClaimFor($registrationId),
+        [$place->id],
+        AssignPlacesToRegistration::ACTOR_OPERATOR,
+        $desk->id,
+    );
 
     expect($bookings)->toHaveCount(1)
         ->and($bookings[0]->state)->toBe(BookingState::Confirmed);
@@ -297,9 +317,9 @@ it('maps a deadlock and an exclusion violation to the same refusal', function ()
         },
     );
 
-    expect(AssignPlacesToRegistration::isRaceFailure($failure('23P01')))->toBeTrue()
-        ->and(AssignPlacesToRegistration::isRaceFailure($failure('40P01')))->toBeTrue()
-        ->and(AssignPlacesToRegistration::isRaceFailure($failure('23505')))->toBeFalse();
+    expect(SeatRace::isRaceFailure($failure('23P01')))->toBeTrue()
+        ->and(SeatRace::isRaceFailure($failure('40P01')))->toBeTrue()
+        ->and(SeatRace::isRaceFailure($failure('23505')))->toBeFalse();
 });
 
 it('refuses with a clear text when the event window is not projected', function (): void {

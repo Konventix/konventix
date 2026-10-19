@@ -112,6 +112,7 @@ it('lets the card carry move, place and release for an operator admin holding th
     [$operator, $admin] = seatCardOperatorAdmin([
         'platform.access-admin',
         'registration.view-registrations',
+        'resources.view-resources',
         'resources.book-on-behalf',
         'resources.release-bookings',
     ]);
@@ -139,8 +140,23 @@ it('lets a brand-team user place and move but not release without the release ca
     $user = seatCardBrandUser($registration->brand_id, [
         'platform.access-admin',
         'registration.view-registrations',
+        'resources.view-resources',
         'resources.book-on-behalf',
     ]);
 
     expect(seatCardFlags($this, $user, $registration))->toBe(['canMove' => true, 'canPlace' => true, 'canRelease' => false]);
+});
+
+it('offers no button to a role holding the seat capabilities without view-resources, whose endpoints would answer 403 (M2)', function (): void {
+    [$operator, $admin] = seatCardOperatorAdmin([
+        'platform.access-admin',
+        'registration.view-registrations',
+        'resources.book-on-behalf',
+        'resources.release-bookings',
+    ]);
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create(['name' => 'SXLan']));
+    $this->activateModule('resources', $brand);
+    $registration = seatCardScene();
+
+    expect(seatCardFlags($this, $admin, $registration))->toBe(['canMove' => false, 'canPlace' => false, 'canRelease' => false]);
 });

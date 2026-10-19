@@ -23,18 +23,4 @@ final class IllegalEventStateTransitionException extends RuntimeException
             $target->value,
         ));
     }
-
-    /**
-     * For Actions that guard a state without transitioning to a single named
-     * target — RescheduleEvent legality does not itself change `state`.
-     */
-    public static function forAction(Event $event, string $action): self
-    {
-        return new self(sprintf(
-            'Event [%s] cannot be %s while in state [%s].',
-            $event->id,
-            $action,
-            $event->state->value,
-        ));
-    }
 }

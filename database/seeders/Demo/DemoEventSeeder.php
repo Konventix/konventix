@@ -49,13 +49,7 @@ final class DemoEventSeeder
     /** Three days, so multi-day admission and check-in have something to bind to. */
     private const int DAYS_PER_EVENT = 3;
 
-    public function __construct(
-        private readonly ActionDispatcher $dispatcher,
-        private readonly CreateEvent $createEvent,
-        private readonly PublishEvent $publishEvent,
-        private readonly StartEvent $startEvent,
-        private readonly ConcludeEvent $concludeEvent,
-    ) {}
+    public function __construct(private readonly ActionDispatcher $dispatcher) {}
 
     /**
      * The live events, in start order. The concluded and draft editions are
@@ -94,7 +88,7 @@ final class DemoEventSeeder
                 return $existing;
             }
 
-            return $this->dispatcher->as(Actor::system('event:demo-seed'))->dispatch(CreateVenue::class, $brand->getKey(), new VenueData(
+            return $this->system()->dispatch(CreateVenue::class, $brand->getKey(), new VenueData(
                 name: $definition['name'],
                 addressLine1: $definition['addressLine1'],
                 addressLine2: null,
@@ -136,11 +130,13 @@ final class DemoEventSeeder
         );
 
         if ($event->state === EventLifecycleState::Draft) {
-            $event = $this->publishEvent->handle($event);
+            /** @var Event $event */
+            $event = $this->system()->dispatch(PublishEvent::class, $event);
         }
 
         if ($isCurrent && $event->state === EventLifecycleState::Published) {
-            $event = $this->startEvent->handle($event);
+            /** @var Event $event */
+            $event = $this->system()->dispatch(StartEvent::class, $event);
         }
 
         $this->assignPrimaryVenue($event, $venues);
@@ -171,15 +167,17 @@ final class DemoEventSeeder
         $this->assignPrimaryVenue($event, $venues);
 
         if ($event->state === EventLifecycleState::Draft) {
-            $event = $this->publishEvent->handle($event);
+            /** @var Event $event */
+            $event = $this->system()->dispatch(PublishEvent::class, $event);
         }
 
         if ($event->state === EventLifecycleState::Published) {
-            $event = $this->startEvent->handle($event);
+            /** @var Event $event */
+            $event = $this->system()->dispatch(StartEvent::class, $event);
         }
 
         if ($event->state === EventLifecycleState::Running) {
-            $this->concludeEvent->handle($event);
+            $this->system()->dispatch(ConcludeEvent::class, $event);
         }
     }
 
@@ -228,7 +226,9 @@ final class DemoEventSeeder
 
         $endsAt = $startsAt->copy()->addDays(self::DAYS_PER_EVENT - 1)->setTime(18, 0);
 
-        return $this->createEvent->handle(
+        /** @var Event */
+        return $this->system()->dispatch(
+            CreateEvent::class,
             $brand->getKey(),
             new EventData(
                 name: $name,
@@ -283,6 +283,11 @@ final class DemoEventSeeder
             return;
         }
 
-        $this->dispatcher->as(Actor::system('event:demo-seed'))->dispatch(AssignVenue::class, $event, $venue, true);
+        $this->system()->dispatch(AssignVenue::class, $event, $venue, true);
+    }
+
+    private function system(): ActionDispatcher
+    {
+        return $this->dispatcher->as(Actor::system('event:demo-seed'));
     }
 }

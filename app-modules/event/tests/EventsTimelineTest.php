@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Event\Dashboard\EventsTimeline;
 use Konventix\Event\Models\Event;
@@ -199,4 +200,26 @@ it('lists the non-cancelled events that ended in the half-open period, by end, o
     expect($ids($timeline->endedBetween($atStart->brand_id, $from, $to)))->toBe($expected)
         // The same instants written in another zone are the same period.
         ->and($ids($timeline->endedBetween($atStart->brand_id, $from->setTimezone('Europe/Berlin'), $to->setTimezone('Europe/Berlin'))))->toBe($expected);
+});
+
+it('cuts long-ended published events in SQL but never a running event, however old its end', function (): void {
+    eventsTimelineEvent('published', '2026-10-01 10:00:00', '2026-10-02 18:00:00'); // ended weeks ago
+    $running = eventsTimelineEvent('running', '2026-10-01 10:00:00', '2026-10-02 18:00:00'); // overran its end
+    $upcoming = eventsTimelineEvent('published', '2026-11-24 10:00:00', '2026-11-25 18:00:00');
+
+    DB::enableQueryLog();
+    $next = app(EventTimeline::class)->next($running->brand_id, eventsTimelineNow());
+    $queries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    expect($next?->id)->toBe($running->id);
+
+    // The one events read carries the date cut for published rows …
+    $read = collect($queries)->first(fn (array $q): bool => str_contains($q['query'], 'from "events"'));
+    expect($read['query'])->toContain('"ends_at" >=');
+
+    // … and without the running event the long-ended published one is not next either.
+    Event::withoutBrandScope()->whereKey($running->id)->delete();
+
+    expect(app(EventTimeline::class)->next($upcoming->brand_id, eventsTimelineNow())?->id)->toBe($upcoming->id);
 });

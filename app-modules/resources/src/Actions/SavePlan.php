@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\PlanConflictData;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanDocumentData;
@@ -15,6 +20,7 @@ use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Data\PlanSaveResultData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Events\PlanSaved;
@@ -61,8 +67,10 @@ use Konventix\Resources\Plans\PlanWarnings;
  * Runs on the operator host without a brand: every query escapes the brand
  * scope and every row is stamped from the plan.
  */
-final class SavePlan
+final class SavePlan implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const int VERSIONS_KEPT = 50;
 
     private const int UPSERT_CHUNK = 250;
@@ -72,6 +80,16 @@ final class SavePlan
         private readonly PlanConflicts $conflicts,
         private readonly ReleaseResourceBooking $release,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * Design §6.1. The pipeline itself is `save()`; this wrapper only turns
@@ -153,44 +171,29 @@ final class SavePlan
             $changed = $diff->changedPlaceIds();
             $supplyChanges = $this->blockedTransitions($diff);
 
-            // Deferred to the outermost commit (design §6.1 step 7), and
-            // whatever brand is ambient right now is captured and restored
-            // around the deferred dispatch alone — a save on the admin host
-            // usually has none, but the idiom is the one `ReleaseResourceBooking`
-            // already established and is copied rather than reinvented here.
-            $brand = app(BrandContext::class)->current();
+            // Deferred to the outermost commit (design §6.1 step 7) through
+            // AfterCommit: the brand and the actor that are ambient here are
+            // restored around each delivery, so the audit and the listeners
+            // see who saved (R13, #385). The events keep their order.
+            AfterCommit::dispatch(new PlanSaved(
+                planId: $plan->id,
+                eventId: $plan->event_id,
+                brandId: $plan->brand_id,
+                version: $version,
+                changedPlaceIds: $changed,
+            ));
 
-            DB::afterCommit(function () use ($plan, $version, $changed, $supplyChanges, $brand): void {
-                $dispatch = function () use ($plan, $version, $changed, $supplyChanges): void {
-                    event(new PlanSaved(
-                        planId: $plan->id,
-                        eventId: $plan->event_id,
-                        brandId: $plan->brand_id,
-                        version: $version,
-                        changedPlaceIds: $changed,
-                    ));
-
-                    foreach ($supplyChanges as $change) {
-                        event(new PlaceSupplyChanged(
-                            changeId: (string) Str::ulid(),
-                            brandId: $plan->brand_id,
-                            eventId: $plan->event_id,
-                            resourceTypeId: $change['resourceTypeId'],
-                            reason: $change['reason'],
-                            direction: $change['direction'],
-                            places: $change['places'],
-                        ));
-                    }
-                };
-
-                if ($brand === null) {
-                    $dispatch();
-
-                    return;
-                }
-
-                app(BrandContext::class)->withBrand($brand, $dispatch);
-            });
+            foreach ($supplyChanges as $change) {
+                AfterCommit::dispatch(new PlaceSupplyChanged(
+                    changeId: (string) Str::ulid(),
+                    brandId: $plan->brand_id,
+                    eventId: $plan->event_id,
+                    resourceTypeId: $change['resourceTypeId'],
+                    reason: $change['reason'],
+                    direction: $change['direction'],
+                    places: $change['places'],
+                ));
+            }
 
             return ['version' => $version, 'changed' => $changed];
         });

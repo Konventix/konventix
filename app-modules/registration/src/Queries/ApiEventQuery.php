@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
 use Konventix\Registration\Concerns\FindsEventByApiKey;
+use Konventix\Registration\Concerns\RequiresStringArgument;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Models\EventSummary;
 
@@ -22,6 +23,7 @@ use Konventix\Registration\Models\EventSummary;
 final class ApiEventQuery implements Query
 {
     use FindsEventByApiKey;
+    use RequiresStringArgument;
 
     public static function capability(): BackedEnum
     {
@@ -30,8 +32,6 @@ final class ApiEventQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        $key = $arguments[0] ?? '';
-
-        return $this->eventByKey(is_string($key) ? $key : '');
+        return $this->eventByKey($this->stringArgument($arguments[0] ?? null, 'the event key'));
     }
 }

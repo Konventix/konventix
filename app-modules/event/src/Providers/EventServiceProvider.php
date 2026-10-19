@@ -12,15 +12,18 @@ use Konventix\Event\Blocks\EventHeroBlock;
 use Konventix\Event\Console\ReplayEventDetailsCommand;
 use Konventix\Event\Dashboard\EventsTimeline;
 use Konventix\Event\Enums\EventLifecycleState;
-use Konventix\Event\Enums\Permission;
 use Konventix\Event\Metrics\EventMetrics;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\EventVenue;
 use Konventix\Event\Models\Venue;
+use Konventix\Event\Queries\EventsAdminQuery;
+use Konventix\Event\Queries\VenuesAdminQuery;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\EventTimeline;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -83,6 +86,26 @@ class EventServiceProvider extends ModuleServiceProvider
     private function rebindEventTimeline(): void
     {
         $this->app->booted(fn () => $this->app->bind(EventTimeline::class, EventsTimeline::class));
+    }
+
+    /**
+     * Event's console-dashboard card (#525, addendum §4): the next event's
+     * name, dates in the brand's zone and days to start (or "running"), live.
+     * Event is not gateable, so the capability is the only filter: the page
+     * offers the card to whoever may run `EventsAdminQuery`
+     * (`event.view-events`).
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'event.next',
+            module: 'event',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'event/dashboard/NextEventCard',
+            endpoint: 'admin.dashboard.event.next',
+            query: EventsAdminQuery::class,
+            order: 10,
+        ));
     }
 
     /**
@@ -191,7 +214,7 @@ class EventServiceProvider extends ModuleServiceProvider
                 url: '/admin/events',
                 icon: 'calendar',
                 order: 15,
-                permission: Permission::ViewEvents->value,
+                query: EventsAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -200,7 +223,7 @@ class EventServiceProvider extends ModuleServiceProvider
                 url: '/admin/venues',
                 icon: 'map-pin',
                 order: 16,
-                permission: Permission::ViewVenues->value,
+                query: VenuesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

@@ -4,18 +4,37 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Teases an event: Draft → Announced (SPEC.md "Event lifecycle"). The only
  * path to `Announced` — controllers never write `state` directly.
  */
-final class AnnounceEvent
+final class AnnounceEvent implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishEvent;
+    }
+
+    /** R19: the event's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Event $event): Event
     {
         return DB::transaction(function () use ($event): Event {

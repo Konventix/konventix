@@ -6,14 +6,17 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Registration\Actions\Imports\ImportRegistrationType;
 use Konventix\Registration\Actions\UpdateQuota;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
+use Spatie\Permission\PermissionRegistrar;
 
 it('creates a quota for a category and links it to exactly the listed types', function (): void {
     [$operator, , $secret] = apiTokenFor(['registration.manage-quotas', 'registration.view-registrations']);
@@ -143,4 +146,22 @@ it('answers a link with the type ids its Action returned', function (): void {
     $this->putJson(apiUrl("brands/sxlan/quotas/{$quotaId}/registration-types"), ['registrationTypes' => [$b->id, $a->id]], apiHeaders($secret))
         ->assertOk()
         ->assertJsonPath('data.registrationTypeIds', collect([$a->id, $b->id])->sort()->values()->all());
+});
+
+it('applies the row rule to a token actor: refused without a resolved console scope, allowed inside it', function (): void {
+    [$operator, $token] = apiTokenFor(['registration.manage-quotas']);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    app(BrandContext::class)->set($brand);
+    $quota = Quota::factory()->create(['name' => 'Before', 'capacity' => 10, 'consumed' => 0]);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $dispatcher = app(ActionDispatcher::class)->as(Actor::fromPrincipal($token));
+    $rename = fn () => $dispatcher->dispatch(UpdateQuota::class, $quota, QuotaData::from(['name' => 'After', 'capacity' => 10]));
+
+    expect($rename)->toThrow(AuthorizationDenied::class);
+    expect($quota->refresh()->name)->toBe('Before');
+
+    app(ConsoleScope::class)->resolve($operator, $token);
+    $rename();
+
+    expect($quota->refresh()->name)->toBe('After');
 });

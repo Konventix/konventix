@@ -122,6 +122,22 @@ it('lets the device revoke itself as the entrance-device actor, marked as the de
         ->and($entry->actor_id)->toBe('admission:entrance-device');
 });
 
+it('marks a revocation by any other system actor as the system\'s, naming that actor', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+
+    app(ActionDispatcher::class)->as(Actor::system('admission:housekeeping'))
+        ->dispatch(RevokeEntranceDevice::class, $lane['device']);
+
+    $entry = AuditLogEntry::query()->where('action', 'admission.entrance-device.revoked')->sole();
+
+    expect($lane['device']->fresh()->revoked_at)->not->toBeNull()
+        ->and($entry->context['revoked_by'])->toBe('system')
+        ->and($entry->actor_user_id)->toBeNull()
+        ->and($entry->actor_type)->toBe('system')
+        ->and($entry->actor_id)->toBe('admission:housekeeping');
+});
+
 it('answers an event of a brand outside the console scope with a not-found, writing nothing', function (): void {
     $brand = $this->withBrand();
     [$operator, $desk] = entranceConsole($brand);

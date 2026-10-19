@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Resources\Actions;
 
 use Illuminate\Support\Facades\DB;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Events\SeatClaimReleased;
 use Konventix\Resources\Models\ResourceClaim;
@@ -32,11 +35,17 @@ use Konventix\Resources\Models\ResourceClaim;
  * inside the transaction, for the same reason `CreateSeatClaims` defers
  * `SeatClaimCreated`: this Action's own transaction is a savepoint nested
  * inside whatever transaction wraps `RegistrationCancelled`/`Rejected`.
- * Whatever brand is ambient right now is captured and restored around the
- * deferred dispatch, exactly as `HoldResourceBooking` does.
+ * `AfterCommit` restores the brand and the actor that are ambient now around
+ * the deferred dispatch (R13).
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the listeners, commands and other system code dispatch it as their
+ * named system actor.
  */
-final class ReleaseSeatClaims
+final class ReleaseSeatClaims implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const string REASON_CANCELLED = 'registration_cancelled';
 
     public const string REASON_REJECTED = 'registration_rejected';
@@ -66,19 +75,7 @@ final class ReleaseSeatClaims
                     reason: $reason,
                 );
 
-                $brand = app(BrandContext::class)->current();
-
-                DB::afterCommit(static function () use ($event, $brand): void {
-                    if ($brand === null) {
-                        event($event);
-
-                        return;
-                    }
-
-                    app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                        event($event);
-                    });
-                });
+                AfterCommit::dispatch($event);
 
                 $released[] = $claim;
             }

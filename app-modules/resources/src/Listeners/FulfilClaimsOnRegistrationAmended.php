@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Listeners;
 
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\Concerns\ShortCircuitsInactiveModule;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Resources\Actions\CreateSeatClaims;
@@ -19,10 +21,7 @@ final class FulfilClaimsOnRegistrationAmended
 {
     use ShortCircuitsInactiveModule;
 
-    public function __construct(
-        private readonly FulfilResourceClaims $fulfil,
-        private readonly CreateSeatClaims $createSeatClaims,
-    ) {}
+    private const string ACTOR = 'resources:claim-fulfilment';
 
     protected function moduleName(): string
     {
@@ -35,7 +34,10 @@ final class FulfilClaimsOnRegistrationAmended
             return;
         }
 
-        $this->fulfil->handle(
+        $system = app(ActionDispatcher::class)->as(Actor::system(self::ACTOR));
+
+        $system->dispatch(
+            FulfilResourceClaims::class,
             registrationId: $event->registrationId,
             eventId: $event->eventId,
             brandId: $event->brandId,
@@ -43,7 +45,8 @@ final class FulfilClaimsOnRegistrationAmended
             amendmentId: $event->amendmentId,
         );
 
-        $this->createSeatClaims->handle(
+        $system->dispatch(
+            CreateSeatClaims::class,
             registrationId: $event->registrationId,
             eventId: $event->eventId,
             brandId: $event->brandId,

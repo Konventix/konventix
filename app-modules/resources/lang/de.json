@@ -149,7 +149,6 @@
     "Place :ref is not available for this registration.": "Platz :ref ist für diese Anmeldung nicht verfügbar.",
     "A ticket keeps its seat unless it is cleared; submit the ticket with its seat or clear it.": "Ein Ticket behält seinen Platz, solange er nicht freigegeben wird; sende das Ticket mit seinem Platz mit oder gib ihn frei.",
     "The seats are being changed right now; please try again.": "Die Plätze werden gerade geändert; versuch es bitte gleich noch einmal.",
-    "You may not free seats here.": "Du darfst hier keine Plätze freigeben.",
     "This ticket already has a seat through another booking of this registration.": "Dieses Ticket hat schon einen Platz über eine andere Buchung dieser Anmeldung.",
     "Place :ref lies outside every zone.": "Platz :ref liegt außerhalb aller Zonen.",
     "Place :ref reserved.": "Platz :ref reserviert.",
@@ -351,7 +350,13 @@
     "New seat": "Neuer Platz",
     "No seat placed yet.": "Noch kein Platz vergeben.",
     "Loading free seats…": "Freie Plätze werden geladen…",
+    "No seat plan published for the next event.": "Für die nächste Veranstaltung ist kein Sitzplan veröffentlicht.",
+    "Running": "Läuft",
+    "Seat claims without a place: :event": "Offene Platzwünsche: :event",
+    "Seats of the next event": "Plätze der nächsten Veranstaltung",
+    "Still without a place: :count": "Noch ohne Platz: :count",
     "Seat moved.": "Platz umgesetzt.",
     "Seat released.": "Platz freigegeben.",
-    "The chosen place does not exist.": "Der gewählte Platz existiert nicht."
+    "The chosen place does not exist.": "Der gewählte Platz existiert nicht.",
+    "Seats: :event": "Plätze: :event"
 }

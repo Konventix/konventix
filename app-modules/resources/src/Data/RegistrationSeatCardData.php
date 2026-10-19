@@ -12,7 +12,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * What the console's registration page shows about the registration's seats
  * (`registration.admin.show` contribution, #279): every live claim, the seats
  * each holds and which actions the viewer may take. The capabilities are the
- * viewer's, asked of the Gate by name, so the card never offers a 403.
+ * viewer's, asked of the dispatcher on the card's claim, so the card never offers a 403.
  */
 #[TypeScript]
 final class RegistrationSeatCardData extends Data
