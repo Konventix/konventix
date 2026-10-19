@@ -9,12 +9,14 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Identity\Actions\UpdateOwnPassword;
 use Konventix\Identity\Data\PasskeyData;
 use Konventix\Identity\Data\PasswordUpdateData;
 use Konventix\Identity\Data\SessionData;
 use Konventix\Identity\Http\Requests\TwoFactorAuthenticationRequest;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Sessions\SessionSummary;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
@@ -84,14 +86,12 @@ class SecurityController
     /**
      * Update the user's password.
      */
-    public function update(Request $request, PasswordUpdateData $data): RedirectResponse
+    public function update(Request $request, PasswordUpdateData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
         $user = $request->user();
         $hadPassword = $user->hasPassword();
 
-        $user->update([
-            'password' => $data->password,
-        ]);
+        $dispatcher->dispatch(UpdateOwnPassword::class, $user, $data->password);
 
         Inertia::flash('toast', [
             'type' => 'success',

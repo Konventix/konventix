@@ -10,12 +10,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Identity\Actions\DeleteOwnAccount;
+use Konventix\Identity\Actions\UpdateOwnProfile;
 use Konventix\Identity\Data\ProfileUpdateData;
-use Konventix\Identity\Enums\ProfileVisibility;
-use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Http\Requests\ProfileDeleteRequest;
-use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Queries\MyMembershipQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Slots\SlotRegistry;
 
@@ -24,7 +26,7 @@ class ProfileController
     /**
      * Show the user's profile settings page.
      */
-    public function edit(Request $request, MediaLibrary $media, SlotRegistry $slots): Response
+    public function edit(Request $request, MediaLibrary $media, SlotRegistry $slots, ActionDispatcher $dispatcher): Response
     {
         $user = $request->user();
 
@@ -50,7 +52,7 @@ class ProfileController
                 // select's "Default (…)" option.
                 'locale' => $user->locale,
             ],
-            'membershipImages' => $this->membershipImages($user, $media),
+            'membershipImages' => $this->membershipImages($dispatcher, $media),
             'steamAvatarUrl' => $this->steamAvatarUrl($user),
             // Modules contribute to the settings page without Identity knowing
             // them (ADR-0003 enforcement point 3): Community adds the link to
@@ -82,9 +84,9 @@ class ProfileController
      *
      * @return array{avatarUrl: string|null, bannerUrl: string|null}
      */
-    private function membershipImages(User $user, MediaLibrary $media): array
+    private function membershipImages(ActionDispatcher $dispatcher, MediaLibrary $media): array
     {
-        $membership = BrandMembership::query()->where('user_id', $user->getKey())->first();
+        $membership = $dispatcher->query(MyMembershipQuery::class)->first();
 
         if ($membership === null) {
             return ['avatarUrl' => null, 'bannerUrl' => null];
@@ -104,42 +106,9 @@ class ProfileController
     /**
      * Update the user's profile information.
      */
-    public function update(Request $request, ProfileUpdateData $data): RedirectResponse
+    public function update(Request $request, ProfileUpdateData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $request->user()->fill([
-            'name' => $data->name,
-            'email' => $data->email,
-            'username' => $data->username,
-            'tagline' => $data->tagline !== '' ? $data->tagline : null,
-            'status_emoji' => $data->statusEmoji !== '' ? $data->statusEmoji : null,
-            'social_links' => array_filter($data->socialLinks ?? []) ?: null,
-            'profile_visibility' => ProfileVisibility::from($data->visibility),
-            'listed_in_attendees' => $data->listedInAttendees,
-            'timezone' => $data->timezone === '' ? null : $data->timezone,
-            'locale' => $data->locale === '' ? null : $data->locale,
-        ]);
-
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
-        }
-
-        $request->user()->save();
-
-        // Contract event for read-model consumers (SPEC.md, ADR-0004) —
-        // carries the current values, so replays project idempotently.
-        event(new UserProfileUpdated(
-            userId: $request->user()->id,
-            email: $request->user()->email,
-            displayName: $request->user()->name,
-            username: $request->user()->username,
-            tagline: $request->user()->tagline,
-            statusEmoji: $request->user()->status_emoji,
-            socialLinks: $request->user()->social_links ?? [],
-            visibility: $request->user()->profile_visibility->value,
-            listedInAttendees: $request->user()->listed_in_attendees,
-            locale: $request->user()->locale,
-            updatedAt: now()->toIso8601String(),
-        ));
+        $dispatcher->dispatch(UpdateOwnProfile::class, $request->user(), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
 
@@ -149,13 +118,17 @@ class ProfileController
     /**
      * Delete the user's profile.
      */
-    public function destroy(ProfileDeleteRequest $request): RedirectResponse
+    public function destroy(ProfileDeleteRequest $request, ActionDispatcher $dispatcher): RedirectResponse
     {
+        /** @var User $user */
         $user = $request->user();
 
+        // Logged out first: logout() cycles the remember token and saves the
+        // row, which must still exist then. The deletion then runs as the
+        // person it deletes (addendum Task 2 ruling 2).
         Auth::logout();
 
-        $user->delete();
+        $dispatcher->as(Actor::fromPrincipal($user))->dispatch(DeleteOwnAccount::class, $user);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

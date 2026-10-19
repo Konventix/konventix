@@ -7,8 +7,10 @@ namespace Konventix\Identity\Http\Controllers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Konventix\Identity\Actions\RemovePasskey;
 use Konventix\Identity\Models\Passkey;
-use Laravel\Passkeys\Actions\DeletePasskey;
+use Konventix\Identity\Queries\MyPasskeysQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The one passkey endpoint this module answers itself (bugfix round
@@ -30,13 +32,14 @@ use Laravel\Passkeys\Actions\DeletePasskey;
  */
 final class PasskeyController
 {
-    public function destroy(Request $request, Passkey $passkey, DeletePasskey $delete): RedirectResponse
+    public function destroy(Request $request, Passkey $passkey, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $user = $request->user();
+        // The package's route binding hands over any account's passkey; a
+        // stranger's is a 404 because the finder reads only the person's own
+        // (`MyPasskeysQuery`).
+        $row = $dispatcher->query(MyPasskeysQuery::class)->whereKey($passkey->getKey())->firstOrFail();
 
-        abort_unless($passkey->user_id === $user->getKey(), 404);
-
-        $delete($user, $passkey);
+        $dispatcher->dispatch(RemovePasskey::class, $request->user(), $row);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Passkey removed.')]);
 
