@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\ConfirmMatchResult;
@@ -89,6 +91,7 @@ it('refuses a side-B roster member speaking for entrant A', function (): void {
     $sideB = (string) $world['sideB']->getKey();
     $report = new MatchReportData(scores: [1 => 16, 2 => 9]);
 
+    Log::spy();
     $this->actingAs($world['sideB']);
 
     foreach ([
@@ -97,6 +100,15 @@ it('refuses a side-B roster member speaking for entrant A', function (): void {
         [DisputeMatchResult::class, [$world['match'], $world['entrantA'], 'Falsch', $sideB]],
     ] as [$action, $arguments]) {
         expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+        $audit = DB::table('audit_log_entries')
+            ->where('action', 'authorization.denied')
+            ->where('actor_id', $sideB)
+            ->get()
+            ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+        expect($audit)->not->toBeNull();
+        assertAuthorizationDeniedLogged($action);
     }
 
     expect($world['match']->refresh()->reported_at)->toBeNull()

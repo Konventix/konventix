@@ -42,7 +42,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * A row of another operator answers **404, never 403**: the console does not
  * confirm that somebody else's competition exists. The order is the
  * addendum's (§8 #1, #2): the view finder Query runs first, so an account
- * without `view-competitions` reads 403 whatever it asks for; the write
+ * without the finder Query's capability (usually `view-competitions`) reads 403 whatever it asks for; the write
  * capability is the Action's, decided at the dispatch; on a store the
  * validation runs before it. Same shape as Platform's
  * `BrandMenuAdminController`, Community's `ModerationController` and
