@@ -11,7 +11,8 @@ use Konventix\Identity\Http\Controllers\SecurityController;
 use Konventix\Identity\Http\Controllers\SessionController;
 use Konventix\Identity\Http\Controllers\SocialAuthController;
 
-// Social login (decision log D-IDN-01 as amended: Steam only). Deliberately
+// Social login (decision log D-IDN-01, amended twice: Steam and Discord; which
+// actions each offers is #533's switches, checked in the controller). Deliberately
 // outside the `auth` group — the same callback serves a guest signing in, a
 // guest signing up, and a signed-in person linking a second way in, and which
 // of the three it is only becomes knowable after the provider has answered.

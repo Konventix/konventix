@@ -15,6 +15,7 @@ use Konventix\Identity\Concerns\RedirectsMandatoryEmailChange;
 use Konventix\Identity\Concerns\RedirectsOutstandingContractConsent;
 use Konventix\Identity\Data\CompleteSocialSignupData;
 use Konventix\Identity\Enums\AccountState;
+use Konventix\Identity\Enums\SocialAction;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Social\SocialAuthenticationFailed;
@@ -22,7 +23,9 @@ use Konventix\Identity\Social\SocialIdentityAlreadyLinked;
 use Konventix\Identity\Social\SocialIdentityData;
 use Konventix\Identity\Social\SocialProvider;
 use Konventix\Identity\Social\SocialProviderRegistry;
+use Konventix\Identity\Social\SocialProviderSettings;
 use Konventix\Identity\Social\UnknownSocialProvider;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Operators\OperatorPresence;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -36,6 +39,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * verified the assertion and consumed the nonce, and an identity object exists
  * only if both succeeded. What is left here is the branch, and it has exactly
  * three arms.
+ *
+ * #533 (ADR-0082): every step asks `SocialProviderSettings` whether the
+ * provider's action is on for the request's brand — the redirect, the
+ * callback again (a switch can change while the person is at the provider),
+ * and the completion step. The console host resolves no brand, so the
+ * operator's values apply there.
  */
 final class SocialAuthController
 {
@@ -52,19 +61,42 @@ final class SocialAuthController
     /** Whether the person asked to stay signed in when they started (WP194 §3.2). */
     public const REMEMBER_SESSION_KEY = 'identity.social.remember';
 
-    public function redirect(Request $request, string $provider, SocialProviderRegistry $registry): RedirectResponse
+    public function redirect(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings): RedirectResponse
     {
+        $driver = $this->provider($provider, $registry);
+
+        // #533 rule 5: the action this round trip is for decides — a signed-in
+        // person is here to link, a guest to log in (sign-up rides on log-in,
+        // rule 1). A switched-off action is a URL that does not exist.
+        if (! $settings->allows($driver->key(), Auth::check() ? SocialAction::Link : SocialAction::Login, $this->brandId())) {
+            throw new NotFoundHttpException;
+        }
+
         // A persistent login is not exempt from consent; the checkbox is the
         // consent, and it has to travel through the provider round trip.
         $request->session()->put(self::REMEMBER_SESSION_KEY, $request->boolean('remember'));
 
-        return $this->provider($provider, $registry)->redirect();
+        return $driver->redirect();
     }
 
-    public function callback(Request $request, string $provider, SocialProviderRegistry $registry, LinkSocialIdentity $link): RedirectResponse
+    public function callback(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings, LinkSocialIdentity $link): RedirectResponse
     {
+        $driver = $this->provider($provider, $registry);
+        $brandId = $this->brandId();
+
+        // #533 rule 5, again: a switch may have changed since the redirect.
+        // Asked before the handshake, so a switched-off provider costs no
+        // round trip to it.
+        if (Auth::check() && ! $settings->allows($driver->key(), SocialAction::Link, $brandId)) {
+            return $this->refuseLink($driver);
+        }
+
+        if (! Auth::check() && ! $settings->allows($driver->key(), SocialAction::Login, $brandId)) {
+            return $this->refuseLogin($driver);
+        }
+
         try {
-            $identity = $this->provider($provider, $registry)->identityFromCallback($request);
+            $identity = $driver->identityFromCallback($request);
         } catch (SocialAuthenticationFailed) {
             // Deliberately vague, and deliberately the same message for every
             // cause: which half of a forgery failed is not something to tell
@@ -100,6 +132,13 @@ final class SocialAuthController
             return $this->logIn($existing->user, $request);
         }
 
+        // #533 rule 2: nobody recognised and sign-up is off — no pending
+        // identity, and the way to the same place through linking when that
+        // is on.
+        if (! $settings->allows($driver->key(), SocialAction::Signup, $brandId)) {
+            return $this->refuseUnknownIdentity($driver, $settings, $brandId);
+        }
+
         // Nobody signed in and nobody recognised: this is a signup. The
         // verified identity is stashed rather than posted onward, so the
         // completion request cannot be handed a provider id of its own
@@ -119,6 +158,7 @@ final class SocialAuthController
         Request $request,
         string $provider,
         SocialProviderRegistry $registry,
+        SocialProviderSettings $settings,
         OperatorPresence $operatorPresence,
         SignupLegalTexts $legalTexts,
     ): Response|RedirectResponse {
@@ -127,6 +167,13 @@ final class SocialAuthController
 
         if ($pending === null) {
             return $this->restartSignIn();
+        }
+
+        // #533 (R5): sign-up may have been switched off since the callback.
+        if (! $settings->allows($driver->key(), SocialAction::Signup, $this->brandId())) {
+            $request->session()->forget(self::PENDING_SESSION_KEY);
+
+            return $this->refuseUnknownIdentity($driver, $settings, $this->brandId());
         }
 
         return Inertia::render('auth/CompleteSocialSignup', [
@@ -145,13 +192,20 @@ final class SocialAuthController
         ]);
     }
 
-    public function store(Request $request, string $provider, SocialProviderRegistry $registry, CompleteSocialSignup $complete): RedirectResponse
+    public function store(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings, CompleteSocialSignup $complete): RedirectResponse
     {
         $driver = $this->provider($provider, $registry);
         $pending = $this->pendingIdentity($request, $driver->key());
 
         if ($pending === null) {
             return $this->restartSignIn();
+        }
+
+        // #533 (R5): sign-up may have been switched off since the callback.
+        if (! $settings->allows($driver->key(), SocialAction::Signup, $this->brandId())) {
+            $request->session()->forget(self::PENDING_SESSION_KEY);
+
+            return $this->refuseUnknownIdentity($driver, $settings, $this->brandId());
         }
 
         // An address already in use is refused, and deliberately not linked to
@@ -277,6 +331,55 @@ final class SocialAuthController
         }
 
         return redirect()->intended(route('dashboard'));
+    }
+
+    /**
+     * #533 rule 4: the button is gone and the callback refuses. Accounts
+     * without a password can reset one — every account a social sign-up
+     * created has a real address.
+     */
+    private function refuseLogin(SocialProvider $driver): RedirectResponse
+    {
+        return redirect()->route('login')->withErrors(['email' => __(
+            'Signing in with :provider is not available at the moment. Log in with your email address and password, or reset your password.',
+            ['provider' => $driver->label()],
+        )]);
+    }
+
+    /**
+     * #533 rule 2. The second sentence only where linking is on: it names a
+     * way that must exist.
+     */
+    private function refuseUnknownIdentity(SocialProvider $driver, SocialProviderSettings $settings, ?string $brandId): RedirectResponse
+    {
+        $message = __('No account is connected to this :provider account yet.', ['provider' => $driver->label()]);
+
+        if ($settings->allows($driver->key(), SocialAction::Link, $brandId)) {
+            $message .= ' '.__('Log in and connect it under “Linked accounts”.');
+        }
+
+        return redirect()->route('login')->withErrors(['email' => $message]);
+    }
+
+    /**
+     * #533 rule 3: linking off. Already linked identities stay listed and
+     * removable; a new one is refused.
+     */
+    private function refuseLink(SocialProvider $driver): RedirectResponse
+    {
+        return redirect()->route('linked-accounts.edit')->with('status', __(
+            'Connecting a :provider account is not available at the moment.',
+            ['provider' => $driver->label()],
+        ));
+    }
+
+    /**
+     * The brand the request resolved, or null on the console host (the
+     * operator's values apply there).
+     */
+    private function brandId(): ?string
+    {
+        return app(BrandContext::class)->id();
     }
 
     private function findIdentity(SocialIdentityData $identity): ?SocialIdentity
