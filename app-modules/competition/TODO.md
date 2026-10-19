@@ -387,6 +387,8 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] ADR-0015 everywhere, step 4 (0.31.0, `docs/superpowers/specs/2026-10-19-adr-0015-step-4-competition.md`, plan `docs/superpowers/plans/2026-10-19-adr-0015-step-4.md`): every write an authorizing Action, every controller read a Query, listeners and commands under named system actors, desk flags from `DeskPowers`, channels and rooms without a gate, the module in the app-wide guard; dashboard lines for open disputes and unconfirmed scores. Follow-up: `competition.view-entrant-contacts` still gates nothing (#516).
+
 - [x] Competition sponsors and prizes (0.23.4, `docs/superpowers/plans/2026-10-11-competition-sponsors-and-prizes.md`): prizes, `CompetitionCreated`, draft `CompetitionDetailsChanged`, page/overview/hub/block surfaces.
 
 - [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
@@ -433,7 +435,7 @@ Found on the way and not built. Each one is still true as of #302.
       GDPR (design §13, §9.4): `CompetitionGdprHandler` exports and nulls
       `competition_play_calls.issued_by` on erasure (the call stays, its
       issuer does not; `started_by` needed nothing new, ruling 13);
-      `Actions\ForgetPerson::forever()` now also forgets the cached board
+      `Gdpr\ForgetPerson::forever()` now also forgets the cached board
       (`BoardCache::forget()`, all three box sizes) of every event the
       person holds a roster place in, since the cache carries their display
       name in the lens and in team/opponent names — the per-event gauge

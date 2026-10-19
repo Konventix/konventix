@@ -122,34 +122,43 @@ function deskTestHistoryCount(CompetitionMatch $match, MatchHistoryKind $kind): 
  */
 
 it('403s the desk page and every desk write without a desk capability', function (): void {
-    // Fourteen endpoints. Each opens with its capability check, before any
-    // lookup, so random ULIDs are enough — and a method that forgot the line
-    // would be open to any console account with nothing else noticing.
+    // The desk page asks for a desk power before anything else, so a random
+    // id is enough there. The writes find their row through the view Query
+    // first (ADR-0015 step 4 §8 #1), so they aim at real rows with valid
+    // bodies: the refusal is each Action's capability.
+    $this->withBrand();
+    [$competition, $field] = competitionFieldWithRosters(4);
+    $stage = competitionGeneratedStage($competition);
+    $match = deskTestMatch($stage, 1, 1);
+    $board = Stage::factory()->leaderboard()->create(['competition_id' => $competition->getKey(), 'sequence' => 2]);
+    $entry = app(SubmitScoreEntry::class)->handle($board, $field[0], new ScoreEntryData(value: 10.0), (string) Str::ulid(), asOrganizer: true);
     $admin = deskTestAdmin(['platform.access-admin', 'competition.view-competitions']);
 
-    $id = (string) Str::ulid();
+    $this->actingAs($admin)->get(deskTestUrl('/competitions/'.Str::ulid().'/desk'))->assertForbidden();
+    $this->app->forgetScopedInstances();
 
+    $at = '2026-11-21 18:00:00';
     $endpoints = [
-        ['get', "/competitions/{$id}/desk"],
-        ['post', "/competition-stages/{$id}/seed"],
-        ['post', "/competition-stages/{$id}/shuffle"],
-        ['post', "/competition-stages/{$id}/generate"],
-        ['post', "/competition-stages/{$id}/regenerate"],
-        ['post', "/competition-stages/{$id}/reset"],
-        ['post', "/competition-stages/{$id}/schedule-round"],
-        ['put', "/competition-matches/{$id}/schedule"],
-        ['post', "/competition-matches/{$id}/record"],
-        ['post', "/competition-matches/{$id}/correct"],
-        ['post', "/competition-matches/{$id}/resolve"],
-        ['post', "/competition-stages/{$id}/score-entries"],
-        ['post', "/competition-score-entries/{$id}/verify"],
-        ['post', "/competition-score-entries/{$id}/reject"],
+        ['post', "/competition-stages/{$stage->id}/seed", ['entrantIds' => [$field[0]->id]]],
+        ['post', "/competition-stages/{$stage->id}/shuffle", []],
+        ['post', "/competition-stages/{$stage->id}/generate", []],
+        ['post', "/competition-stages/{$stage->id}/regenerate", []],
+        ['post', "/competition-stages/{$stage->id}/reset", []],
+        ['post', "/competition-stages/{$stage->id}/schedule-round", ['round' => 1, 'scheduledAt' => $at]],
+        ['put', "/competition-matches/{$match->id}/schedule", ['scheduledAt' => $at]],
+        ['post', "/competition-matches/{$match->id}/record", ['scores' => [1 => 2, 2 => 0]]],
+        ['post', "/competition-matches/{$match->id}/correct", ['scores' => [1 => 2, 2 => 0]]],
+        ['post', "/competition-matches/{$match->id}/resolve", ['scores' => [1 => 2, 2 => 0], 'note' => 'x']],
+        ['post', "/competition-stages/{$board->id}/score-entries", ['entrantId' => $field[0]->id, 'value' => 12]],
+        ['post', "/competition-score-entries/{$entry->id}/verify", []],
+        ['post', "/competition-score-entries/{$entry->id}/reject", ['rejectionNote' => 'Nein']],
     ];
 
-    expect($endpoints)->toHaveCount(14);
+    expect($endpoints)->toHaveCount(13);
 
-    foreach ($endpoints as [$method, $path]) {
-        $this->actingAs($admin)->{$method}(deskTestUrl($path))->assertForbidden();
+    foreach ($endpoints as [$method, $path, $payload]) {
+        $this->actingAs($admin)->{$method}(deskTestUrl($path), $payload)->assertForbidden();
+        $this->app->forgetScopedInstances();
     }
 });
 
@@ -187,7 +196,8 @@ it('keeps correcting away from the Tournament Desk role', function (): void {
     // radius (#135). The page itself opens for it.
     $this->withBrand();
     $competition = Competition::factory()->create();
-    Stage::factory()->create(['competition_id' => $competition->getKey()]);
+    $stage = Stage::factory()->create(['competition_id' => $competition->getKey()]);
+    $match = CompetitionMatch::factory()->create(['competition_id' => $competition->getKey(), 'stage_id' => $stage->getKey()]);
 
     $desk = deskTestAdmin([
         'platform.access-admin',
@@ -207,29 +217,54 @@ it('keeps correcting away from the Tournament Desk role', function (): void {
             ->where('desk.powers.correctResults', false));
 
     $this->actingAs($desk)
-        ->post(deskTestUrl('/competition-matches/'.Str::ulid().'/correct'))
+        ->post(deskTestUrl('/competition-matches/'.$match->getKey().'/correct'), ['scores' => [1 => 2, 2 => 0]])
+        ->assertForbidden();
+});
+
+it('403s the desk page for a custom role that holds a desk power but not the view capability', function (): void {
+    // ADR-0015 step 4 §8 #1: the competition is found through the view finder,
+    // so record-results alone no longer opens the desk page.
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(2);
+    competitionGeneratedStage($competition);
+    $recorder = deskTestAdmin(['platform.access-admin', 'competition.record-results']);
+
+    $this->actingAs($recorder)
+        ->get(deskTestUrl('/competitions/'.$competition->getKey().'/desk'))
         ->assertForbidden();
 });
 
 it('keeps the draw and the clock to ManageSchedule', function (): void {
     // Somebody who may record results but not arrange the tournament: §9
     // puts the seed order, the draw and the times behind `ManageSchedule`.
+    // Real rows and valid bodies (ADR-0015 step 4 §8 #1).
+    $this->withBrand();
+    [$competition, $field] = competitionFieldWithRosters(4);
+    $stage = competitionGeneratedStage($competition);
+    $match = deskTestMatch($stage, 1, 1);
     $recorder = deskTestAdmin([
         'platform.access-admin',
         'competition.view-competitions',
         'competition.record-results',
     ]);
+    $at = '2026-11-21 18:00:00';
 
-    $id = (string) Str::ulid();
-
-    foreach (['seed', 'shuffle', 'generate', 'regenerate', 'reset', 'schedule-round'] as $action) {
+    foreach ([
+        'seed' => ['entrantIds' => [$field[0]->id]],
+        'shuffle' => [],
+        'generate' => [],
+        'regenerate' => [],
+        'reset' => [],
+        'schedule-round' => ['round' => 1, 'scheduledAt' => $at],
+    ] as $action => $payload) {
         $this->actingAs($recorder)
-            ->post(deskTestUrl("/competition-stages/{$id}/{$action}"))
+            ->post(deskTestUrl("/competition-stages/{$stage->id}/{$action}"), $payload)
             ->assertForbidden();
+        $this->app->forgetScopedInstances();
     }
 
     $this->actingAs($recorder)
-        ->put(deskTestUrl("/competition-matches/{$id}/schedule"))
+        ->put(deskTestUrl("/competition-matches/{$match->id}/schedule"), ['scheduledAt' => $at])
         ->assertForbidden();
 });
 

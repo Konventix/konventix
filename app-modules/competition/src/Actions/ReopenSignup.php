@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\SignupOpened;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Puts a competition back on signup: `SignupClosed → Published`, the reopen
@@ -36,9 +42,25 @@ use Konventix\Competition\Models\Stage;
  * again within a minute. The organizer moves the close date on the same
  * screen; that is what reopening over a passed window means.
  */
-final class ReopenSignup
+final class ReopenSignup implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use TransitionsCompetitionStatus;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Competition $competition): Competition
     {

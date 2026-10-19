@@ -4,18 +4,28 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Board\Events\MatchStarted;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Starts a match (board design §4.4, D-CMP-29): `scheduled` — or `pending`
@@ -32,14 +42,53 @@ use Konventix\Competition\Models\MatchSlot;
  *
  * Refused: a bye or a slot still to come, a finished or cancelled match, a
  * disputed match, and any competition that is not `SignupClosed`/`Running`.
+ *
+ * ADR-0015 step 4 (R24): `platform.authenticated`; `authorize()` serves the sides
+ * and the desk, see below.
  */
-final class StartMatch
+final class StartMatch implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+    use ChecksParticipant;
     use GuardsCompetitionLifecycle;
+    use ReadsArguments;
 
     public function __construct(
         private readonly RecordMatchHistory $history,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * R24: the desk with `manage-schedule` on the console (board design
+     * §4.4), or a player of one of the match's sides on its brand host, each
+     * naming themselves as the starter (the desk may name nobody); a system
+     * actor (`competition:session-live`) always.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $match = $this->argument($arguments, 0, 'match');
+        $startedBy = $this->argument($arguments, 1, 'startedByUserId');
+
+        if (! $match instanceof CompetitionMatch) {
+            return false;
+        }
+
+        if ($actor->can(Permission::ManageSchedule) && $this->mayActOnBrand($actor, $match->brand_id)) {
+            return $startedBy === null || $this->actsAsThemselves($actor, $startedBy);
+        }
+
+        return $this->onRequestBrand($match->brand_id)
+            && $this->actsAsThemselves($actor, $startedBy)
+            && $this->playsIn($actor, $match);
+    }
 
     public function handle(
         CompetitionMatch $match,

@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsSideMembership;
 use Konventix\Competition\Actions\Concerns\SettlesAMatch;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The desk records a head-to-head result itself (design §8.1, §8.2 step 3,
@@ -40,11 +46,27 @@ use Konventix\Competition\Models\CompetitionMatch;
  * something the score line does not show (a forfeit, a no-show), and `null`
  * is a draw.
  */
-final class RecordResultAtDesk
+final class RecordResultAtDesk implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
     use GuardsSideMembership;
     use SettlesAMatch;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::RecordResults;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     /**
      * @param  array<int, int|null>  $scoresByPosition  slot position => score

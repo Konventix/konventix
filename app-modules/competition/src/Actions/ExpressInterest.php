@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
@@ -12,6 +15,11 @@ use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * "I would play this" (design §5.3).
@@ -29,9 +37,34 @@ use Konventix\Competition\Models\Entrant;
  * Refused for somebody already on an entered roster — they are not looking.
  * That is the same fact `MaintainsTeamRoster::retireInterest()` enforces from
  * the other direction when a join happens.
+ *
+ * ADR-0015 step 4 (R23): `platform.authenticated`; `authorize()` holds §11's
+ * rule. Business refusals stay in `handle()` with their German sentences.
  */
-final class ExpressInterest
+final class ExpressInterest implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksParticipant;
+    use ReadsArguments;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /** R23: a person puts only themselves on, or takes only themselves off, the interest list (§5.3). */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $competition = $this->argument($arguments, 0, 'competition');
+
+        return $competition instanceof Competition
+            && $this->onRequestBrand($competition->brand_id)
+            && $this->actsAsThemselves($actor, $this->argument($arguments, 1, 'userId'));
+    }
+
     public function handle(Competition $competition, string $userId, ?string $note = null): CompetitionInterest
     {
         return DB::transaction(function () use ($competition, $userId, $note): CompetitionInterest {

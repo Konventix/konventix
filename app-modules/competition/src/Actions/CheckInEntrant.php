@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\EntrantCheckedIn;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\AdmissionPresence;
@@ -16,6 +21,11 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A team says it is here (design §6, D-CMP-18).
@@ -43,9 +53,49 @@ use Konventix\Competition\Models\ParticipantProfile;
  * refusal: a desk clicking twice, or a captain hitting the button on two
  * devices, is not an error and must not fire a second contract event.
  */
-final class CheckInEntrant
+final class CheckInEntrant implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+    use ChecksParticipant;
     use NotifiesRosterMembers;
+    use ReadsArguments;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * R24: without a self-service user it is the desk (`check-in-entrants`,
+     * console brand, whatever the mode, §6); with one it is that person, on
+     * the team, on the entry's brand host. Captaincy and the window stay
+     * `guardSelfService()`'s, so a member who is not captain keeps getting
+     * that sentence rather than a 403.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $entrant = $this->argument($arguments, 0, 'entrant');
+        $selfService = $this->argument($arguments, 1, 'selfServiceUserId');
+
+        if (! $entrant instanceof Entrant) {
+            return false;
+        }
+
+        if ($selfService === null) {
+            return $actor->can(Permission::CheckInEntrants) && $this->mayActOnBrand($actor, $entrant->brand_id);
+        }
+
+        $team = $this->teamOfEntrant($entrant);
+
+        return $team !== null
+            && $this->onRequestBrand($entrant->brand_id)
+            && $this->actsAsThemselves($actor, $selfService)
+            && $this->onTeam($actor, $team);
+    }
 
     /**
      * @param  string|null  $selfServiceUserId  the captain checking their own team in; null is the desk

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsSideMembership;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Actions\Concerns\ReadsPendingServerReport;
 use Konventix\Competition\Actions\Concerns\SettlesAMatch;
 use Konventix\Competition\Data\EntrantNoticeData;
@@ -21,6 +24,11 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Proofs\ProofGate;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A side of a match says what the result was (design §8.2, step 1 and 2).
@@ -56,12 +64,20 @@ use Konventix\Competition\Proofs\ProofGate;
  * correction can change anything. So is a report on a match whose other side
  * has not arrived yet (`guardEverySideHasArrived`), which is the desk's rule
  * too.
+ *
+ * ADR-0015 step 4 (R23): `platform.authenticated`; `authorize()` holds §11's
+ * rule — the user speaks only as themselves, for an entrant whose roster
+ * they are on, on the brand host the match belongs to. The guards in
+ * `handle()` (side of the match, mode, state, proof policy) keep their
+ * German sentences.
  */
-final class ReportMatchResult
+final class ReportMatchResult implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksParticipant;
     use GuardsCompetitionLifecycle;
     use GuardsSideMembership;
     use NotifiesRosterMembers;
+    use ReadsArguments;
     use ReadsPendingServerReport;
     use SettlesAMatch;
 
@@ -70,6 +86,28 @@ final class ReportMatchResult
         private readonly ProofGate $proofs,
         private readonly DisputeMatchResult $disputes,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $match = $this->argument($arguments, 0, 'match');
+        $entrant = $this->argument($arguments, 1, 'entrant');
+
+        return $match instanceof CompetitionMatch
+            && $entrant instanceof Entrant
+            && $entrant->brand_id === $match->brand_id
+            && $this->onRequestBrand($match->brand_id)
+            && $this->actsAsThemselves($actor, $this->argument($arguments, 3, 'reportedByUserId'))
+            && $this->onRosterOf($actor, $entrant);
+    }
 
     public function handle(
         CompetitionMatch $match,

@@ -16,6 +16,7 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
+use Konventix\Competition\History\PlayThroughs;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
@@ -48,6 +49,9 @@ use Konventix\Platform\Modules\ModuleGate;
 final class RecordReportedResult
 {
     use GuardsMatchOutcome;
+
+    /** The one name everything this listener does runs under (addendum §6). */
+    private const string ACTOR = 'competition:game-ops';
 
     public function handle(MatchSessionResultReported $event): void
     {
@@ -134,7 +138,7 @@ final class RecordReportedResult
     private function noteOnce(CompetitionMatch $match, MatchHistoryKind $kind, MatchHistoryPayload $payload): void
     {
         DB::transaction(function () use ($match, $kind, $payload): void {
-            $start = app(FileServerResult::class)->playThroughStart($match);
+            $start = app(PlayThroughs::class)->start($match);
 
             $seen = MatchHistoryEntry::withoutBrandScope()
                 ->where('brand_id', $match->brand_id)
@@ -146,7 +150,7 @@ final class RecordReportedResult
                 ->contains(fn (MatchHistoryEntry $entry): bool => $this->sameNote(MatchHistoryPayload::ofStoredPayload($entry->payload), $payload));
 
             if (! $seen) {
-                app(RecordMatchHistory::class)->handle($match, $kind, $payload);
+                $this->system()->dispatch(RecordMatchHistory::class, $match, $kind, $payload);
             }
         });
     }
@@ -170,9 +174,7 @@ final class RecordReportedResult
         $tiedWithWinner = $winnerEntrantId !== null && $this->isTied($scores);
 
         if ($mode === GameServerResultMode::Automatic && ! $tiedWithWinner) {
-            app(ActionDispatcher::class)
-                ->as(Actor::system('competition:game-ops'))
-                ->dispatch(RecordMatchResult::class, $match, $scores, $winnerEntrantId);
+            $this->system()->dispatch(RecordMatchResult::class, $match, $scores, $winnerEntrantId);
 
             return true;
         }
@@ -185,19 +187,17 @@ final class RecordReportedResult
 
         // Past the early returns, `automatic` is only a tied score with a
         // winner named: like `desk_confirm` it is filed straight to the desk.
-        $filer = app(FileServerResult::class);
-
         // Null is either a match that moved on under the lock (false: the
         // caller notes it) or a redelivery of a result the sides or the desk
         // already dealt with in this play-through (its report was replaced,
         // disputed or rejected). That one is not filed again, but it is not
         // silent either: a note on the timeline, once (final review I1) —
         // the score line and the winner's entrant id, no personal data.
-        if ($filer->handle($match, $byPosition, $winnerEntrantId, $mode !== GameServerResultMode::SidesConfirm) !== null) {
+        if ($this->system()->dispatch(FileServerResult::class, $match, $byPosition, $winnerEntrantId, $mode !== GameServerResultMode::SidesConfirm) !== null) {
             return true;
         }
 
-        if (! $filer->wasFiledBefore($match, $byPosition, $winnerEntrantId)) {
+        if (! app(PlayThroughs::class)->wasFiledBefore($match, $byPosition, $winnerEntrantId)) {
             return false;
         }
 
@@ -265,5 +265,10 @@ final class RecordReportedResult
         }
 
         return true;
+    }
+
+    private function system(): ActionDispatcher
+    {
+        return app(ActionDispatcher::class)->as(Actor::system(self::ACTOR));
     }
 }

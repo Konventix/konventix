@@ -31,7 +31,7 @@ use Konventix\Registration\Events\RegistrationSubmitted;
  * this module checks first (`ParticipantProfile::isErased()`), reached two
  * ways: Identity's `UserAnonymized` (`Listeners\ForgetAnonymizedParticipant`)
  * and this module's own GDPR handler, both through the shared
- * `Actions\ForgetPerson::forever()`.
+ * `Gdpr\ForgetPerson::forever()`.
  *
  * Helpers reused from the module's existing suite: `competitionEligibleUser()`
  * and `competitionParticipantName()` (`tests/Helpers.php`, also used by
@@ -132,7 +132,7 @@ it('does not recreate an eligibility row when registration:announce-standing rep
 
 it('keeps the eligibility row and nulls the registrant when registration:announce-standing replays after erasure, following the replayed standing', function (): void {
     // Reviewer fix round 1 (#336): the live and backfill paths must agree
-    // with `Actions\ForgetPerson::forever()` about what "forget this person"
+    // with `Gdpr\ForgetPerson::forever()` about what "forget this person"
     // means here — null the reference, keep the row — so a replay after an
     // erasure cannot disagree with the erasure about whether the row exists.
     $brand = $this->withBrand();

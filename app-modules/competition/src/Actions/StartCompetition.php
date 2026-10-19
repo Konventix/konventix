@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Events\CompetitionStarted;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
@@ -19,6 +22,9 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\SignupField;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Starts the tournament: `SignupClosed → Running` (D-CMP-15, design §4).
@@ -58,14 +64,30 @@ use Konventix\Competition\Seeding\SignupField;
  * under the competition's row lock, which every draw Action takes as well,
  * so a draw cannot slip in between the checks and the transition.
  */
-final class StartCompetition
+final class StartCompetition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use RefusesOnceAResultIsRecorded;
     use TransitionsCompetitionStatus;
 
     public function __construct(
         private readonly SignupField $field,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Competition $competition): Competition
     {

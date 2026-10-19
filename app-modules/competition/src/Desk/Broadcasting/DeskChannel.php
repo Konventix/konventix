@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Competition\Desk\Broadcasting;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\Gate;
-use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Desk\DeskPowers;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
 
@@ -27,8 +27,6 @@ final class DeskChannel
 {
     public const string PATTERN = 'competition-desk.{competitionId}';
 
-    private const string MODERATE_COMMUNITY = 'community.moderate-community';
-
     public static function nameFor(string $competitionId): string
     {
         return 'competition-desk.'.$competitionId;
@@ -36,7 +34,8 @@ final class DeskChannel
 
     public function join(Authenticatable $user, string $competitionId): bool
     {
-        if (! Gate::forUser($user)->any([Permission::RecordResults->value, self::MODERATE_COMMUNITY])) {
+        // The inbox page's own rule (`DeskPowers`, ADR-0015 step 4 R25).
+        if (! DeskPowers::of(Actor::fromPrincipal($user))->opensChatInbox()) {
             return false;
         }
 

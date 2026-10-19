@@ -7,10 +7,14 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsDisciplineGame;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
@@ -20,13 +24,27 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * resolves none (ADR-0029), so `brand_id` is force-filled before the save
  * and `BelongsToBrand`'s creating hook finds it already set.
  */
-final class CreateDiscipline implements AuthorizingAction
+final class CreateDiscipline implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsDisciplineGame;
+    use ReadsArguments;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageDisciplines;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): the brand inside the
+     * console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $this->argument($arguments, 0, 'brandId');
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     public function handle(string $brandId, DisciplineData $data): Discipline

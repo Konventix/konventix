@@ -13,7 +13,9 @@ use Konventix\Competition\Actions\StoreProofImage;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
-use Konventix\Competition\Models\EventSummary;
+use Konventix\Competition\Queries\MyEntrantsQuery;
+use Konventix\Competition\Queries\PublicCompetitionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The participant's door for a proof image (design §8.7).
@@ -29,18 +31,20 @@ use Konventix\Competition\Models\EventSummary;
  * The file is stored as protected media (`ProtectedMedia`, ADR-0077) and read
  * back only through `competition.proofs.show` (#322).
  *
- * A 404 rather than a 403 for an entrant of another competition: a 403 on a
- * ULID is an answer about whether it names something.
+ * A 404 rather than a 403 for an entrant that is not the viewer's own
+ * (ADR-0015 step 4, R4): a 403 on a ULID is an answer about whether it names
+ * something.
  */
 class ProofUploadController
 {
-    public function store(Request $request, Competition $competition, StoreProofImage $storeProofImage): JsonResponse
+    public function store(Request $request, string $competition, ActionDispatcher $dispatcher): JsonResponse
     {
         // The tournament pages' rule, as for every participant write: a draft
         // competition, or one of an event that is not public, is not there
-        // (final review, part 2, M3; fix wave B, item 3). Asked before the
-        // file is looked at, so a refusal stores nothing.
-        abort_if(! $competition->status->isPubliclyVisible() || ! EventSummary::isPublicEvent($competition->event_id), 404);
+        // (`PublicCompetitionsQuery`). Asked before the file is looked at, so
+        // a refusal stores nothing.
+        /** @var Competition $model */
+        $model = $dispatcher->query(PublicCompetitionsQuery::class)->whereKey($competition)->firstOrFail();
 
         $validated = $request->validate([
             'entrant_id' => ['required', 'ulid'],
@@ -54,9 +58,11 @@ class ProofUploadController
             ],
         ]);
 
+        // The viewer's own entrant of this competition (`MyEntrantsQuery`,
+        // ADR-0015 step 4 §8 #3): another team's is a 404, not a 403.
         /** @var Entrant|null $entrant */
-        $entrant = Entrant::query()
-            ->where('competition_id', $competition->id)
+        $entrant = $dispatcher->query(MyEntrantsQuery::class)
+            ->where('competition_id', $model->id)
             ->whereKey($validated['entrant_id'])
             ->first();
 
@@ -66,17 +72,10 @@ class ProofUploadController
         $file = $validated['file'];
 
         try {
-            $proofMediaId = $storeProofImage->handle(
-                competition: $competition,
-                entrant: $entrant,
-                file: $file,
-                uploadedByUserId: (string) $request->user()?->getKey(),
-            );
+            $proofMediaId = $dispatcher->dispatch(StoreProofImage::class, $model, $entrant, $file, (string) $request->user()?->getAuthIdentifier());
         } catch (ResultSubmissionException $e) {
             // A refusal the participant can act on (no proofs taken here, not
-            // on this side), not a server fault: a 422 on the file, in German,
-            // like the module's other controllers turn a named cause into a
-            // form error.
+            // on this side), not a server fault: a 422 on the file, in German.
             throw ValidationException::withMessages(['file' => $e->participantMessage()]);
         }
 

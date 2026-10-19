@@ -20,6 +20,8 @@ use Konventix\GameOps\Events\MatchSessionClosed;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Events\SessionRecovered;
 use Konventix\GameOps\Events\SessionUnhealthy;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -71,7 +73,8 @@ final class ProjectSessionState
                 'state_at' => $at,
             ]);
 
-            app(RecordMatchHistory::class)->handle(
+            app(ActionDispatcher::class)->as(Actor::system('competition:session-state'))->dispatch(
+                RecordMatchHistory::class,
                 $match,
                 MatchHistoryKind::SessionFailed,
                 new MatchHistoryPayload(note: self::noteFor($event->reason)),

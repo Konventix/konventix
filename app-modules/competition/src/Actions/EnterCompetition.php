@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Events\EntrantRegistered;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
@@ -16,6 +19,11 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Enters a team in a competition (D-CMP-05, D-CMP-13, D-CMP-14, design §5).
@@ -63,10 +71,37 @@ use Konventix\Competition\Models\Entrant;
  * it is a soft limit the organizer may raise, and overshooting it by one on a
  * simultaneous double signup is a thing to fix in the console, not a
  * tournament that cannot be run.
+ *
+ * ADR-0015 step 4 (R23): `platform.authenticated`; `authorize()` holds §11's
+ * rule. Business refusals stay in `handle()` with their German sentences.
  */
-final class EnterCompetition
+final class EnterCompetition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksParticipant;
     use MaintainsTeamRoster;
+    use ReadsArguments;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /** R23: the captain enters their own team (§5.2), at a competition of the same brand. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $competition = $this->argument($arguments, 0, 'competition');
+        $team = $this->argument($arguments, 1, 'team');
+
+        return $competition instanceof Competition
+            && $team instanceof CompetitionTeam
+            && $team->brand_id === $competition->brand_id
+            && $this->onRequestBrand($competition->brand_id)
+            && $this->captainOf($actor, $team);
+    }
 
     /**
      * @param  list<string>  $memberUserIds  the roster entering; each must pass the gate above

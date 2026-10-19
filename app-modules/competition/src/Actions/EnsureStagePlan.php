@@ -8,6 +8,9 @@ use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\StagePlan;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Gives a stage its plan row (board design §4.1): "a plan row is created
@@ -17,9 +20,15 @@ use Konventix\Competition\Models\StagePlan;
  *
  * `defaultsFor()` is also what the board reads for a stage whose row is
  * missing, so a read never has to write.
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class EnsureStagePlan
+final class EnsureStagePlan implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * @return array<string, mixed>
      */

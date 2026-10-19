@@ -6,12 +6,12 @@ namespace Konventix\Competition\Rooms\Concerns;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Gate;
+use Konventix\Competition\Actions\RecordResultAtDesk;
 use Konventix\Competition\Enums\EntrantState;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Operators\ConsoleScope;
 
@@ -29,12 +29,13 @@ use Konventix\Platform\Operators\ConsoleScope;
  * brand resolves and `BrandScope` would read nothing, pre-flight A12).
  * Anything else — another brand's host, a listener without a request — is
  * a stranger and reads as "no such subject". The staff check is the
- * ambient Gate, whose permissions team is then the subject's brand (brand
+ * desk's recording capability asked of the person (`Actor::can()`, ADR-0015
+ * step 4 R28), whose permissions team is then the subject's brand (brand
  * host) or the console scope's team (admin host).
  *
  * Rows and a person's side are read once per request (`RoomAnswerMemo`) for
  * the `can*()` answers; `exists()` is never remembered, so a row that
- * changed earlier in the request is seen; the reach and the Gate are asked
+ * changed earlier in the request is seen; the reach and the capability are asked
  * on every call.
  */
 trait AnswersForCompetitionRooms
@@ -88,7 +89,7 @@ trait AnswersForCompetitionRooms
 
     private function isStaff(Authenticatable $user): bool
     {
-        return Gate::forUser($user)->allows(Permission::RecordResults->value);
+        return Actor::fromPrincipal($user)->can(RecordResultAtDesk::capability());
     }
 
     /**

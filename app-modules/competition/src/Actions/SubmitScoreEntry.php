@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Data\ScoreEntryData;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\ResultSubmissionMode;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
@@ -15,6 +20,11 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Proofs\ProofGate;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * A score on a leaderboard stage (design §7.2, §8.3).
@@ -57,15 +67,57 @@ use Konventix\Competition\Proofs\ProofGate;
  * "the desk can always record" — and the refusal is here rather than only on
  * the form, because a client that ignores the interface must still be turned
  * away.
+ *
+ * ADR-0015 step 4 (R24): `platform.authenticated`; `authorize()` serves the sides
+ * and the desk, see below.
  */
-final class SubmitScoreEntry
+final class SubmitScoreEntry implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+    use ChecksParticipant;
     use GuardsCompetitionLifecycle;
+    use ReadsArguments;
 
     public function __construct(
         private readonly CalculateStandings $standings,
         private readonly ProofGate $proofs,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * R24: as organizer, the desk with `record-results` on the console (its
+     * entry is verified on creation, §8.3); otherwise a player on the
+     * entrant's roster on its brand host. Each names themselves.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $stage = $this->argument($arguments, 0, 'stage');
+        $entrant = $this->argument($arguments, 1, 'entrant');
+        $userId = $this->argument($arguments, 3, 'submittedByUserId');
+        $asOrganizer = (bool) ($this->argument($arguments, 4, 'asOrganizer') ?? false);
+
+        if (! $stage instanceof Stage || ! $entrant instanceof Entrant || $entrant->brand_id !== $stage->brand_id) {
+            return false;
+        }
+
+        if ($asOrganizer) {
+            return $actor->can(Permission::RecordResults)
+                && $this->mayActOnBrand($actor, $stage->brand_id)
+                && $this->actsAsThemselves($actor, $userId);
+        }
+
+        return $this->onRequestBrand($stage->brand_id)
+            && $this->actsAsThemselves($actor, $userId)
+            && $this->onRosterOf($actor, $entrant);
+    }
 
     public function handle(
         Stage $stage,

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
 use Konventix\Competition\Board\Estimation\RoundShape;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\BoardWriteRefusedException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -18,6 +21,9 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\Metrics;
 
@@ -41,12 +47,28 @@ use Konventix\Platform\Observability\Metrics;
  *
  * @return int how many people were addressed
  */
-final class CallToPlay
+final class CallToPlay implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
     use NotifiesRosterMembers;
 
     public const int WINDOW_MINUTES = 15;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Stage $stage, ?string $roundKey, ?string $issuedBy): int
     {

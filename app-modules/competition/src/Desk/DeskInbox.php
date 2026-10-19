@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Competition\Desk;
 
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Data\DeskInboxData;
 use Konventix\Competition\Data\DeskInboxRoomData;
 use Konventix\Competition\Data\DeskServerResultData;
 use Konventix\Competition\Enums\MatchState;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -30,9 +28,9 @@ use Konventix\Platform\Rooms\RoomSubjectKind;
  * the admin host: every query escapes the brand scope and names the
  * competition's brand, one query per table (ADR-0029).
  *
- * The caller (`DeskInboxController`) has checked that this console user
- * may moderate the competition's rooms; the activity answer is not
- * filtered again (`RoomActivity`).
+ * The caller (`DeskInboxController`) has checked that this console user may
+ * open the inbox; what they may do here comes in as `DeskPowers` (ADR-0015
+ * step 4, R25). The activity answer is not filtered again (`RoomActivity`).
  */
 final class DeskInbox
 {
@@ -43,7 +41,7 @@ final class DeskInbox
         private readonly RoomActivity $activity,
     ) {}
 
-    public function for(Competition $competition, string $viewerId): DeskInboxData
+    public function for(Competition $competition, string $viewerId, DeskPowers $powers): DeskInboxData
     {
         $brandId = $competition->brand_id;
         $competitionId = (string) $competition->getKey();
@@ -126,13 +124,8 @@ final class DeskInbox
             competitionId: $competitionId,
             name: $competition->name,
             rooms: $rooms,
-            canRecord: Gate::allows(Permission::RecordResults->value),
-            canOpenDesk: Gate::any([
-                Permission::CheckInEntrants->value,
-                Permission::RecordResults->value,
-                Permission::CorrectResults->value,
-                Permission::ManageSchedule->value,
-            ]),
+            canRecord: $powers->recordResults,
+            canOpenDesk: $powers->opensDesk(),
         );
     }
 }

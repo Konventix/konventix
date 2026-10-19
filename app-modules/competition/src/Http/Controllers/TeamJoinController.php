@@ -10,7 +10,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Actions\JoinTeamByCode;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
-use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Teams\InviteCode;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -45,11 +46,11 @@ final class TeamJoinController
     public function show(Request $request): Response
     {
         return Inertia::render('competition/my/Join', [
-            'code' => CompetitionTeam::normalizeInviteCode((string) $request->query('code', '')),
+            'code' => InviteCode::normalize((string) $request->query('code', '')),
         ]);
     }
 
-    public function store(Request $request, JoinTeamByCode $join): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         $validated = $request->validate([
             // Long enough for a code typed with spaces or dashes; the Action
@@ -61,7 +62,8 @@ final class TeamJoinController
         abort_if($user === null, 403);
 
         try {
-            $join->handle(
+            $dispatcher->dispatch(
+                JoinTeamByCode::class,
                 (string) app(BrandContext::class)->currentOrFail()->getKey(),
                 $validated['code'],
                 (string) $user->getAuthIdentifier(),

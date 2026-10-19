@@ -17,6 +17,8 @@ use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -93,7 +95,7 @@ final class ProjectMatchSessionLive
                 'state_at' => $liveAt,
             ])->save();
 
-            app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionLive);
+            app(ActionDispatcher::class)->as(Actor::system('competition:session-live'))->dispatch(RecordMatchHistory::class, $match, MatchHistoryKind::SessionLive);
 
             return true;
         });
@@ -107,7 +109,7 @@ final class ProjectMatchSessionLive
         }
 
         try {
-            app(StartMatch::class)->handle($match, null, $liveAt);
+            app(ActionDispatcher::class)->as(Actor::system('competition:session-live'))->dispatch(StartMatch::class, $match, null, $liveAt);
         } catch (CompetitionLifecycleException|IllegalMatchStateTransitionException|ResultSubmissionException $exception) {
             Log::warning('GameOps reported a live session for a match Competition could not start.', [
                 'match' => $match->id,

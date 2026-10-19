@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\ClearsTheDraw;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Brackets\Plan\BracketPlan;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Redraws a stage that has not been played yet (D-CMP-20, design §7.5).
@@ -30,14 +36,30 @@ use Konventix\Competition\Models\Stage;
  * regenerates gets the same order back, not a fresh shuffle. Re-seeding is
  * the other button.
  */
-final class RegenerateBracket
+final class RegenerateBracket implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ClearsTheDraw;
     use GuardsCompetitionLifecycle;
 
     public function __construct(
         private readonly GenerateBracket $generate,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Stage $stage): BracketPlan
     {

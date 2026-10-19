@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Data;
 
-use Illuminate\Support\Facades\Gate;
-use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Desk\DeskPowers;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -21,14 +20,15 @@ final class BoardPowersData extends Data
         public readonly bool $checkInEntrants,
     ) {}
 
-    public static function current(): self
+    /** From the viewer's desk powers (ADR-0015 step 4, R25). Per viewer, never cached. */
+    public static function of(DeskPowers $powers): self
     {
         return new self(
-            manageSchedule: Gate::allows(Permission::ManageSchedule->value),
-            manageCompetitions: Gate::allows(Permission::ManageCompetitions->value),
-            recordResults: Gate::allows(Permission::RecordResults->value),
-            correctResults: Gate::allows(Permission::CorrectResults->value),
-            checkInEntrants: Gate::allows(Permission::CheckInEntrants->value),
+            manageSchedule: $powers->manageSchedule,
+            manageCompetitions: $powers->manageCompetitions,
+            recordResults: $powers->recordResults,
+            correctResults: $powers->correctResults,
+            checkInEntrants: $powers->checkInEntrants,
         );
     }
 }

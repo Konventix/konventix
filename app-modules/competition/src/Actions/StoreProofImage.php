@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Http\UploadedFile;
+use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\GuardsSideMembership;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\ProtectedMedia;
 use RuntimeException;
@@ -46,10 +54,40 @@ use RuntimeException;
  * Membership in the side, like every other participant action (§11): a proof
  * belongs to an entrant, and the people who may attach one are the people on
  * that entrant's roster. There is no capability — the desk does not upload.
+ *
+ * ADR-0015 step 4 (R23): `platform.authenticated`; `authorize()` holds §11's
+ * rule — the user speaks only as themselves, for an entrant whose roster
+ * they are on, on the brand host the match belongs to. The guards in
+ * `handle()` (side of the match, mode, state, proof policy) keep their
+ * German sentences.
  */
-final class StoreProofImage
+final class StoreProofImage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksParticipant;
     use GuardsSideMembership;
+    use ReadsArguments;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        if ($actor->type === ActorType::System) {
+            return true;
+        }
+
+        $competition = $this->argument($arguments, 0, 'competition');
+        $entrant = $this->argument($arguments, 1, 'entrant');
+
+        return $competition instanceof Competition
+            && $entrant instanceof Entrant
+            && $entrant->brand_id === $competition->brand_id
+            && $this->onRequestBrand($competition->brand_id)
+            && $this->actsAsThemselves($actor, $this->argument($arguments, 3, 'uploadedByUserId'))
+            && $this->onRosterOf($actor, $entrant);
+    }
 
     /**
      * @return string the media ULID to store on the report or score entry

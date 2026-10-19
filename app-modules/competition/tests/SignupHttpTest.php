@@ -71,36 +71,41 @@ function signupHttpPlayer(string $eventId, string $brandId): User
  */
 
 it('403s every entrant endpoint without the manage-entrants capability', function (): void {
-    // Nine endpoints, one capability. Every method opens with its own
-    // `Gate::authorize()` because the admin host has no brand to gate on
-    // (ADR-0029) — which also means a method that forgot the line would be
-    // wide open to any console account, and nothing else would notice.
-    //
-    // Random ULIDs are enough: the authorize call is the first statement in
-    // every one of the nine, before validation and before any lookup.
+    // Nine endpoints, one capability. The rows are real (ADR-0015 step 4
+    // §8 #1): each endpoint finds its row through the view Query first, so
+    // an unknown id is a 404; a real one reaches the Action, whose
+    // capability check refuses.
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [, $field] = competitionFieldWithRosters(2);
     [, $admin] = competitionOperator(['platform.access-admin', 'competition.view-competitions']);
 
-    $entrant = (string) Str::ulid();
-    $team = (string) Str::ulid();
+    $entrant = $field[0]->getKey();
+    $team = $field[0]->competition_team_id;
+    $other = $field[1]->competition_team_id;
+    $somebody = (string) Str::ulid();
     $host = 'http://admin.tournaments.test';
 
     $endpoints = [
-        ['post', "{$host}/admin/entrants/{$entrant}/fill"],
-        ['post', "{$host}/admin/entrants/{$entrant}/decline"],
-        ['post', "{$host}/admin/entrants/{$entrant}/withdraw"],
-        ['post', "{$host}/admin/entrants/{$entrant}/disqualify"],
-        ['put', "{$host}/admin/competition-teams/{$team}"],
-        ['post', "{$host}/admin/competition-teams/{$team}/invite-code"],
-        ['post', "{$host}/admin/competition-teams/{$team}/members"],
-        ['delete', "{$host}/admin/competition-teams/{$team}/members"],
-        ['post', "{$host}/admin/competition-teams/{$team}/members/move"],
+        ['post', "{$host}/admin/entrants/{$entrant}/fill", ['userIds' => [$somebody]]],
+        ['post', "{$host}/admin/entrants/{$entrant}/decline", []],
+        ['post', "{$host}/admin/entrants/{$entrant}/withdraw", []],
+        ['post', "{$host}/admin/entrants/{$entrant}/disqualify", []],
+        ['put', "{$host}/admin/competition-teams/{$team}", ['name' => 'Umbenannt']],
+        ['post', "{$host}/admin/competition-teams/{$team}/invite-code", []],
+        ['post', "{$host}/admin/competition-teams/{$team}/members", ['userId' => $somebody]],
+        ['delete', "{$host}/admin/competition-teams/{$team}/members", ['userId' => $somebody]],
+        ['post', "{$host}/admin/competition-teams/{$team}/members/move", ['userId' => $somebody, 'toTeamId' => $other]],
     ];
 
     expect($endpoints)->toHaveCount(9);
 
-    foreach ($endpoints as [$method, $url]) {
-        $this->actingAs($admin)->{$method}($url)->assertForbidden();
+    foreach ($endpoints as [$method, $url, $payload]) {
+        $this->actingAs($admin)->{$method}($url, $payload)->assertForbidden();
+        $this->app->forgetScopedInstances();
     }
+
+    $this->actingAs($admin)->post("{$host}/admin/entrants/".Str::ulid().'/decline')->assertNotFound();
 });
 
 it('403s the entrants panel without the view capability', function (): void {

@@ -91,35 +91,6 @@ final class TournamentPages
 
     public function __construct(private readonly PrizeShowcase $showcase) {}
 
-    public function event(string $slug): EventSummary
-    {
-        /** @var EventSummary|null $event */
-        $event = EventSummary::query()->where('slug', $slug)->first();
-
-        // A draft (or announced, cancelled, archived) event is not public,
-        // whatever its competitions say — the Event module's own rule for
-        // its landing page, and Agenda's for its programme.
-        abort_if($event === null || $event->name === null || ! $event->isPublic(), 404);
-
-        return $event;
-    }
-
-    /**
-     * A competition of this event that the public may see (§4).
-     */
-    public function competition(EventSummary $event, string $slug): Competition
-    {
-        /** @var Competition|null $competition */
-        $competition = Competition::query()
-            ->where('event_id', $event->event_id)
-            ->where('slug', $slug)
-            ->first();
-
-        abort_if($competition === null || ! $competition->status->isPubliclyVisible(), 404);
-
-        return $competition;
-    }
-
     /**
      * Every competition of the event that is not a draft, soonest first.
      */
@@ -511,27 +482,11 @@ final class TournamentPages
     }
 
     /**
-     * The viewer's own entrant in the competition: one whose team they are
-     * on and which still plays (`registered` or `checked_in`).
-     */
-    public function ownEntrant(Competition $competition, string $userId): ?Entrant
-    {
-        /** @var Entrant|null */
-        return Entrant::query()
-            ->where('competition_id', $competition->id)
-            ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
-            ->whereIn('competition_team_id', CompetitionTeamMember::query()
-                ->select('competition_team_id')
-                ->where('user_id', $userId))
-            ->first();
-    }
-
-    /**
      * The viewer's side of a match: the entrant in one of its slots whose
      * team they are on. Null for anybody else, which is what keeps report,
      * confirm and dispute to "a member of a side" (§10, §11).
      */
-    public function ownSide(CompetitionMatch $match, string $userId): ?Entrant
+    private function ownSide(CompetitionMatch $match, string $userId): ?Entrant
     {
         /** @var Entrant|null */
         return Entrant::query()

@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
+use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionCreated;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Creates a competition **and its first stage** from the console form
@@ -29,13 +36,32 @@ use Konventix\Competition\Models\Stage;
  *
  * Emits `CompetitionCreated` after commit (competition sponsors and prizes design, R1).
  */
-final class CreateCompetition
+final class CreateCompetition implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
+    use ReadsArguments;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): the brand inside the
+     * console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $this->argument($arguments, 0, 'brandId');
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
+    }
 
     public function handle(string $brandId, CompetitionData $data): Competition
     {

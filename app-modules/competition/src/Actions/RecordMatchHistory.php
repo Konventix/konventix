@@ -12,6 +12,9 @@ use Konventix\Competition\Events\MatchHistoryRecorded;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Appends one row to a match's history (design §8.6).
@@ -31,9 +34,15 @@ use Konventix\Competition\Models\MatchSlot;
  *
  * `brand_id` comes from the match, never from ambient context (ADR-0010): the
  * desk runs on the operator host, where no brand resolves (ADR-0029).
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class RecordMatchHistory
+final class RecordMatchHistory implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(
         CompetitionMatch $match,
         MatchHistoryKind $kind,

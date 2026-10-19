@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Console;
 
 use Illuminate\Console\Command;
-use Konventix\Competition\Actions\AnnounceProjectedEnd;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Models\Competition;

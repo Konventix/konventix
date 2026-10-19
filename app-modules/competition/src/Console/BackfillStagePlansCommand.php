@@ -8,6 +8,8 @@ use Illuminate\Console\Command;
 use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\StagePlan;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Gives every stage that predates `competition_stage_plans` its plan row
@@ -20,15 +22,15 @@ final class BackfillStagePlansCommand extends Command
 
     protected $description = 'Create the competition board\'s plan row for every stage that has none';
 
-    public function handle(EnsureStagePlan $ensure): int
+    public function handle(ActionDispatcher $dispatcher): int
     {
         $created = 0;
 
         Stage::withoutBrandScope()
             ->whereNotIn('id', StagePlan::withoutBrandScope()->select('stage_id'))
             ->lazyById()
-            ->each(function (Stage $stage) use ($ensure, &$created): void {
-                $ensure->handle($stage);
+            ->each(function (Stage $stage) use ($dispatcher, &$created): void {
+                $dispatcher->as(Actor::system('competition:backfill-stage-plans'))->dispatch(EnsureStagePlan::class, $stage);
                 $created++;
             });
 

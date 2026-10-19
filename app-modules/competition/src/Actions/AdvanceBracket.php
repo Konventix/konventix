@@ -11,6 +11,9 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Walks a finished match's outgoing edges and drops its winner — and, in
@@ -50,9 +53,15 @@ use Konventix\Competition\Models\MatchSlot;
  * finished feeder, which is the bye rule. The closing advances in turn, so a
  * chain of such matches closes in one pass. It sends no `MatchFinished`:
  * nothing was played, and nothing was ever announced for it.
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class AdvanceBracket
+final class AdvanceBracket implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * @return list<string> ids of matches whose slots were filled
      */

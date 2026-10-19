@@ -13,7 +13,7 @@ use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
-use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Competition\Support\ParticipantNames;
 
 /**
  * How a participant write answers (design §8, §10): a refusal the person can
@@ -89,7 +89,7 @@ trait AnswersTheParticipant
 
         $names = [];
 
-        foreach (ParticipantProfile::displayNamesFor($missingUserIds) as $userId => $name) {
+        foreach (app(ParticipantNames::class)->for($missingUserIds) as $userId => $name) {
             $names[] = $userId === $viewerId ? __('you') : $name;
         }
 
