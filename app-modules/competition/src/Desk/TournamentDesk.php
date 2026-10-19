@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Competition\Desk;
 
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Gate;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
 use Konventix\Competition\Data\DeskDisputeData;
 use Konventix\Competition\Data\DeskEntrantData;
@@ -22,7 +21,6 @@ use Konventix\Competition\Data\TournamentDeskData;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Competition;
@@ -55,6 +53,9 @@ use Konventix\Competition\Seeding\StageCompletion;
  *
  * The seed list is `SignupField`'s — the same definition `GenerateBracket`
  * draws from — so the order the desk sees is the order the bracket gets.
+ *
+ * What the viewer may do comes in as `DeskPowers` (ADR-0015 step 4, R25); the
+ * desk itself asks no gate.
  */
 final class TournamentDesk
 {
@@ -66,8 +67,10 @@ final class TournamentDesk
         private readonly StageCompletion $completion,
     ) {}
 
-    public function for(Competition $competition, ?string $stageId = null): TournamentDeskData
+    public function for(Competition $competition, ?string $stageId = null, ?DeskPowers $powers = null): TournamentDeskData
     {
+        $powers ??= DeskPowers::none();
+
         $stage = $this->stageOf($competition, $stageId);
 
         /** @var Collection<int, Entrant> $entrants */
@@ -127,8 +130,8 @@ final class TournamentDesk
         $serverOf = static fn (string $matchId): ?MatchServer => $servers->get($matchId);
         // Asked once per desk build, not per row: the join password is the
         // desk's to see, not every console reader's.
-        $mayRecordResults = Gate::allows(Permission::RecordResults->value);
-        $mayCorrectResults = Gate::allows(Permission::CorrectResults->value);
+        $mayRecordResults = $powers->recordResults;
+        $mayCorrectResults = $powers->correctResults;
         // The two capabilities the desk's proof route accepts (#322): a link
         // is offered only to an account that route would answer.
         $mayOpenProofs = $mayRecordResults || $mayCorrectResults;
@@ -186,11 +189,11 @@ final class TournamentDesk
             standings: $stage === null ? [] : $this->standings($stage, $nameOf),
             queue: $stage === null || ! $stage->isLeaderboard() ? [] : $this->queue($stage, $nameOf, $mayOpenProofs),
             powers: new DeskPowersData(
-                checkInEntrants: Gate::allows(Permission::CheckInEntrants->value),
+                checkInEntrants: $powers->checkInEntrants,
                 recordResults: $mayRecordResults,
                 correctResults: $mayCorrectResults,
-                manageSchedule: Gate::allows(Permission::ManageSchedule->value),
-                chatInbox: $mayRecordResults || Gate::allows('community.moderate-community'),
+                manageSchedule: $powers->manageSchedule,
+                chatInbox: $powers->opensChatInbox(),
             ),
             stages: Stage::withoutBrandScope()
                 ->where('brand_id', $competition->brand_id)

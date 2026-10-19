@@ -73,7 +73,7 @@ final class BoardController
         return response()->json($cache->remember($event['brandId'], $event['id'], BoardCache::box($request->query('box')))->toArray());
     }
 
-    public function stage(string $stage, TournamentDesk $desk, StagePeople $people): JsonResponse
+    public function stage(Request $request, string $stage, TournamentDesk $desk, StagePeople $people): JsonResponse
     {
         Gate::authorize(Permission::ViewCompetitions->value);
 
@@ -85,7 +85,7 @@ final class BoardController
         $competition = Competition::withoutBrandScope()->where('brand_id', $model->brand_id)->findOrFail($model->competition_id);
 
         return response()->json((new BoardStageData(
-            desk: $desk->for($competition, $model->id),
+            desk: $desk->for($competition, $model->id, $this->deskPowers($request)),
             people: $people->for($model),
             calls: array_values(PlayCall::withoutBrandScope()
                 ->where('brand_id', $model->brand_id)

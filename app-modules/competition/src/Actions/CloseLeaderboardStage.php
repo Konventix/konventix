@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The organizer closes a leaderboard (board design §9.3): its standings are
@@ -19,13 +25,29 @@ use Konventix\Competition\Models\Stage;
  * No further score entry is taken (`SubmitScoreEntry` refuses a closed
  * stage). Closing twice changes nothing. `ManageSchedule`.
  */
-final class CloseLeaderboardStage
+final class CloseLeaderboardStage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
 
     public function __construct(
         private readonly CalculateStandings $standings,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Stage $stage): Stage
     {

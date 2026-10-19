@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Plan\BracketPlan;
 use Konventix\Competition\Brackets\PlanWriter;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Seeding\StageCompletion;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Persists a stage's bracket from its format's plan (ADR-0019).
@@ -34,8 +40,9 @@ use Konventix\Competition\Seeding\StageCompletion;
  * `RegenerateBracket` (design §7.5), and it is allowed until the first
  * recorded result.
  */
-final class GenerateBracket
+final class GenerateBracket implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
 
     public function __construct(
@@ -45,6 +52,21 @@ final class GenerateBracket
         private readonly PreviousStageField $previousStageField,
         private readonly StageCompletion $completion,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Stage $stage): BracketPlan
     {

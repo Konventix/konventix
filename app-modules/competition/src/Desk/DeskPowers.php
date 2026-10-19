@@ -40,6 +40,12 @@ final readonly class DeskPowers
         );
     }
 
+    /** Nobody's powers: what a desk built without a console user shows. */
+    public static function none(): self
+    {
+        return new self(false, false, false, false, false, false);
+    }
+
     /** §9: the desk page opens for any of its four capabilities. */
     public function opensDesk(): bool
     {

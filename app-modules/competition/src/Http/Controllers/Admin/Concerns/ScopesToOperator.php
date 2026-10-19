@@ -7,14 +7,18 @@ namespace Konventix\Competition\Http\Controllers\Admin\Concerns;
 use Illuminate\Http\Request;
 use Konventix\Competition\Desk\DeskPowers;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Competition\Queries\EntrantsAdminQuery;
+use Konventix\Competition\Queries\MatchesAdminQuery;
+use Konventix\Competition\Queries\ScoreEntriesAdminQuery;
 use Konventix\Competition\Queries\StagesAdminQuery;
 use Konventix\Competition\Queries\TeamsAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -180,6 +184,26 @@ trait ScopesToOperator
     {
         /** @var CompetitionTeam $model */
         $model = $dispatcher->query(TeamsAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($team)->firstOrFail();
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        return $model;
+    }
+
+    private function matchRow(ActionDispatcher $dispatcher, string $match): CompetitionMatch
+    {
+        /** @var CompetitionMatch $model */
+        $model = $dispatcher->query(MatchesAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($match)->firstOrFail();
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        return $model;
+    }
+
+    private function scoreEntryRow(ActionDispatcher $dispatcher, string $entry): ScoreEntry
+    {
+        /** @var ScoreEntry $model */
+        $model = $dispatcher->query(ScoreEntriesAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($entry)->firstOrFail();
 
         $this->ensureOperatorOwns($model->brand_id);
 

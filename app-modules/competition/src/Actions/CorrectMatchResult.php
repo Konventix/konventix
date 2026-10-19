@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\ClosesADispute;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
@@ -15,12 +17,16 @@ use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchCancellationReason;
 use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\MatchResultCorrected;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The tournament desk's correction capability (D-CMP-11, D-CMP-12), and the
@@ -83,8 +89,9 @@ use Konventix\Competition\Models\MatchSlot;
  * reason. Everything runs in one transaction, so a refusal leaves the
  * correction unmade rather than half made.
  */
-final class CorrectMatchResult
+final class CorrectMatchResult implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ClosesADispute;
     use GuardsCompetitionLifecycle;
     use GuardsMatchOutcome;
@@ -94,6 +101,21 @@ final class CorrectMatchResult
     public function __construct(
         private readonly RecordMatchHistory $history,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::CorrectResults;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     /**
      * @param  array<string, int|null>  $scores  entrant ULID => score

@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Brackets\Plan\BracketPlan;
 use Konventix\Competition\Brackets\PlanWriter;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Standings\Calculators\SwissStandingsCalculator;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use RuntimeException;
 
 /**
@@ -35,13 +41,33 @@ use RuntimeException;
  * Standings must be current. Rather than trusting that someone recomputed
  * them, this recomputes first: the pairing is only as good as the order it
  * reads, so reading a stale table is the one failure that would be invisible.
+ *
+ * No production caller yet (ADR-0015 step 4, R31): it converts as the desk
+ * operation it is.
  */
-final class PairNextSwissRound
+final class PairNextSwissRound implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(
         private readonly CalculateStandings $standings,
         private readonly PlanWriter $writer,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageSchedule;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Stage $stage): BracketPlan
     {
