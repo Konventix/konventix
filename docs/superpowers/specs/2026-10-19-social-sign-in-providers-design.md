@@ -1,6 +1,6 @@
 # Sign-in providers: Discord, and switches for sign-up, log-in and linking — design
 
-Date: 2026-10-19. Status: approved in conversation 2026-10-19, written spec pending review. Sub-project A of two; B is `2026-10-19-console-oidc-design.md`, which reuses the settings resolver introduced here. Target: after ADR-0015 step 5 (0.31.0), because that step converts Identity; not part of the 1.0.0 programme.
+Date: 2026-10-19. Status: approved 2026-10-19 (scheduled for 0.30.0). Sub-project A of two; B is `2026-10-19-console-oidc-design.md`, which reuses the settings resolver introduced here. Target: **0.30.0** together with the other sub-project (decided 2026-10-19); the ADR-0015 steps move up one (Competition 0.31.0, Identity/Compliance/Platform 0.32.0). New Identity code is written in the ADR-0015 standard from the start (precedent #529 U1), so 0.32.0 converts only what exists today.0.0 programme.
 
 ## 1. Goal
 
