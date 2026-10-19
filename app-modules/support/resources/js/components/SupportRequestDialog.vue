@@ -144,6 +144,19 @@ const errors = computed<Record<string, string>>(() => ({
     ...clientErrors.value,
 }));
 
+// An address is only required with consent (#531): unticking it must not
+// leave a "tell us an address" error standing next to an optional field.
+watch(contactConsent, (consent) => {
+    if (consent || props.isGuest === false) {
+        return;
+    }
+
+    const next = { ...clientErrors.value };
+    delete next.email;
+    clientErrors.value = next;
+    form.clearErrors('email');
+});
+
 const counter = computed(() => counterText(message.value.length));
 
 const messageDescribedBy = computed(() =>
@@ -383,6 +396,13 @@ function submit(): void {
                         "
                         :aria-invalid="errors.email ? 'true' : undefined"
                     />
+                    <p v-if="!contactConsent" class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'Without an address we cannot answer you or send you a link to this report.',
+                            )
+                        }}
+                    </p>
                     <div :id="`${emailId}-error`">
                         <InputError :message="errors.email" />
                     </div>
