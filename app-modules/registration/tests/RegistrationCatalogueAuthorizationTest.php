@@ -289,6 +289,25 @@ it('refuses the catalogue writes with 403 before looking the row up, for a reade
     $this->actingAs($reader)->post("http://admin.regtypes.test/admin/entry-conditions/{$unknown}/archive")->assertForbidden();
 });
 
+it('orders the type list by a direction it knows and falls back for one it does not', function (): void {
+    $mine = $this->withBrand();
+    RegistrationType::factory()->create(['name' => 'Beta']);
+    RegistrationType::factory()->create(['name' => 'Alpha']);
+    [$operator, $admin] = registrationTypeOperator(['platform.access-admin', 'registration.manage-registration-types']);
+    registrationConsoleSignIn($operator, $admin);
+    $dispatcher = app(ActionDispatcher::class);
+    $names = fn (array $sort): array => $dispatcher
+        ->query(RegistrationTypesAdminQuery::class, [(string) $mine->getKey()], null, null, $sort)
+        ->get()
+        ->pluck('name')
+        ->all();
+
+    expect($names(['column' => 'name', 'direction' => 'sideways']))->toBe(['Alpha', 'Beta'])
+        ->and($names(['column' => 'name', 'direction' => 'DESC']))->toBe(['Beta', 'Alpha'])
+        ->and($names(['column' => 'name']))->toBe(['Alpha', 'Beta'])
+        ->and($names(['column' => 'nonsense', 'direction' => 'asc']))->toHaveCount(2);
+});
+
 it('refuses a non-string key for the token API Queries instead of reading it as an empty key', function (string $query): void {
     $this->withBrand();
     $dispatcher = app(ActionDispatcher::class)->as(Actor::system('registration:test'));
