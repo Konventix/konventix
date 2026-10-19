@@ -3309,11 +3309,137 @@
     {
       "id": 64,
       "type": "row",
-      "title": "Tournaments",
+      "title": "Console sign-in",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 143,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "OIDC sign-ins refused (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 144
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_identity_console_oidc_sign_ins_total{job=\"$release\", namespace=\"$namespace\", outcome!=\"signed_in\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Console sign-ins through the identity provider that ended without a session (#534). no_role / no_console_access: the group mapping grants nothing that opens the console; unavailable: discovery, key set or token endpoint unreachable; invalid_response: a callback or token that failed a check (the log line identity.console_oidc.refused names which). No alert: staff notice a broken provider at once.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 65
+    },
+    {
+      "type": "timeseries",
+      "title": "OIDC sign-ins per hour by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 4,
+        "y": 144
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (outcome) (increase(konventix_identity_console_oidc_sign_ins_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 66
+    },
+    {
+      "id": 67,
+      "type": "row",
+      "title": "Tournaments",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 152,
         "w": 24,
         "h": 1
       },
@@ -3326,7 +3452,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 144
+        "y": 153
       },
       "targets": [
         {
@@ -3376,7 +3502,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 65
+      "id": 68
     },
     {
       "type": "stat",
@@ -3385,7 +3511,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 144
+        "y": 153
       },
       "targets": [
         {
@@ -3431,7 +3557,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 66
+      "id": 69
     },
     {
       "type": "stat",
@@ -3440,7 +3566,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 144
+        "y": 153
       },
       "targets": [
         {
@@ -3486,7 +3612,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 67
+      "id": 70
     },
     {
       "type": "stat",
@@ -3495,7 +3621,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 144
+        "y": 153
       },
       "targets": [
         {
@@ -3541,7 +3667,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 68
+      "id": 71
     },
     {
       "type": "timeseries",
@@ -3550,7 +3676,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 144
+        "y": 153
       },
       "targets": [
         {
@@ -3595,7 +3721,7 @@
           "sort": "desc"
         }
       },
-      "id": 69
+      "id": 72
     },
     {
       "type": "timeseries",
@@ -3604,7 +3730,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 152
+        "y": 161
       },
       "targets": [
         {
@@ -3650,7 +3776,7 @@
           "sort": "desc"
         }
       },
-      "id": 70
+      "id": 73
     },
     {
       "type": "timeseries",
@@ -3659,7 +3785,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 152
+        "y": 161
       },
       "targets": [
         {
@@ -3705,7 +3831,7 @@
           "sort": "desc"
         }
       },
-      "id": 71
+      "id": 74
     },
     {
       "type": "timeseries",
@@ -3714,7 +3840,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 152
+        "y": 161
       },
       "targets": [
         {
@@ -3759,7 +3885,7 @@
           "sort": "desc"
         }
       },
-      "id": 72
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3768,7 +3894,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 160
+        "y": 169
       },
       "targets": [
         {
@@ -3813,7 +3939,7 @@
           "sort": "desc"
         }
       },
-      "id": 73
+      "id": 76
     },
     {
       "type": "stat",
@@ -3822,7 +3948,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 160
+        "y": 169
       },
       "targets": [
         {
@@ -3872,7 +3998,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 74
+      "id": 77
     },
     {
       "type": "timeseries",
@@ -3881,7 +4007,7 @@
         "w": 8,
         "h": 8,
         "x": 12,
-        "y": 160
+        "y": 169
       },
       "targets": [
         {
@@ -3927,16 +4053,16 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 78
     },
     {
-      "id": 76,
+      "id": 79,
       "type": "row",
       "title": "GameOps",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 168,
+        "y": 177,
         "w": 24,
         "h": 1
       },
@@ -3949,7 +4075,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -3995,7 +4121,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 77
+      "id": 80
     },
     {
       "type": "stat",
@@ -4004,7 +4130,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -4054,7 +4180,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 78
+      "id": 81
     },
     {
       "type": "stat",
@@ -4063,7 +4189,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -4113,7 +4239,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 79
+      "id": 82
     },
     {
       "type": "stat",
@@ -4122,7 +4248,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -4168,7 +4294,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 80
+      "id": 83
     },
     {
       "type": "timeseries",
@@ -4177,7 +4303,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -4222,7 +4348,7 @@
           "sort": "desc"
         }
       },
-      "id": 81
+      "id": 84
     },
     {
       "type": "timeseries",
@@ -4231,7 +4357,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 177
+        "y": 186
       },
       "targets": [
         {
@@ -4277,7 +4403,7 @@
           "sort": "desc"
         }
       },
-      "id": 82
+      "id": 85
     },
     {
       "type": "timeseries",
@@ -4286,7 +4412,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 177
+        "y": 186
       },
       "targets": [
         {
@@ -4331,7 +4457,7 @@
           "sort": "desc"
         }
       },
-      "id": 83
+      "id": 86
     },
     {
       "type": "timeseries",
@@ -4340,7 +4466,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 177
+        "y": 186
       },
       "targets": [
         {
@@ -4386,7 +4512,7 @@
           "sort": "desc"
         }
       },
-      "id": 84
+      "id": 87
     },
     {
       "type": "timeseries",
@@ -4395,7 +4521,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 185
+        "y": 194
       },
       "targets": [
         {
@@ -4441,7 +4567,7 @@
           "sort": "desc"
         }
       },
-      "id": 85
+      "id": 88
     },
     {
       "type": "timeseries",
@@ -4450,7 +4576,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 185
+        "y": 194
       },
       "targets": [
         {
@@ -4496,7 +4622,7 @@
           "sort": "desc"
         }
       },
-      "id": 86
+      "id": 89
     },
     {
       "type": "timeseries",
@@ -4505,7 +4631,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 185
+        "y": 194
       },
       "targets": [
         {
@@ -4551,7 +4677,7 @@
           "sort": "desc"
         }
       },
-      "id": 87
+      "id": 90
     },
     {
       "type": "timeseries",
@@ -4560,7 +4686,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 193
+        "y": 202
       },
       "targets": [
         {
@@ -4606,16 +4732,16 @@
           "sort": "desc"
         }
       },
-      "id": 88
+      "id": 91
     },
     {
-      "id": 89,
+      "id": 92,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 201,
+        "y": 210,
         "w": 24,
         "h": 1
       },
@@ -4628,7 +4754,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 202
+        "y": 211
       },
       "targets": [
         {
@@ -4673,7 +4799,7 @@
           "sort": "desc"
         }
       },
-      "id": 90
+      "id": 93
     },
     {
       "type": "timeseries",
@@ -4682,7 +4808,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 202
+        "y": 211
       },
       "targets": [
         {
@@ -4727,7 +4853,7 @@
           "sort": "desc"
         }
       },
-      "id": 91
+      "id": 94
     },
     {
       "type": "timeseries",
@@ -4736,7 +4862,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 210
+        "y": 219
       },
       "targets": [
         {
@@ -4781,7 +4907,7 @@
           "sort": "desc"
         }
       },
-      "id": 92
+      "id": 95
     },
     {
       "type": "timeseries",
@@ -4790,7 +4916,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 210
+        "y": 219
       },
       "targets": [
         {
@@ -4835,16 +4961,16 @@
           "sort": "desc"
         }
       },
-      "id": 93
+      "id": 96
     },
     {
-      "id": 94,
+      "id": 97,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 218,
+        "y": 227,
         "w": 24,
         "h": 1
       },
@@ -4857,7 +4983,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 219
+        "y": 228
       },
       "targets": [
         {
@@ -4911,7 +5037,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 95
+      "id": 98
     },
     {
       "type": "stat",
@@ -4920,7 +5046,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 219
+        "y": 228
       },
       "targets": [
         {
@@ -4970,7 +5096,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 96
+      "id": 99
     },
     {
       "type": "timeseries",
@@ -4979,7 +5105,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 219
+        "y": 228
       },
       "targets": [
         {
@@ -5024,7 +5150,7 @@
           "sort": "desc"
         }
       },
-      "id": 97
+      "id": 100
     }
   ]
 }

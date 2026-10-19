@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Identity\Http\Controllers\Admin\BrandSocialProviderOverridesAdminController;
+use Konventix\Identity\Http\Controllers\Admin\ConsoleOidcIdentityAdminController;
+use Konventix\Identity\Http\Controllers\Admin\ConsoleSsoSettingsController;
 use Konventix\Identity\Http\Controllers\Admin\SocialProviderSettingsAdminController;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
 
@@ -32,3 +34,12 @@ Route::put('/settings/sign-in/{provider}', [SocialProviderSettingsAdminControlle
 
 // #533: a brand's own sign-in switches, from the card on the brand edit page.
 Route::put('/brands/{brand}/sign-in', [BrandSocialProviderOverridesAdminController::class, 'update'])->name('admin.brands.sign-in.update');
+
+Route::delete('/users/{user}/console-oidc', [ConsoleOidcIdentityAdminController::class, 'destroy'])->name('admin.users.console-oidc.destroy');
+
+// #534: Settings › Console sign-in. The operator-only capability
+// `identity.manage-console-sso` is the Queries' and Actions' (ADR-0015).
+Route::get('/settings/console-sso', [ConsoleSsoSettingsController::class, 'edit'])->name('admin.settings.console-sso.edit');
+Route::put('/settings/console-sso', [ConsoleSsoSettingsController::class, 'update'])->name('admin.settings.console-sso.update');
+Route::put('/settings/console-sso/mappings', [ConsoleSsoSettingsController::class, 'updateMappings'])->name('admin.settings.console-sso.mappings.update');
+Route::post('/settings/console-sso/test', [ConsoleSsoSettingsController::class, 'test'])->middleware('throttle:10,1')->name('admin.settings.console-sso.test');

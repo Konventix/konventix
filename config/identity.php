@@ -66,4 +66,32 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Console sign-in through OIDC (#534)
+    |--------------------------------------------------------------------------
+    |
+    | Defaults for the operator console's single sign-on. Every value except
+    | the break-glass list may be overridden in the console (page
+    | "Konsolen-Login"); `ConsoleSso\ConsoleOidcSettings` is the one place that
+    | answers which value applies. The break-glass list is configuration only
+    | on purpose: the page that could edit it is what it gets people back
+    | into. `CONSOLE_OIDC_BREAK_GLASS_EMAILS` is comma-separated; the chart
+    | fills it from `consoleOidc.breakGlassEmails`, else `install.adminEmail`.
+    | The client secret arrives through the chart's `social` secret group.
+    |
+    */
+
+    'console_oidc' => [
+        'enabled' => (bool) env('CONSOLE_OIDC_ENABLED', false),
+        'enforce' => (bool) env('CONSOLE_OIDC_ENFORCE', false),
+        'issuer' => env('CONSOLE_OIDC_ISSUER'),
+        'client_id' => env('CONSOLE_OIDC_CLIENT_ID'),
+        'client_secret' => env('CONSOLE_OIDC_CLIENT_SECRET'),
+        'scopes' => env('CONSOLE_OIDC_SCOPES', 'openid profile email groups'),
+        'button_label' => env('CONSOLE_OIDC_BUTTON_LABEL', 'Single Sign-On'),
+        'groups_claim' => env('CONSOLE_OIDC_GROUPS_CLAIM', 'groups'),
+        'break_glass_emails' => env('CONSOLE_OIDC_BREAK_GLASS_EMAILS', ''),
+    ],
+
 ];

@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\UnlinkSocialIdentity;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Data\LinkedAccountData;
 use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Models\SocialIdentity;
@@ -98,6 +99,8 @@ class LinkedAccountController
             return true;
         }
 
-        return $identities->keys()->reject(fn (string $key): bool => $key === $provider)->isNotEmpty();
+        return $identities->keys()
+            ->reject(fn (string $key): bool => $key === $provider || $key === OidcIdentity::PROVIDER)
+            ->isNotEmpty();
     }
 }

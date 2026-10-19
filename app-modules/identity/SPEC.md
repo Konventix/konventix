@@ -117,6 +117,15 @@ keeps as its own read model.
   clock. `username` joined on 2026-10-14: the top bar shows the handle
   (`@username`, ADR-0065), not the real name.
 
+- **Console sign-in through OIDC** (#534, ADR-0083): the settings row
+  `console_oidc_settings` (the console's overrides of
+  `identity.console_oidc.*`; only the client secret is encrypted, and it is
+  never in a prop), the group -> role mapping `console_oidc_role_mappings` and
+  the record of roles OIDC granted, `console_oidc_role_grants`. The console
+  identity itself is a `social_identities` row with provider `oidc` and key
+  `iss|sub`; brand pages never show or unlink it, it does not count as a way
+  into a brand account, and it is never announced to other modules.
+
 ### What explicitly does not go on User
 
 This list exists so the god object cannot grow back. None of these are relations
@@ -172,6 +181,11 @@ event class lands.
 | `SocialIdentityLinked` | A social provider identity is attached | `user_id`, `provider`, `provider_user_id` | implemented |
 | `SocialIdentityUnlinked` | A social provider identity is detached | `user_id`, `provider` | implemented |
 | `SocialIdentityAnnounced` | `identity:announce-social-identities` restates every linked identity for backfill. It is not auditable, and only projections may listen to it (competition design §5.6). | `user_id`, `provider`, `linked_at` | implemented |
+| `UserCreatedByOidc` | The console's OIDC sign-in created an account (#534; only with a mapped role); auditable `identity.console-oidc.user-created`, system actor `identity:console-oidc` | `user_id`, `email_verified`, `created_at` | implemented |
+| `ConsoleOidcIdentityLinked` | An existing account was linked to the console's identity provider by its verified address (#534); auditable `identity.console-oidc.identity-linked` | `user_id` | implemented |
+| `ConsoleOidcIdentityUnlinked` | An operator removed that link on the console user page (#534); auditable `identity.console-oidc.identity-unlinked` | `user_id`, `actor_user_id` | implemented |
+| `ConsoleRoleGrantedByOidc` | An OIDC sign-in granted a mapped console role (#534); auditable `identity.console-oidc.role-granted` | `user_id`, `role_id`, `role_name`, `brand_id` | implemented |
+| `ConsoleRoleRevokedByOidc` | An OIDC sign-in revoked a role it had granted and no longer maps (#534); auditable `identity.console-oidc.role-revoked` | `user_id`, `role_id`, `role_name`, `brand_id` | implemented |
 | `TwoFactorEnabled` | 2FA enrolment is confirmed | `user_id`, `enabled_at` | proposed |
 | `TwoFactorDisabled` | 2FA is switched off or reset | `user_id`, `disabled_at` | proposed |
 | `UserAnonymized` | Identity's own records for a subject are scrubbed | `user_id`, `anonymized_at` | shipped |
@@ -257,6 +271,38 @@ flash (U3, `RedirectMandatoryEmailChange`). The audit entry keeps the old and
 the new address beyond an erasure (spec decision U10), so the operator's DPA
 notes must cover it.
 
+### Console sign-in through OIDC (#534)
+
+`ConsoleSso\ConsoleOidcSettings` answers every value: a non-null value on
+the console's row wins over `identity.console_oidc.*`; the break-glass
+list is configuration only. `ConsoleOidcController` runs the
+authorization-code flow with PKCE on the console host
+(`/auth/oidc/redirect`, `/auth/oidc/callback`); the protocol is
+`ConsoleSso\OidcClient` (https only except `APP_ENV=local`; discovery and
+JWKS cached an hour, one bounded JWKS refetch on a failed signature). The
+account and role decisions are the system-only `Actions\SignInWithConsoleOidc`
+and `Actions\SyncConsoleOidcRoles`, dispatched as `identity:console-oidc`:
+find by subject, else link by a verified address (only a local account whose
+own address is confirmed; otherwise an address conflict), else create only
+with a mapped role; grant mapped roles and revoke only recorded grants.
+Locked, anonymised and merged accounts are refused; a person whose synced
+roles do not open the console is signed out again. No Konventix 2FA or
+passkey follows an OIDC sign-in.
+
+"SSO only" (`enabled && enforce`, and the connection configured) refuses
+password, passkey, reset and social sign-in on the console host for
+addresses off the break-glass list (`Http\Middleware\EnforceConsoleSsoOnly`,
+the passkey callback); a discovery failure keeps the password closed for
+everyone but the break-glass list. `identity:console-sso:disable`
+(`Actions\ResetConsoleOidcSwitches`, actor `identity:console-sso-cli`)
+clears the console switches. Saving the group mapping needs `ManageConsoleSso`
+and the platform role-management capability. Settings and mapping saves are
+audited as `identity.console-sso.settings-saved` and
+`identity.console-sso.mappings-saved`, the reset as
+`identity.console-sso.switches-reset`. The counter
+`identity_console_oidc_sign_ins_total{outcome}` is on the Platform
+dashboard.
+
 ## Consumes
 
 Events from other modules that this module listens to, and the read models it
@@ -303,7 +349,8 @@ data, not code (ADR-0013).
 
 Proposed catalogue: `ViewUsers`, `ManageUsers`, `LockUser`, `UnlockUser`,
 `ResetUserTwoFactor`, `ViewUserSessions`, `RevokeUserSessions`,
-`ManageSocialProviders`, `ImpersonateUser`. Acting on one's own account is a
+`ManageSocialProviders`, `ImpersonateUser`, `ManageConsoleSso` (operator-only,
+#534: the Console sign-in page and "Verbindung lösen"). Acting on one's own account is a
 policy question, not a capability.
 
 `ManageSocialProviders` (operator-only) gates `SaveSocialProviderSettings` and `SaveBrandSocialProviderOverrides` and the read `SocialProviderSettingsQuery` (#533) — written in the ADR-0015 standard ahead of Identity's conversion.

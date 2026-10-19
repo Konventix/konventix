@@ -106,6 +106,10 @@ export default dashboard({
             stat('Gallery images failed', [prom(`sum(increase(konventix_gallery_images_processed_total{${J}, outcome="failed"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Uploads GD could not decode (D-GAL-05). The console shows them as failed; the organiser re-exports and uploads again.' }),
             timeseries('Gallery images processed by outcome', [prom(`sum by (brand, outcome) (increase(konventix_gallery_images_processed_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 8, description: 'ready against failed, per hour.' }),
         ]),
+        row('Console sign-in', [
+            stat('OIDC sign-ins refused (range)', [prom(`sum(increase(konventix_identity_console_oidc_sign_ins_total{${J}, outcome!="signed_in"}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Console sign-ins through the identity provider that ended without a session (#534). no_role / no_console_access: the group mapping grants nothing that opens the console; unavailable: discovery, key set or token endpoint unreachable; invalid_response: a callback or token that failed a check (the log line identity.console_oidc.refused names which). No alert: staff notice a broken provider at once.' }),
+            timeseries('OIDC sign-ins per hour by outcome', [prom(`sum by (outcome) (increase(konventix_identity_console_oidc_sign_ins_total{${J}}[1h]))`, '{{outcome}}')], { w: 8 }),
+        ]),
         row('Tournaments', [
             stat('Open disputes', [prom(`sum(konventix_competition_disputes_open{${J}})`)], { thresholds: thresholds('green', [1, 'orange']), description: 'Disputed matches the desk has not decided, in running competitions (competition design §8.4). KonventixCompetitionDisputeWaiting fires when a brand has had one open for 30 minutes.' }),
             stat('Scores to verify', [prom(`sum(konventix_competition_score_entries_unverified{${J}})`)], { description: 'Leaderboard entries nobody has verified or rejected yet (§8.3). They do not count until the desk verifies them.' }),

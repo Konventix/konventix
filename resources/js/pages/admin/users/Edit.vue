@@ -3,6 +3,7 @@ import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Lock, LockOpen } from '@lucide/vue';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import ConsoleOidcIdentityCard from '@/components/admin/ConsoleOidcIdentityCard.vue';
 import MergeAccountsCard from '@/components/admin/MergeAccountsCard.vue';
 import UndeliverableEmailCard from '@/components/admin/UndeliverableEmailCard.vue';
 import InputError from '@/components/InputError.vue';
@@ -56,6 +57,10 @@ type Props = {
     canMerge: boolean;
     /** #529: mark/unmark and the address change need `ManageUsers`. */
     canManage: boolean;
+    /** #534: the console single sign-on identity, read-only. */
+    consoleOidc: Konventix.Identity.Data.ConsoleOidcIdentityData | null;
+    /** #534: "Verbindung lösen" needs `identity.manage-console-sso`. */
+    canManageConsoleSso: boolean;
     mergePreview: Konventix.Identity.Data.AccountMergeReportData | null;
     mergeResult: Konventix.Identity.Data.AccountMergeReportData | null;
 };
@@ -345,6 +350,12 @@ function submitUnlock(): void {
                     :undeliverable-at="user.emailUndeliverableAt"
                     :undeliverable-reason="user.emailUndeliverableReason"
                     :can-manage="canManage"
+                />
+                <ConsoleOidcIdentityCard
+                    v-if="consoleOidc"
+                    :user-id="user.id"
+                    :identity="consoleOidc"
+                    :can-manage="canManageConsoleSso"
                 />
                 <MergeAccountsCard
                     v-if="user.state !== 'merged' && canMerge"

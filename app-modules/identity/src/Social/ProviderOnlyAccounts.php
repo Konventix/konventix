@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Social;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\User;
 
@@ -23,7 +24,11 @@ final class ProviderOnlyAccounts
             ->where(static fn (Builder $query) => $query->whereNull('password')->orWhere('password', ''))
             ->whereDoesntHave('passkeys')
             ->whereHas('socialIdentities', static fn (Builder $query) => $query->where('provider', $provider))
-            ->whereDoesntHave('socialIdentities', static fn (Builder $query) => $query->where('provider', '!=', $provider))
+            // #534: the console's OIDC identity opens no brand host, so it is not
+            // another way in (the same rule as UnlinkSocialIdentity).
+            ->whereDoesntHave('socialIdentities', static fn (Builder $query) => $query
+                ->where('provider', '!=', $provider)
+                ->where('provider', '!=', OidcIdentity::PROVIDER))
             ->count();
     }
 }

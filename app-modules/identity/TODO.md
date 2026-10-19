@@ -35,6 +35,19 @@ person behind it. The value here is in what is left out.
 - [x] Discord as a second social driver, and sign-up / log-in / link switches per provider with configuration defaults, operator settings and brand overrides; console page and brand card; Competition's linked-provider rule accepts Discord (#533, ADR-0082).
 - [ ] A sign-in outcome counter per provider (`identity_social_sign_ins_total{provider,outcome}`) with a panel — a Discord outage today shows only as refusals people report (#533 R13; ADR-0059).
 - [ ] Copy a linked Discord avatar into the brand membership the way Steam's can be (`CopySteamAvatar`); out of scope for #533.
+- [x] Console sign-in through OIDC (#534, ADR-0083): PKCE flow on the console
+      host, account creation only with a mapped role, group -> role sync that
+      owns only its grants, "SSO only" with a configured break-glass list and
+      `identity:console-sso:disable`, the Console sign-in page (Identity
+      sidebar group), read-only identity with "Verbindung lösen" on the user
+      page.
+- [ ] Re-check OIDC grants on a schedule through the identity provider
+      (#534 spec §5, "optional later"); today a revocation waits for the
+      person's next OIDC sign-in.
+- [ ] RP-initiated logout from the console (#534 spec §10, out of scope in
+      0.30.0).
+- [ ] A break-glass reset mail is not sent for an account without brand
+      membership on a multi-brand instance (#534); the CLI is the way out.
 
 ## Backlog
 

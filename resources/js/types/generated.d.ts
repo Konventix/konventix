@@ -2776,6 +2776,64 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly consents: Record<string, any>;
             };
+            export type ConsoleOidcConnectionTestData = {
+                readonly ok: boolean;
+                readonly issuer: string | null;
+                readonly authorizationEndpoint: string | null;
+                readonly tokenEndpoint: string | null;
+                readonly userinfoEndpoint: string | null;
+                readonly keyCount: number;
+                readonly error: string | null;
+            };
+            export type ConsoleOidcIdentityData = {
+                readonly subject: string;
+                readonly linkedAt: string;
+            };
+            export type ConsoleOidcRoleMappingData = {
+                readonly group: string;
+                readonly roleId: string;
+            };
+            export type ConsoleOidcRoleMappingsData = {
+                readonly mappings: Konventix.Identity.Data.ConsoleOidcRoleMappingData[];
+            };
+            export type ConsoleOidcRoleOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandId: string | null;
+                readonly brandName: string | null;
+            };
+            export type ConsoleOidcSettingsData = {
+                readonly enabled: boolean | null;
+                readonly enforce: boolean | null;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly removeClientSecret: boolean;
+                readonly scopes: string | null;
+                readonly buttonLabel: string | null;
+                readonly groupsClaim: string | null;
+            };
+            export type ConsoleOidcStatusData = {
+                readonly enabled: boolean;
+                readonly enforce: boolean;
+                readonly configEnabled: boolean;
+                readonly configEnforce: boolean;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly scopes: string;
+                readonly buttonLabel: string;
+                readonly groupsClaim: string;
+                readonly hasClientSecret: boolean;
+                readonly configured: boolean;
+                readonly sources: Record<string, string>;
+                readonly callbackUrl: string;
+                readonly breakGlassEmails: string[];
+            };
+            export type ConsoleSsoLoginData = {
+                readonly buttonLabel: string;
+                readonly ssoOnly: boolean;
+                readonly available: boolean;
+            };
             export type CredentialFieldData = {
                 readonly field: string;
                 readonly secret: boolean;
@@ -2907,7 +2965,8 @@ declare namespace Konventix {
                 | 'identity.view-user-sessions'
                 | 'identity.revoke-user-sessions'
                 | 'identity.manage-social-providers'
-                | 'identity.impersonate-user';
+                | 'identity.impersonate-user'
+                | 'identity.manage-console-sso';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
             export type SocialAction = 'signup' | 'login' | 'link';
             export type SwitchSource = 'brand' | 'operator' | 'config';

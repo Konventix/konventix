@@ -11,8 +11,8 @@ import page from './Login.vue?raw';
 describe('Login page social buttons', () => {
     it('renders the offered providers and hard-codes none', () => {
         expect(page).toContain('v-for="(provider, index) in socialProviders"');
-        expect(page).toContain(
-            "$t('Sign in with :provider', { provider: provider.label })",
+        expect(page).toMatch(
+            /\$t\('Sign in with :provider', \{\s*provider: provider\.label,?\s*\}\)/,
         );
         expect(page).not.toMatch(/socialRedirect\(\s*'steam'/);
         expect(page).not.toContain("'Sign in with Steam'");
@@ -24,11 +24,18 @@ describe('Login page social buttons', () => {
     });
 
     it('hides the divider and button list when nothing is offered (#533)', () => {
+        // The divider and the button list share one condition: a provider
+        // button or the passkey button is actually visible.
         expect(page).toContain(
-            'v-if="socialProviders.length > 0 || passkeySupported"',
+            'const alternativesVisible = computed(\n    () => providersVisible.value || passkeySupported.value,\n);',
         );
-        expect(
-            page.match(/socialProviders\.length > 0 \|\| passkeySupported/g),
-        ).toHaveLength(2);
+        expect(page.match(/v-if="alternativesVisible"/g)).toHaveLength(2);
+    });
+
+    it('hides the provider buttons, and the divider with them, under SSO only (#534)', () => {
+        expect(page).toContain(
+            '() => props.socialProviders.length > 0 && !props.consoleSso?.ssoOnly',
+        );
+        expect(page).toContain('<template v-if="!consoleSso?.ssoOnly">');
     });
 });

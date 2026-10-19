@@ -16,7 +16,6 @@ use Konventix\Platform\Models\Brand;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Actions\VerifyPasskey;
-use ParagonIE\ConstantTime\Base64UrlSafe;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
@@ -39,44 +38,6 @@ use Webauthn\PublicKeyCredentialCreationOptions;
 beforeEach(function (): void {
     $this->skipUnlessFortifyHas(Features::passkeys());
 });
-
-/**
- * A base64url helper the way the browser and the package spell it.
- */
-function passkeyB64(string $raw): string
-{
-    return Base64UrlSafe::encodeUnpadded($raw);
-}
-
-/**
- * An assertion (`navigator.credentials.get()`) as the login page posts it:
- * the shape `Webauthn\AuthenticatorAssertionResponse` deserialises from.
- *
- * @return array<string, mixed>
- */
-function passkeyAssertion(string $rawId, string $host = 'localhost'): array
-{
-    $clientData = json_encode([
-        'type' => 'webauthn.get',
-        'challenge' => passkeyB64(random_bytes(32)),
-        'origin' => 'http://'.$host,
-    ], JSON_THROW_ON_ERROR);
-
-    $authenticatorData = hash('sha256', $host, true).chr(0x05).pack('N', 1);
-
-    return [
-        'id' => passkeyB64($rawId),
-        'rawId' => passkeyB64($rawId),
-        'type' => 'public-key',
-        'response' => [
-            'clientDataJSON' => passkeyB64($clientData),
-            'authenticatorData' => passkeyB64($authenticatorData),
-            'signature' => passkeyB64(random_bytes(64)),
-            'userHandle' => passkeyB64(random_bytes(32)),
-        ],
-        'clientExtensionResults' => [],
-    ];
-}
 
 /**
  * An attestation (`navigator.credentials.create()`) as the Security page

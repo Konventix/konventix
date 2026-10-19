@@ -18,8 +18,10 @@ use Konventix\Identity\Actions\MarkEmailUndeliverable;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Actions\UnlockUserAccount;
 use Konventix\Identity\Actions\UpdateUserAccount;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Data\AccountMergeReportData;
 use Konventix\Identity\Data\AdminUpdateUserData;
+use Konventix\Identity\Data\ConsoleOidcIdentityData;
 use Konventix\Identity\Data\MergeUserAccountData;
 use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
@@ -243,6 +245,12 @@ class UserAdminController
             // what moved — one request each, read from the session flash.
             'canMerge' => Gate::allows(Permission::ManageUsers->value),
             'canManage' => Gate::allows(Permission::ManageUsers->value),
+            // #534: the console's single sign-on identity, read-only, and
+            // whether this operator may remove it (operator-only capability).
+            'consoleOidc' => ConsoleOidcIdentityData::ofIdentity(
+                $user->socialIdentities()->where('provider', OidcIdentity::PROVIDER)->first(),
+            ),
+            'canManageConsoleSso' => Gate::allows(Permission::ManageConsoleSso->value),
             'mergePreview' => $request->session()->get('accountMergePreview'),
             'mergeResult' => $request->session()->get('accountMergeResult'),
         ]);
