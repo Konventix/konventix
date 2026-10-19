@@ -149,9 +149,8 @@ it('records a live session on the timeline as competition:session-live', functio
         startedAt: now()->toIso8601String(),
     )));
 
-    // `StartMatch` still runs through `handle()` until Task 3, so the
-    // `started` row it writes carries no actor yet; the session row is first.
-    expect($writers[0])->toBe('competition:session-live')
+    expect($writers)->toBe(['competition:session-live'])
+        ->and($match->refresh()->state)->toBe(MatchState::Live)
         ->and(serverResultHistory($match))->toContain(MatchHistoryKind::SessionLive->value);
 });
 

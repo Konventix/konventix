@@ -109,7 +109,7 @@ final class ProjectMatchSessionLive
         }
 
         try {
-            app(StartMatch::class)->handle($match, null, $liveAt);
+            app(ActionDispatcher::class)->as(Actor::system('competition:session-live'))->dispatch(StartMatch::class, $match, null, $liveAt);
         } catch (CompetitionLifecycleException|IllegalMatchStateTransitionException|ResultSubmissionException $exception) {
             Log::warning('GameOps reported a live session for a match Competition could not start.', [
                 'match' => $match->id,

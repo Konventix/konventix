@@ -28,6 +28,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\ManualSeedSource;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
@@ -200,7 +201,7 @@ class TournamentDeskController
     }
 
     /** Start a match (board design §4.4) — idempotent, so a double click is harmless. */
-    public function start(Request $request, string $match, StartMatch $start): RedirectResponse
+    public function start(Request $request, string $match, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageSchedule->value);
 
@@ -209,7 +210,7 @@ class TournamentDeskController
 
         $this->ensureOperatorOwns($model->brand_id);
 
-        $this->attempt(fn () => $start->handle($model, $this->actorId($request)));
+        $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $this->actorId($request)));
 
         return $this->done(__('Match started.'));
     }

@@ -13,9 +13,12 @@ use Konventix\Competition\Actions\EnterCompetition;
 use Konventix\Competition\Actions\SubmitScoreEntry;
 use Konventix\Competition\Data\EnterCompetitionData;
 use Konventix\Competition\Data\ScoreEntryData;
+use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Http\Controllers\Concerns\AnswersTheParticipant;
+use Konventix\Competition\Http\Controllers\Concerns\ReadsPublicPages;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Pages\TournamentPages;
+use Konventix\Competition\Queries\MyEntrantsQuery;
 use Konventix\Competition\Queries\MyTeamsQuery;
 use Konventix\Competition\Queries\PublicCompetitionsQuery;
 use Konventix\Competition\Rooms\ChatSlots;
@@ -37,11 +40,13 @@ use Konventix\Platform\Caching\GuestPageCache;
 final class CompetitionPageController
 {
     use AnswersTheParticipant;
+    use ReadsPublicPages;
 
-    public function show(Request $request, string $slug, string $competition, TournamentPages $pages, ChatSlots $chat): Response
+    public function show(Request $request, string $slug, string $competition, TournamentPages $pages, ChatSlots $chat, ActionDispatcher $dispatcher): Response
     {
-        $event = $pages->event($slug);
-        $model = $pages->competition($event, $competition);
+        $reader = $this->reader($request, $dispatcher);
+        $event = $this->publicEvent($reader, $slug);
+        $model = $this->publicCompetition($reader, $event, $competition);
         $page = $pages->competitionPageProps($event, $model, $this->viewerId($request));
 
         // A running competition's page polls every POLL_SECONDS, faster than
@@ -93,21 +98,25 @@ final class CompetitionPageController
     }
 
     /**
-     * A score for the viewer's own entrant on a leaderboard (§8.3). It counts
-     * once the desk has verified it.
+     * A score for the viewer's own entrant on a leaderboard (§8.3): an
+     * active entrant of this competition whose team they are on
+     * (`MyEntrantsQuery`), or 404. It counts once the desk has verified it.
      */
-    public function submitScore(Request $request, string $competition, TournamentPages $pages, SubmitScoreEntry $submit, ActionDispatcher $dispatcher): RedirectResponse
+    public function submitScore(Request $request, string $competition, TournamentPages $pages, ActionDispatcher $dispatcher): RedirectResponse
     {
         $model = $this->find($dispatcher, $competition);
         $userId = $this->actorId($request);
 
-        $entrant = $pages->ownEntrant($model, $userId);
+        $entrant = $dispatcher->query(MyEntrantsQuery::class)
+            ->where('competition_id', $model->id)
+            ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
+            ->first();
         $stage = $pages->stageOf($model);
         abort_if($entrant === null || $stage === null, 404);
 
         $data = ScoreEntryData::validateAndCreate($request->all());
 
-        $this->attempt(fn () => $submit->handle($stage, $entrant, $data, $userId), 'value');
+        $this->attempt(fn () => $dispatcher->dispatch(SubmitScoreEntry::class, $stage, $entrant, $data, $userId), 'value');
 
         return $this->done(__('Result submitted. It counts once the organizers have confirmed it.'));
     }

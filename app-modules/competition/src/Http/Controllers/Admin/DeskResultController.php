@@ -25,6 +25,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The tournament desk's results (design §8, §9): the per-match record,
@@ -154,7 +155,7 @@ class DeskResultController
     }
 
     /** A score the desk enters itself is verified on creation (§8.3). */
-    public function enterScore(Request $request, string $stage, SubmitScoreEntry $submit): RedirectResponse
+    public function enterScore(Request $request, string $stage, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::RecordResults->value);
 
@@ -172,7 +173,7 @@ class DeskResultController
             ->where('competition_id', $stageModel->competition_id)
             ->findOrFail($entrantId);
 
-        $this->attempt(fn () => $submit->handle($stageModel, $entrant, $data, $this->actorId($request), asOrganizer: true));
+        $this->attempt(fn () => $dispatcher->dispatch(SubmitScoreEntry::class, $stageModel, $entrant, $data, $this->actorId($request), true));
 
         return $this->done(__('Score entered.'));
     }
