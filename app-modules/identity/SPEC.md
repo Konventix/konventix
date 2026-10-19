@@ -21,7 +21,18 @@ keeps as its own read model.
   locale, timezone, account state, typed preference values, and the
   profile-of-record (ADR-0051 §2, ADR-0052, ADR-0064: `username`, `tagline`,
   `status_emoji`, `social_links`, `profile_visibility`,
-  `listed_in_attendees`). Nothing else.
+  `listed_in_attendees`), and the deliverability of the address it holds
+  (#529: `email_undeliverable_at`, `email_undeliverable_reason`; the reason is
+  `hard_bounce` or `operator`). Nothing else.
+  An account whose address is marked undeliverable is *unverified*
+  (`User::hasVerifiedEmail()` is false even when `email_verified_at` is set),
+  receives no verification mail, and has to give a new address
+  (`User::mustChangeEmail()`); any change of the address other than its case
+  ends the state (`User::booted()`), as do `Actions\ClearEmailUndeliverable`
+  and the lift of a `hard_bounce` suppression. Marking again after a clear is
+  a fresh transition and leaves a fresh notice. A lift clears a `hard_bounce`
+  mark whoever set it last, so an `operator` mark made on top of a
+  `hard_bounce` one is not kept (clear first, then mark).
   Account state is `AccountState::Active`/`Locked`/`Anonymized`/`Merged`;
   `pending` is covered by `email_verified_at` instead of its own state.
   `Anonymized` is written by the `Gdpr/` handler; `Merged` (#81) is written
@@ -156,6 +167,8 @@ event class lands.
 | `UserAuthenticationFailed` | A login attempt is rejected | `user_id` or `null`, `brand_id`, `reason_code` | proposed |
 | `UserAccountLocked` | The account is locked, manually or by policy (first lock only — re-locking emits nothing) | `user_id`, `reason_code`, `locked_at` | implemented |
 | `UserAccountUnlocked` | The lock is lifted | `user_id`, `unlocked_at` | implemented |
+| `UserEmailMarkedUndeliverable` | The account's address is marked undeliverable (first mark only; auditable `identity.email.marked-undeliverable`) | `user_id`, `reason_code` (`hard_bounce`, `operator`), `marked_at`, `actor_user_id` (null for the system), `note` (operator text, optional) | implemented |
+| `UserEmailUndeliverableCleared` | The mark is lifted without a new address (auditable `identity.email.undeliverable-cleared`); a new address clears it silently | `user_id`, `previous_reason_code`, `cleared_at`, `actor_user_id` | implemented |
 | `SocialIdentityLinked` | A social provider identity is attached | `user_id`, `provider`, `provider_user_id` | implemented |
 | `SocialIdentityUnlinked` | A social provider identity is detached | `user_id`, `provider` | implemented |
 | `SocialIdentityAnnounced` | `identity:announce-social-identities` restates every linked identity for backfill. It is not auditable, and only projections may listen to it (competition design §5.6). | `user_id`, `provider`, `linked_at` | implemented |
@@ -230,6 +243,8 @@ maintains from them.
 | `UserDeletionRequested` | Compliance | Anonymize or erase the account per the requested mode, then emit `UserAnonymized` |
 | `BrandArchived` | Platform | Revoke sessions bound to the archived brand |
 | `ProfileFieldsResetRequested` | Community | Reset tagline, status emoji, social links, avatar or banner on a moderator's request and announce the result with `UserProfileUpdated` / `BrandMembershipProfileUpdated`; username and display name are never reset. Tagline, status emoji and social links are account-wide, so the reset clears them on every brand; avatar and banner are per brand (the brand named on the event) and need a membership there; delivering the same request twice changes nothing more |
+| `RecipientSuppressionAdded` | Messaging | `MarkUndeliverableOnSuppression` (#529): a `mail` suppression with reason `hard_bounce` whose address equals an *active* account's current address, case-insensitively, marks that account undeliverable as `Actor::system('identity:mail-bounce')`. Another channel or reason, a recipient-bound suppression without an address, a locked/merged/anonymized account and an address the account no longer has change nothing. A bounce recorded for one brand marks the account everywhere (accounts are operator-wide) |
+| `RecipientSuppressionLifted` | Messaging | `ClearUndeliverableOnSuppressionLifted` (#529): a lifted `mail` suppression clears the `hard_bounce` mark of the account holding that address; an `operator` mark stays. The event carries no reason, so the stored mark decides. Does not know whether another brand's suppression for the address is still live |
 
 Identity maintains no read models of other modules' data. If it ever needs one,
 that is a signal the User model is being asked to grow again.
@@ -284,6 +299,7 @@ is the one key with a topic, following the first verification.
 | `identity.verify-email` | `User::sendEmailVerificationNotification()`, called by Laravel's own `Registered` handling (registration) and the `verification.send` resend route | The account, by id + explicit email/locale (independent of Messaging's recipient projection, which may not exist yet at registration time) | — |
 | `identity.password-reset` | `User::sendPasswordResetNotification($token)`, called by Fortify's password-reset-link flow | The account, by id + explicit email/locale | — |
 | `identity.welcome` | `Listeners\SendWelcomeOnVerified` on `Illuminate\Auth\Events\Verified` | The account, by id + explicit email/locale | `identity.welcome` |
+| `identity.email-undeliverable` | `AuthMailer::sendEmailUndeliverableNotice()`, called by `Actions\MarkEmailUndeliverable` on the transition unmarked -> marked | The account, in-app only, urgent, not suppressible; links `verification.notice` | `identity.email-undeliverable` |
 
 `AuthMailer::resolveBrandId()` prefers the ambient `BrandContext` (the
 request the link was issued or followed from) and falls back to the

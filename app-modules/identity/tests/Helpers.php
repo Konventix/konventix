@@ -8,6 +8,8 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Events\UserRegistered;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
 /*
@@ -117,4 +119,25 @@ function identityMergeLines(AccountMergeReport $report, string $module, string $
         $report->toArray()[$kind],
         static fn (array $line): bool => $line['module'] === $module,
     ));
+}
+
+/**
+ * #529: fire the contract event that projects Messaging's recipient row for
+ * the account, so an in-app notice to it can be delivered. Hands the account
+ * back for chaining. Shared by EmailUndeliverableStateTest and
+ * UndeliverableSuppressionInflowTest.
+ */
+function identityProjectRecipient(User $user, string $brandId): User
+{
+    event(new UserRegistered(
+        userId: (string) $user->getKey(),
+        brandId: $brandId,
+        email: $user->email,
+        displayName: $user->name,
+        username: $user->username,
+        locale: $user->locale,
+        registeredAt: now()->toIso8601String(),
+    ));
+
+    return $user;
 }

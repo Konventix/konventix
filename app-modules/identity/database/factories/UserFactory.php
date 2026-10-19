@@ -52,6 +52,9 @@ class UserFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
+            // Explicit nulls for the strict model (see the two-factor block below).
+            'email_undeliverable_at' => null,
+            'email_undeliverable_reason' => null,
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
             'username' => 'u'.Str::lower(Str::random(14)),
@@ -82,6 +85,21 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Indicate that the address is marked undeliverable (#529), the way
+     * `Actions\MarkEmailUndeliverable` leaves the row: both columns set and
+     * `email_verified_at` cleared. Override `email_verified_at` in `create()`
+     * to model a link followed after the mark.
+     */
+    public function undeliverable(string $reason = 'hard_bounce'): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'email_verified_at' => null,
+            'email_undeliverable_at' => now(),
+            'email_undeliverable_reason' => $reason,
         ]);
     }
 

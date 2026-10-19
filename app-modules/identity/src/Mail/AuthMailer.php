@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\URL;
 use Konventix\Identity\Data\AccountMergedClosedMailData;
 use Konventix\Identity\Data\AccountMergedSurvivorMailData;
 use Konventix\Identity\Data\EmailMissingNoticeData;
+use Konventix\Identity\Data\EmailUndeliverableNoticeData;
 use Konventix\Identity\Data\PasswordResetMailData;
 use Konventix\Identity\Data\RegistrationAttemptMailData;
 use Konventix\Identity\Data\VerifyEmailMailData;
@@ -21,6 +22,7 @@ use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Shop\ShopCatalogue;
 use RuntimeException;
 use Spatie\LaravelData\Data;
@@ -235,6 +237,48 @@ final class AuthMailer
         $this->send($user, $brandId, 'identity.email-missing', new EmailMissingNoticeData(
             url: $this->absoluteRouteUrl('verification.notice', [], Brand::query()->find($brandId)),
         ), topicKey: 'identity.email-missing', urgent: true);
+    }
+
+    /**
+     * The in-app notice for an account whose address stopped arriving (#529):
+     * one inbox row pointing at the page that collects a new one. In-app only
+     * - the mail would go to the dead address - and urgent, like the missing-
+     * address nudge. `MarkEmailUndeliverable` sends it on the transition
+     * unmarked -> marked and nowhere else, which is where "exactly one" comes
+     * from. Without `$brandId` the brand is resolved like every other send;
+     * an account none resolves for is skipped with the usual warning. On the
+     * operator console host (an operator marking an account) the send runs
+     * inside the resolved brand, see below.
+     */
+    public function sendEmailUndeliverableNotice(User $user, ?string $brandId = null): void
+    {
+        $brandId ??= $this->resolveBrandId($user);
+
+        if ($brandId === null) {
+            $this->logSkipped('Undeliverable-address notice', $user);
+
+            return;
+        }
+
+        $brand = Brand::query()->find($brandId);
+
+        $deliver = function () use ($user, $brandId, $brand): void {
+            $this->send($user, $brandId, 'identity.email-undeliverable', new EmailUndeliverableNoticeData(
+                url: $this->absoluteRouteUrl('verification.notice', [], $brand),
+            ), topicKey: 'identity.email-undeliverable', urgent: true);
+        };
+
+        // A console mark runs on the operator host: no ambient brand, and
+        // `BrandScope` reads zero rows there (recipient, template, inbox, log),
+        // which would silently lose the notice. Run it inside the brand, like
+        // `sendVerification()` does for the console.
+        if ($brand !== null && app(OperatorContext::class)->hasOperator()) {
+            app(BrandContext::class)->withBrand($brand, $deliver);
+
+            return;
+        }
+
+        $deliver();
     }
 
     /**

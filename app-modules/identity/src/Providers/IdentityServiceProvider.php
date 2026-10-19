@@ -972,6 +972,25 @@ class IdentityServiceProvider extends ModuleServiceProvider
             defaultLocale: 'en',
             sample: ['url' => 'https://example.test/email/verify'],
         ));
+
+        // #529: the in-app notice an account finds when its address stopped
+        // arriving. In-app only (a mail would go to the dead address), never
+        // suppressible, sent once per transition by `MarkEmailUndeliverable`.
+        // The inbox shows the body as plain text and makes the whole row the
+        // link, so no anchor here.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'identity.email-undeliverable',
+            subjects: [
+                'de' => 'Deine E-Mail-Adresse ist nicht erreichbar',
+                'en' => 'Your email address cannot be reached',
+            ],
+            bodies: [
+                'de' => '<p>E-Mails an deine Adresse kommen nicht mehr an. Bitte hinterlege eine neue, damit du Tickets, Rechnungen und Passwort-Links bekommst.</p>',
+                'en' => '<p>Emails to your address no longer arrive. Please set a new one so you receive your tickets, invoices and password links.</p>',
+            ],
+            defaultLocale: 'en',
+            sample: ['url' => 'https://example.test/email/verify'],
+        ));
     }
 
     protected function registerMessageTopics(): void
@@ -986,6 +1005,13 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $this->app->make(TopicRegistry::class)->register(new Topic(
             key: 'identity.email-missing',
             label: 'Account needs an email address',
+            defaultChannels: [Channel::InApp],
+            suppressible: false,
+        ));
+
+        $this->app->make(TopicRegistry::class)->register(new Topic(
+            key: 'identity.email-undeliverable',
+            label: 'Email address no longer arrives',
             defaultChannels: [Channel::InApp],
             suppressible: false,
         ));
