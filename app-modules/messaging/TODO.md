@@ -19,7 +19,8 @@
       lands with Identity's GDPR handler.
 - [ ] Suppression-list operator screen: `AddSuppression`/`LiftSuppression`
       exist with `ViewSuppressionList`/`ManageSuppressionList` catalogued, but
-      lifting still means tinker (a lift also clears Identity's hard-bounce mark, #529). (The delivery-log half of this item is done
+      lifting still means tinker (a lift also clears Identity's hard-bounce
+      mark, #529). (The delivery-log half of this item is done
       — see Done below.)
 - [ ] Provider bounce/complaint webhooks feeding `AddSuppression` (ADR-0041
       point 4 follow-up): per-brand transports are plain SMTP today and emit

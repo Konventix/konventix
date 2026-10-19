@@ -309,6 +309,7 @@
     "Supporting copy uses the muted text token, on the raised surface token.": "Begleittext verwendet das gedämpfte Texttoken auf dem erhöhten Flächentoken.",
     "System": "System",
     "Tab to focus": "Mit Tab fokussieren",
+    "The address is still on the suppression list, so mail to it stays refused. Lift the suppression instead (runbook); that clears this mark too.": "Die Adresse steht weiterhin auf der Sperrliste, Mails an sie werden also weiter abgelehnt. Hebe stattdessen die Sperre auf (Runbook); das hebt auch diese Markierung auf.",
     "The first host is the primary. Removing a host stops serving the brand there immediately.": "Der erste Host ist der primäre. Wird ein Host entfernt, wird die Brand dort sofort nicht mehr ausgeliefert.",
     "The mark in this brand's topbar and the icon in the browser tab. Anything left unset falls back to the bundled Konventix artwork. Files come from this brand's media library.": "Das Logo in der Kopfleiste dieser Brand und das Symbol im Browser-Tab. Was nicht gesetzt ist, fällt auf die mitgelieferte Konventix-Grafik zurück. Die Dateien stammen aus der Medienbibliothek dieser Brand.",
     "The operator's brands, their hosts and features": "Die Brands des Betreibers, ihre Hosts und Funktionen",

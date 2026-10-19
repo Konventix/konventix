@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Operators\OperatorContext;
 
 /**
  * The second half of the post-login redirects (#529, U9), beside
@@ -18,7 +19,8 @@ use Konventix\Identity\Models\User;
  * `url.intended` is left alone — Fortify's verification response consumes it
  * once the link is clicked. The session flag tells
  * `RedirectMandatoryEmailChange` this session was prompted already. A JSON
- * login is never redirected.
+ * login is never redirected, and neither is a login on the operator console
+ * host (the form lives on the brand host, as in the middleware).
  */
 trait RedirectsMandatoryEmailChange
 {
@@ -26,7 +28,8 @@ trait RedirectsMandatoryEmailChange
     {
         $user = $request->user();
 
-        if ($request->wantsJson() || ! $request->hasSession() || ! $user instanceof User || ! $user->mustChangeEmail()) {
+        if ($request->wantsJson() || ! $request->hasSession() || ! $user instanceof User || ! $user->mustChangeEmail()
+            || app(OperatorContext::class)->hasOperator()) {
             return null;
         }
 

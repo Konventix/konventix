@@ -365,8 +365,9 @@ final class AuthMailer
      * flag changes nothing; it stays urgent should a mail channel join it).
      * Someone locked out during an announcement wave cannot wait for the
      * brand's mail budget (`Messaging\Mail\MailQuota`) to reopen an hour
-     * later, or at the next midnight. Urgent bypasses the hold and quiet hours but still counts
-     * against the budget, so the wave behind it is held one mail sooner. The
+     * later, or at the next midnight. Urgent bypasses the hold and quiet hours
+     * but still counts against the budget, so the wave behind it is held one
+     * mail sooner. The
      * welcome and the two account-merged notices are courtesy mails and wait
      * like any other.
      */

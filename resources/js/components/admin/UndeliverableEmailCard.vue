@@ -65,6 +65,16 @@ function submitClear(): void {
                         )
                     }}
                 </p>
+                <p
+                    v-if="undeliverableReason === 'hard_bounce'"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        $t(
+                            'The address is still on the suppression list, so mail to it stays refused. Lift the suppression instead (runbook); that clears this mark too.',
+                        )
+                    }}
+                </p>
                 <Button
                     v-if="canManage"
                     variant="outline"

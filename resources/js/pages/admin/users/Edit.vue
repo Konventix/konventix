@@ -81,7 +81,10 @@ const lockForm = useForm({ reason: '' });
 useUnsavedChanges(() => form.isDirty);
 
 function submit(): void {
-    form.put(updateUser(props.user.id).url, { preserveScroll: true });
+    form.put(updateUser(props.user.id).url, {
+        preserveScroll: true,
+        onSuccess: () => form.reset('markVerified'),
+    });
 }
 
 function submitLock(): void {

@@ -102,12 +102,12 @@ class UserAdminController
         // account itself. A default, cleared per list with `brand=all`.
         $brand = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
 
-        // A brand user never sees the unscoped account list (#163): the
-        // membership filter always applies, and the hatch keeps it on the
-        // brand they work in even if no filter value came through.
         // #529: accounts whose address no longer receives mail.
         $filters = $this->resolveFilters($request, ['undeliverable' => ['1']]);
 
+        // A brand user never sees the unscoped account list (#163): the
+        // membership filter always applies, and the hatch keeps it on the
+        // brand they work in even if no filter value came through.
         $users = User::query()
             ->when($brand !== null || ! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn(
                 'id',

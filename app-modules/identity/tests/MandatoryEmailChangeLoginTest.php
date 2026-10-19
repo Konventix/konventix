@@ -12,6 +12,7 @@ use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\PlaceholderEmail;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Platform\Models\Operator;
 use Laravel\Fortify\Features;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -52,6 +53,16 @@ it('sends a marked password account to the address form after login and keeps wh
         ->assertSessionHas('url.intended', 'http://localhost/settings/profile');
 
     $this->assertAuthenticatedAs($user);
+});
+
+it('leaves a login on the operator console host to the intended console URL', function (): void {
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.mandatoryemail.test'])->save();
+    mandatoryEmailMarkedAccount();
+
+    $this->withSession(['url.intended' => 'http://admin.mandatoryemail.test/admin/users'])
+        ->post('http://admin.mandatoryemail.test/login', ['email' => 'old.mail@hochschule.test', 'password' => 'password'])
+        ->assertRedirect('http://admin.mandatoryemail.test/admin/users');
 });
 
 it('does not redirect a JSON login', function (): void {
@@ -135,6 +146,25 @@ it('swaps the address: link to the new one, mark gone, new address is the login 
 
     $this->post(route('login'), ['email' => 'new.mail@example.test', 'password' => 'password']);
     $this->assertAuthenticatedAs($user);
+
+    // A password reset reaches the new address, not the old one.
+    auth()->logout();
+    $this->flushSession();
+    Queue::fake();
+
+    $this->post(route('password.email'), ['email' => 'old.mail@hochschule.test']);
+    Queue::assertNotPushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.password-reset',
+    );
+
+    $this->post(route('password.email'), ['email' => 'new.mail@example.test']);
+    $resets = Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.password-reset',
+    );
+    expect($resets)->toHaveCount(1)
+        ->and($resets->first()->message->recipientEmail)->toBe('new.mail@example.test');
 });
 
 it('refuses the marked address, whatever its case', function (string $typed): void {

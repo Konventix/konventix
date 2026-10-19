@@ -177,7 +177,7 @@ it('mails the confirmation link to the new address on the brand host, and openin
             'locale' => '',
             'timezone' => '',
         ])
-        ->assertRedirect();
+        ->assertRedirect(UNDELIVERABLE_BASE.$user->getKey().'/edit');
 
     $user->refresh();
     expect($user->email)->toBe('new@undeliv.test')
@@ -331,4 +331,31 @@ it('filters the user list to accounts with an undeliverable address and flags th
                 'dead@undeliv.test' => true,
                 'fine@undeliv.test' => false,
             ]));
+});
+
+it('404s a brand user marking, clearing or updating an account outside the console scope', function (): void {
+    undeliverableOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.undeliv.test')->sole();
+    $a = Brand::factory()->for($operator)->create(['slug' => 'undeliv-a']);
+    $b = Brand::factory()->for($operator)->create(['slug' => 'undeliv-b']);
+    $console = brandConsoleUser($a, ['platform.access-admin', 'identity.view-users', 'identity.manage-users']);
+
+    $stranger = User::factory()->create(['email' => 'stranger@undeliv.test']);
+    BrandMembership::factory()->create(['user_id' => $stranger->getKey(), 'brand_id' => $b->getKey()]);
+    $marked = User::factory()->undeliverable()->create();
+    BrandMembership::factory()->create(['user_id' => $marked->getKey(), 'brand_id' => $b->getKey()]);
+
+    $this->actingAs($console);
+    $this->post(UNDELIVERABLE_BASE.$stranger->getKey().'/undeliverable', ['reason' => 'nope'])->assertNotFound();
+    $this->delete(UNDELIVERABLE_BASE.$marked->getKey().'/undeliverable')->assertNotFound();
+    $this->put(UNDELIVERABLE_BASE.$marked->getKey(), [
+        'name' => $marked->name,
+        'email' => 'other@undeliv.test',
+        'locale' => '',
+        'timezone' => '',
+    ])->assertNotFound();
+
+    expect($stranger->fresh()->isEmailUndeliverable())->toBeFalse()
+        ->and($marked->fresh()->isEmailUndeliverable())->toBeTrue()
+        ->and($marked->fresh()->email)->not->toBe('other@undeliv.test');
 });
