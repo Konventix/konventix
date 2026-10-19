@@ -4182,6 +4182,23 @@ declare namespace Konventix {
                 readonly categoryNames: string[];
                 readonly operatorChangedAt: string | null;
             };
+            export type SeatsCardData = {
+                readonly events: Konventix.Resources.Data.SeatsEventData[];
+            };
+            export type SeatsEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly running: boolean;
+                readonly places: number;
+                readonly booked: number;
+                readonly held: number;
+                readonly blocked: number;
+                readonly free: number;
+                readonly unplaced: number;
+                readonly unplacedUrl: string;
+            };
             export type ShapeData = {
                 readonly type: Konventix.Resources.Enums.ShapeKind;
                 readonly w: number | null;

@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Resources\Concerns\NarrowsToConsoleScope;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -20,12 +21,14 @@ use Konventix\Resources\Models\ResourceClaim;
  *
  * Arguments: `[0]` the list of brand ULIDs (`ConsoleScope::brandIds()`),
  * `[1]` the event ULID. Brand scope is lifted on purpose (the console has
- * no brand) and replaced by the explicit brand list.
+ * no brand) and replaced by the explicit brand list. The brand list is narrowed to the console scope (`NarrowsToConsoleScope`): a hand-crafted call cannot read a brand the caller does not work in.
  *
  * @implements Query<ResourceClaim>
  */
 final class UnplacedClaimsQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ViewResources;
@@ -33,8 +36,9 @@ final class UnplacedClaimsQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        /** @var list<string> $brandIds */
-        $brandIds = $arguments[0] ?? [];
+        /** @var list<string> $requested */
+        $requested = $arguments[0] ?? [];
+        $brandIds = $this->withinScope($actor, $requested);
         $eventId = (string) ($arguments[1] ?? '');
         $occupying = BookingState::occupyingValues();
         $marks = implode(',', array_fill(0, count($occupying), '?'));

@@ -23,6 +23,9 @@ use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Dashboard\AttentionRegistry;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
@@ -44,6 +47,7 @@ use Konventix\Resources\Console\PlanExportCommand;
 use Konventix\Resources\Console\PlanImportCommand;
 use Konventix\Resources\Console\ProbeSeatRace;
 use Konventix\Resources\Console\ReplaySeatsCommand;
+use Konventix\Resources\Dashboard\ResourcesAttention;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanSaved;
@@ -70,6 +74,7 @@ use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationRejected;
 use Konventix\Resources\Metrics\ResourcesGauges;
 use Konventix\Resources\Metrics\ResourcesMetrics;
 use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
@@ -128,6 +133,31 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         $this->app->make(MetricCatalog::class)->register(...ResourcesMetrics::definitions());
 
         Prometheus::registerCollectorClasses([ResourcesGauges::class]);
+    }
+
+    /**
+     * Resources' console-dashboard card (#524, addendum §4): the next event's
+     * places booked / held / free and the seats still without a place, live.
+     * Offered only to whoever may run `EventPlanSeatsQuery`
+     * (`resources.view-resources`), and only for a brand with the module on.
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'resources.seats',
+            module: 'resources',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'resources/dashboard/SeatsCard',
+            endpoint: 'admin.dashboard.resources.seats',
+            query: EventPlanSeatsQuery::class,
+            order: 30,
+        ));
+    }
+
+    /** Resources' line in the "needs attention" list (#524): claims without a place. */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new ResourcesAttention);
     }
 
     /**

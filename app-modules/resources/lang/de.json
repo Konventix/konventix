@@ -350,6 +350,11 @@
     "New seat": "Neuer Platz",
     "No seat placed yet.": "Noch kein Platz vergeben.",
     "Loading free seats…": "Freie Plätze werden geladen…",
+    "No seat plan published for the next event.": "Für die nächste Veranstaltung ist kein Sitzplan veröffentlicht.",
+    "Running": "Läuft",
+    "Seat claims without a place: :event": "Offene Platzwünsche: :event",
+    "Seats of the next event": "Plätze der nächsten Veranstaltung",
+    "Still without a place: :count": "Noch ohne Platz: :count",
     "Seat moved.": "Platz umgesetzt.",
     "Seat released.": "Platz freigegeben.",
     "The chosen place does not exist.": "Der gewählte Platz existiert nicht."
