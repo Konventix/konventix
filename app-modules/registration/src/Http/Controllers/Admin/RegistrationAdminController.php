@@ -342,7 +342,8 @@ class RegistrationAdminController
      * validation (as before); a reader with view but without approve gets a
      * hand-crafted invalid request's validation error before the approve
      * check (§5 #11); ids outside the console scope are skipped (as before);
-     * a missing approve capability is a 403, never "skipped".
+     * a missing approve capability is a 403, never "skipped"; a row that
+     * vanishes between the read and the Action is skipped.
      */
     public function bulkApprove(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
@@ -377,10 +378,13 @@ class RegistrationAdminController
             try {
                 $dispatcher->dispatch(ApproveRegistration::class, $registration, $approver);
                 $approved++;
-            } catch (ModelNotFoundException|AuthorizationDenied $e) {
-                // 404 / 403 are answers, not a skipped row (ADR-0015 step 2).
+            } catch (AuthorizationDenied $e) {
+                // 403 is an answer, never a skipped row (ADR-0015 step 2).
                 throw $e;
             } catch (Throwable) {
+                // Includes a `ModelNotFoundException`: a row the Action no
+                // longer finds (deleted since the list was read) is skipped
+                // like any other refusal, the rest of the selection runs on.
                 $skipped++;
             }
         }

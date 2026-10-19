@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -20,6 +21,7 @@ use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionDecisionSource;
 use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Events\RegistrationApproved;
 use Konventix\Registration\Exceptions\QuantityReductionRefusedException;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EntryConditionAssertion;
@@ -386,6 +388,27 @@ it('approves the own registration of a bulk selection and skips the one of a bra
 
     expect($own->refresh()->status)->toBe(RegistrationStatus::Approved)
         ->and($foreign->refresh()->status)->toBe(RegistrationStatus::Submitted);
+});
+
+it('skips a registration that vanishes during a bulk approval and approves the rest', function (): void {
+    $this->withBrand();
+    [, $admin] = registrationTypeOperator(['platform.access-admin', 'registration.view-registrations', 'registration.approve-registrations']);
+    $vanishing = regConsoleAuthApprovable();
+    $remaining = regConsoleAuthApprovable();
+
+    // The row is gone by the time the Action re-reads it (`refresh()` after
+    // the approval event); the transaction rolls its own work back.
+    Event::listen(RegistrationApproved::class, function (RegistrationApproved $event) use ($vanishing): void {
+        if ($event->registrationId === $vanishing->id) {
+            Registration::withoutGlobalScopes()->whereKey($vanishing->id)->forceDelete();
+        }
+    });
+
+    $this->actingAs($admin)
+        ->post('http://admin.regtypes.test/admin/registrations/bulk-approve', ['ids' => [$vanishing->id, $remaining->id]])
+        ->assertRedirect();
+
+    expect($remaining->refresh()->status)->toBe(RegistrationStatus::Approved);
 });
 
 it('offers reduce and verify on the list by the capabilities of their Actions (R3)', function (): void {
