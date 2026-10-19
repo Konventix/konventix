@@ -43,8 +43,10 @@ vi.mock('laravel-vue-i18n', () => ({
     transChoice: (key: string) => key,
 }));
 
-import { selectOption } from './selectOption';
+import { selectOption, silenceSsrContextWarning } from '../../testing/support';
 import SocialProviderBrandCard from './SocialProviderBrandCard.vue';
+
+silenceSsrContextWarning();
 
 type Provider = Konventix.Identity.Data.BrandSocialProviderCardData;
 

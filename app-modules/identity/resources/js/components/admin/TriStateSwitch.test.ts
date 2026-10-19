@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { selectOption } from './selectOption';
+import { selectOption, silenceSsrContextWarning } from '../../testing/support';
 import TriStateSwitch from './TriStateSwitch.vue';
+
+silenceSsrContextWarning();
 
 const mountSwitch = (props: Record<string, unknown> = {}) =>
     mount(TriStateSwitch, {
@@ -15,8 +17,6 @@ const mountSwitch = (props: Record<string, unknown> = {}) =>
         },
         global: {
             mocks: { $t: (key: string) => key },
-            // NativeSelect asks for the SSR context; none exists in jsdom.
-            provide: { [Symbol.for('v-scx')]: undefined },
         },
     });
 

@@ -115,7 +115,7 @@ async function submit(): Promise<void> {
     // The lock-out warning (#533): only when this save turns log-in off.
     if (
         turnsOff(login.stored, login.inherited, form.login) &&
-        !(await lockOut.value?.confirmTurnOff())
+        !((await lockOut.value?.confirmTurnOff()) ?? true)
     ) {
         return;
     }

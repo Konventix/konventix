@@ -53,9 +53,11 @@ vi.mock('laravel-vue-i18n', () => ({
     transChoice: (key: string) => key,
 }));
 
+import { selectOption, silenceSsrContextWarning } from '../../testing/support';
 import CredentialField from './CredentialField.vue';
-import { selectOption } from './selectOption';
 import SocialProviderSettingsCard from './SocialProviderSettingsCard.vue';
+
+silenceSsrContextWarning();
 
 type Card = Konventix.Identity.Data.SocialProviderSettingsCardData;
 
@@ -104,8 +106,6 @@ const mountCard = (props: Partial<Card> = {}) =>
         props: { card: card(props) },
         global: {
             mocks: { $t: (key: string) => key },
-            // NativeSelect asks for the SSR context; none exists in jsdom.
-            provide: { [Symbol.for('v-scx')]: undefined },
         },
     });
 

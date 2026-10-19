@@ -94,7 +94,7 @@ async function submit(): Promise<void> {
                 login.inherited,
                 form.overrides[index].login,
             ) &&
-            !(await lockOuts.get(provider.provider)?.confirmTurnOff())
+            !((await lockOuts.get(provider.provider)?.confirmTurnOff()) ?? true)
         ) {
             return;
         }
