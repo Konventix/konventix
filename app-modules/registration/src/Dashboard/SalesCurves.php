@@ -42,7 +42,7 @@ final readonly class SalesCurves
         $previous = $this->timeline->previous($brandId, $next->id);
 
         return [
-            'daysToStart' => max(0, self::calendarDaysBetween($now, $next->startsAt, $timezone)),
+            'daysToStart' => $next->daysToStart($now, $timezone),
             'next' => $this->curve($confirmed, $brandId, $next, $timezone),
             'previous' => $previous === null ? null : $this->curve($confirmed, $brandId, $previous, $timezone),
         ];
@@ -73,12 +73,5 @@ final readonly class SalesCurves
         }
 
         return ['eventId' => $event->id, 'eventName' => $event->name, 'perDay' => $perDay];
-    }
-
-    /** Calendar days from `$from`'s local day to `$to`'s, counted on the calendar (a DST day has 23 or 25 hours). */
-    private static function calendarDaysBetween(CarbonImmutable $from, CarbonImmutable $to, string $timezone): int
-    {
-        return (int) round(CarbonImmutable::parse($from->setTimezone($timezone)->toDateString(), 'UTC')
-            ->diffInDays(CarbonImmutable::parse($to->setTimezone($timezone)->toDateString(), 'UTC'), false));
     }
 }
