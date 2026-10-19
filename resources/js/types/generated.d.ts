@@ -2850,7 +2850,8 @@ declare namespace Konventix {
                 | 'identity.view-user-sessions'
                 | 'identity.revoke-user-sessions'
                 | 'identity.manage-social-providers'
-                | 'identity.impersonate-user';
+                | 'identity.impersonate-user'
+                | 'identity.manage-console-sso';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
         }
     }

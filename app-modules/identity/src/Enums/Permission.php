@@ -24,6 +24,7 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case RevokeUserSessions = 'identity.revoke-user-sessions';
     case ManageSocialProviders = 'identity.manage-social-providers';
     case ImpersonateUser = 'identity.impersonate-user';
+    case ManageConsoleSso = 'identity.manage-console-sso';
 
     /**
      * Cases only the operator may hold (#163, D-CON-05): never in a brand
@@ -33,7 +34,7 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     {
         return [
             self::ManageUsers, self::LockUser, self::UnlockUser, self::ResetUserTwoFactor, self::ViewUserSessions,
-            self::RevokeUserSessions, self::ManageSocialProviders, self::ImpersonateUser,
+            self::RevokeUserSessions, self::ManageSocialProviders, self::ImpersonateUser, self::ManageConsoleSso,
         ];
     }
 }

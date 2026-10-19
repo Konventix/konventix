@@ -30,6 +30,7 @@ use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
+use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Enums\Permission;
@@ -208,6 +209,11 @@ class IdentityServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->tag([IdentityImportSummary::class], 'konventix.import-summary');
+
+        // #534: the console sign-in settings, row before configuration.
+        // Scoped, not singleton: a console save must be live on the next
+        // request of the same worker (the `StripeCredentials` reasoning).
+        $this->app->scoped(ConsoleOidcSettings::class);
 
         $this->app->singleton(SocialProviderRegistry::class, function ($app): SocialProviderRegistry {
             $registry = new SocialProviderRegistry;
