@@ -4,7 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Http\Controllers\Admin\Concerns;
 
+use Illuminate\Http\Request;
+use Konventix\Competition\Desk\DeskPowers;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
+use Konventix\Competition\Queries\CompetitionsAdminQuery;
+use Konventix\Competition\Queries\DisciplinesAdminQuery;
+use Konventix\Competition\Queries\StagesAdminQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleEventSources;
@@ -13,11 +23,11 @@ use Konventix\Platform\Operators\ConsoleScope;
 /**
  * Keeps a competition console to the admin host's own brands (ADR-0029).
  *
- * Every console query here escapes `BrandScope`, because the scope hardens to
- * zero rows on the admin host — which also means nothing *else* stops a
- * console account of operator Y that knows a ULID of operator X from reading
- * or rewriting X's tournament. The capability was checked against Y's team;
- * this is the check that the row is Y's at all.
+ * Every row is read through a finder Query (ADR-0015 step 4, R26) that
+ * escapes `BrandScope` — the scope hardens to zero rows on the admin host —
+ * and narrows to the console scope, so a row outside it is simply not
+ * there. The finders are the view Queries; the write capability is the
+ * Action's.
  *
  * A row of another operator answers **404, never 403**: the console does not
  * confirm that somebody else's competition exists. The capability check stays
@@ -115,5 +125,46 @@ trait ScopesToOperator
             $sources->eventsFor(null),
             fn (array $event): bool => in_array($event['brandId'], $brandIds, true),
         ));
+    }
+
+    /**
+     * A competition of the console scope (`CompetitionsAdminQuery`), or 404;
+     * a brand in scope with Competition off answers the console's "module
+     * not enabled" page (`ensureOperatorOwns()`).
+     */
+    private function competitionRow(ActionDispatcher $dispatcher, string $competition): Competition
+    {
+        /** @var Competition $model */
+        $model = $dispatcher->query(CompetitionsAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($competition)->firstOrFail();
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        return $model;
+    }
+
+    private function stageRow(ActionDispatcher $dispatcher, string $stage): Stage
+    {
+        /** @var Stage $model */
+        $model = $dispatcher->query(StagesAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($stage)->firstOrFail();
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        return $model;
+    }
+
+    private function disciplineRow(ActionDispatcher $dispatcher, string $discipline): Discipline
+    {
+        /** @var Discipline $model */
+        $model = $dispatcher->query(DisciplinesAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($discipline)->firstOrFail();
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        return $model;
+    }
+
+    /** The signed-in console user's desk powers (R25). */
+    private function deskPowers(Request $request): DeskPowers
+    {
+        return DeskPowers::of(Actor::fromPrincipal($request->user() ?? abort(401)));
     }
 }

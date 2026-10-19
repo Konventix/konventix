@@ -208,3 +208,19 @@ it('backfills a missing stage plan as competition:backfill-stage-plans', functio
     expect($writers)->toBe(['competition:backfill-stage-plans'])
         ->and(StagePlan::withoutBrandScope()->where('stage_id', $stage->id)->count())->toBe(1);
 });
+
+it('closes a due signup from the tick as competition:signup-clock', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $competition = Competition::factory()->create([
+        'status' => CompetitionStatus::Published,
+        'signup_opens_at' => now()->subDays(2),
+        'signup_closes_at' => now()->subMinute(),
+        'signup_opened_at' => now()->subDays(2),
+    ]);
+
+    $writers = competitionActorsWriting(['competitions'], fn () => $this->artisan('competition:signup-tick')->assertSuccessful());
+
+    expect($writers)->toBe(['competition:signup-clock'])
+        ->and($competition->refresh()->status)->toBe(CompetitionStatus::SignupClosed);
+});
