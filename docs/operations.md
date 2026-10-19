@@ -184,6 +184,54 @@ link. Existing accounts log in as before. `SIGNUPS_ENABLED=false` in the environ
 switch says — the console then shows why beside the switch — which is what a
 test system on a public host wants.
 
+## Sign-in providers (Steam, Discord)
+
+Whether people may sign up, log in and link an account with Steam and Discord
+(#533, ADR-0082) resolves per brand: the brand's override, else the
+operator's setting (console, **Identity › Sign-in providers**), else the
+environment — `SOCIAL_STEAM_SIGNUP/LOGIN/LINK` (default on) and
+`SOCIAL_DISCORD_SIGNUP/LOGIN/LINK` (default off), the chart's
+`social.providers.<provider>.*`. The console host has no brand and uses the
+operator's values. Every save is audited as
+`identity.social-provider-settings.saved` (who, which provider, which switches
+changed, whether a credential changed — never a value).
+
+### Setting up Discord
+
+1. In the Discord developer portal (`https://discord.com/developers/applications`),
+   create one application for the operator and open **OAuth2**.
+2. Copy the **Client ID**; **Reset Secret** and copy the **Client Secret**.
+3. Under **Redirects**, add every URL the console's Sign-in providers page
+   lists for Discord: `https://<host>/auth/discord/callback` for each brand
+   host and for the console host. Discord accepts ten; past that, register
+   the hosts people actually sign in on. A missing URL shows Discord's own
+   "Invalid OAuth2 redirect_uri" page before anybody comes back.
+4. Either enter the pair on the console page (stored encrypted, wins), or put
+   `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` into the OpenBao entry of
+   the chart's `social` secret group (`secrets.social.baoPath`, beside
+   `STEAM_API_KEY`). The ExternalSecret refreshes within
+   `externalSecrets.refreshInterval`; the pods read the environment at start,
+   so restart the web role afterwards
+   (`kubectl rollout restart deployment/<release>-web`). Writing OpenBao is
+   an operator step.
+5. Switch Discord on — on the console page, or with
+   `social.providers.discord.*` in the values.
+
+Discord asks for `identify email`. The address only pre-fills the sign-up
+form; the ordinary verification mail follows.
+
+### When something is off
+
+- **Discord shows "Unavailable"** — the client id or secret does not resolve.
+  Removing the pair takes Discord offline everywhere at once; the switches
+  keep their values for when it returns.
+- **"That sign-in could not be completed"** after Discord — the secret was
+  rotated at Discord but not here, or the session lost its `state` (the
+  person switched hosts mid-way). Enter the new secret.
+- **Somebody cannot log in after a switch went off** — they can reset their
+  password; every account a provider created has a real address. The console
+  counts these accounts before log-in is switched off.
+
 ## Opening seating on an event
 
 Order matters, because a registration only grows a seat claim at the moment

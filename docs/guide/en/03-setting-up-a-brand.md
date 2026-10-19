@@ -65,6 +65,14 @@ was reversed (a returned direct debit, a lost chargeback) before the order is
 cancelled. An order whose ticket was already used at admission is never
 cancelled; it becomes an open receivable instead.
 
+## Sign-in providers
+
+The card **Sign-in with Steam and Discord** sets, per provider, whether
+people may sign up, log in and link their account **on this brand**. **Like
+the operator** follows **Identity › Sign-in providers**
+([Roles and users](06-roles-and-users.md#sign-in-with-steam-and-discord));
+**On** / **Off** overrides it here. Only operator users see the card.
+
 ## Footer, pages and menu
 
 Under **Content** you build the brand's public site:

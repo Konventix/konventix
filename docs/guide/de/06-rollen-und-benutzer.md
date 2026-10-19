@@ -83,6 +83,38 @@ Unter **Identität › Benutzer:innen** (`/admin/users`) findest du alle Konten.
 Dort kannst du ein Konto sperren und wieder entsperren oder zwei Konten
 derselben Person zusammenführen.
 
+## Einloggen mit Steam und Discord
+
+Unter **Identität › Login-Anbieter** (`/admin/settings/sign-in`) legst du je
+Anbieter fest, ob sich Leute damit **registrieren** (ein Konto anlegen),
+**einloggen** und es unter *Verknüpfte Konten* mit ihrem Konto **verbinden**
+dürfen. Jeder Schalter steht auf **Standard (Konfiguration: an/aus)** — dem
+Wert der Installation (`social.providers.*` im Helm-Chart) — oder auf **An** /
+**Aus**; das gilt dann für jede Brand. Registrieren setzt Einloggen voraus:
+Ist Einloggen aus, ist auch Registrieren aus.
+
+- **Discord** braucht eine Discord-Anwendung (siehe
+  [`docs/operations.md`](../../operations.md), „Sign-in providers“). **Client-ID**
+  und **Client-Secret** kommen aus der Installation oder werden hier
+  eingetragen; eingetragene Werte werden verschlüsselt gespeichert und nie
+  wieder angezeigt, **Entfernen** lässt wieder den Wert der Installation
+  gelten. Solange nicht beide gesetzt sind, ist Discord **nicht verfügbar**
+  und wird nirgends angeboten, egal was die Schalter sagen. Die Karte zeigt
+  die **Callback-URLs**, die du in der Discord-Anwendung einträgst — eine pro
+  Brand-Host und eine für die Konsole; Discord nimmt höchstens zehn.
+- **Steam** braucht nichts. Der optionale **Web-API-Schlüssel** bringt
+  Anzeigename und Avatar in eine Steam-Registrierung.
+
+Schaltest du Einloggen aus, siehst du, wie viele aktive Konten keinen anderen
+Weg hinein haben (kein Passwort, kein Passkey, kein anderer Anbieter), und
+wirst vorher gefragt. Diese Leute können „Passwort vergessen?“ nutzen — jedes
+über einen Anbieter angelegte Konto hat eine echte Adresse.
+
+Eine Brand kann abweichen: siehe [Eine Brand einrichten](03-brand-einrichten.md#login-anbieter).
+Die Login-Seite der Konsole nutzt immer die Werte dieser Seite. Eine Disziplin,
+die ein verbundenes Discord-Konto verlangt, funktioniert nur auf Brands, die
+das Verbinden mit Discord anbieten.
+
 ## Wenn eine Seite „403“ meldet
 
 - Prüfe, ob in der Brand-Auswahl die richtige Brand gewählt ist — eine Rolle

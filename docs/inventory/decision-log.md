@@ -61,6 +61,25 @@ The contract kept its shape despite one driver: `SocialProvider` is modelled on
 the *hardest* case (no email, no profile, no state) so an OAuth2 provider fits
 inside it rather than forcing it wider.
 
+### D-IDN-01 amended again (2026-10-19): Steam and Discord
+
+Discord comes back (#533, ADR-0082); Google stays dropped. What it changes
+against the first amendment:
+
+- **One credential pair, per operator — still nothing per brand.** Discord is
+  OAuth 2.0 and needs an application: its client id and secret come from the
+  environment (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, chart group
+  `social`) or are entered in the console, stored encrypted and winning.
+  Without both, Discord is offered nowhere.
+- **Socialite's `state` is the CSRF defence** for Discord, as our nonce is
+  for Steam.
+- **Discord's address only pre-fills.** It is not trusted as verified and
+  never links to an existing account — "no auto-linking by email" stands.
+- **Every provider is switchable** for sign-up, log-in and linking, resolved
+  brand → operator → configuration. Steam's defaults keep what it always did.
+
+The contract held: Discord is one driver class and one line of registration.
+
 ### Consequences already known
 
 - **D-IDP-01** — email uniqueness becomes operator-global, so every "email already
@@ -179,7 +198,7 @@ per-module modelling questions that gate the remaining Phase 2 slices.
 | D-CNT-08 | Announcement contract | **Content declares intent only** — urgency (`normal`/`urgent`) + audience (`everyone`/`logged-in`) on `AnnouncementPublished`; Messaging alone maps intent to channels/timing (urgent bypasses digests and quiet hours). | spec (Content, Messaging) |
 | D-CPL-01 | Infrastructure-record retention | **Compliance-published rules: delivery log 12 months, audit trail 36 months**, enforced by the retention machinery — one place to adjust. | spec (Compliance, Messaging) |
 | D-CNT-09 | Content revisions | **No revision history at release.** The audit trail records who published what when. | spec (Content) |
-| D-IDN-01 | Social drivers at release | ~~Steam + Google + Discord~~ → **Steam only** (amended 2026-08-19, see below), via Socialite behind the `SocialProvider` contract. | spec (Identity) |
+| D-IDN-01 | Social drivers at release | ~~Steam + Google + Discord~~ → ~~Steam only~~ (amended 2026-08-19) → **Steam and Discord**, each switchable for sign-up, log-in and linking per operator and brand (amended 2026-10-19, ADR-0082, see below), via Socialite behind the `SocialProvider` contract. | spec (Identity) |
 | D-BATCH-7 | Accepted defaults | **Comments require an account · deactivated-module blocks silently omitted at render, editor shows a warning badge · canonical domain = `is_primary` row · brand tokens standalone, no operator inheritance · in-app notifications filtered at render for inactive modules · GameOps credentials as encrypted per-brand rows (ADR-0028 pattern), provisioning jobs on a dedicated queue with idempotency keys per `MatchScheduled` · resource bookings minute-precision half-open ranges, whole-event as degenerate case · template payload Data changes additive-only, breaking shape ⇒ new template key · ranking/points as typed per-discipline config Data objects.** | spec (various) |
 
 ### Consequences already known

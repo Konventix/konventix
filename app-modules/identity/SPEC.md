@@ -69,8 +69,7 @@ keeps as its own read model.
   `webauthnCodec.ts`), with no npm dependency.
 - **Social login** behind a `SocialProvider` driver contract. A linked identity
   is a row (`provider`, `provider_user_id`, linked-at) referencing the user —
-  never a column on User. Steam is a driver, so are Discord, Google, and
-  whatever comes next.
+  never a column on User. Steam and Discord are the drivers (D-IDN-01, amended twice). Which of them a brand offers for sign-up, log-in and linking is the operator's setting with per-brand overrides and configuration defaults (ADR-0082): table `social_provider_settings`, resolver `Social\SocialProviderSettings` (scoped), console page `/admin/settings/sign-in` (Identity group, "Sign-in providers") and a card on the brand page. Provider credentials (Discord's client pair, Steam's optional Web API key) are operator-only, console row before environment, never shown.
 - **`RecordBrandMembership`**'s "you already have an account here" notice
   is scoped to the resolved brand's own **operator** (`brands.operator_id`):
   an account is global to the instance — `users` has no `operator_id` —
@@ -307,6 +306,8 @@ Proposed catalogue: `ViewUsers`, `ManageUsers`, `LockUser`, `UnlockUser`,
 `ManageSocialProviders`, `ImpersonateUser`. Acting on one's own account is a
 policy question, not a capability.
 
+`ManageSocialProviders` (operator-only) gates `SaveSocialProviderSettings` and `SaveBrandSocialProviderOverrides` and the read `SocialProviderSettingsQuery` (#533) — written in the ADR-0015 standard ahead of Identity's conversion.
+
 ## Mail
 
 ADR-0048 point 5: `User::sendEmailVerificationNotification()` and
@@ -348,7 +349,7 @@ The welcome mail's `shopUrl` is set once the brand has a published product
 Kernel module. Always active for every brand and not gateable: its provider sets
 `$gateable = false` and its routes carry no `ensure-module` middleware. There is
 no configuration of the system in which authentication is optional. Which social
-login drivers a brand offers is per-brand configuration, not module activation.
+login drivers a brand offers is the operator's setting with per-brand overrides (ADR-0082), not module activation.
 
 The settings page exposes a `settings.profile` UI slot; modules contribute to it
 without Identity knowing them.
@@ -385,7 +386,7 @@ without Identity knowing them.
   email/password signup is the other way in. Google and Discord are dropped
   rather than deferred. Steam being OpenID 2.0 means no per-brand credentials
   are needed at all, and `users.password` is nullable because an account
-  created this way has none.
+  created this way has none. **Amended again 2026-10-19 (#533, ADR-0082):** Discord is back beside Steam; Google stays dropped; every provider is switchable for sign-up, log-in and linking.
 - ~~Where the role-assignment screen lives, since it touches both a Platform
   role and an Identity user (mirrored in Platform's open questions).~~
   **Decision log Round 6 (D-BATCH):** Platform owns the role-assignment

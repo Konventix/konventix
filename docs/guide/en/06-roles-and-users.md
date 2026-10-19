@@ -79,6 +79,36 @@ next screen. Keep roles narrow: the entrance crew needs no access to orders.
 **Identity › Users** (`/admin/users`) lists every account. There you can lock
 and unlock an account, or merge two accounts of the same person.
 
+## Sign-in with Steam and Discord
+
+Under **Identity › Sign-in providers** (`/admin/settings/sign-in`) you decide,
+per provider, whether people may **sign up** with it (create an account),
+**log in** with it, and **link** it to their account under *Linked accounts*.
+Each switch reads **Default (configuration: on/off)** — the deployment's value
+(`social.providers.*` in the Helm chart) — or **On** / **Off**, which applies
+to every brand. Sign-up needs log-in: while log-in is off, sign-up is off too.
+
+- **Discord** needs a Discord application (see
+  [`docs/operations.md`](../../operations.md), "Sign-in providers"). Its
+  **Client ID** and **Client secret** come from the deployment or are entered
+  here; entered values are stored encrypted and never shown again, and
+  **Remove** lets the deployment's value apply again. Until both are set,
+  Discord is **Unavailable** and offered nowhere, whatever the switches say.
+  The card lists the **callback URLs** to register in the Discord application
+  — one per brand host and one for the console; Discord accepts at most ten.
+- **Steam** needs nothing. Its optional **Web API key** adds a display name
+  and avatar to a Steam sign-up.
+
+Turning log-in off shows how many active accounts have no other way in (no
+password, no passkey, no other provider) and asks first. Those people can use
+"Forgot password?" — every account created with a provider has a real
+address.
+
+A brand can differ: see [Setting up a brand](03-setting-up-a-brand.md#sign-in-providers).
+The console's own login page always uses the values on this page. A
+discipline that requires a linked Discord account works only on brands that
+offer linking Discord.
+
 ## When a page says "403"
 
 - Check that the brand picker shows the right brand — a role on another brand

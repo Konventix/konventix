@@ -69,6 +69,15 @@ zurückgebuchtes Geld (Lastschrift-Rückgabe, verlorene Rückbuchung) erneut zu
 zahlen, bevor die Bestellung storniert wird. Wurde das Ticket schon beim
 Einlass benutzt, wird nicht storniert, sondern eine offene Forderung angelegt.
 
+## Login-Anbieter
+
+Die Karte **Einloggen mit Steam und Discord** legt je Anbieter fest, ob sich
+Leute **auf dieser Brand** registrieren, einloggen und ihr Konto verbinden
+dürfen. **Wie Betreiber** folgt **Identität › Login-Anbieter**
+([Rollen und Benutzer:innen](06-rollen-und-benutzer.md#einloggen-mit-steam-und-discord));
+**An** / **Aus** überschreibt es hier. Nur Betreiber-Nutzer:innen sehen die
+Karte.
+
 ## Fußzeile, Seiten und Menü
 
 Unter **Inhalte** baust du die öffentliche Website der Brand:
