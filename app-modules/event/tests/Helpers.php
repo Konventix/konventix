@@ -2,12 +2,17 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -31,7 +36,9 @@ use Spatie\Permission\PermissionRegistrar;
  */
 function eventsAdminOperator(array $permissions = ['platform.access-admin', 'event.view-events']): array
 {
-    $operator = Operator::factory()->create();
+    // The instance runs as one operator (ADR-0001): reuse the one the test's
+    // default brand already belongs to, so that brand is inside its console scope.
+    $operator = Operator::query()->first() ?? Operator::factory()->create();
     $operator->forceFill(['admin_host' => 'admin.eventsadmin.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -65,7 +72,7 @@ function eventsAdminOperator(array $permissions = ['platform.access-admin', 'eve
  */
 function eventsAdminEditable(): array
 {
-    [$operator, $admin] = eventsAdminOperator(['platform.access-admin', 'event.update-event']);
+    [$operator, $admin] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'event.view-venues', 'event.update-event']);
 
     // The operator's own brand: the dispatcher refuses rows outside the console scope.
     test()->withBrand(Brand::factory()->for($operator)->create());
@@ -86,4 +93,58 @@ function eventsAdminEditable(): array
     ];
 
     return [$admin, $event, $payload];
+}
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the
+ * audited `authorization.denied` row carrying the Action's class and
+ * capability with the person as actor, and the `authorization.denied`
+ * WARNING log record (the log is spied from the start of this helper). For
+ * an inner Action (`platform.authenticated` + `SystemOnly`) the person passes
+ * the capability and is refused by the row rule: the same three records.
+ */
+function eventAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP (ADR-0015): the permission team (the operator's,
+ * or the active brand's for a brand user), the person signed in, the console
+ * scope resolved and, for a brand user, activated on `$activeBrandId`.
+ * Prefixed with the module: Pest helpers are process-global
+ * (.ai/rules/tests.md).
+ */
+function eventConsoleSignIn(Operator $operator, User $user, ?string $activeBrandId = null): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($activeBrandId ?? $operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    $scope = app(ConsoleScope::class);
+    $scope->resolve($operator, $user);
+
+    if ($activeBrandId !== null) {
+        $scope->activate($activeBrandId);
+    }
 }

@@ -7,7 +7,6 @@ use Konventix\Event\Actions\ArchiveEvent;
 use Konventix\Event\Actions\CancelEvent;
 use Konventix\Event\Actions\ConcludeEvent;
 use Konventix\Event\Actions\PublishEvent;
-use Konventix\Event\Actions\RescheduleEvent;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Events\EventArchived;
@@ -95,50 +94,6 @@ it('refuses to unpublish a draft event', function (): void {
 
     (new UnpublishEvent)->handle($event);
 })->throws(IllegalEventStateTransitionException::class);
-
-it('reschedules an event and emits EventRescheduled with wall-clock values', function (): void {
-    EventFacade::fake([
-        EventPublished::class,
-        EventUnpublished::class,
-        EventRescheduled::class,
-        EventCancelled::class,
-        EventConcluded::class,
-        EventArchived::class,
-    ]);
-
-    $event = Event::factory()->create();
-
-    $rescheduled = (new RescheduleEvent)->handle(
-        $event,
-        '2027-03-01 09:00:00',
-        '2027-03-01 18:00:00',
-        'Europe/Berlin',
-    );
-
-    expect($rescheduled->starts_at->format('Y-m-d H:i:s'))->toBe('2027-03-01 09:00:00')
-        ->and($rescheduled->ends_at->format('Y-m-d H:i:s'))->toBe('2027-03-01 18:00:00')
-        ->and($rescheduled->timezone)->toBe('Europe/Berlin');
-
-    EventFacade::assertDispatched(
-        EventRescheduled::class,
-        fn (EventRescheduled $e): bool => $e->eventId === $event->id
-            && $e->startsAt === '2027-03-01 09:00:00'
-            && $e->endsAt === '2027-03-01 18:00:00'
-            && $e->timezone === 'Europe/Berlin',
-    );
-});
-
-it('refuses to reschedule a concluded event', function (): void {
-    $event = Event::factory()->concluded()->create();
-
-    (new RescheduleEvent)->handle($event, '2027-03-01 09:00:00', '2027-03-01 18:00:00', 'Europe/Berlin');
-})->throws(IllegalEventStateTransitionException::class);
-
-it('refuses to reschedule an event to end before it starts', function (): void {
-    $event = Event::factory()->create();
-
-    (new RescheduleEvent)->handle($event, '2027-03-01 18:00:00', '2027-03-01 09:00:00', 'Europe/Berlin');
-})->throws(InvalidArgumentException::class);
 
 it('cancels a published event with a reason and emits EventCancelled', function (): void {
     EventFacade::fake([

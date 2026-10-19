@@ -6,11 +6,14 @@ namespace Konventix\Event\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Actions\Concerns\SavesVenueDetails;
 use Konventix\Event\Data\VenueData;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\VenueCreated;
 use Konventix\Event\Models\Venue;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
@@ -23,13 +26,21 @@ use Konventix\Platform\Media\MediaLibrary;
  * and the library's usage bookkeeping are settled here rather than in the
  * controller — see `Concerns\SavesVenueDetails`.
  */
-final class CreateVenue implements AuthorizingAction, DryRunSafe
+final class CreateVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
-    use SavesVenueDetails;
+    use ChecksConsoleBrand, SavesVenueDetails;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageVenues;
+    }
+
+    /** R19: the brand the venue is created for must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments['brandId'] ?? $arguments[0] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     public function __construct(private readonly MediaLibrary $media) {}

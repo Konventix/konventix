@@ -6,15 +6,14 @@ namespace Konventix\Event\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Event\Actions\SaveEventHubLayout;
 use Konventix\Event\Data\UpdateHubLayoutData;
-use Konventix\Event\Enums\Permission;
-use Konventix\Event\Models\Event;
-use Konventix\Event\Models\EventHubLayout;
+use Konventix\Event\Queries\EditableEventQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Hub\HubCatalogue;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
@@ -27,18 +26,21 @@ use Konventix\Platform\Operators\SelectionClass;
  * seeds its form by appending catalogue entries the layout has not met
  * yet, and Platform does the same merge at render time.
  *
- * Every query escapes BrandScope by id: the admin host hardens the scope
- * to nothing (ADR-0029).
+ * ADR-0015 (step 3 addendum §3.2): the event is found through
+ * `EditableEventQuery` (`event.update-event`, console scope) with its layout
+ * as a relation of the row, loaded outside `BrandScope` because the admin
+ * host hardens the scope to nothing (ADR-0029); the save is dispatched.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 class EventHubLayoutController
 {
-    public function edit(string $event, HubCatalogue $catalogue): Response
+    public function edit(string $event, HubCatalogue $catalogue, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::UpdateEvent->value);
-
-        $model = $this->find($event);
-        $layout = EventHubLayout::withoutBrandScope()->where('event_id', $model->id)->first();
+        $model = $dispatcher
+            ->query(EditableEventQuery::class, $scope->brandIds(), ['hubLayout'])
+            ->whereKey($event)
+            ->firstOrFail();
+        $layout = $model->hubLayout;
 
         return Inertia::render('admin/events/Hub', [
             'event' => ['id' => $model->id, 'name' => $model->name],
@@ -49,21 +51,14 @@ class EventHubLayoutController
         ]);
     }
 
-    public function update(Request $request, string $event, SaveEventHubLayout $save): RedirectResponse
+    public function update(Request $request, string $event, ConsoleScope $scope, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::UpdateEvent->value);
+        $model = $dispatcher->query(EditableEventQuery::class, $scope->brandIds())->whereKey($event)->firstOrFail();
 
-        $model = $this->find($event);
-        $save->handle($model, UpdateHubLayoutData::validateAndCreate($request->all()));
+        $dispatcher->dispatch(SaveEventHubLayout::class, $model, UpdateHubLayoutData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Live hub saved.')]);
 
         return to_route('admin.events.hub.edit', $model->id);
-    }
-
-    private function find(string $event): Event
-    {
-        /** @var Event */
-        return Event::withoutBrandScope()->findOrFail($event);
     }
 }

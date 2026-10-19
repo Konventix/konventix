@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Konventix\Event\Database\Factories\EventFactory;
 use Konventix\Event\Enums\AttendeeListVisibility;
@@ -110,6 +111,29 @@ class Event extends Model
     public function days(): HasMany
     {
         return $this->hasMany(EventDay::class)->orderBy('sequence');
+    }
+
+    /**
+     * The venues of this event's own brand, the ones an operator may assign
+     * (D-EVT-15). Read by `EditableEventQuery` for the edit page with
+     * `BrandScope` removed; a plain brand-wide relation, not a pivot.
+     *
+     * @return HasMany<Venue, $this>
+     */
+    public function brandVenues(): HasMany
+    {
+        return $this->hasMany(Venue::class, 'brand_id', 'brand_id')->orderBy('name');
+    }
+
+    /**
+     * The event's live hub layout, one row per event (design §6). Read by
+     * `EditableEventQuery` for the hub editor with `BrandScope` removed.
+     *
+     * @return HasOne<EventHubLayout, $this>
+     */
+    public function hubLayout(): HasOne
+    {
+        return $this->hasOne(EventHubLayout::class);
     }
 
     /**

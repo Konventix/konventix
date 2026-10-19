@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Actions\Concerns\GuardsEventSlugs;
 use Konventix\Event\Data\EventData;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventAttendeeListPolicyChanged;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventReentryPolicyChanged;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -24,14 +30,31 @@ use Konventix\Platform\Media\MediaLibrary;
  * index is per brand already, this turns the constraint violation into a
  * form error.
  */
-final class CreateEvent
+final class CreateEvent implements AuthorizesRows, AuthorizingAction
 {
-    use GuardsEventSlugs;
+    use ChecksConsoleBrand, GuardsEventSlugs;
 
     public function __construct(
         private readonly SyncEventDays $syncEventDays,
         private readonly MediaLibrary $media,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::CreateEvent;
+    }
+
+    /**
+     * R19: the brand the event is created for must be in the console scope. The subject is a brand id, not a row,
+     * so the dispatcher's brand guard never sees it. For a token,
+     * `ResolveApiBrand` already refused a brand outside it.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments['brandId'] ?? $arguments[0] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
+    }
 
     /**
      * @param  list<array{date: string, label: string|null}>  $days

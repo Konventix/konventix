@@ -6,7 +6,7 @@ namespace Konventix\Event\Events;
 
 /**
  * Start, end or timezone changed (SPEC.md "Public contract" table). Emitted
- * by `Konventix\Event\Actions\RescheduleEvent`. This is one of the two
+ * by `Konventix\Event\Actions\UpdateEventDetails` when the schedule actually moved. This is one of the two
  * events consumers care about most — it invalidates schedules, shift plans,
  * bookings and admissions across half the system.
  *

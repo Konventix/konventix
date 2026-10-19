@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Caching\BrandCache;
 
 /**
@@ -24,8 +27,12 @@ use Konventix\Platform\Caching\BrandCache;
  *
  * @phpstan-type DayInput array{date: string, label: string|null, day_ends_at?: string|null}
  */
-final class SyncEventDays
+final class SyncEventDays implements AuthorizesRows, AuthorizingAction
 {
+    // R7 / R20: an inner Action. `CreateEvent` and `UpdateEventDetails` call it
+    // with ->handle() after they authorized themselves; nobody else dispatches it.
+    use SystemOnly;
+
     /**
      * @param  list<DayInput>  $days
      */

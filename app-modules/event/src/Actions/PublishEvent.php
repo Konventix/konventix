@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Makes an event publicly visible (SPEC.md "Event lifecycle").
@@ -16,8 +22,21 @@ use Konventix\Event\Models\Event;
  * Legal from `Draft` or `Announced`. Controllers never write `state` or
  * `published_at` directly — this is the only path to `Published`.
  */
-final class PublishEvent
+final class PublishEvent implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::PublishEvent;
+    }
+
+    /** R19: the event's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     /**
      * @var list<EventLifecycleState>
      */

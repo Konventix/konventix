@@ -6,7 +6,6 @@ namespace Konventix\Event\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Konventix\Event\Actions\AnnounceEvent;
 use Konventix\Event\Actions\ArchiveEvent;
@@ -15,77 +14,68 @@ use Konventix\Event\Actions\ConcludeEvent;
 use Konventix\Event\Actions\PublishEvent;
 use Konventix\Event\Actions\StartEvent;
 use Konventix\Event\Actions\UnpublishEvent;
-use Konventix\Event\Enums\Permission;
-use Konventix\Event\Models\Event;
+use Konventix\Event\Queries\EventsAdminQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Operator console: lifecycle transitions as one endpoint per Action
  * (ADR-0029). Controllers translate HTTP ↔ Actions, nothing more — every
  * guard lives in the Action; an illegal transition surfaces as its
  * domain exception, not silent state.
+ *
+ * ADR-0015 (step 3 addendum R19): the event is found through
+ * `EventsAdminQuery` (`event.view-events`, console scope), then the Action
+ * is dispatched — it checks its own capability (`publish-event`,
+ * `cancel-event`, `archive-event`).
  */
 class EventLifecycleController
 {
-    public function announce(string $event, AnnounceEvent $action): RedirectResponse
+    public function announce(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEvent->value);
-
-        return $this->transition(fn (Event $model): Event => $action->handle($model), $event, __('Event announced.'));
+        return $this->transition(AnnounceEvent::class, $event, __('Event announced.'), $dispatcher, $scope);
     }
 
-    public function publish(string $event, PublishEvent $action): RedirectResponse
+    public function publish(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEvent->value);
-
-        return $this->transition(fn (Event $model): Event => $action->handle($model), $event, __('Event published.'));
+        return $this->transition(PublishEvent::class, $event, __('Event published.'), $dispatcher, $scope);
     }
 
-    public function unpublish(string $event, UnpublishEvent $action): RedirectResponse
+    public function unpublish(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEvent->value);
-
-        return $this->transition(fn (Event $model): Event => $action->handle($model), $event, __('Event unpublished.'));
+        return $this->transition(UnpublishEvent::class, $event, __('Event unpublished.'), $dispatcher, $scope);
     }
 
-    public function start(string $event, StartEvent $action): RedirectResponse
+    public function start(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEvent->value);
-
-        return $this->transition(fn (Event $model): Event => $action->handle($model), $event, __('Event started.'));
+        return $this->transition(StartEvent::class, $event, __('Event started.'), $dispatcher, $scope);
     }
 
-    public function conclude(string $event, ConcludeEvent $action): RedirectResponse
+    public function conclude(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::PublishEvent->value);
-
-        return $this->transition(fn (Event $model): Event => $action->handle($model), $event, __('Event concluded.'));
+        return $this->transition(ConcludeEvent::class, $event, __('Event concluded.'), $dispatcher, $scope);
     }
 
-    public function cancel(Request $request, string $event, CancelEvent $action): RedirectResponse
+    public function cancel(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::CancelEvent->value);
-
         $reason = $request->validate(['reason_code' => ['required', 'string', 'max:64']])['reason_code'];
 
-        return $this->transition(fn (Event $model): Event => $action->handle($model, $reason), $event, __('Event cancelled.'));
+        return $this->transition(CancelEvent::class, $event, __('Event cancelled.'), $dispatcher, $scope, $reason);
     }
 
-    public function archive(string $event, ArchiveEvent $action): RedirectResponse
+    public function archive(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ArchiveEvent->value);
-
-        return $this->transition(fn (Event $model): Event => $action->handle($model), $event, __('Event archived.'));
+        return $this->transition(ArchiveEvent::class, $event, __('Event archived.'), $dispatcher, $scope);
     }
 
     /**
-     * @param  callable(Event): Event  $transition
+     * @param  class-string  $action
      */
-    private function transition(callable $transition, string $event, string $message): RedirectResponse
+    private function transition(string $action, string $event, string $message, ActionDispatcher $dispatcher, ConsoleScope $scope, mixed ...$arguments): RedirectResponse
     {
-        /** @var Event $model */
-        $model = Event::withoutBrandScope()->findOrFail($event);
+        $model = $dispatcher->query(EventsAdminQuery::class, $scope->brandIds())->whereKey($event)->firstOrFail();
 
-        $transition($model);
+        $dispatcher->dispatch($action, $model, ...$arguments);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 

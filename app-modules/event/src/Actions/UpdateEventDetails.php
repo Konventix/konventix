@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Actions\Concerns\GuardsEventSlugs;
 use Konventix\Event\Data\EventData;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventAttendeeListPolicyChanged;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventReentryPolicyChanged;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -21,15 +27,37 @@ use Konventix\Platform\Media\MediaLibrary;
  * actually moved — `EventRescheduled`, the event half the system cares
  * about (SPEC.md: it invalidates schedules, shift plans, bookings).
  */
-final class UpdateEventDetails
+final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction
 {
-    use GuardsEventSlugs;
+    use ChecksConsoleBrand, GuardsEventSlugs;
 
-    public function __construct(private readonly MediaLibrary $media) {}
+    public function __construct(
+        private readonly MediaLibrary $media,
+        private readonly SyncEventDays $syncEventDays,
+    ) {}
 
-    public function handle(Event $event, EventData $data): Event
+    public static function capability(): BackedEnum
     {
-        return DB::transaction(function () use ($event, $data): Event {
+        return Permission::UpdateEvent;
+    }
+
+    /** R19: the event's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
+    /**
+     * `$days` null leaves the day set as it is (the token API and the
+     * seeders never send one); a list replaces it through the inner
+     * `SyncEventDays` in this transaction, so a failed save changes nothing
+     * (R20, addendum §5 #9).
+     *
+     * @param  list<array{date: string, label: string|null, day_ends_at?: string|null}>|null  $days
+     */
+    public function handle(Event $event, EventData $data, ?array $days = null): Event
+    {
+        return DB::transaction(function () use ($event, $data, $days): Event {
             $this->guardSlugs($event->brand_id, $data->slug, $data->legacySlug, $event->id);
             $this->guardOwnedMedia($event->brand_id, $data->bannerMediaId, 'bannerMediaId');
             $this->guardOwnedMedia($event->brand_id, $data->ticketImageMediaId, 'ticketImageMediaId');
@@ -101,6 +129,10 @@ final class UpdateEventDetails
                     brandId: $event->brand_id,
                     attendeeListVisibility: $event->attendee_list_visibility->value,
                 ));
+            }
+
+            if ($days !== null) {
+                $this->syncEventDays->handle($event, $days);
             }
 
             return $event->refresh();

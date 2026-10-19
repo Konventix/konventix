@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Event\Actions;
 
+use BackedEnum;
+use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Data\HubLayoutEntryData;
 use Konventix\Event\Data\UpdateHubLayoutData;
+use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventHubLayoutChanged;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventHubLayout;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Replaces an event's live hub layout (design §6) and tells Platform. One
@@ -22,8 +28,21 @@ use Konventix\Event\Models\EventHubLayout;
  * `brand_id` is never fillable and the `BelongsToBrand` hook has no ambient
  * brand to stamp here.
  */
-final class SaveEventHubLayout
+final class SaveEventHubLayout implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::UpdateEvent;
+    }
+
+    /** R19: the event's brand must be in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Event $event, UpdateHubLayoutData $data): EventHubLayout
     {
         $cards = array_values(array_map(

@@ -12,12 +12,13 @@ use Konventix\Event\Blocks\EventHeroBlock;
 use Konventix\Event\Console\ReplayEventDetailsCommand;
 use Konventix\Event\Dashboard\EventsTimeline;
 use Konventix\Event\Enums\EventLifecycleState;
-use Konventix\Event\Enums\Permission;
 use Konventix\Event\Metrics\EventMetrics;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\EventVenue;
 use Konventix\Event\Models\Venue;
+use Konventix\Event\Queries\EventsAdminQuery;
+use Konventix\Event\Queries\VenuesAdminQuery;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Caching\BrandCache;
@@ -191,7 +192,7 @@ class EventServiceProvider extends ModuleServiceProvider
                 url: '/admin/events',
                 icon: 'calendar',
                 order: 15,
-                permission: Permission::ViewEvents->value,
+                query: EventsAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -200,7 +201,7 @@ class EventServiceProvider extends ModuleServiceProvider
                 url: '/admin/venues',
                 icon: 'map-pin',
                 order: 16,
-                permission: Permission::ViewVenues->value,
+                query: VenuesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
