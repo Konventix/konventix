@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Actions\AssignPlacesToRegistration;
 use Konventix\Resources\Actions\PlaceClaimForOperator;
 use Konventix\Resources\Actions\ReleaseSeatForOperator;
@@ -12,6 +13,8 @@ use Konventix\Resources\Actions\TransferResourceBooking;
 use Konventix\Resources\Data\OperatorPlacementData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 
 /**
  * R15 (addendum §1): `Support\OnBehalfCapability` is gone and `Actor::can()`
@@ -33,9 +36,9 @@ use Konventix\Resources\Enums\ClaimState;
 /**
  * A placed one-seat claim on A-01, a free B-03 and the plan's brand.
  *
- * @return array{0: Konventix\Resources\Models\ResourceClaim, 1: Konventix\Resources\Models\ResourceBooking, 2: Konventix\Resources\Models\Resource, 3: Konventix\Resources\Models\Resource}
+ * @return array{0: ResourceClaim, 1: ResourceBooking, 2: Konventix\Resources\Models\Resource, 3: Konventix\Resources\Models\Resource}
  */
-function teamSeatScene(Konventix\Platform\Models\Brand $brand): array
+function teamSeatScene(Brand $brand): array
 {
     $eventId = (string) Str::ulid();
     seatingWindow($eventId, $brand->id);
