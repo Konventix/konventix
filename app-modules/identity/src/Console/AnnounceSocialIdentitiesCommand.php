@@ -6,6 +6,7 @@ namespace Konventix\Identity\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Models\SocialIdentity;
 
@@ -32,7 +33,10 @@ final class AnnounceSocialIdentitiesCommand extends Command
         $chunk = max(1, (int) $this->option('chunk'));
         $announced = 0;
 
+        // #534 (R7): the console's OIDC identity is Identity's own; no other
+        // module projects it.
         SocialIdentity::query()
+            ->where('provider', '!=', OidcIdentity::PROVIDER)
             ->orderBy('id')
             ->chunkById($chunk, function (Collection $identities) use (&$announced): void {
                 /** @var SocialIdentity $identity */

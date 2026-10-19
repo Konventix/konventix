@@ -207,5 +207,8 @@
     "The discovery document names a different issuer. Check the issuer URL.": "Das Discovery-Dokument nennt einen anderen Issuer. Prüf die Issuer-URL.",
     "The discovery document is missing a required endpoint.": "Im Discovery-Dokument fehlt ein nötiger Endpunkt.",
     "The key set (JWKS) of the identity provider could not be read.": "Der Schlüsselsatz (JWKS) des Identity Providers konnte nicht gelesen werden.",
-    "The identity provider answered with an error.": "Der Identity Provider hat mit einem Fehler geantwortet."
+    "The identity provider answered with an error.": "Der Identity Provider hat mit einem Fehler geantwortet.",
+    "No console access is set up for your account.": "Für dein Konto ist kein Konsolenzugang eingerichtet.",
+    "Your account cannot be set up automatically. Ask an operator administrator to link it.": "Dein Konto kann nicht automatisch eingerichtet werden. Bitte die Administration des Betreibers, es zu verknüpfen.",
+    "The sign-in service cannot be reached right now. Try again later.": "Der Login-Dienst ist gerade nicht erreichbar. Versuch es später noch einmal."
 }

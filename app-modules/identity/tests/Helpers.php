@@ -8,12 +8,18 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /*
 |--------------------------------------------------------------------------
@@ -345,4 +351,66 @@ final class IdentityFakeOidcProvider
 
         return JWT::encode($claims, $this->keys[$this->currentKid], 'RS256', $this->currentKid);
     }
+}
+
+/** #534: an operator whose console answers on `$host` (one host per test file). */
+function identityOidcOperator(string $host): Operator
+{
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => $host])->save();
+
+    return $operator;
+}
+
+/**
+ * #534: a role on `$teamId` — the operator's id for an operator role, a
+ * brand's id for a brand role (ADR-0029) — granting `$permissions`.
+ *
+ * @param  list<string>  $permissions
+ */
+function identityOidcRole(string $teamId, string $name, array $permissions = ['platform.access-admin']): Role
+{
+    $registrar = app(PermissionRegistrar::class);
+    $previous = $registrar->getPermissionsTeamId();
+    $registrar->setPermissionsTeamId($teamId);
+
+    try {
+        foreach ($permissions as $permission) {
+            PermissionModel::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+        }
+
+        $role = Role::query()->create(['name' => $name, 'guard_name' => 'web', 'brand_id' => $teamId]);
+        $role->givePermissionTo($permissions);
+    } finally {
+        $registrar->setPermissionsTeamId($previous);
+        $registrar->forgetCachedPermissions();
+    }
+
+    return $role;
+}
+
+/** #534: one group -> role line; `$brandId` is the role's brand (null for an operator role). */
+function identityOidcMap(string $group, Role $role, ?string $brandId = null): ConsoleOidcRoleMapping
+{
+    return ConsoleOidcRoleMapping::factory()->create([
+        'group' => $group,
+        'role_id' => (string) $role->getKey(),
+        'brand_id' => $brandId,
+    ]);
+}
+
+/**
+ * #534: every role id the account holds, any team, sorted.
+ *
+ * @return list<string>
+ */
+function identityOidcRolesOf(User $user): array
+{
+    return DB::table('model_has_roles')
+        ->where('model_type', $user->getMorphClass())
+        ->where('model_id', $user->getKey())
+        ->orderBy('role_id')
+        ->pluck('role_id')
+        ->map(strval(...))
+        ->all();
 }
