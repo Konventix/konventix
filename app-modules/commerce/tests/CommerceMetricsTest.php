@@ -17,6 +17,7 @@ use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Jobs\AdmitWaitingRoomBatch;
 use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
 use Konventix\Commerce\WaitingRoom\ClientCookie;
@@ -286,4 +287,77 @@ it('reads overdue off the brand\'s own calendar day, not the UTC one', function 
     // 00:30 the next morning in Berlin, still the 28th in UTC: overdue.
     $this->travelTo(Carbon::parse('2026-09-29 00:30:00', 'Europe/Berlin'));
     expect(commerceMetricsScrape())->toContain($overdue.'1');
+});
+
+/**
+ * #535: a hosted payment whose session has long expired while the provider
+ * has sent nothing since it started. Stripe is configured, the persistent
+ * store is an array one so the "last webhook" stamp can be set directly.
+ */
+function awaitingWebhookSetUp(): void
+{
+    config()->set('services.stripe.secret', 'sk_test_configured');
+    config()->set('services.stripe.webhook_secret', 'whsec_configured');
+    config(['cache.stores.persistent-probe' => ['driver' => 'array'], 'cache.persistent_store' => 'persistent-probe']);
+}
+
+function awaitingWebhookPayment(int $minutesOld, array $order = [], array $payment = []): Payment
+{
+    $created = now()->subMinutes($minutesOld);
+    $orderModel = Order::factory()->create(['status' => OrderStatus::Pending, 'created_at' => $created, ...$order]);
+
+    return Payment::factory()->create([
+        'order_id' => $orderModel->id,
+        'provider' => 'stripe',
+        'status' => PaymentStatus::Pending,
+        'created_at' => $created,
+        ...$payment,
+    ]);
+}
+
+it('counts a hosted Stripe payment that is overdue and newer than the last webhook', function (): void {
+    awaitingWebhookSetUp();
+    $this->withBrand();
+    Cache::store('persistent-probe')->forever(CommerceMetrics::webhookReceivedKey('stripe'), now()->subHours(5)->getTimestamp());
+    awaitingWebhookPayment(46);
+
+    expect(commerceMetricsScrape())->toContain('konventix_payments_awaiting_webhook{provider="stripe"} 1');
+});
+
+it('does not count what is young, unopened, cancelled, settled or older than the last webhook', function (): void {
+    awaitingWebhookSetUp();
+    $this->withBrand();
+    Cache::store('persistent-probe')->forever(CommerceMetrics::webhookReceivedKey('stripe'), now()->subMinutes(100)->getTimestamp());
+
+    awaitingWebhookPayment(44);
+    awaitingWebhookPayment(60, payment: ['external_id' => null]);
+    awaitingWebhookPayment(60, payment: ['external_id' => '']);
+    awaitingWebhookPayment(60, order: ['status' => OrderStatus::Cancelled]);
+    awaitingWebhookPayment(60, payment: ['status' => PaymentStatus::Failed]);
+    awaitingWebhookPayment(120); // created before the webhook at -100 minutes
+
+    expect(commerceMetricsScrape())->toContain('konventix_payments_awaiting_webhook{provider="stripe"} 0');
+});
+
+it('measures the last webhook from the seed when none was ever recorded', function (): void {
+    awaitingWebhookSetUp();
+    $this->withBrand();
+    $this->travelTo(now()->subHours(2));
+    commerceMetricsScrape(); // seeds "since deploy" two hours ago
+    $this->travelBack();
+
+    awaitingWebhookPayment(150); // created before the seed: not counted
+    awaitingWebhookPayment(60);  // created after the seed: counted
+
+    expect(commerceMetricsScrape())->toContain('konventix_payments_awaiting_webhook{provider="stripe"} 1');
+});
+
+it('writes the awaiting-webhook row for every configured provider only', function (): void {
+    awaitingWebhookSetUp();
+    $this->withBrand();
+
+    expect(commerceMetricsScrape())
+        ->toContain('konventix_payments_awaiting_webhook{provider="stripe"} 0')
+        ->not->toContain('konventix_payments_awaiting_webhook{provider="mollie"}')
+        ->not->toContain('konventix_payments_awaiting_webhook{provider="unzer"}');
 });

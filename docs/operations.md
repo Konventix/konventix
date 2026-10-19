@@ -131,14 +131,14 @@ repo — not a change this repo can make.
   wait ten minutes: KonventixScheduleStale, then KonventixHealthCheckCritical
   (Schedule). Scale back.
 - `kubectl -n konventix exec deploy/konventix-web -- php artisan tinker
-  --execute 'Log::error("alert probe")'`: KonventixErrorsLogged within five
+--execute 'Log::error("alert probe")'`: KonventixErrorsLogged within five
   minutes.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other fifteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other sixteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
-KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
+KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
 KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
 KonventixMailQuotaExhausted, KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
@@ -146,7 +146,7 @@ by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
 reports, which is the acceptance in place of a live trigger. Two of those
-fourteen need more than the unit test to prove the *metric*, not just the
+sixteen need more than the unit test to prove the _metric_, not just the
 rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
 proven by running a sandbox payment flow — a Stripe test-mode webhook
 withheld, and a run of declined test cards. KonventixWalArchivingFailing,
@@ -158,7 +158,7 @@ cluster rather than provoked.
 ## A console page answers 403 to the operator admin
 
 Capabilities are per scope (ADR-0029, amended by #163). An **operator
-user** — anyone holding a role of the *operator* scope, such as "Operator
+user** — anyone holding a role of the _operator_ scope, such as "Operator
 Admin" — works with that scope's grants and sees every brand of the
 operator. A **brand user** — someone holding brand roles only — works with
 the roles they hold on the brand selected in the console's brand picker,
@@ -277,7 +277,7 @@ when a private key may have leaked — a copied database dump, a shared
 `.env`, a disposed server — and otherwise leave it alone; there is no
 scheduled rotation and none is owed, because the keys never leave the
 application's own database and are encrypted at rest. **Retiring is not
-deleting.** A retired key stops signing immediately but keeps *verifying*
+deleting.** A retired key stops signing immediately but keeps _verifying_
 until its `expires_at`, which is a month past a token's own lifetime, so
 every QR already in an attendee's wallet keeps working and no ticket needs
 reissuing. Nothing about rotation is visible to a participant.
@@ -310,7 +310,7 @@ green once the variable is set.
 ### A superseded-nonce refusal at the door
 
 `CheckInRejectionReason::NonceSuperseded` means the presented code is real
-but is not the admission's *current* one — someone is scanning an older
+but is not the admission's _current_ one — someone is scanning an older
 printout or QR after the admission's token was rotated
 (`IssueAdmissionToken::rotate()`, run only on a deliberate reissue, never on
 an ordinary download). The fix is always the same: the holder needs their
@@ -585,7 +585,7 @@ per brand and not gated on the module, so a brand that switches
 `competition` on later needs no second run: every link made since the
 deploy is already there. Until the first run, a Steam requirement refuses
 people who have in fact linked Steam, and the refusal sends them to their
-*Linked accounts* settings page, where they already see Steam as linked.
+_Linked accounts_ settings page, where they already see Steam as linked.
 Unlinking and re-linking there also repairs a single account.
 
 ### Turning tournaments on — what Competition needs after a deploy or an enable
@@ -631,7 +631,7 @@ the exception — it writes a stage's own plan row directly, once:
   Competition Board (#362) its plan row. Once after the deploy; safe to
   re-run. Until it has run the board uses the format's defaults for such a
   stage and a plan edit creates the row. Run it after `event:replay-details
-  --with-state` above: the board needs the event's window before it needs a
+--with-state` above: the board needs the event's window before it needs a
   stage's plan.
 - `identity:announce-social-identities` fills
   `competition_linked_identities`, which a discipline's Steam requirement is
@@ -659,6 +659,7 @@ the exception — it writes a stage's own plan row directly, once:
        where brand_id = '<brand>' and holder_user_id is not null and state <> 'revoked';
       select count(*) from competition_admission_presence
        where brand_id = '<brand>' and holder_user_id is not null;
+
 - `agenda:announce-items` fills `competition_pauses` from programme items
   flagged as tournament pauses (#364). Once after the deploy; safe to re-run.
   Until it has run, an item flagged before the deploy does not pause the
@@ -674,7 +675,7 @@ the exception — it writes a stage's own plan row directly, once:
 
 **The signup clock.** The scheduler runs `competition:signup-tick` every
 minute. It closes signup for every `Published` competition whose
-`signup_closes_at` has passed, exactly as the console's *Close signup* does,
+`signup_closes_at` has passed, exactly as the console's _Close signup_ does,
 and announces `SignupOpened` once when a window opens. Brands with
 `competition` off are skipped. A competition reopened without moving its
 close date is therefore closed again within a minute: move the date first.
@@ -774,7 +775,7 @@ or cancelled.
 
 **Rolling the hub out while an event runs.** `admission_event_presence` only
 starts filling from the moment 0.9.0 is deployed, and a pill is written by a
-*scan*, not by a ticket — so a release that lands on the Saturday leaves
+_scan_, not by a ticket — so a release that lands on the Saturday leaves
 everybody already inside the hall without a hub, and on an `unlimited`
 re-entry event they may never scan again to get one. Seed them from the scans
 that already happened, once, per running event:
@@ -830,12 +831,13 @@ about; if it has been down, expect the sweep's backlog to clear on this run.
    `ParticipantPresenceChanged` from the presence rows that still have access,
    so Platform's side is rebuilt from the contract and not by hand:
 
-   ```
-   vendor/bin/sail artisan admission:replay-presence --event=EVENT_ULID
-   ```
+    ```
+    vendor/bin/sail artisan admission:replay-presence --event=EVENT_ULID
+    ```
 
-   Without `--event` it replays every admitted row on the deployment, which is
-   the blunt form of the same repair. Idempotent either way.
+    Without `--event` it replays every admitted row on the deployment, which is
+    the blunt form of the same repair. Idempotent either way.
+
 5. **Both tables right, still no pill?** It is the cache. Platform answers the
    shell from **`hub-access:{brand}:{user}`** (TTL 600s, the brand's and the
    user's ULIDs). All four Admission participant events forget that key, so a stale
@@ -859,14 +861,15 @@ the participant still has the pill and still reaches `/live`.
    twice is safe — the presence row carries what has actually been announced,
    so a second pass emits once and only for what is genuinely outstanding:
 
-   ```
-   vendor/bin/sail artisan admission:close-presence-windows
-   ```
+    ```
+    vendor/bin/sail artisan admission:close-presence-windows
+    ```
 
-   for a window that should have closed, and for anything else the event's own
-   close path. Do **not** delete the `platform_hub_access` row by hand; it comes
-   back on the next admission and the presence row still says access was never
-   ended.
+    for a window that should have closed, and for anything else the event's own
+    close path. Do **not** delete the `platform_hub_access` row by hand; it comes
+    back on the next admission and the presence row still says access was never
+    ended.
+
 4. **Green dot on somebody who left?** That is `on_site`, a badge and never a
    gate. `ParticipantAdmitted` asserts it true by definition and the presence
    event that follows corrects it, so a redelivered admission can flip it back
@@ -884,7 +887,7 @@ touching the page; a key in a layout that no module registers any more is
 dropped silently.
 
 **The home switch.** With "Startseite wird zum Hub" on, a signed-in admitted
-member's `/` *is* the hub. Guests and members nobody admitted see the ordinary
+member's `/` _is_ the hub. Guests and members nobody admitted see the ordinary
 home page and pay no hub query for it, and `/home` always serves the plain
 brand home — that is the URL to hand someone who needs to see the public page
 while the switch is on.
@@ -931,7 +934,7 @@ items and not button presses. There is **no alert on it, on purpose**: a
 programme that is empty, or that has not moved for weeks, is a brand still
 planning, which is most of an event's life. An empty programme is not an
 incident, and the page renders an empty state rather than an error. What
-*would* be an incident shows up elsewhere: a throwing hub card is
+_would_ be an incident shows up elsewhere: a throwing hub card is
 `konventix_platform_hub_card_failures_total{module="agenda"}` (see **Live
 hub**), and a 500 on the public page is `KonventixHttp5xxRate`.
 
@@ -969,7 +972,7 @@ event, so a door of a pre-existing event gets its day calendar out of this
 run too, and an event with no days emits the empty set, which is its true
 current value.
 
-`--with-state` is what the *state* needs, and it is the flag that closes the
+`--with-state` is what the _state_ needs, and it is the flag that closes the
 404: it re-emits the **one** lifecycle event that says what state each event
 is in now — `EventAnnounced`, `EventPublished`, `EventStarted`,
 `EventConcluded`, `EventCancelled` or `EventArchived` — never the path that
@@ -1030,7 +1033,7 @@ because the console cannot join a brand's room channels.
 
 Since 0.9.1 (#331) an organizer can put the event's tournaments into the
 programme. The editor at `admin/events/{event}/agenda` has a
-*Competitions* panel listing every publicly announced competition of the
+_Competitions_ panel listing every publicly announced competition of the
 event. The organizer ticks the ones the programme shows, picks a track for
 each and orders them. That selection is the only thing Agenda writes:
 Competition does not know it is being displayed.
@@ -1045,7 +1048,7 @@ through. Neither needs anyone to touch the editor.
 
 **Unpublish and republish.** Unpublishing a tournament in Competition
 removes its block. The organizer's selection is kept and shows in the panel
-as *withdrawn*. Republishing brings the block back under the same track and
+as _withdrawn_. Republishing brings the block back under the same track and
 in the same place. A withdrawn row goes only when the organizer removes it.
 
 **A rename or an event move is not propagated.** Renaming or re-slugging an
@@ -1205,14 +1208,14 @@ The endpoint throttles per IP in two buckets (300/min enforced, 30/min
 Report-Only), so a LAN event behind one NAT address cannot starve the
 enforced reports with measurement noise.
 
-*Strict-style measurement:* `CSP_STRICT_STYLE_REPORT=true` (default off) adds
+_Strict-style measurement:_ `CSP_STRICT_STYLE_REPORT=true` (default off) adds
 a second `Content-Security-Policy-Report-Only` header with a nonce-only
 `style-src`, to measure what dropping `'unsafe-inline'` would break. Every
 server-rendered `style` attribute violates it, so only 1 in
 `CSP_STRICT_STYLE_SAMPLE` requests (default 20) carries it. Filter those
 reports out with `disposition=report` (in `CSP_MODE=report-only` every report has that disposition).
 
-*Rollback without a release:* set `CSP_MODE` in the chart values
+_Rollback without a release:_ set `CSP_MODE` in the chart values
 (`env`/ConfigMap of the web pods) and restart them.
 `CSP_MODE=report-only` reports the full policy but enforces only the old
 base policy; `CSP_MODE=off` sends only the old base policy (framing,
@@ -1295,7 +1298,7 @@ has emitted none of them, so until this has run its **Sponsors** page
 answers 404 and its sponsors are shown as for a running event (inactive ones
 hidden) even when it has ended. The run is idempotent and also refreshes the
 other modules' event summaries, so do not run it during an event's doors
-(see the caution under *Backfilling the ticket's read models*). Switching the module on
+(see the caution under _Backfilling the ticket's read models_). Switching the module on
 later needs no second run: the projection is not gated.
 
 **After the 0.23.4 rollout, once:**
@@ -1306,7 +1309,7 @@ vendor/bin/sail artisan competition:announce-competitions
 
 In the cluster: `kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-competitions`.
 
-Sponsoring keeps its own copy of every competition (`sponsoring_competition_summaries`, ADR-0004), filled from Competition's events; competitions created before the deploy emitted none, so until this has run their **Sponsors** button is missing and Competition › Sponsors answers 404. The run is idempotent and also refreshes Agenda's programme read model (it is the same backfill as in *Tournaments in the programme*).
+Sponsoring keeps its own copy of every competition (`sponsoring_competition_summaries`, ADR-0004), filled from Competition's events; competitions created before the deploy emitted none, so until this has run their **Sponsors** button is missing and Competition › Sponsors answers 404. The run is idempotent and also refreshes Agenda's programme read model (it is the same backfill as in _Tournaments in the programme_).
 
 ## FAQ (0.25.0)
 
@@ -1344,9 +1347,9 @@ migration of the Eventula help texts is step 12 of
 
 ## News and announcements
 
-**Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays *Scheduled* past its moment means the scheduler is not running, or that a run was killed mid-way and its overlap mutex is still held: the mutex expires on its own after ten minutes (`withoutOverlapping(10)`), so wait that long or run `content:publish-scheduled` by hand.
+**Scheduled entries** go live within a minute of their moment through `content:publish-scheduled` (scheduler, every minute; safe to run by hand). An entry that stays _Scheduled_ past its moment means the scheduler is not running, or that a run was killed mid-way and its overlap mutex is still held: the mutex expires on its own after ten minutes (`withoutOverlapping(10)`), so wait that long or run `content:publish-scheduled` by hand.
 
-**First run after 0.21.0 (and after any scheduler outage).** Before 0.21.0 `content:publish-scheduled` ran nowhere, so every entry left *Scheduled* in the past is still waiting, and the first tick publishes all of them. An entry is announced (in-app notification and mail wave) only when its scheduled moment is at most 15 minutes ago (`PublishScheduledEntries::ANNOUNCE_WINDOW_MINUTES`); an older one is published silently, without notifying anyone, and the run writes one info log line per such entry (`Scheduled entry published without announcement`, with `entry_id` and `scheduled_for`, no content). Entries stale like this appear on `/news` with their past date. Before the first deploy, `select id, brand_id, published_at from content_entries where state = 'scheduled' and published_at < now()` shows what will go live; an editor who does not want one live unpublishes it first.
+**First run after 0.21.0 (and after any scheduler outage).** Before 0.21.0 `content:publish-scheduled` ran nowhere, so every entry left _Scheduled_ in the past is still waiting, and the first tick publishes all of them. An entry is announced (in-app notification and mail wave) only when its scheduled moment is at most 15 minutes ago (`PublishScheduledEntries::ANNOUNCE_WINDOW_MINUTES`); an older one is published silently, without notifying anyone, and the run writes one info log line per such entry (`Scheduled entry published without announcement`, with `entry_id` and `scheduled_for`, no content). Entries stale like this appear on `/news` with their past date. Before the first deploy, `select id, brand_id, published_at from content_entries where state = 'scheduled' and published_at < now()` shows what will go live; an editor who does not want one live unpublishes it first.
 
 ## Shoutbox
 
@@ -1364,7 +1367,7 @@ and `EventCancelled` to the cancellation instant, since a cancelled event
 never concludes; the wall refuses posts from then on. It is **not** left
 readable for participants: the same events end their hub access
 (Admission's queued `EndHubAccessOnEventClosed`), and `/live/shoutbox`
-finds its room through the member's *running* event, so once that listener
+finds its room through the member's _running_ event, so once that listener
 has run, the page and its feed answer 404 to every participant and the hub
 card is gone. Only the desk still reads a closed wall.
 `community:sweep-rooms` (alias `community:sweep-shoutbox` until 0.22) runs **daily** (`withoutOverlapping()`) and deletes the lines, the reports on them, the mutes and (from 0.21) the read markers of every room past its retention after it closed: event shoutbox and competition rooms 30 days, match rooms 90 days (`describe()->retentionDays` of the room's subject; a kind nobody registers keeps 90). Every room of an event — shoutbox, competition, match — closes when the event concludes or is cancelled. The
@@ -1380,13 +1383,13 @@ there is no window it can miss.
 A room closes on `EventConcluded` or `EventCancelled` whether or not
 `community` is still on for the brand (#428): a brand that switches the
 module off before its event ends still sees the rooms close, and the sweep
-deletes their contents on schedule. A room whose event ended *before* it was
+deletes their contents on schedule. A room whose event ended _before_ it was
 first opened (a competition or match room created after the event) is born
 closed; that is intended, so a tournament desk that opens a chat after the
 event ended finds it read-only. To close the rooms of an event that ended
 while this fix was not yet deployed, set the clock by hand from the event's
 own instant (`event:replay-details --with-state` is **not** the repair: it
-re-emits only the event's *current* lifecycle event, which for an archived
+re-emits only the event's _current_ lifecycle event, which for an archived
 event is `EventArchived`):
 
 ```
@@ -1625,7 +1628,7 @@ and the every-minute `messaging:flush-held` sweep releases it, checking
 the quota again as it does so an exhausted window re-holds instead of
 bursting. Nothing is dropped; in-app and push rows are not mail and never
 wait; a console resend and an announcement's test mail are never held but
-still count. An announcement's fan-out is a *bulk* send and waits for the
+still count. An announcement's fan-out is a _bulk_ send and waits for the
 window even when the announcement is urgent (#354): every bulk mail is
 written `held` under `mail_quota`, due at once, and the next
 `messaging:flush-held` run releases it as far as the bulk share allows.
@@ -1674,7 +1677,7 @@ the `event_id`. The editor refuses an event-based audience without an
 event; should an event arrive without one anyway, the wave falls back to
 all members as a defensive net and logs `Announcement audience needs an
 event; notifying all members instead.`
-Only a *mail* row counts as done: a wave killed between a member's
+Only a _mail_ row counts as done: a wave killed between a member's
 in-app row and their mail row still mails them on the retry (and shows
 the in-app notice twice). A placeholder address (`@pending.invalid`) gets a `skipped` row with
 `status_reason = undeliverable_address`; a member missing from Messaging's
@@ -1779,16 +1782,15 @@ preserving the client address (`TRUSTED_PROXIES`, #258); an ingress that
 SNATs would make every caller share one budget per provider. Each refusal is
 the `throttled` outcome on the sale dashboard's "Webhooks per minute by
 provider and outcome" panel and a `PSP webhook throttled.` warning. Set the
-limit through `extraEnv` as above; zero or a non-numeric value falls back to
-120. The alert and what to do about it: [KonventixWebhookThrottled](#konventixwebhookthrottled).
+limit through `extraEnv` as above; zero or a non-numeric value falls back to 120. The alert and what to do about it: [KonventixWebhookThrottled](#konventixwebhookthrottled).
 
 ## Support requests
 
 Since Round 4 (#88, #304, ADR-0063) a visitor can say that something is
 wrong from any page, and the operator console can too. The report is a
 `support_requests` row: what the person typed, one or more of the five
-categories (*purchase affected*, *not visible*, *does not work*, *looks
-wrong*, *suggestion*), and the technical context they could not be expected
+categories (_purchase affected_, _not visible_, _does not work_, _looks
+wrong_, _suggestion_), and the technical context they could not be expected
 to quote — **both correlation ids**, the route, the release, the brand, the
 previous page and the last five visits, the viewport, and the last
 JavaScript error the page produced. No IP address is stored anywhere, no
@@ -1802,7 +1804,7 @@ A report therefore arrives already carrying the key to its own log lines
 (ADR-0056).
 
 **Where a report lives.** `filed_on_brand_id` records which brand host it
-came in on and is *provenance, not a scope*: the console inbox lists across
+came in on and is _provenance, not a scope_: the console inbox lists across
 every brand, and a report filed on the operator console has no brand at all
 — it appears under `console` on the dashboards and in the alert
 annotations. `support.view-requests` sees the inbox,
@@ -1930,27 +1932,27 @@ listeners do anything for it.
    connection's base URL or token URL clears the stored password, webhook
    secret or TMT2 token unless you type it in again in the same save.
 3. **Connections** (`/admin/game-ops/connections`):
-   - **Spawnpoint**: the base URL is Spawnpoint's internal ingress (TLS,
-     reachable from 10.0.0.0/8 only, `/v1/...` routed, contract
-     `api-v0.2.2`): production `https://spawnpoint-api.example.org`,
-     development `https://spawnpoint-api-dev.example.org`. Then the
-     Authentik token URL (`https://idp.example.org/application/o/token/`),
-     client id, service account and app password (OpenBAO
-     `kv/workloads/konventix/spawnpoint`), and — only on the one
-     instance Spawnpoint posts to — the webhook HMAC
-     (`kv/workloads/spawnpoint/webhook`, field `hmac`).
-   - **TMT2**: the base URL — production runs in namespace `tmt2`
-     (`http://tmt2.tmt2.svc.cluster.local:8080` in-cluster,
-     `https://tmt.example.org` on the internal ingress), development in
-     `tmt2-dev` (`http://tmt2.tmt2-dev.svc.cluster.local:8080`,
-     `https://tmt-dev.example.org`); the game servers themselves run in
-     `cs2` / `cs2-dev`. Then Konventix' **own TMT2 admin token** — the
-     operator creates it in TMT2 (`storage/access_tokens.json`) and keeps it
-     in OpenBAO (`kv/workloads/konventix/tmt2`, dev
-     `.../konventix/tmt2-dev`, field `token`); it is entered here, per brand.
-     Also the URL TMT2 can reach this instance on (the public brand host, or
-     the web Service on port 8000).
-   - Press **Test connection** on both cards.
+    - **Spawnpoint**: the base URL is Spawnpoint's internal ingress (TLS,
+      reachable from 10.0.0.0/8 only, `/v1/...` routed, contract
+      `api-v0.2.2`): production `https://spawnpoint-api.example.org`,
+      development `https://spawnpoint-api-dev.example.org`. Then the
+      Authentik token URL (`https://idp.example.org/application/o/token/`),
+      client id, service account and app password (OpenBAO
+      `kv/workloads/konventix/spawnpoint`), and — only on the one
+      instance Spawnpoint posts to — the webhook HMAC
+      (`kv/workloads/spawnpoint/webhook`, field `hmac`).
+    - **TMT2**: the base URL — production runs in namespace `tmt2`
+      (`http://tmt2.tmt2.svc.cluster.local:8080` in-cluster,
+      `https://tmt.example.org` on the internal ingress), development in
+      `tmt2-dev` (`http://tmt2.tmt2-dev.svc.cluster.local:8080`,
+      `https://tmt-dev.example.org`); the game servers themselves run in
+      `cs2` / `cs2-dev`. Then Konventix' **own TMT2 admin token** — the
+      operator creates it in TMT2 (`storage/access_tokens.json`) and keeps it
+      in OpenBAO (`kv/workloads/konventix/tmt2`, dev
+      `.../konventix/tmt2-dev`, field `token`); it is entered here, per brand.
+      Also the URL TMT2 can reach this instance on (the public brand host, or
+      the web Service on port 8000).
+    - Press **Test connection** on both cards.
 4. **Games** (`/admin/game-ops/games`): a game with engine `cs2` and a mode
    per match type, each with its Spawnpoint template (picked from the live
    list), TTL and lead minutes.
@@ -2027,9 +2029,9 @@ when nothing is left), map names `A-Za-z0-9_.-/`, and SteamIDs must be digits.
 ### When Spawnpoint cannot deliver: manual servers
 
 A session that could not get a server lands on the desk ("Needs the desk",
-reason *No server could be leased*). On its page, **Attach manual server**
+reason _No server could be leased_). On its page, **Attach manual server**
 offers two ways. **From catalogue** lists the brand's enabled servers for
-the match's game (and the any-game ones) from *Game servers*; a server
+the match's game (and the any-game ones) from _Game servers_; a server
 another match holds is greyed out with that match named, and one without an
 RCON password stored cannot be picked. Picking one sends only its id: GameOps
 copies the address, the ports and the passwords server-side, so the desk never
@@ -2046,7 +2048,7 @@ is released, ended or failed.
 are refused without that confirmation: after a match went live, its server
 goes only on a desk decision. Releasing the server of a session that still
 needed it (provisioning, configuring or live) also fails the session with
-*The server was lost* ("Released by the desk."), and a live match is
+_The server was lost_ ("Released by the desk."), and a live match is
 stopped in TMT2; **Retry** or **Attach manual server** then brings it back.
 On a session that has already failed, release only gives the server back.
 
@@ -2055,7 +2057,7 @@ On a session that has already failed, release only gives the server back.
 Never point two Konventix instances that share a cloned database at the same
 Spawnpoint (a restored staging copy next to production, a second dev built
 from a dump). `game-ops:resync` releases every lease labelled with the brand
-that no open deployment of *its own* database owns, so each instance would
+that no open deployment of _its own_ database owns, so each instance would
 release the other's servers. Give the clone its own GameOps connection (or
 none) before its scheduler runs; an instance label that makes the resync
 ignore foreign leases is deferred (#424).
@@ -2065,7 +2067,7 @@ ignore foreign leases is deferred (#424).
 The lead tick leases no server for a session scheduled more than
 `GAME_OPS_LEAD_FLOOR_MINUTES` (60) ago, so switching GameOps on late does not
 lease servers for matches that were due hours ago. Such a session stays
-*Waiting* and its page says *Too late for automatic start*. If the match is
+_Waiting_ and its page says _Too late for automatic start_. If the match is
 still to be played, press **Start server now**; otherwise abandon it.
 
 ## Merging two accounts
@@ -2222,10 +2224,10 @@ use `export KUBECONFIG=~/.kube/config` and `NS=<instance namespace>`.
 
 Each rehearsal runs 0.26.0 to 0.25.3 and back, first on dev, then on staging.
 
-| Date | Instance | From → to | Duration | Findings |
-| ---- | -------- | --------- | -------- | -------- |
-| 2026-10-17 | dev (`konventix`) | 0.26.0 → 0.25.3 → 0.26.0 (fleet !100, !101) | rollback 2 min 43 s (maintenance on to `up`), round trip 4 min | None. The pre-rendered 503 page stayed up through the image swap (`/up` 200 throughout); the 0.25.3 chart ran the scheduler as `schedule:work`, 0.26.0 as `konventix:schedule-work`; no restarts; no drain needed (no job payload changes). |
-| 2026-10-17 | staging (`konventix-stage`) | 0.26.0 → 0.25.3 → 0.26.0 (fleet !102, !103) | rollback 2 min 2 s, round trip 3 min | None; same observations as on dev. |
+| Date       | Instance                                  | From → to                                   | Duration                                                       | Findings                                                                                                                                                                                                                                    |
+| ---------- | ----------------------------------------- | ------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-10-17 | dev (`konventix`)                         | 0.26.0 → 0.25.3 → 0.26.0 (fleet !100, !101) | rollback 2 min 43 s (maintenance on to `up`), round trip 4 min | None. The pre-rendered 503 page stayed up through the image swap (`/up` 200 throughout); the 0.25.3 chart ran the scheduler as `schedule:work`, 0.26.0 as `konventix:schedule-work`; no restarts; no drain needed (no job payload changes). |
+| 2026-10-17 | staging (`konventix-stage`) | 0.26.0 → 0.25.3 → 0.26.0 (fleet !102, !103) | rollback 2 min 2 s, round trip 3 min                           | None; same observations as on dev.                                                                                                                                                                                                          |
 
 ## Deployment freeze
 
@@ -2316,22 +2318,44 @@ while this fires.
 
 ### KonventixWebhookSilence
 
-Payments are pending and the named provider has sent no webhook for
-fifteen minutes. Check the provider's dashboard for webhook delivery
-errors, the ingress log for `api/commerce/webhooks/<provider>` with a
-non-2xx status, and that the webhook URL and signing secret in the
-settlement console are current. `commerce:reconcile-payments --pending`
-settles what the provider knows about meanwhile.
+A provider has sent no webhook at all since a payment that should have been
+answered by now (critical, five minutes after the gauge goes above zero).
+`konventix_payments_awaiting_webhook{provider}` counts payments that are
+`pending` on a still-`pending` order, opened a hosted session (`external_id`
+set), are older than `commerce.metrics.webhook_overdue_minutes` (45: the
+31-minute Stripe session plus about 15 minutes for Stripe to deliver
+`checkout.session.expired`) and were created **after** the provider's last
+webhook arrival (the seed of the first scrape after deploy when none was ever
+recorded). Even an expired or abandoned checkout makes Stripe send
+`checkout.session.expired`, so a count that stays above zero means delivery is
+broken, not that payers are slow.
 
-A Stripe delivery that fails verification answers 400 and, since #268, writes
-one `Stripe webhook rejected; the delivery did not verify.` warning and
+Before 0.30.0 the rule compared the last webhook's age against 15 minutes
+while any order was pending, so in a quiet period the first new checkout
+tripped it a minute later while the payer was still typing their card
+(#535). Abandoned checkouts no longer fire it: a session now ends after 31
+minutes and the gauge only looks at payments that outlived it.
+
+Check the provider's dashboard for webhook delivery errors, the ingress log
+for `api/commerce/webhooks/<provider>` with a non-2xx status, and that the
+webhook URL and signing secret in the settlement console are current (a
+refused Stripe delivery also raises KonventixStripeWebhookRejected).
+`commerce:reconcile-payments --pending` settles what the provider knows about
+meanwhile.
+
+### KonventixStripeWebhookRejected
+
+A Stripe delivery failed verification and was answered with 400 (warning,
+named by `reason`). Since #268 each refusal writes one
+`Stripe webhook rejected; the delivery did not verify.` warning and
 increments `stripe_webhook_rejected_total{reason}`. Read the reason:
 `secret_missing` means no signing secret is configured (console or
 environment), `signature_mismatch` a secret that does not match the
 endpoint's (rotated or copied from another endpoint), `payload_invalid` a
 body that is not a parseable event. The warning carries `ip`,
 `payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
-the body or signature. There is no alert rule on it; it is for diagnosis.
+the body or signature. While it lasts no Stripe payment settles, so
+KonventixWebhookSilence follows once a payment outlives its session.
 
 If the Orders list shows nothing pending for the brand the metric names,
 compare `konventix_payments_pending` on `/metrics` with
@@ -2413,7 +2437,7 @@ no health checks, no backups.
 ### KonventixResourceHoldSweepStale
 
 `resources:expire-holds` has not finished a run for ten minutes. The
-scheduler runs it every minute; it releases *clocked* holds (direct holds
+scheduler runs it every minute; it releases _clocked_ holds (direct holds
 with a `hold_expires_at`) with reason `expired`. Seat bookings a
 registrant picked are confirmed in the same transaction as their hold and
 are never touched by it (ADR-0060), so nothing a participant sees is lost
@@ -2460,7 +2484,7 @@ requirement §2, ADR-0049 §3) ran `konventix:migrate` and failed: `helm
 upgrade` stopped before the rollout of the new release, and every pod
 still runs the previous release's image. The job's
 `helm.sh/hook-delete-policy` is `before-hook-creation,hook-succeeded` — a
-failed job is *not* deleted on failure, only when the next release's hook
+failed job is _not_ deleted on failure, only when the next release's hook
 is about to create a new one — which is why the alert survives on
 `kube_job_failed{condition="true"}`, kube-state-metrics's own record of
 whether the Job (not a single retried pod) failed, until then.
@@ -2495,7 +2519,7 @@ released when the window reopens — the next UTC hour, or the budget's
 next midnight (UTC for the shared budget, the brand's own timezone for a
 brand with its own transport; see "Mail quota" above). Nothing needs
 rescuing: the delivery log
-(`/admin/messages`, status *held*) lists what waits and until when, and
+(`/admin/messages`, status _held_) lists what waits and until when, and
 the sale dashboard's "Mail held for quota per hour" panel shows the
 backlog forming. What to decide is whether the limit is right. For a
 brand on the default mailer the budget is the provider's and shared with
@@ -2569,7 +2593,7 @@ Nothing needs rescuing at the turnstile either way. A refusal records a
 fact: it never revokes the admission and never reaches Commerce (T-8), so
 nobody is turned away by the system and no money moves. Whether a refused
 person is let in is the operator's decision at the door, and an operator
-who wants a *blocking* check sets `approval: required` on the registration
+who wants a _blocking_ check sets `approval: required` on the registration
 type instead, which is decided before the event rather than at the
 entrance.
 
@@ -2607,7 +2631,7 @@ cause usually shows.
 ### KonventixSupportUnseen
 
 A support report has been sitting in `received` — nobody has opened it in
-the console — for more than an hour. The gauge is the age of the *oldest*
+the console — for more than an hour. The gauge is the age of the _oldest_
 unopened report and reads 0 when there is none, so the alert resolves the
 moment somebody opens the oldest one.
 
@@ -2620,7 +2644,7 @@ harmless and the alert can be acknowledged.
 Opening a report sets `seen` automatically, which is what ends the clock —
 there is no separate "acknowledge" control to forget. If the inbox looks
 empty while this is firing, check the brand filter: the gauge counts every
-brand *and* the console-filed reports, and the console ones appear under no
+brand _and_ the console-filed reports, and the console ones appear under no
 brand at all.
 
 ### KonventixShoutboxBroadcastFailing
@@ -2657,14 +2681,14 @@ alert clears with it.
 The gauge counts disputes, not how old each one is. A desk that resolves
 every dispute within ten minutes but always has a new one open will also
 fire this after 30 minutes. That is still worth a look, because it means the
-desk is busy all the time. The *Tournaments* row of the Platform dashboard
+desk is busy all the time. The _Tournaments_ row of the Platform dashboard
 shows the open disputes per brand over time.
 
 ### KonventixCompetitionStagesStalled
 
 A brand has had at least one competition-board block stalled for 45 minutes: open matches, no pause in force, and no result for one and a half times the current round's turnaround (competition board design §5.3, §9.5). Somebody is not playing — they are in another competition, at a programme item, asleep or gone.
 
-Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
+Open the competition board in the console (`/admin/competitions/board`), find the block with the _Stalled_ badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
 
 ### KonventixGameOpsProvisioningFailing
 
@@ -2672,9 +2696,9 @@ GameOps gave up getting a server for at least one match of the brand in the
 last 15 minutes: Spawnpoint answered `Failed` (no server within its
 allocation deadline) three times in a row, or refused the request outright
 (unknown template, missing scope). The match is on the desk with the reason
-*No server could be leased*.
+_No server could be leased_.
 
-Open *Game sessions* in the console, filter *Needs the desk*. The session's
+Open _Game sessions_ in the console, filter _Needs the desk_. The session's
 page shows each attempt and its note. A configuration refusal (unknown
 template, `insufficient-scope`) names the problem: fix the mode's template
 or the connection and press **Retry**. Repeated `Failed` leases mean the
@@ -2711,7 +2735,7 @@ A live match has not been heard from by TMT2 for 20 minutes (10 minutes to
 flag it, 10 more for the alert). GameOps never tears a live match down on
 its own (D-GOP-03); the desk decides. Ask the teams whether they are
 playing: a long tactical pause is harmless. If TMT2 lost the match (it
-restarted), the session moves to *TMT2 lost or stopped the match* after two
+restarted), the session moves to _TMT2 lost or stopped the match_ after two
 consecutive "unknown match" answers and **Retry** sets it up on a fresh
 server. A match someone stopped in TMT2's own UI (`MATCH_STOP`) lands there
 at once, with its server already released. A match TMT2 still lists as

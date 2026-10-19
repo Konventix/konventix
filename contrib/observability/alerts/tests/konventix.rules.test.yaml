@@ -1,752 +1,1028 @@
 # vmalert-tool unittest fixtures. Run: contrib/observability/render.sh konventix konventix /tmp/rules
 #   && docker run --rm -v /tmp/rules:/rules victoriametrics/vmalert-tool:v1.150.0 unittest --files=/rules/konventix.rules.test.yaml
 rule_files:
-  - konventix.rules.yaml
+    - konventix.rules.yaml
 
 evaluation_interval: 1m
 
 tests:
-  - interval: 1m
-    input_series:
-      - series: 'up{job="konventix", namespace="konventix"}'
-        values: '1 1 0 0 0 0 0 0 0 0'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.app
-        alertname: KonventixMetricsDown
-        exp_alerts: []
-      - eval_time: 8m
-        groupname: konventix.app
-        alertname: KonventixMetricsDown
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Konventix metrics endpoint is not answering"
-              runbook: "docs/operations.md#konventixmetricsdown"
+    - interval: 1m
+      input_series:
+          - series: 'up{job="konventix", namespace="konventix"}'
+            values: '1 1 0 0 0 0 0 0 0 0'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixMetricsDown
+            exp_alerts: []
+          - eval_time: 8m
+            groupname: konventix.app
+            alertname: KonventixMetricsDown
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Konventix metrics endpoint is not answering'
+                      runbook: 'docs/operations.md#konventixmetricsdown'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_health_check_status{job="konventix", namespace="konventix", check="Horizon"}'
-        values: '2x10'
-      - series: 'konventix_health_check_status{job="konventix", namespace="konventix", check="UsedDiskSpace"}'
-        values: '2x20'
-    alert_rule_test:
-      - eval_time: 6m
-        groupname: konventix.app
-        alertname: KonventixHealthCheckCritical
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, check: Horizon, severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Health check Horizon is failing"
-              runbook: "docs/operations.md#konventixhealthcheckcritical"
-      - eval_time: 6m
-        groupname: konventix.app
-        alertname: KonventixHealthCheckFailed
-        exp_alerts: []
-      - eval_time: 16m
-        groupname: konventix.app
-        alertname: KonventixHealthCheckFailed
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, check: UsedDiskSpace, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Health check UsedDiskSpace is failing"
-              runbook: "docs/operations.md#konventixhealthcheckfailed"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_health_check_status{job="konventix", namespace="konventix", check="Horizon"}'
+            values: '2x10'
+          - series: 'konventix_health_check_status{job="konventix", namespace="konventix", check="UsedDiskSpace"}'
+            values: '2x20'
+      alert_rule_test:
+          - eval_time: 6m
+            groupname: konventix.app
+            alertname: KonventixHealthCheckCritical
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          check: Horizon,
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Health check Horizon is failing'
+                      runbook: 'docs/operations.md#konventixhealthcheckcritical'
+          - eval_time: 6m
+            groupname: konventix.app
+            alertname: KonventixHealthCheckFailed
+            exp_alerts: []
+          - eval_time: 16m
+            groupname: konventix.app
+            alertname: KonventixHealthCheckFailed
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          check: UsedDiskSpace,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Health check UsedDiskSpace is failing'
+                      runbook: 'docs/operations.md#konventixhealthcheckfailed'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_queue_jobs_failed_total{job="konventix", namespace="konventix", queue="messaging", job_class="SendQueuedMessage"}'
-        values: '0 0 0 1 1 1'
-    alert_rule_test:
-      - eval_time: 4m
-        groupname: konventix.app
-        alertname: KonventixQueueJobsFailing
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, queue: messaging, job_class: SendQueuedMessage, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "SendQueuedMessage failed on queue messaging"
-              runbook: "docs/operations.md#konventixqueuejobsfailing"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_queue_jobs_failed_total{job="konventix", namespace="konventix", queue="messaging", job_class="SendQueuedMessage"}'
+            values: '0 0 0 1 1 1'
+      alert_rule_test:
+          - eval_time: 4m
+            groupname: konventix.app
+            alertname: KonventixQueueJobsFailing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          queue: messaging,
+                          job_class: SendQueuedMessage,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'SendQueuedMessage failed on queue messaging'
+                      runbook: 'docs/operations.md#konventixqueuejobsfailing'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_queue_oldest_pending_job_age{job="konventix", namespace="konventix", connection="redis", queue="messaging"}'
-        values: '65x15'
-    alert_rule_test:
-      - eval_time: 12m
-        groupname: konventix.app
-        alertname: KonventixQueueBacklog
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, connection: redis, queue: messaging, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Queue messaging has waited over a minute for 10 minutes"
-              runbook: "docs/operations.md#konventixqueuebacklog"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_queue_oldest_pending_job_age{job="konventix", namespace="konventix", connection="redis", queue="messaging"}'
+            values: '65x15'
+      alert_rule_test:
+          - eval_time: 12m
+            groupname: konventix.app
+            alertname: KonventixQueueBacklog
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          connection: redis,
+                          queue: messaging,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Queue messaging has waited over a minute for 10 minutes'
+                      runbook: 'docs/operations.md#konventixqueuebacklog'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_queue_oldest_pending_job_age{job="konventix", namespace="konventix", connection="redis", queue="low"}'
-        values: '1000x40'
-    alert_rule_test:
-      - eval_time: 20m
-        groupname: konventix.app
-        alertname: KonventixLowQueueBacklog
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, connection: redis, queue: low, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Queue low (invoice and credit-note PDFs) has waited over 15 minutes for 15 minutes"
-              runbook: "docs/operations.md#konventixlowqueuebacklog"
-      - eval_time: 20m
-        groupname: konventix.app
-        alertname: KonventixQueueBacklog
-        exp_alerts: []
+    - interval: 1m
+      input_series:
+          - series: 'konventix_queue_oldest_pending_job_age{job="konventix", namespace="konventix", connection="redis", queue="low"}'
+            values: '1000x40'
+      alert_rule_test:
+          - eval_time: 20m
+            groupname: konventix.app
+            alertname: KonventixLowQueueBacklog
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          connection: redis,
+                          queue: low,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Queue low (invoice and credit-note PDFs) has waited over 15 minutes for 15 minutes'
+                      runbook: 'docs/operations.md#konventixlowqueuebacklog'
+          - eval_time: 20m
+            groupname: konventix.app
+            alertname: KonventixQueueBacklog
+            exp_alerts: []
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_waiting_room_depth{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '5x10'
-      - series: 'konventix_waiting_room_last_admission_timestamp_seconds{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '0x10'
-    alert_rule_test:
-      - eval_time: 5m
-        groupname: konventix.app
-        alertname: KonventixWaitingRoomStuck
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, brand: sxlan, severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Waiting room for sxlan is not admitting"
-              runbook: "docs/operations.md#konventixwaitingroomstuck"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_waiting_room_depth{job="konventix", namespace="konventix", brand="sxlan"}'
+            values: '5x10'
+          - series: 'konventix_waiting_room_last_admission_timestamp_seconds{job="konventix", namespace="konventix", brand="sxlan"}'
+            values: '0x10'
+      alert_rule_test:
+          - eval_time: 5m
+            groupname: konventix.app
+            alertname: KonventixWaitingRoomStuck
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          brand: sxlan,
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Waiting room for sxlan is not admitting'
+                      runbook: 'docs/operations.md#konventixwaitingroomstuck'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_payments_pending{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '3x30'
-      - series: 'konventix_payment_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", provider="stripe"}'
-        values: '0x30'
-    alert_rule_test:
-      - eval_time: 20m
-        groupname: konventix.app
-        alertname: KonventixWebhookSilence
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, provider: stripe, severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "No stripe webhook for 15 minutes while payments are pending"
-              runbook: "docs/operations.md#konventixwebhooksilence"
+    # #535: a fresh checkout in a quiet period leaves the gauge at 0 (the
+    # session has not expired yet): nothing fires, however old the last webhook.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_payments_awaiting_webhook{job="konventix", namespace="konventix", provider="stripe"}'
+            values: '0x30'
+          - series: 'konventix_payments_pending{job="konventix", namespace="konventix", brand="sxlan"}'
+            values: '3x30'
+          - series: 'konventix_payment_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", provider="stripe"}'
+            values: '0x30'
+      alert_rule_test:
+          - eval_time: 20m
+            groupname: konventix.app
+            alertname: KonventixWebhookSilence
+            exp_alerts: []
 
-  # #178: a throttled webhook increases the counter from the first minute,
-  # so `increase(...[5m]) > 0` holds from about 1m; `for: 5m` fires it by
-  # about 6m. At 3m it is still pending, at 12m it fires.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="throttled"}'
-        values: '0+1x20'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.app
-        alertname: KonventixWebhookThrottled
-        exp_alerts: []
-      - eval_time: 12m
-        groupname: konventix.app
-        alertname: KonventixWebhookThrottled
-        exp_alerts:
-          - exp_labels: {provider: stripe, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "stripe webhooks are being throttled"
-              runbook: "docs/operations.md#konventixwebhookthrottled"
+    # A payment whose session expired with no webhook since: fires after 5m.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_payments_awaiting_webhook{job="konventix", namespace="konventix", provider="stripe"}'
+            values: '1x30'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixWebhookSilence
+            exp_alerts: []
+          - eval_time: 10m
+            groupname: konventix.app
+            alertname: KonventixWebhookSilence
+            exp_alerts:
+                - exp_labels:
+                      {
+                          provider: stripe,
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'stripe has sent no webhook since a payment that should have been answered by now'
+                      runbook: 'docs/operations.md#konventixwebhooksilence'
 
-  # One burst of throttled calls that stops: the counter steps from 0 to 5
-  # at 1m and stays there. `increase(...[5m])` is positive only while the
-  # window still reaches back to the step (evaluations at 1m-5m) and zero
-  # from 6m, one evaluation short of `for: 5m`, so the alert never fires.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="throttled"}'
-        values: '0 5 5 5 5 5 5 5 5 5 5 5 5'
-    alert_rule_test:
-      - eval_time: 6m
-        groupname: konventix.app
-        alertname: KonventixWebhookThrottled
-        exp_alerts: []
-      - eval_time: 8m
-        groupname: konventix.app
-        alertname: KonventixWebhookThrottled
-        exp_alerts: []
-      - eval_time: 10m
-        groupname: konventix.app
-        alertname: KonventixWebhookThrottled
-        exp_alerts: []
+    # #535: a refused Stripe delivery names its reason; no increase, no alert.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_stripe_webhook_rejected_total{job="konventix", namespace="konventix", reason="signature_mismatch"}'
+            values: '0 0 0 1 2 3 3 3 3 3'
+      alert_rule_test:
+          - eval_time: 5m
+            groupname: konventix.app
+            alertname: KonventixStripeWebhookRejected
+            exp_alerts:
+                - exp_labels:
+                      {
+                          reason: signature_mismatch,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Stripe webhooks are being refused: signature_mismatch'
+                      runbook: 'docs/operations.md#konventixstripewebhookrejected'
 
-  # Accepted webhooks, however many, never fire the throttle alert.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="accepted"}'
-        values: '0+1x20'
-    alert_rule_test:
-      - eval_time: 12m
-        groupname: konventix.app
-        alertname: KonventixWebhookThrottled
-        exp_alerts: []
+    - interval: 1m
+      input_series:
+          - series: 'konventix_stripe_webhook_rejected_total{job="konventix", namespace="konventix", reason="signature_mismatch"}'
+            values: '4x30'
+      alert_rule_test:
+          - eval_time: 20m
+            groupname: konventix.app
+            alertname: KonventixStripeWebhookRejected
+            exp_alerts: []
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_payments_total{job="konventix", namespace="konventix", brand="sxlan", provider="stripe", outcome="failed"}'
-        values: '0+1x30'
-      - series: 'konventix_payments_total{job="konventix", namespace="konventix", brand="sxlan", provider="stripe", outcome="received"}'
-        values: '0+1x30'
-    alert_rule_test:
-      - eval_time: 25m
-        groupname: konventix.app
-        alertname: KonventixPaymentFailureRate
-        exp_alerts:
-          - exp_labels: {provider: stripe, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Over 30% of stripe payments failed in 10 minutes"
-              runbook: "docs/operations.md#konventixpaymentfailurerate"
+    # #178: a throttled webhook increases the counter from the first minute,
+    # so `increase(...[5m]) > 0` holds from about 1m; `for: 5m` fires it by
+    # about 6m. At 3m it is still pending, at 12m it fires.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="throttled"}'
+            values: '0+1x20'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixWebhookThrottled
+            exp_alerts: []
+          - eval_time: 12m
+            groupname: konventix.app
+            alertname: KonventixWebhookThrottled
+            exp_alerts:
+                - exp_labels:
+                      {
+                          provider: stripe,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'stripe webhooks are being throttled'
+                      runbook: 'docs/operations.md#konventixwebhookthrottled'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_http_requests_total{job="konventix", namespace="konventix", method="GET", status="500", route="home"}'
-        values: '0+5x20'
-      - series: 'konventix_http_requests_total{job="konventix", namespace="konventix", method="GET", status="200", route="home"}'
-        values: '0+5x20'
-    alert_rule_test:
-      - eval_time: 12m
-        groupname: konventix.app
-        alertname: KonventixHttp5xxRate
-        exp_alerts:
-          - exp_labels: {severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Over 5% of requests answered 5xx"
-              runbook: "docs/operations.md#konventixhttp5xxrate"
+    # One burst of throttled calls that stops: the counter steps from 0 to 5
+    # at 1m and stays there. `increase(...[5m])` is positive only while the
+    # window still reaches back to the step (evaluations at 1m-5m) and zero
+    # from 6m, one evaluation short of `for: 5m`, so the alert never fires.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="throttled"}'
+            values: '0 5 5 5 5 5 5 5 5 5 5 5 5'
+      alert_rule_test:
+          - eval_time: 6m
+            groupname: konventix.app
+            alertname: KonventixWebhookThrottled
+            exp_alerts: []
+          - eval_time: 8m
+            groupname: konventix.app
+            alertname: KonventixWebhookThrottled
+            exp_alerts: []
+          - eval_time: 10m
+            groupname: konventix.app
+            alertname: KonventixWebhookThrottled
+            exp_alerts: []
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.05"}'
-        values: '0x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.1"}'
-        values: '0x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.25"}'
-        values: '0x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.5"}'
-        values: '0x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="1"}'
-        values: '0x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="2.5"}'
-        values: '0x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="5"}'
-        values: '0+10x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="10"}'
-        values: '0+10x30'
-      - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="+Inf"}'
-        values: '0+10x30'
-    alert_rule_test:
-      - eval_time: 25m
-        groupname: konventix.app
-        alertname: KonventixCheckoutSlow
-        exp_alerts:
-          - exp_labels: {severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Checkout p95 above 3 seconds"
-              runbook: "docs/operations.md#konventixcheckoutslow"
+    # Accepted webhooks, however many, never fire the throttle alert.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_payment_webhooks_total{job="konventix", namespace="konventix", provider="stripe", outcome="accepted"}'
+            values: '0+1x20'
+      alert_rule_test:
+          - eval_time: 12m
+            groupname: konventix.app
+            alertname: KonventixWebhookThrottled
+            exp_alerts: []
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_log_records_total{job="konventix", namespace="konventix", level="error"}'
-        values: '0 0 0 1 1 1'
-    alert_rule_test:
-      - eval_time: 4m
-        groupname: konventix.app
-        alertname: KonventixErrorsLogged
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, level: error, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "The application logged error records"
-              runbook: "docs/operations.md#konventixerrorslogged"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_payments_total{job="konventix", namespace="konventix", brand="sxlan", provider="stripe", outcome="failed"}'
+            values: '0+1x30'
+          - series: 'konventix_payments_total{job="konventix", namespace="konventix", brand="sxlan", provider="stripe", outcome="received"}'
+            values: '0+1x30'
+      alert_rule_test:
+          - eval_time: 25m
+            groupname: konventix.app
+            alertname: KonventixPaymentFailureRate
+            exp_alerts:
+                - exp_labels:
+                      {
+                          provider: stripe,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Over 30% of stripe payments failed in 10 minutes'
+                      runbook: 'docs/operations.md#konventixpaymentfailurerate'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_schedule_last_heartbeat_timestamp_seconds{job="konventix", namespace="konventix"}'
-        values: '0x20'
-    alert_rule_test:
-      - eval_time: 12m
-        groupname: konventix.app
-        alertname: KonventixScheduleStale
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "The scheduler has not ticked for 5 minutes"
-              runbook: "docs/operations.md#konventixschedulestale"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_http_requests_total{job="konventix", namespace="konventix", method="GET", status="500", route="home"}'
+            values: '0+5x20'
+          - series: 'konventix_http_requests_total{job="konventix", namespace="konventix", method="GET", status="200", route="home"}'
+            values: '0+5x20'
+      alert_rule_test:
+          - eval_time: 12m
+            groupname: konventix.app
+            alertname: KonventixHttp5xxRate
+            exp_alerts:
+                - exp_labels:
+                      {
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Over 5% of requests answered 5xx'
+                      runbook: 'docs/operations.md#konventixhttp5xxrate'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_resource_hold_sweep_last_run_timestamp_seconds{job="konventix", namespace="konventix"}'
-        values: '0x20'
-    alert_rule_test:
-      - eval_time: 15m
-        groupname: konventix.app
-        alertname: KonventixResourceHoldSweepStale
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "The resource hold sweep has not run for 10 minutes"
-              runbook: "docs/operations.md#konventixresourceholdsweepstale"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.05"}'
+            values: '0x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.1"}'
+            values: '0x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.25"}'
+            values: '0x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="0.5"}'
+            values: '0x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="1"}'
+            values: '0x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="2.5"}'
+            values: '0x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="5"}'
+            values: '0+10x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="10"}'
+            values: '0+10x30'
+          - series: 'konventix_http_request_duration_seconds_bucket{job="konventix", namespace="konventix", route="commerce.cart.checkout", le="+Inf"}'
+            values: '0+10x30'
+      alert_rule_test:
+          - eval_time: 25m
+            groupname: konventix.app
+            alertname: KonventixCheckoutSlow
+            exp_alerts:
+                - exp_labels:
+                      {
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Checkout p95 above 3 seconds'
+                      runbook: 'docs/operations.md#konventixcheckoutslow'
 
-  - interval: 1m
-    input_series:
-      - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="konventix", pod="konventix-db-1"}'
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 45m
-        groupname: konventix.platform
-        alertname: KonventixDatabaseBackupMissing
-        exp_alerts:
-          - exp_labels: {severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "No database backup completed in 26 hours"
-              runbook: "docs/operations.md#konventixdatabasebackupmissing"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_log_records_total{job="konventix", namespace="konventix", level="error"}'
+            values: '0 0 0 1 1 1'
+      alert_rule_test:
+          - eval_time: 4m
+            groupname: konventix.app
+            alertname: KonventixErrorsLogged
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          level: error,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'The application logged error records'
+                      runbook: 'docs/operations.md#konventixerrorslogged'
 
-  - interval: 1m
-    input_series:
-      - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="konventix", pod="konventix-db-1"}'
-        values: '100x25'
-      - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="konventix", pod="konventix-db-1"}'
-        values: '50x25'
-    alert_rule_test:
-      - eval_time: 20m
-        groupname: konventix.platform
-        alertname: KonventixWalArchivingFailing
-        exp_alerts:
-          - exp_labels: {namespace: konventix, pod: konventix-db-1, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "WAL archiving is failing on konventix-db-1"
-              runbook: "docs/operations.md#konventixwalarchivingfailing"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_schedule_last_heartbeat_timestamp_seconds{job="konventix", namespace="konventix"}'
+            values: '0x20'
+      alert_rule_test:
+          - eval_time: 12m
+            groupname: konventix.app
+            alertname: KonventixScheduleStale
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'The scheduler has not ticked for 5 minutes'
+                      runbook: 'docs/operations.md#konventixschedulestale'
 
-  - interval: 1m
-    input_series:
-      - series: 'kube_pod_container_status_restarts_total{namespace="konventix", pod="konventix-web-abc123"}'
-        values: '0+1x40'
-    alert_rule_test:
-      - eval_time: 35m
-        groupname: konventix.platform
-        alertname: KonventixPodsRestarting
-        exp_alerts:
-          - exp_labels: {namespace: konventix, pod: konventix-web-abc123, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "konventix-web-abc123 restarted more than 3 times in 30 minutes"
-              runbook: "docs/operations.md#konventixpodsrestarting"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_resource_hold_sweep_last_run_timestamp_seconds{job="konventix", namespace="konventix"}'
+            values: '0x20'
+      alert_rule_test:
+          - eval_time: 15m
+            groupname: konventix.app
+            alertname: KonventixResourceHoldSweepStale
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'The resource hold sweep has not run for 10 minutes'
+                      runbook: 'docs/operations.md#konventixresourceholdsweepstale'
 
-  - interval: 1m
-    input_series:
-      - series: 'kube_job_failed{namespace="konventix", job_name="konventix-migrate", condition="true"}'
-        values: '0 0 1 1'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.platform
-        alertname: KonventixMigrateJobFailed
-        exp_alerts:
-          - exp_labels: {severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "The migrate hook job failed — the Helm upgrade did not complete"
-              runbook: "docs/operations.md#konventixmigratejobfailed"
+    - interval: 1m
+      input_series:
+          - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="konventix", pod="konventix-db-1"}'
+            values: '0x60'
+      alert_rule_test:
+          - eval_time: 45m
+            groupname: konventix.platform
+            alertname: KonventixDatabaseBackupMissing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'No database backup completed in 26 hours'
+                      runbook: 'docs/operations.md#konventixdatabasebackupmissing'
 
-  - interval: 1m
-    input_series:
-      - series: 'kube_deployment_status_replicas_unavailable{namespace="konventix", deployment="konventix-web"}'
-        values: '1x20'
-    alert_rule_test:
-      - eval_time: 15m
-        groupname: konventix.platform
-        alertname: KonventixRoleUnavailable
-        exp_alerts:
-          - exp_labels: {namespace: konventix, deployment: konventix-web, severity: critical, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "konventix-web has unavailable replicas"
-              runbook: "docs/operations.md#konventixroleunavailable"
+    - interval: 1m
+      input_series:
+          - series: 'cnpg_pg_stat_archiver_last_failed_time{namespace="konventix", pod="konventix-db-1"}'
+            values: '100x25'
+          - series: 'cnpg_pg_stat_archiver_last_archived_time{namespace="konventix", pod="konventix-db-1"}'
+            values: '50x25'
+      alert_rule_test:
+          - eval_time: 20m
+            groupname: konventix.platform
+            alertname: KonventixWalArchivingFailing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          namespace: konventix,
+                          pod: konventix-db-1,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'WAL archiving is failing on konventix-db-1'
+                      runbook: 'docs/operations.md#konventixwalarchivingfailing'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_admission_claim_invites_total{job="konventix", namespace="konventix", brand="sxlan", outcome="send_failed"}'
-        values: '0 0 1 2 3 4'
-      - series: 'konventix_admission_claim_invites_total{job="konventix", namespace="konventix", brand="sxlan", outcome="sent"}'
-        values: '0 1 1 1 1 1'
-    alert_rule_test:
-      - eval_time: 5m
-        groupname: konventix.app
-        alertname: KonventixClaimInviteMailFailing
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Claim-link invitations for sxlan are failing to send"
-              runbook: "docs/operations.md#konventixclaiminvitemailfailing"
+    - interval: 1m
+      input_series:
+          - series: 'kube_pod_container_status_restarts_total{namespace="konventix", pod="konventix-web-abc123"}'
+            values: '0+1x40'
+      alert_rule_test:
+          - eval_time: 35m
+            groupname: konventix.platform
+            alertname: KonventixPodsRestarting
+            exp_alerts:
+                - exp_labels:
+                      {
+                          namespace: konventix,
+                          pod: konventix-web-abc123,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'konventix-web-abc123 restarted more than 3 times in 30 minutes'
+                      runbook: 'docs/operations.md#konventixpodsrestarting'
 
-  - interval: 1m
-    input_series:
-      - series: 'konventix_mail_quota_used{job="konventix", namespace="konventix", brand="sxlan", window="hour"}'
-        values: '98 99 100 100 100 100 100 100 100 100'
-      - series: 'konventix_mail_quota_limit{job="konventix", namespace="konventix", brand="sxlan", window="hour"}'
-        values: '100x10'
-      - series: 'konventix_mail_quota_used{job="konventix", namespace="konventix", brand="sxlan", window="day"}'
-        values: '400x10'
-      - series: 'konventix_mail_quota_limit{job="konventix", namespace="konventix", brand="sxlan", window="day"}'
-        values: '500x10'
-    alert_rule_test:
-      - eval_time: 4m
-        groupname: konventix.app
-        alertname: KonventixMailQuotaExhausted
-        exp_alerts: []
-      - eval_time: 8m
-        groupname: konventix.app
-        alertname: KonventixMailQuotaExhausted
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, brand: sxlan, window: hour, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Mail quota for sxlan is exhausted for this hour; mail is being held"
-              runbook: "docs/operations.md#konventixmailquotaexhausted"
+    - interval: 1m
+      input_series:
+          - series: 'kube_job_failed{namespace="konventix", job_name="konventix-migrate", condition="true"}'
+            values: '0 0 1 1'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.platform
+            alertname: KonventixMigrateJobFailed
+            exp_alerts:
+                - exp_labels:
+                      {
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'The migrate hook job failed — the Helm upgrade did not complete'
+                      runbook: 'docs/operations.md#konventixmigratejobfailed'
 
-  # ADR-0066 spec §10: everyone is being asked and nobody is agreeing — a
-  # loop, an unpublished text, or a broken interstitial. The failure mode
-  # this feature can produce that nothing else would catch: the sale stops
-  # and the logs look healthy. The second brand proves the rule does not
-  # fire where grants are keeping up.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_consent_prompts_total{job="konventix", namespace="konventix", brand="sxlan", surface="checkout", reason="contract"}'
-        values: '0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 32'
-      - series: 'konventix_consent_grants_total{job="konventix", namespace="konventix", brand="sxlan", surface="checkout"}'
-        values: '0x17'
-      - series: 'konventix_consent_prompts_total{job="konventix", namespace="konventix", brand="other", surface="checkout", reason="contract"}'
-        values: '0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 32'
-      - series: 'konventix_consent_grants_total{job="konventix", namespace="konventix", brand="other", surface="checkout"}'
-        values: '0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16'
-    alert_rule_test:
-      - eval_time: 16m
-        groupname: konventix.app
-        alertname: KonventixConsentGateBlocking
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Everybody at sxlan is being asked to agree and nobody is agreeing"
-              runbook: "docs/operations.md#konventixconsentgateblocking"
+    - interval: 1m
+      input_series:
+          - series: 'kube_deployment_status_replicas_unavailable{namespace="konventix", deployment="konventix-web"}'
+            values: '1x20'
+      alert_rule_test:
+          - eval_time: 15m
+            groupname: konventix.platform
+            alertname: KonventixRoleUnavailable
+            exp_alerts:
+                - exp_labels:
+                      {
+                          namespace: konventix,
+                          deployment: konventix-web,
+                          severity: critical,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'konventix-web has unavailable replicas'
+                      runbook: 'docs/operations.md#konventixroleunavailable'
 
-  # ADR-0066 spec §10: more than three door refusals in ten minutes —
-  # either a reduced-fare type is being abused or the door is misreading
-  # the hint. A console refusal is deliberately not counted here.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_entry_condition_decisions_total{job="konventix", namespace="konventix", brand="sxlan", state="refused", source="door"}'
-        values: '0 1 2 3 4 5 6 7 8 9 10 11'
-      - series: 'konventix_entry_condition_decisions_total{job="konventix", namespace="konventix", brand="sxlan", state="refused", source="console"}'
-        values: '0x11'
-      - series: 'konventix_entry_condition_decisions_total{job="konventix", namespace="konventix", brand="sxlan", state="verified", source="door"}'
-        values: '0 5 10 15 20 25 30 35 40 45 50 55'
-    alert_rule_test:
-      - eval_time: 2m
-        groupname: konventix.app
-        alertname: KonventixEntryConditionRefusalsAtDoor
-        exp_alerts: []
-      - eval_time: 11m
-        groupname: konventix.app
-        alertname: KonventixEntryConditionRefusalsAtDoor
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "The door at sxlan is refusing entry conditions"
-              runbook: "docs/operations.md#konventixentryconditionrefusalsatdoor"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_admission_claim_invites_total{job="konventix", namespace="konventix", brand="sxlan", outcome="send_failed"}'
+            values: '0 0 1 2 3 4'
+          - series: 'konventix_admission_claim_invites_total{job="konventix", namespace="konventix", brand="sxlan", outcome="sent"}'
+            values: '0 1 1 1 1 1'
+      alert_rule_test:
+          - eval_time: 5m
+            groupname: konventix.app
+            alertname: KonventixClaimInviteMailFailing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Claim-link invitations for sxlan are failing to send'
+                      runbook: 'docs/operations.md#konventixclaiminvitemailfailing'
 
-  # Design §10.6, D-SUP-06: a report in the "purchase affected" category is
-  # the one thing on this dashboard that means somebody is standing in front
-  # of a broken checkout right now, so it pages on the first one rather than
-  # on a rate. A report counts once per selected category, so the series is
-  # per category and the two other reports in the fixture must not raise it.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_support_requests_total{job="konventix", namespace="konventix", brand="sxlan", category="purchase_affected"}'
-        values: '0 0 0 0 0 1 1 1 1 1 1 1'
-      - series: 'konventix_support_requests_total{job="konventix", namespace="konventix", brand="sxlan", category="suggestion"}'
-        values: '0 1 2 3 4 5 6 7 8 9 10 11'
-      - series: 'konventix_support_requests_total{job="konventix", namespace="konventix", brand="console", category="display"}'
-        values: '0 1 2 3 4 5 6 7 8 9 10 11'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.app
-        alertname: KonventixSupportPurchaseAffected
-        exp_alerts: []
-      - eval_time: 7m
-        groupname: konventix.app
-        alertname: KonventixSupportPurchaseAffected
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "A visitor at sxlan reports a purchase problem"
-              runbook: "docs/operations.md#konventixsupportpurchaseaffected"
+    - interval: 1m
+      input_series:
+          - series: 'konventix_mail_quota_used{job="konventix", namespace="konventix", brand="sxlan", window="hour"}'
+            values: '98 99 100 100 100 100 100 100 100 100'
+          - series: 'konventix_mail_quota_limit{job="konventix", namespace="konventix", brand="sxlan", window="hour"}'
+            values: '100x10'
+          - series: 'konventix_mail_quota_used{job="konventix", namespace="konventix", brand="sxlan", window="day"}'
+            values: '400x10'
+          - series: 'konventix_mail_quota_limit{job="konventix", namespace="konventix", brand="sxlan", window="day"}'
+            values: '500x10'
+      alert_rule_test:
+          - eval_time: 4m
+            groupname: konventix.app
+            alertname: KonventixMailQuotaExhausted
+            exp_alerts: []
+          - eval_time: 8m
+            groupname: konventix.app
+            alertname: KonventixMailQuotaExhausted
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          brand: sxlan,
+                          window: hour,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Mail quota for sxlan is exhausted for this hour; mail is being held'
+                      runbook: 'docs/operations.md#konventixmailquotaexhausted'
 
-  # Design §10.6: a report nobody has opened for an hour. The gauge reports
-  # 0 when nothing is waiting, so the series always exists and the rule has
-  # something to evaluate rather than a gap.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_support_requests_unseen_oldest_age_seconds{job="konventix", namespace="konventix"}'
-        values: '0 0 1800 2400 3000 3600 4200 4800 5400 6000'
-    alert_rule_test:
-      - eval_time: 4m
-        groupname: konventix.app
-        alertname: KonventixSupportUnseen
-        exp_alerts: []
-      - eval_time: 7m
-        groupname: konventix.app
-        alertname: KonventixSupportUnseen
-        exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "A support report has been waiting unopened for more than an hour"
-              runbook: "docs/operations.md#konventixsupportunseen"
+    # ADR-0066 spec §10: everyone is being asked and nobody is agreeing — a
+    # loop, an unpublished text, or a broken interstitial. The failure mode
+    # this feature can produce that nothing else would catch: the sale stops
+    # and the logs look healthy. The second brand proves the rule does not
+    # fire where grants are keeping up.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_consent_prompts_total{job="konventix", namespace="konventix", brand="sxlan", surface="checkout", reason="contract"}'
+            values: '0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 32'
+          - series: 'konventix_consent_grants_total{job="konventix", namespace="konventix", brand="sxlan", surface="checkout"}'
+            values: '0x17'
+          - series: 'konventix_consent_prompts_total{job="konventix", namespace="konventix", brand="other", surface="checkout", reason="contract"}'
+            values: '0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 32'
+          - series: 'konventix_consent_grants_total{job="konventix", namespace="konventix", brand="other", surface="checkout"}'
+            values: '0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16'
+      alert_rule_test:
+          - eval_time: 16m
+            groupname: konventix.app
+            alertname: KonventixConsentGateBlocking
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Everybody at sxlan is being asked to agree and nobody is agreeing'
+                      runbook: 'docs/operations.md#konventixconsentgateblocking'
 
-  # Design §7 / ADR-0059: a shoutbox broadcast that fails is swallowed so the
-  # accepted line is not refused, which makes it silent by construction.
-  # sxlan fails one in two (fires); xpertise fails one in ten, under the
-  # 20% line (stays quiet); console has a single failure and nothing else,
-  # which is 100% but under the five-broadcast floor (stays quiet).
-  - interval: 1m
-    input_series:
-      - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="sxlan", outcome="failed"}'
-        values: '0+1x20'
-      - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="sxlan", outcome="sent"}'
-        values: '0+1x20'
-      - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="xpertise", outcome="failed"}'
-        values: '0+1x20'
-      - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="xpertise", outcome="sent"}'
-        values: '0+9x20'
-      - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="console", outcome="failed"}'
-        values: '0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.app
-        alertname: KonventixShoutboxBroadcastFailing
-        exp_alerts: []
-      - eval_time: 15m
-        groupname: konventix.app
-        alertname: KonventixShoutboxBroadcastFailing
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Over 20% of shoutbox broadcasts for sxlan failed in 10 minutes"
-              runbook: "docs/operations.md#konventixshoutboxbroadcastfailing"
+    # ADR-0066 spec §10: more than three door refusals in ten minutes —
+    # either a reduced-fare type is being abused or the door is misreading
+    # the hint. A console refusal is deliberately not counted here.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_entry_condition_decisions_total{job="konventix", namespace="konventix", brand="sxlan", state="refused", source="door"}'
+            values: '0 1 2 3 4 5 6 7 8 9 10 11'
+          - series: 'konventix_entry_condition_decisions_total{job="konventix", namespace="konventix", brand="sxlan", state="refused", source="console"}'
+            values: '0x11'
+          - series: 'konventix_entry_condition_decisions_total{job="konventix", namespace="konventix", brand="sxlan", state="verified", source="door"}'
+            values: '0 5 10 15 20 25 30 35 40 45 50 55'
+      alert_rule_test:
+          - eval_time: 2m
+            groupname: konventix.app
+            alertname: KonventixEntryConditionRefusalsAtDoor
+            exp_alerts: []
+          - eval_time: 11m
+            groupname: konventix.app
+            alertname: KonventixEntryConditionRefusalsAtDoor
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'The door at sxlan is refusing entry conditions'
+                      runbook: 'docs/operations.md#konventixentryconditionrefusalsatdoor'
 
-  # Competition design §8.4, §13: the desk hears about a dispute from its own
-  # screen, so a dispute nobody looks at is silent by construction. sxlan has
-  # one open from the start (fires once it has been open 30 minutes, not at
-  # 29); xpertise has one for ten minutes and the desk resolves it (stays
-  # quiet).
-  - interval: 1m
-    input_series:
-      - series: 'konventix_competition_disputes_open{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '1x40'
-      - series: 'konventix_competition_disputes_open{job="konventix", namespace="konventix", brand="xpertise"}'
-        values: '1x10 0x30'
-    alert_rule_test:
-      - eval_time: 29m
-        groupname: konventix.app
-        alertname: KonventixCompetitionDisputeWaiting
-        exp_alerts: []
-      - eval_time: 31m
-        groupname: konventix.app
-        alertname: KonventixCompetitionDisputeWaiting
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "A tournament dispute for sxlan has waited for the desk for 30 minutes"
-              runbook: "docs/operations.md#konventixcompetitiondisputewaiting"
+    # Design §10.6, D-SUP-06: a report in the "purchase affected" category is
+    # the one thing on this dashboard that means somebody is standing in front
+    # of a broken checkout right now, so it pages on the first one rather than
+    # on a rate. A report counts once per selected category, so the series is
+    # per category and the two other reports in the fixture must not raise it.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_support_requests_total{job="konventix", namespace="konventix", brand="sxlan", category="purchase_affected"}'
+            values: '0 0 0 0 0 1 1 1 1 1 1 1'
+          - series: 'konventix_support_requests_total{job="konventix", namespace="konventix", brand="sxlan", category="suggestion"}'
+            values: '0 1 2 3 4 5 6 7 8 9 10 11'
+          - series: 'konventix_support_requests_total{job="konventix", namespace="konventix", brand="console", category="display"}'
+            values: '0 1 2 3 4 5 6 7 8 9 10 11'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixSupportPurchaseAffected
+            exp_alerts: []
+          - eval_time: 7m
+            groupname: konventix.app
+            alertname: KonventixSupportPurchaseAffected
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'A visitor at sxlan reports a purchase problem'
+                      runbook: 'docs/operations.md#konventixsupportpurchaseaffected'
 
-  # Competition board §9.5: a stalled block for 45 minutes pages the desk.
-  # sxlan stays stalled (fires at 46, not at 44); xpertise recovers.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_competition_stages_stalled{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '1x60'
-      - series: 'konventix_competition_stages_stalled{job="konventix", namespace="konventix", brand="xpertise"}'
-        values: '1x20 0x40'
-    alert_rule_test:
-      - eval_time: 44m
-        groupname: konventix.app
-        alertname: KonventixCompetitionStagesStalled
-        exp_alerts: []
-      - eval_time: 46m
-        groupname: konventix.app
-        alertname: KonventixCompetitionStagesStalled
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "A tournament stage for sxlan has been stalled for 45 minutes"
-              runbook: "docs/operations.md#konventixcompetitionstagesstalled"
+    # Design §10.6: a report nobody has opened for an hour. The gauge reports
+    # 0 when nothing is waiting, so the series always exists and the rule has
+    # something to evaluate rather than a gap.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_support_requests_unseen_oldest_age_seconds{job="konventix", namespace="konventix"}'
+            values: '0 0 1800 2400 3000 3600 4200 4800 5400 6000'
+      alert_rule_test:
+          - eval_time: 4m
+            groupname: konventix.app
+            alertname: KonventixSupportUnseen
+            exp_alerts: []
+          - eval_time: 7m
+            groupname: konventix.app
+            alertname: KonventixSupportUnseen
+            exp_alerts:
+                - exp_labels:
+                      {
+                          job: konventix,
+                          namespace: konventix,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'A support report has been waiting unopened for more than an hour'
+                      runbook: 'docs/operations.md#konventixsupportunseen'
 
-  # GameOps (spec §12). One provisioning failure fires the alert for the
-  # brand it happened in; the other brand stays quiet.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_sessions_failed_total{job="konventix", namespace="konventix", brand="sxlan", reason="provisioning_failed"}'
-        values: '0 0 1 1 1 1 1 1 1 1'
-      - series: 'konventix_game_ops_sessions_failed_total{job="konventix", namespace="konventix", brand="xpertise", reason="missing_game_accounts"}'
-        values: '0 0 1 1 1 1 1 1 1 1'
-    alert_rule_test:
-      - eval_time: 1m
-        groupname: konventix.app
-        alertname: KonventixGameOpsProvisioningFailing
-        exp_alerts: []
-      - eval_time: 5m
-        groupname: konventix.app
-        alertname: KonventixGameOpsProvisioningFailing
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "GameOps could not get a game server for a sxlan match"
-              runbook: "docs/operations.md#konventixgameopsprovisioningfailing"
+    # Design §7 / ADR-0059: a shoutbox broadcast that fails is swallowed so the
+    # accepted line is not refused, which makes it silent by construction.
+    # sxlan fails one in two (fires); xpertise fails one in ten, under the
+    # 20% line (stays quiet); console has a single failure and nothing else,
+    # which is 100% but under the five-broadcast floor (stays quiet).
+    - interval: 1m
+      input_series:
+          - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="sxlan", outcome="failed"}'
+            values: '0+1x20'
+          - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="sxlan", outcome="sent"}'
+            values: '0+1x20'
+          - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="xpertise", outcome="failed"}'
+            values: '0+1x20'
+          - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="xpertise", outcome="sent"}'
+            values: '0+9x20'
+          - series: 'konventix_community_shoutbox_broadcasts_total{job="konventix", namespace="konventix", brand="console", outcome="failed"}'
+            values: '0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixShoutboxBroadcastFailing
+            exp_alerts: []
+          - eval_time: 15m
+            groupname: konventix.app
+            alertname: KonventixShoutboxBroadcastFailing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Over 20% of shoutbox broadcasts for sxlan failed in 10 minutes'
+                      runbook: 'docs/operations.md#konventixshoutboxbroadcastfailing'
 
-  # A forged Spawnpoint webhook is `rejected`; a TMT2 report for an ended
-  # session is `gone` and never fires.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="spawnpoint", outcome="rejected"}'
-        values: '0 0 2 2 2 2 2 2'
-      - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="tmt2", outcome="gone"}'
-        values: '0+3x8'
-    alert_rule_test:
-      - eval_time: 5m
-        groupname: konventix.app
-        alertname: KonventixGameOpsWebhookRejected
-        exp_alerts:
-          - exp_labels: {source: spawnpoint, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "spawnpoint webhooks are being rejected"
-              runbook: "docs/operations.md#konventixgameopswebhookrejected"
+    # Competition design §8.4, §13: the desk hears about a dispute from its own
+    # screen, so a dispute nobody looks at is silent by construction. sxlan has
+    # one open from the start (fires once it has been open 30 minutes, not at
+    # 29); xpertise has one for ten minutes and the desk resolves it (stays
+    # quiet).
+    - interval: 1m
+      input_series:
+          - series: 'konventix_competition_disputes_open{job="konventix", namespace="konventix", brand="sxlan"}'
+            values: '1x40'
+          - series: 'konventix_competition_disputes_open{job="konventix", namespace="konventix", brand="xpertise"}'
+            values: '1x10 0x30'
+      alert_rule_test:
+          - eval_time: 29m
+            groupname: konventix.app
+            alertname: KonventixCompetitionDisputeWaiting
+            exp_alerts: []
+          - eval_time: 31m
+            groupname: konventix.app
+            alertname: KonventixCompetitionDisputeWaiting
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'A tournament dispute for sxlan has waited for the desk for 30 minutes'
+                      runbook: 'docs/operations.md#konventixcompetitiondisputewaiting'
 
-  # The last Spawnpoint webhook is from the epoch (long silent); a match is
-  # live throughout, so the alert fires. vmalert-tool evaluates `time()` on
-  # the wall clock, not on the test clock, so silence cannot be dated within
-  # a test: the "recent webhook" case below uses a timestamp in the future.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
-        values: '0x60'
-      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
-        values: '1x60'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.app
-        alertname: KonventixGameOpsSpawnpointSilent
-        exp_alerts: []
-      - eval_time: 10m
-        groupname: konventix.app
-        alertname: KonventixGameOpsSpawnpointSilent
-        exp_alerts:
-          - exp_labels: {source: spawnpoint, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "No Spawnpoint webhook for 30 minutes while matches are live"
-              runbook: "docs/operations.md#konventixgameopsspawnpointsilent"
+    # Competition board §9.5: a stalled block for 45 minutes pages the desk.
+    # sxlan stays stalled (fires at 46, not at 44); xpertise recovers.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_competition_stages_stalled{job="konventix", namespace="konventix", brand="sxlan"}'
+            values: '1x60'
+          - series: 'konventix_competition_stages_stalled{job="konventix", namespace="konventix", brand="xpertise"}'
+            values: '1x20 0x40'
+      alert_rule_test:
+          - eval_time: 44m
+            groupname: konventix.app
+            alertname: KonventixCompetitionStagesStalled
+            exp_alerts: []
+          - eval_time: 46m
+            groupname: konventix.app
+            alertname: KonventixCompetitionStagesStalled
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'A tournament stage for sxlan has been stalled for 45 minutes'
+                      runbook: 'docs/operations.md#konventixcompetitionstagesstalled'
 
-  # Same silence, but no match is live: nothing to wake anybody for.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
-        values: '0x60'
-      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 10m
-        groupname: konventix.app
-        alertname: KonventixGameOpsSpawnpointSilent
-        exp_alerts: []
+    # GameOps (spec §12). One provisioning failure fires the alert for the
+    # brand it happened in; the other brand stays quiet.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_sessions_failed_total{job="konventix", namespace="konventix", brand="sxlan", reason="provisioning_failed"}'
+            values: '0 0 1 1 1 1 1 1 1 1'
+          - series: 'konventix_game_ops_sessions_failed_total{job="konventix", namespace="konventix", brand="xpertise", reason="missing_game_accounts"}'
+            values: '0 0 1 1 1 1 1 1 1 1'
+      alert_rule_test:
+          - eval_time: 1m
+            groupname: konventix.app
+            alertname: KonventixGameOpsProvisioningFailing
+            exp_alerts: []
+          - eval_time: 5m
+            groupname: konventix.app
+            alertname: KonventixGameOpsProvisioningFailing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'GameOps could not get a game server for a sxlan match'
+                      runbook: 'docs/operations.md#konventixgameopsprovisioningfailing'
 
-  # A webhook that arrived "just now" (a timestamp ahead of the wall clock)
-  # while a match is live: no alert.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
-        values: '4102444800x60'
-      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
-        values: '1x60'
-    alert_rule_test:
-      - eval_time: 10m
-        groupname: konventix.app
-        alertname: KonventixGameOpsSpawnpointSilent
-        exp_alerts: []
+    # A forged Spawnpoint webhook is `rejected`; a TMT2 report for an ended
+    # session is `gone` and never fires.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="spawnpoint", outcome="rejected"}'
+            values: '0 0 2 2 2 2 2 2'
+          - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="tmt2", outcome="gone"}'
+            values: '0+3x8'
+      alert_rule_test:
+          - eval_time: 5m
+            groupname: konventix.app
+            alertname: KonventixGameOpsWebhookRejected
+            exp_alerts:
+                - exp_labels:
+                      {
+                          source: spawnpoint,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'spawnpoint webhooks are being rejected'
+                      runbook: 'docs/operations.md#konventixgameopswebhookrejected'
 
-  # sxlan has an unhealthy session throughout (fires at 11m, not at 9m);
-  # xpertise recovers after five minutes and stays quiet.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_sessions_unhealthy{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '1x20'
-      - series: 'konventix_game_ops_sessions_unhealthy{job="konventix", namespace="konventix", brand="xpertise"}'
-        values: '1x5 0x15'
-    alert_rule_test:
-      - eval_time: 9m
-        groupname: konventix.app
-        alertname: KonventixGameOpsSessionsUnhealthy
-        exp_alerts: []
-      - eval_time: 11m
-        groupname: konventix.app
-        alertname: KonventixGameOpsSessionsUnhealthy
-        exp_alerts:
-          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "A live sxlan match has not been heard from by TMT2 for 20 minutes"
-              runbook: "docs/operations.md#konventixgameopssessionsunhealthy"
+    # The last Spawnpoint webhook is from the epoch (long silent); a match is
+    # live throughout, so the alert fires. vmalert-tool evaluates `time()` on
+    # the wall clock, not on the test clock, so silence cannot be dated within
+    # a test: the "recent webhook" case below uses a timestamp in the future.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+            values: '0x60'
+          - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+            values: '1x60'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixGameOpsSpawnpointSilent
+            exp_alerts: []
+          - eval_time: 10m
+            groupname: konventix.app
+            alertname: KonventixGameOpsSpawnpointSilent
+            exp_alerts:
+                - exp_labels:
+                      {
+                          source: spawnpoint,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'No Spawnpoint webhook for 30 minutes while matches are live'
+                      runbook: 'docs/operations.md#konventixgameopsspawnpointsilent'
 
-  # Spec A4.2: a relay that fails twice is dropped and counted, never
-  # retried again, so the desk sees nothing in the room. Half or more failing
-  # with at least five attempts in 10 minutes fires; fewer than five stay
-  # silent whatever the ratio (next case).
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
-        values: '0+2x20'
-      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="relayed"}'
-        values: '0+1x20'
-    alert_rule_test:
-      - eval_time: 3m
-        groupname: konventix.app
-        alertname: KonventixGameOpsChatRelayFailing
-        exp_alerts: []
-      - eval_time: 15m
-        groupname: konventix.app
-        alertname: KonventixGameOpsChatRelayFailing
-        exp_alerts:
-          - exp_labels: {severity: warning, team: konventix, konventix_namespace: konventix}
-            exp_annotations:
-              summary: "Most match-room lines did not reach the game servers in 10 minutes"
-              runbook: "docs/operations.md#konventixgameopschatrelayfailing"
+    # Same silence, but no match is live: nothing to wake anybody for.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+            values: '0x60'
+          - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+            values: '0x60'
+      alert_rule_test:
+          - eval_time: 10m
+            groupname: konventix.app
+            alertname: KonventixGameOpsSpawnpointSilent
+            exp_alerts: []
 
-  # Under the five-attempt floor: every line fails, but only 3 in 15 minutes
-  # (1 a 5 min), so the ratio is 100 % and the alert stays silent.
-  - interval: 1m
-    input_series:
-      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
-        values: '0 0 0 0 1 1 1 1 1 2 2 2 2 2 3 3 3 3 3 3 3'
-      - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="relayed"}'
-        values: '0x20'
-    alert_rule_test:
-      - eval_time: 15m
-        groupname: konventix.app
-        alertname: KonventixGameOpsChatRelayFailing
-        exp_alerts: []
-      - eval_time: 20m
-        groupname: konventix.app
-        alertname: KonventixGameOpsChatRelayFailing
-        exp_alerts: []
+    # A webhook that arrived "just now" (a timestamp ahead of the wall clock)
+    # while a match is live: no alert.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+            values: '4102444800x60'
+          - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+            values: '1x60'
+      alert_rule_test:
+          - eval_time: 10m
+            groupname: konventix.app
+            alertname: KonventixGameOpsSpawnpointSilent
+            exp_alerts: []
 
-  # Two instances share the release name (dev `konventix` in namespace
-  # konventix, staging `konventix` in its own namespace) and therefore the
-  # job label; only the namespace tells them apart. Another instance's
-  # series must not raise this instance's alerts.
-  - interval: 1m
-    input_series:
-      - series: 'up{job="konventix", namespace="konventix-stage"}'
-        values: '0x10'
-      - series: 'konventix_schedule_last_heartbeat_timestamp_seconds{job="konventix", namespace="konventix-stage"}'
-        values: '0x10'
-    alert_rule_test:
-      - eval_time: 8m
-        groupname: konventix.app
-        alertname: KonventixMetricsDown
-        exp_alerts: []
-      - eval_time: 8m
-        groupname: konventix.app
-        alertname: KonventixScheduleStale
-        exp_alerts: []
+    # sxlan has an unhealthy session throughout (fires at 11m, not at 9m);
+    # xpertise recovers after five minutes and stays quiet.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_sessions_unhealthy{job="konventix", namespace="konventix", brand="sxlan"}'
+            values: '1x20'
+          - series: 'konventix_game_ops_sessions_unhealthy{job="konventix", namespace="konventix", brand="xpertise"}'
+            values: '1x5 0x15'
+      alert_rule_test:
+          - eval_time: 9m
+            groupname: konventix.app
+            alertname: KonventixGameOpsSessionsUnhealthy
+            exp_alerts: []
+          - eval_time: 11m
+            groupname: konventix.app
+            alertname: KonventixGameOpsSessionsUnhealthy
+            exp_alerts:
+                - exp_labels:
+                      {
+                          brand: sxlan,
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'A live sxlan match has not been heard from by TMT2 for 20 minutes'
+                      runbook: 'docs/operations.md#konventixgameopssessionsunhealthy'
+
+    # Spec A4.2: a relay that fails twice is dropped and counted, never
+    # retried again, so the desk sees nothing in the room. Half or more failing
+    # with at least five attempts in 10 minutes fires; fewer than five stay
+    # silent whatever the ratio (next case).
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
+            values: '0+2x20'
+          - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="relayed"}'
+            values: '0+1x20'
+      alert_rule_test:
+          - eval_time: 3m
+            groupname: konventix.app
+            alertname: KonventixGameOpsChatRelayFailing
+            exp_alerts: []
+          - eval_time: 15m
+            groupname: konventix.app
+            alertname: KonventixGameOpsChatRelayFailing
+            exp_alerts:
+                - exp_labels:
+                      {
+                          severity: warning,
+                          team: konventix,
+                          konventix_namespace: konventix,
+                      }
+                  exp_annotations:
+                      summary: 'Most match-room lines did not reach the game servers in 10 minutes'
+                      runbook: 'docs/operations.md#konventixgameopschatrelayfailing'
+
+    # Under the five-attempt floor: every line fails, but only 3 in 15 minutes
+    # (1 a 5 min), so the ratio is 100 % and the alert stays silent.
+    - interval: 1m
+      input_series:
+          - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="failed"}'
+            values: '0 0 0 0 1 1 1 1 1 2 2 2 2 2 3 3 3 3 3 3 3'
+          - series: 'konventix_game_ops_chat_lines_total{job="konventix", namespace="konventix", direction="out", outcome="relayed"}'
+            values: '0x20'
+      alert_rule_test:
+          - eval_time: 15m
+            groupname: konventix.app
+            alertname: KonventixGameOpsChatRelayFailing
+            exp_alerts: []
+          - eval_time: 20m
+            groupname: konventix.app
+            alertname: KonventixGameOpsChatRelayFailing
+            exp_alerts: []
+
+    # Two instances share the release name (dev `konventix` in namespace
+    # konventix, staging `konventix` in its own namespace) and therefore the
+    # job label; only the namespace tells them apart. Another instance's
+    # series must not raise this instance's alerts.
+    - interval: 1m
+      input_series:
+          - series: 'up{job="konventix", namespace="konventix-stage"}'
+            values: '0x10'
+          - series: 'konventix_schedule_last_heartbeat_timestamp_seconds{job="konventix", namespace="konventix-stage"}'
+            values: '0x10'
+      alert_rule_test:
+          - eval_time: 8m
+            groupname: konventix.app
+            alertname: KonventixMetricsDown
+            exp_alerts: []
+          - eval_time: 8m
+            groupname: konventix.app
+            alertname: KonventixScheduleStale
+            exp_alerts: []

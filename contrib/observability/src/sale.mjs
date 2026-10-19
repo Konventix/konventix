@@ -1,102 +1,707 @@
-import { dashboard, row, stat, timeseries, prom, textbox, thresholds } from './lib.mjs';
+import {
+    dashboard,
+    row,
+    stat,
+    timeseries,
+    prom,
+    textbox,
+    thresholds,
+} from './lib.mjs';
 
 const J = 'job="$release", namespace="$namespace"';
 
 export default dashboard({
     uid: 'konventix-sale',
     title: 'Konventix Sale',
-    description: 'Orders, payments, webhooks, coupons, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).',
+    description:
+        'Orders, payments, webhooks, coupons, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).',
     tags: ['konventix', 'sale'],
-    variables: [textbox('namespace', 'konventix', 'Namespace'), textbox('release', 'konventix', 'Helm release')],
+    variables: [
+        textbox('namespace', 'konventix', 'Namespace'),
+        textbox('release', 'konventix', 'Helm release'),
+    ],
     refresh: '15s',
     from: 'now-1h',
     rows: [
         row('Right now', [
-            stat('Orders placed', [prom(`sum(increase(konventix_orders_total{${J}, outcome="placed"}[$__range]))`)], { description: 'In the selected range.' }),
-            stat('Orders paid', [prom(`sum(increase(konventix_orders_total{${J}, outcome="paid"}[$__range]))`)]),
-            stat('Orders cancelled', [prom(`sum(increase(konventix_orders_total{${J}, outcome="cancelled"}[$__range]))`)]),
-            stat('Paid amount', [prom(`sum by (currency) (increase(konventix_order_paid_amount_cents_total{${J}}[$__range])) / 100`, '{{currency}}')], { unit: 'currencyEUR', decimals: 2 }),
-            stat('Payment failure rate', [prom(`sum(increase(konventix_payments_total{${J}, outcome="failed"}[$__range])) / sum(increase(konventix_payments_total{${J}, outcome=~"failed|received"}[$__range]))`)], { unit: 'percentunit', thresholds: thresholds('green', [0.1, 'orange'], [0.3, 'red']) }),
-            stat('Payments pending', [prom(`sum(konventix_payments_pending{${J}})`)]),
-            stat('Waiting room depth', [prom(`sum(konventix_waiting_room_depth{${J}})`)], { thresholds: thresholds('green', [100, 'orange'], [1000, 'red']) }),
-            stat('Admissions per minute', [prom(`sum(rate(konventix_waiting_room_admissions_total{${J}}[5m])) * 60`)], { decimals: 0 }),
+            stat(
+                'Orders placed',
+                [
+                    prom(
+                        `sum(increase(konventix_orders_total{${J}, outcome="placed"}[$__range]))`,
+                    ),
+                ],
+                { description: 'In the selected range.' },
+            ),
+            stat('Orders paid', [
+                prom(
+                    `sum(increase(konventix_orders_total{${J}, outcome="paid"}[$__range]))`,
+                ),
+            ]),
+            stat('Orders cancelled', [
+                prom(
+                    `sum(increase(konventix_orders_total{${J}, outcome="cancelled"}[$__range]))`,
+                ),
+            ]),
+            stat(
+                'Paid amount',
+                [
+                    prom(
+                        `sum by (currency) (increase(konventix_order_paid_amount_cents_total{${J}}[$__range])) / 100`,
+                        '{{currency}}',
+                    ),
+                ],
+                { unit: 'currencyEUR', decimals: 2 },
+            ),
+            stat(
+                'Payment failure rate',
+                [
+                    prom(
+                        `sum(increase(konventix_payments_total{${J}, outcome="failed"}[$__range])) / sum(increase(konventix_payments_total{${J}, outcome=~"failed|received"}[$__range]))`,
+                    ),
+                ],
+                {
+                    unit: 'percentunit',
+                    thresholds: thresholds(
+                        'green',
+                        [0.1, 'orange'],
+                        [0.3, 'red'],
+                    ),
+                },
+            ),
+            stat('Payments pending', [
+                prom(`sum(konventix_payments_pending{${J}})`),
+            ]),
+            stat(
+                'Waiting room depth',
+                [prom(`sum(konventix_waiting_room_depth{${J}})`)],
+                {
+                    thresholds: thresholds(
+                        'green',
+                        [100, 'orange'],
+                        [1000, 'red'],
+                    ),
+                },
+            ),
+            stat(
+                'Admissions per minute',
+                [
+                    prom(
+                        `sum(rate(konventix_waiting_room_admissions_total{${J}}[5m])) * 60`,
+                    ),
+                ],
+                { decimals: 0 },
+            ),
         ]),
         row('Orders and payments', [
-            timeseries('Orders per minute by outcome', [prom(`sum by (brand, outcome) (rate(konventix_orders_total{${J}}[5m])) * 60`, '{{brand}} {{outcome}}')]),
-            timeseries('Payments per minute by provider and outcome', [prom(`sum by (provider, outcome) (rate(konventix_payments_total{${J}}[5m])) * 60`, '{{provider}} {{outcome}}')]),
-            timeseries('Pending payments', [prom(`konventix_payments_pending{${J}}`, '{{brand}}')]),
-            timeseries('Paid amount per hour', [prom(`sum by (brand, currency) (increase(konventix_order_paid_amount_cents_total{${J}}[1h])) / 100`, '{{brand}} {{currency}}')], { unit: 'currencyEUR' }),
+            timeseries('Orders per minute by outcome', [
+                prom(
+                    `sum by (brand, outcome) (rate(konventix_orders_total{${J}}[5m])) * 60`,
+                    '{{brand}} {{outcome}}',
+                ),
+            ]),
+            timeseries('Payments per minute by provider and outcome', [
+                prom(
+                    `sum by (provider, outcome) (rate(konventix_payments_total{${J}}[5m])) * 60`,
+                    '{{provider}} {{outcome}}',
+                ),
+            ]),
+            timeseries('Pending payments', [
+                prom(`konventix_payments_pending{${J}}`, '{{brand}}'),
+            ]),
+            timeseries(
+                'Paid amount per hour',
+                [
+                    prom(
+                        `sum by (brand, currency) (increase(konventix_order_paid_amount_cents_total{${J}}[1h])) / 100`,
+                        '{{brand}} {{currency}}',
+                    ),
+                ],
+                { unit: 'currencyEUR' },
+            ),
         ]),
         row('Deferred settlement', [
-            timeseries('Deferred orders open', [prom(`konventix_deferred_orders_open{${J}}`, '{{brand}} {{provider}}')], { w: 12, description: 'Bank transfer and pay-at-the-entrance orders waiting for a person to book the money (ADR-0071). No alert: an open transfer is console business, not an incident.' }),
-            timeseries('Deferred orders overdue', [prom(`konventix_deferred_orders_overdue{${J}}`, '{{brand}} {{provider}}')], { w: 12, description: 'Bank transfer orders past their due day. Shown, never enforced — nothing cancels them but a person.' }),
+            timeseries(
+                'Deferred orders open',
+                [
+                    prom(
+                        `konventix_deferred_orders_open{${J}}`,
+                        '{{brand}} {{provider}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Bank transfer and pay-at-the-entrance orders waiting for a person to book the money (ADR-0071). No alert: an open transfer is console business, not an incident.',
+                },
+            ),
+            timeseries(
+                'Deferred orders overdue',
+                [
+                    prom(
+                        `konventix_deferred_orders_overdue{${J}}`,
+                        '{{brand}} {{provider}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Bank transfer orders past their due day. Shown, never enforced — nothing cancels them but a person.',
+                },
+            ),
         ]),
         row('Coupons', [
-            stat('Coupon uses', [prom(`sum(increase(konventix_coupon_redemptions_total{${J}, state="spent"}[$__range]))`)], { description: 'Redemptions that became spent — the order carrying the code was paid (ADR-0079).' }),
-            stat('Uses given back', [prom(`sum(increase(konventix_coupon_redemptions_total{${J}, state="released"}[$__range]))`)], { description: 'Uses that came back: an order never paid, refunded in full or cancelled after a reversal, or a use an organiser gave back by hand. No alert: a released use is the lifecycle working.' }),
-            stat('Discount granted', [prom(`sum by (currency) (increase(konventix_coupon_discount_gross_cents_total{${J}}[$__range])) / 100`, '{{currency}}')], { unit: 'currencyEUR', decimals: 2, description: 'Gross amount coupons took off spent redemptions in the selected range.' }),
-            timeseries('Coupon redemptions per hour by state', [prom(`sum by (brand, state) (increase(konventix_coupon_redemptions_total{${J}}[1h]))`, '{{brand}} {{state}}')], { w: 12 }),
-            timeseries('Discount granted per hour', [prom(`sum by (brand, currency) (increase(konventix_coupon_discount_gross_cents_total{${J}}[1h])) / 100`, '{{brand}} {{currency}}')], { w: 12, unit: 'currencyEUR' }),
+            stat(
+                'Coupon uses',
+                [
+                    prom(
+                        `sum(increase(konventix_coupon_redemptions_total{${J}, state="spent"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Redemptions that became spent — the order carrying the code was paid (ADR-0079).',
+                },
+            ),
+            stat(
+                'Uses given back',
+                [
+                    prom(
+                        `sum(increase(konventix_coupon_redemptions_total{${J}, state="released"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Uses that came back: an order never paid, refunded in full or cancelled after a reversal, or a use an organiser gave back by hand. No alert: a released use is the lifecycle working.',
+                },
+            ),
+            stat(
+                'Discount granted',
+                [
+                    prom(
+                        `sum by (currency) (increase(konventix_coupon_discount_gross_cents_total{${J}}[$__range])) / 100`,
+                        '{{currency}}',
+                    ),
+                ],
+                {
+                    unit: 'currencyEUR',
+                    decimals: 2,
+                    description:
+                        'Gross amount coupons took off spent redemptions in the selected range.',
+                },
+            ),
+            timeseries(
+                'Coupon redemptions per hour by state',
+                [
+                    prom(
+                        `sum by (brand, state) (increase(konventix_coupon_redemptions_total{${J}}[1h]))`,
+                        '{{brand}} {{state}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
+            timeseries(
+                'Discount granted per hour',
+                [
+                    prom(
+                        `sum by (brand, currency) (increase(konventix_coupon_discount_gross_cents_total{${J}}[1h])) / 100`,
+                        '{{brand}} {{currency}}',
+                    ),
+                ],
+                { w: 12, unit: 'currencyEUR' },
+            ),
         ]),
         row('Webhooks', [
-            timeseries('Webhooks per minute by provider and outcome', [prom(`sum by (provider, outcome) (rate(konventix_payment_webhooks_total{${J}}[5m])) * 60`, '{{provider}} {{outcome}}')]),
-            timeseries('Webhook p95 duration', [prom(`histogram_quantile(0.95, sum by (le, provider) (rate(konventix_payment_webhook_duration_seconds_bucket{${J}}[5m])))`, '{{provider}}')], { unit: 's' }),
-            timeseries('Seconds since last webhook', [prom(`time() - konventix_payment_webhook_last_received_timestamp_seconds{${J}}`, '{{provider}}')], { unit: 's', description: 'KonventixWebhookSilence fires at 900 s while payments are pending.' }),
-            timeseries('Stripe webhooks refused per hour by reason', [prom(`sum by (reason) (increase(konventix_stripe_webhook_rejected_total{${J}}[1h]))`, '{{reason}}')], { w: 24, description: 'Each refusal also logs one warning (#268). secret_missing = no signing secret configured, every delivery is refused; signature_mismatch = the secret does not belong to this endpoint (rotated, or another environment); payload_invalid = not a Stripe event. No alert yet.' }),
+            timeseries('Webhooks per minute by provider and outcome', [
+                prom(
+                    `sum by (provider, outcome) (rate(konventix_payment_webhooks_total{${J}}[5m])) * 60`,
+                    '{{provider}} {{outcome}}',
+                ),
+            ]),
+            timeseries(
+                'Webhook p95 duration',
+                [
+                    prom(
+                        `histogram_quantile(0.95, sum by (le, provider) (rate(konventix_payment_webhook_duration_seconds_bucket{${J}}[5m])))`,
+                        '{{provider}}',
+                    ),
+                ],
+                { unit: 's' },
+            ),
+            timeseries(
+                'Seconds since last webhook',
+                [
+                    prom(
+                        `time() - konventix_payment_webhook_last_received_timestamp_seconds{${J}}`,
+                        '{{provider}}',
+                    ),
+                ],
+                {
+                    unit: 's',
+                    description:
+                        'Context only: a quiet sale has long gaps. KonventixWebhookSilence watches the awaiting-webhook count below.',
+                },
+            ),
+            timeseries(
+                'Payments awaiting a webhook',
+                [
+                    prom(
+                        `max by (provider) (konventix_payments_awaiting_webhook{${J}})`,
+                        '{{provider}}',
+                    ),
+                ],
+                {
+                    description:
+                        'Hosted payments older than 45 minutes with no webhook from the provider since they started. Above zero for 5 minutes fires KonventixWebhookSilence.',
+                },
+            ),
+            timeseries(
+                'Stripe webhooks refused per hour by reason',
+                [
+                    prom(
+                        `sum by (reason) (increase(konventix_stripe_webhook_rejected_total{${J}}[1h]))`,
+                        '{{reason}}',
+                    ),
+                ],
+                {
+                    w: 24,
+                    description:
+                        'Each refusal also logs one warning (#268). secret_missing = no signing secret configured, every delivery is refused; signature_mismatch = the secret does not belong to this endpoint (rotated, or another environment); payload_invalid = not a Stripe event. Any refusal fires KonventixStripeWebhookRejected.',
+                },
+            ),
         ]),
         row('Messages', [
-            timeseries('Messages per minute by channel and outcome', [prom(`sum by (channel, outcome) (rate(konventix_messages_total{${J}}[5m])) * 60`, '{{channel}} {{outcome}}')], { w: 24, description: 'failed is final; retry will be attempted again.' }),
-            timeseries('Mail quota used', [prom(`konventix_mail_quota_used{${J}} / konventix_mail_quota_limit{${J}}`, '{{brand}} {{window}}')], { w: 12, unit: 'percentunit', max: 1, description: 'Share of the hourly and daily sending quota already sent (config/messaging.php; brands on the default mailer share one count). KonventixMailQuotaExhausted fires at 100 % for 5 min.' }),
-            timeseries('Mail held for quota per hour', [prom(`sum by (brand, window) (increase(konventix_mail_quota_held_total{${J}}[1h]))`, '{{brand}} {{window}}')], { w: 12, description: 'Held, not lost: the flush sweep releases them when the window reopens.' }),
+            timeseries(
+                'Messages per minute by channel and outcome',
+                [
+                    prom(
+                        `sum by (channel, outcome) (rate(konventix_messages_total{${J}}[5m])) * 60`,
+                        '{{channel}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 24,
+                    description:
+                        'failed is final; retry will be attempted again.',
+                },
+            ),
+            timeseries(
+                'Mail quota used',
+                [
+                    prom(
+                        `konventix_mail_quota_used{${J}} / konventix_mail_quota_limit{${J}}`,
+                        '{{brand}} {{window}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    unit: 'percentunit',
+                    max: 1,
+                    description:
+                        'Share of the hourly and daily sending quota already sent (config/messaging.php; brands on the default mailer share one count). KonventixMailQuotaExhausted fires at 100 % for 5 min.',
+                },
+            ),
+            timeseries(
+                'Mail held for quota per hour',
+                [
+                    prom(
+                        `sum by (brand, window) (increase(konventix_mail_quota_held_total{${J}}[1h]))`,
+                        '{{brand}} {{window}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Held, not lost: the flush sweep releases them when the window reopens.',
+                },
+            ),
         ]),
         row('Waiting room and stock', [
-            timeseries('Waiting room depth', [prom(`konventix_waiting_room_depth{${J}}`, '{{brand}}')]),
-            timeseries('Admissions per minute', [prom(`sum by (brand) (rate(konventix_waiting_room_admissions_total{${J}}[5m])) * 60`, '{{brand}}')]),
-            timeseries('Tickets refused per minute by cap', [prom(`sum by (brand, cap) (rate(konventix_waiting_room_tickets_refused_total{${J}}[5m])) * 60`, '{{brand}} {{cap}}')], { description: 'client = one browser spent its hourly tickets (WAITING_ROOM_CLIENT_CAP); ip = cookie-less arrivals from one address hit the ceiling (WAITING_ROOM_IP_CAP). A steady ip line during a sale means a NAT is bigger than the ceiling — docs/operations.md "Waiting room caps".' }),
-            timeseries('Seconds since last admission run', [prom(`time() - konventix_waiting_room_last_admission_timestamp_seconds{${J}}`, '{{brand}}')], { unit: 's', description: 'KonventixWaitingRoomStuck fires at 180 s with a non-empty queue.' }),
-            timeseries('Carts expired and stock exhausted per hour', [
-                prom(`sum by (brand) (increase(konventix_carts_expired_total{${J}}[1h]))`, '{{brand}} carts expired'),
-                prom(`sum by (brand) (increase(konventix_stock_exhausted_total{${J}}[1h]))`, '{{brand}} stock exhausted'),
+            timeseries('Waiting room depth', [
+                prom(`konventix_waiting_room_depth{${J}}`, '{{brand}}'),
             ]),
-            stat('Confirmed seats kept (range)', [prom(`sum(increase(konventix_confirmed_registrations_kept_total{${J}}[$__range]))`)], { thresholds: thresholds('green', [1, 'orange']), description: 'A cart line holding a confirmed registration\'s payment died and the registration was left standing rather than voided (#211, ADR-0057 point 5). Each one is a held seat with money still owed — the dunning ladder chases it, no alert fires for it.' }),
-            timeseries('Confirmed seats kept per hour', [prom(`sum by (brand, trigger) (increase(konventix_confirmed_registrations_kept_total{${J}}[1h]))`, '{{brand}} {{trigger}}')], { description: 'trigger is cart_expired when the hold ran out and cart_line_removed when the buyer removed the line and let the undo window close (#219, #220); payment_window_expired and cancelled_unpaid mark a lapsed or organiser-cancelled order.' }),
+            timeseries('Admissions per minute', [
+                prom(
+                    `sum by (brand) (rate(konventix_waiting_room_admissions_total{${J}}[5m])) * 60`,
+                    '{{brand}}',
+                ),
+            ]),
+            timeseries(
+                'Tickets refused per minute by cap',
+                [
+                    prom(
+                        `sum by (brand, cap) (rate(konventix_waiting_room_tickets_refused_total{${J}}[5m])) * 60`,
+                        '{{brand}} {{cap}}',
+                    ),
+                ],
+                {
+                    description:
+                        'client = one browser spent its hourly tickets (WAITING_ROOM_CLIENT_CAP); ip = cookie-less arrivals from one address hit the ceiling (WAITING_ROOM_IP_CAP). A steady ip line during a sale means a NAT is bigger than the ceiling — docs/operations.md "Waiting room caps".',
+                },
+            ),
+            timeseries(
+                'Seconds since last admission run',
+                [
+                    prom(
+                        `time() - konventix_waiting_room_last_admission_timestamp_seconds{${J}}`,
+                        '{{brand}}',
+                    ),
+                ],
+                {
+                    unit: 's',
+                    description:
+                        'KonventixWaitingRoomStuck fires at 180 s with a non-empty queue.',
+                },
+            ),
+            timeseries('Carts expired and stock exhausted per hour', [
+                prom(
+                    `sum by (brand) (increase(konventix_carts_expired_total{${J}}[1h]))`,
+                    '{{brand}} carts expired',
+                ),
+                prom(
+                    `sum by (brand) (increase(konventix_stock_exhausted_total{${J}}[1h]))`,
+                    '{{brand}} stock exhausted',
+                ),
+            ]),
+            stat(
+                'Confirmed seats kept (range)',
+                [
+                    prom(
+                        `sum(increase(konventix_confirmed_registrations_kept_total{${J}}[$__range]))`,
+                    ),
+                ],
+                {
+                    thresholds: thresholds('green', [1, 'orange']),
+                    description:
+                        "A cart line holding a confirmed registration's payment died and the registration was left standing rather than voided (#211, ADR-0057 point 5). Each one is a held seat with money still owed — the dunning ladder chases it, no alert fires for it.",
+                },
+            ),
+            timeseries(
+                'Confirmed seats kept per hour',
+                [
+                    prom(
+                        `sum by (brand, trigger) (increase(konventix_confirmed_registrations_kept_total{${J}}[1h]))`,
+                        '{{brand}} {{trigger}}',
+                    ),
+                ],
+                {
+                    description:
+                        'trigger is cart_expired when the hold ran out and cart_line_removed when the buyer removed the line and let the undo window close (#219, #220); payment_window_expired and cancelled_unpaid mark a lapsed or organiser-cancelled order.',
+                },
+            ),
         ]),
         row('Seating', [
-            stat('Seat claims unplaced', [prom(`sum(konventix_resource_seat_claims_unplaced{${J}})`)], { description: 'Confirmed registrations that have paid or been approved and still have not picked a place — someone cannot sit down, not a queue depth to average out.', thresholds: thresholds('green', [5, 'orange'], [20, 'red']) }),
-            stat('Places picked', [prom(`sum(increase(konventix_resource_bookings_total{${J}, outcome="confirmed"}[$__range]))`)], { description: 'Confirmed bookings in the selected range.' }),
-            stat('Picks refused', [prom(`sum(increase(konventix_resource_bookings_total{${J}, outcome="refused"}[$__range]))`)], { description: 'Lost the race for a place; the registrant picks again.' }),
-            stat('Refused rate', [prom(`sum(increase(konventix_resource_bookings_total{${J}, outcome="refused"}[$__range])) / sum(increase(konventix_resource_bookings_total{${J}, outcome=~"confirmed|refused"}[$__range]))`)], { unit: 'percentunit', thresholds: thresholds('green', [0.1, 'orange'], [0.3, 'red']) }),
-            stat('Seconds since hold sweep', [prom(`time() - konventix_resource_hold_sweep_last_run_timestamp_seconds{${J}}`)], { unit: 's', thresholds: thresholds('green', [300, 'orange'], [600, 'red']), description: 'KonventixResourceHoldSweepStale fires at 600 s.' }),
-            timeseries('Seat claims unplaced', [prom(`konventix_resource_seat_claims_unplaced{${J}}`, '{{brand}} {{event}}')], { w: 8 }),
-            timeseries('Bookings per minute by outcome', [prom(`sum by (brand, outcome) (rate(konventix_resource_bookings_total{${J}}[5m])) * 60`, '{{brand}} {{outcome}}')], { w: 8 }),
-            timeseries('Plan saves per hour by outcome', [prom(`sum by (brand, outcome) (increase(konventix_resource_plan_saves_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 8, description: 'conflict, invalid and stale are refused saves; nothing was written.' }),
-            stat('Seats placed per ticket', [prom(`sum(increase(konventix_resource_admission_seats_total{${J}, outcome="placed"}[$__range]))`)], { description: 'Bookings bound to one admission and confirmed (#292); a released one is a move, a give-up or a revocation.' }),
-            timeseries('Seats per ticket per hour by outcome', [prom(`sum by (brand, outcome) (increase(konventix_resource_admission_seats_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 8 }),
+            stat(
+                'Seat claims unplaced',
+                [prom(`sum(konventix_resource_seat_claims_unplaced{${J}})`)],
+                {
+                    description:
+                        'Confirmed registrations that have paid or been approved and still have not picked a place — someone cannot sit down, not a queue depth to average out.',
+                    thresholds: thresholds('green', [5, 'orange'], [20, 'red']),
+                },
+            ),
+            stat(
+                'Places picked',
+                [
+                    prom(
+                        `sum(increase(konventix_resource_bookings_total{${J}, outcome="confirmed"}[$__range]))`,
+                    ),
+                ],
+                { description: 'Confirmed bookings in the selected range.' },
+            ),
+            stat(
+                'Picks refused',
+                [
+                    prom(
+                        `sum(increase(konventix_resource_bookings_total{${J}, outcome="refused"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Lost the race for a place; the registrant picks again.',
+                },
+            ),
+            stat(
+                'Refused rate',
+                [
+                    prom(
+                        `sum(increase(konventix_resource_bookings_total{${J}, outcome="refused"}[$__range])) / sum(increase(konventix_resource_bookings_total{${J}, outcome=~"confirmed|refused"}[$__range]))`,
+                    ),
+                ],
+                {
+                    unit: 'percentunit',
+                    thresholds: thresholds(
+                        'green',
+                        [0.1, 'orange'],
+                        [0.3, 'red'],
+                    ),
+                },
+            ),
+            stat(
+                'Seconds since hold sweep',
+                [
+                    prom(
+                        `time() - konventix_resource_hold_sweep_last_run_timestamp_seconds{${J}}`,
+                    ),
+                ],
+                {
+                    unit: 's',
+                    thresholds: thresholds(
+                        'green',
+                        [300, 'orange'],
+                        [600, 'red'],
+                    ),
+                    description:
+                        'KonventixResourceHoldSweepStale fires at 600 s.',
+                },
+            ),
+            timeseries(
+                'Seat claims unplaced',
+                [
+                    prom(
+                        `konventix_resource_seat_claims_unplaced{${J}}`,
+                        '{{brand}} {{event}}',
+                    ),
+                ],
+                { w: 8 },
+            ),
+            timeseries(
+                'Bookings per minute by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (rate(konventix_resource_bookings_total{${J}}[5m])) * 60`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                { w: 8 },
+            ),
+            timeseries(
+                'Plan saves per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_resource_plan_saves_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'conflict, invalid and stale are refused saves; nothing was written.',
+                },
+            ),
+            stat(
+                'Seats placed per ticket',
+                [
+                    prom(
+                        `sum(increase(konventix_resource_admission_seats_total{${J}, outcome="placed"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Bookings bound to one admission and confirmed (#292); a released one is a move, a give-up or a revocation.',
+                },
+            ),
+            timeseries(
+                'Seats per ticket per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_resource_admission_seats_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                { w: 8 },
+            ),
         ]),
         row('Holders and invites', [
-            stat('Tickets claimed', [prom(`sum(increase(konventix_admission_holder_changes_total{${J}, outcome="claimed"}[$__range]))`)], { description: 'Holders named through a claim link (#292).' }),
-            stat('Tickets assigned', [prom(`sum(increase(konventix_admission_holder_changes_total{${J}, outcome="assigned"}[$__range]))`)], { description: 'Holders named directly: the buyer for themselves, or the desk.' }),
-            stat('Hub admissions', [prom(`sum(increase(konventix_admission_hub_access_total{${J}, outcome="admitted"}[$__range]))`)], { description: 'Participants who got into the live hub (D-HUB-01).' }),
-            stat('Tickets taken back', [prom(`sum(increase(konventix_admission_holder_changes_total{${J}, outcome="unassigned"}[$__range]))`)]),
-            stat('Invites sent', [prom(`sum(increase(konventix_admission_claim_invites_total{${J}, outcome="sent"}[$__range]))`)]),
-            stat('Invite mails failed', [prom(`sum(increase(konventix_admission_claim_invites_total{${J}, outcome="send_failed"}[$__range]))`)], { description: 'Messaging refused the mail; the link exists and the buyer was told to copy it. KonventixClaimInviteMailFailing pages when these outrun the sent ones.', thresholds: thresholds('green', [1, 'orange']) }),
-            timeseries('Holder changes per hour by outcome', [prom(`sum by (brand, outcome) (increase(konventix_admission_holder_changes_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 12 }),
-            timeseries('Invites per hour by outcome', [prom(`sum by (brand, outcome) (increase(konventix_admission_claim_invites_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 12 }),
-            timeseries('Hub access endings per hour', [prom(`sum by (brand, outcome) (increase(konventix_admission_hub_access_total{${J}, outcome!="admitted"}[1h]))`, '{{brand}} {{outcome}}')], { w: 8 }),
-            stat('Console check-ins', [prom(`sum(increase(konventix_admission_console_check_ins_total{${J}, outcome="in"}[$__range]))`)], { description: 'Guests checked in by name from the operator console (#329) instead of a door scan. A desk carrying the door is the shape of broken scanners or unreadable tickets.' }),
-            timeseries('Console check-ins per hour by outcome', [prom(`sum by (brand, outcome) (increase(konventix_admission_console_check_ins_total{${J}}[1h]))`, '{{brand}} {{outcome}}')], { w: 12, description: 'in and out are written rows; refused is a row the shared core rejected with the door\'s reason (revoked, wrong day, no re-entry).' }),
-            stat('Check-ins cancelled', [prom(`sum(increase(konventix_admission_check_ins_cancelled_total{${J}}[$__range]))`)], { description: 'Door check-ins undone within five minutes (#328). A cluster at one gate is a scanner reading the wrong thing or staff scanning twice; not paged.' }),
-            timeseries('Cancelled check-ins per hour', [prom(`sum by (brand) (increase(konventix_admission_check_ins_cancelled_total{${J}}[1h]))`, '{{brand}}')], { w: 12 }),
+            stat(
+                'Tickets claimed',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_holder_changes_total{${J}, outcome="claimed"}[$__range]))`,
+                    ),
+                ],
+                { description: 'Holders named through a claim link (#292).' },
+            ),
+            stat(
+                'Tickets assigned',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_holder_changes_total{${J}, outcome="assigned"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Holders named directly: the buyer for themselves, or the desk.',
+                },
+            ),
+            stat(
+                'Hub admissions',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_hub_access_total{${J}, outcome="admitted"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Participants who got into the live hub (D-HUB-01).',
+                },
+            ),
+            stat('Tickets taken back', [
+                prom(
+                    `sum(increase(konventix_admission_holder_changes_total{${J}, outcome="unassigned"}[$__range]))`,
+                ),
+            ]),
+            stat('Invites sent', [
+                prom(
+                    `sum(increase(konventix_admission_claim_invites_total{${J}, outcome="sent"}[$__range]))`,
+                ),
+            ]),
+            stat(
+                'Invite mails failed',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_claim_invites_total{${J}, outcome="send_failed"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Messaging refused the mail; the link exists and the buyer was told to copy it. KonventixClaimInviteMailFailing pages when these outrun the sent ones.',
+                    thresholds: thresholds('green', [1, 'orange']),
+                },
+            ),
+            timeseries(
+                'Holder changes per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_holder_changes_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
+            timeseries(
+                'Invites per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_claim_invites_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
+            timeseries(
+                'Hub access endings per hour',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_hub_access_total{${J}, outcome!="admitted"}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                { w: 8 },
+            ),
+            stat(
+                'Console check-ins',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_console_check_ins_total{${J}, outcome="in"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Guests checked in by name from the operator console (#329) instead of a door scan. A desk carrying the door is the shape of broken scanners or unreadable tickets.',
+                },
+            ),
+            timeseries(
+                'Console check-ins per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_console_check_ins_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        "in and out are written rows; refused is a row the shared core rejected with the door's reason (revoked, wrong day, no re-entry).",
+                },
+            ),
+            stat(
+                'Check-ins cancelled',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_check_ins_cancelled_total{${J}}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Door check-ins undone within five minutes (#328). A cluster at one gate is a scanner reading the wrong thing or staff scanning twice; not paged.',
+                },
+            ),
+            timeseries(
+                'Cancelled check-ins per hour',
+                [
+                    prom(
+                        `sum by (brand) (increase(konventix_admission_check_ins_cancelled_total{${J}}[1h]))`,
+                        '{{brand}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
         ]),
         row('Tickets and calendars', [
-            stat('Tickets rendered', [prom(`sum(increase(konventix_admission_tickets_rendered_total{${J}}[$__range]))`)], { description: 'Ticket PDF pages served in the selected range.' }),
-            stat('Calendar downloads', [prom(`sum(increase(konventix_event_calendar_downloads_total{${J}}[$__range]))`)]),
-            stat('Tokens superseded', [prom(`sum(increase(konventix_admission_tokens_superseded_total{${J}}[$__range]))`)], { description: 'Scans refused for a nonce that was rotated since — reissues behaving as designed, not paged (ADR-0061).' }),
-            timeseries('Tickets and calendars per hour', [
-                prom(`sum by (brand) (increase(konventix_admission_tickets_rendered_total{${J}}[1h]))`, '{{brand}} tickets'),
-                prom(`sum by (brand) (increase(konventix_event_calendar_downloads_total{${J}}[1h]))`, '{{brand}} calendars'),
-            ], { w: 12 }),
-            timeseries('Tokens superseded per hour by brand', [prom(`sum by (brand) (increase(konventix_admission_tokens_superseded_total{${J}}[1h]))`, '{{brand}}')], { w: 12 }),
+            stat(
+                'Tickets rendered',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_tickets_rendered_total{${J}}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Ticket PDF pages served in the selected range.',
+                },
+            ),
+            stat('Calendar downloads', [
+                prom(
+                    `sum(increase(konventix_event_calendar_downloads_total{${J}}[$__range]))`,
+                ),
+            ]),
+            stat(
+                'Tokens superseded',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_tokens_superseded_total{${J}}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Scans refused for a nonce that was rotated since — reissues behaving as designed, not paged (ADR-0061).',
+                },
+            ),
+            timeseries(
+                'Tickets and calendars per hour',
+                [
+                    prom(
+                        `sum by (brand) (increase(konventix_admission_tickets_rendered_total{${J}}[1h]))`,
+                        '{{brand}} tickets',
+                    ),
+                    prom(
+                        `sum by (brand) (increase(konventix_event_calendar_downloads_total{${J}}[1h]))`,
+                        '{{brand}} calendars',
+                    ),
+                ],
+                { w: 12 },
+            ),
+            timeseries(
+                'Tokens superseded per hour by brand',
+                [
+                    prom(
+                        `sum by (brand) (increase(konventix_admission_tokens_superseded_total{${J}}[1h]))`,
+                        '{{brand}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
         ]),
     ],
 });

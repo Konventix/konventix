@@ -59,6 +59,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Metrics
+    |--------------------------------------------------------------------------
+    |
+    | #535: `webhook_overdue_minutes` is how old a hosted payment must be
+    | before `payments_awaiting_webhook` counts it. A Stripe session lives 31
+    | minutes (`StripeSettlementAdapter::CHECKOUT_SESSION_MINUTES`) and Stripe
+    | then sends `checkout.session.expired`, so 45 leaves about 15 minutes
+    | for that delivery. Younger payments are checkouts still in progress or
+    | abandoned, not broken delivery. A zero or non-numeric value falls back
+    | to 45 in code.
+    |
+    */
+
+    'metrics' => [
+        'webhook_overdue_minutes' => (int) env('COMMERCE_WEBHOOK_OVERDUE_MINUTES', 45),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Expiry Sweeps
     |--------------------------------------------------------------------------
     |
