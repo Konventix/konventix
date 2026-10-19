@@ -172,7 +172,7 @@ it('refuses a page of another brand and an entry with no destination', function 
 
 it('refuses a brand that is not the operator\'s', function (): void {
     [, $admin] = brandMenuOperator('admin.menuforeign.test');
-    $foreign = Brand::factory()->create(['slug' => 'menu-foreign']);
+    $foreign = Brand::factory()->for(Operator::factory())->create(['slug' => 'menu-foreign']);
 
     $this->actingAs($admin)
         ->from('http://admin.menuforeign.test/admin/menu')
