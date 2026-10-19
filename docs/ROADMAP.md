@@ -173,7 +173,7 @@ interleave.
     subject without reading Registration — see Compliance's TODO), and the
     per-module anonymization log has no screen.
 15. Identity social login (**Steam only** — D-IDN-01 as amended 2026-08-19;
-    Google and Discord dropped) + Platform polish (dark-mode token overrides,
+    Google and Discord dropped; amended 2026-10-19, ADR-0082) + Platform polish (dark-mode token overrides,
     operator settings page, `brands.operator_id` tightened to non-null).
     **Done.** Steam landed as slice 15a and the Platform items as 15b, which
     also fixed the dark palette's own `danger-contrast` pair (3.62:1) — the

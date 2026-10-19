@@ -69,7 +69,8 @@ against the first amendment:
 - **One credential pair, per operator — still nothing per brand.** Discord is
   OAuth 2.0 and needs an application: its client id and secret come from the
   environment (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, chart group
-  `social`) or are entered in the console, stored encrypted and winning.
+  `social`) or are entered in the console and win; the client secret and the Web API key
+  are stored encrypted, and no credential is ever shown again.
   Without both, Discord is offered nowhere.
 - **Socialite's `state` is the CSRF defence** for Discord, as our nonce is
   for Steam.

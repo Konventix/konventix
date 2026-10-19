@@ -212,7 +212,7 @@ changed, whether a credential changed — never a value).
    `STEAM_API_KEY`). The ExternalSecret refreshes within
    `externalSecrets.refreshInterval`; the pods read the environment at start,
    so restart the web role afterwards
-   (`kubectl rollout restart deployment/<release>-web`). Writing OpenBao is
+   (`kubectl rollout restart deployment/<fullname>-web`). Writing OpenBao is
    an operator step.
 5. Switch Discord on — on the console page, or with
    `social.providers.discord.*` in the values.

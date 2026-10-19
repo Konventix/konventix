@@ -91,11 +91,12 @@ to every brand. Sign-up needs log-in: while log-in is off, sign-up is off too.
 - **Discord** needs a Discord application (see
   [`docs/operations.md`](../../operations.md), "Sign-in providers"). Its
   **Client ID** and **Client secret** come from the deployment or are entered
-  here; entered values are stored encrypted and never shown again, and
+  here; the client secret and the Web API key are stored encrypted, no credential is
+  ever shown again, and
   **Remove** lets the deployment's value apply again. Until both are set,
   Discord is **Unavailable** and offered nowhere, whatever the switches say.
   The card lists the **callback URLs** to register in the Discord application
-  — one per brand host and one for the console; Discord accepts at most ten.
+  — one per brand domain host and one for the console; Discord accepts at most ten.
 - **Steam** needs nothing. Its optional **Web API key** adds a display name
   and avatar to a Steam sign-up.
 

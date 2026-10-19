@@ -81,7 +81,7 @@ return [
 
     // Discord sign-in (#533, ADR-0082): one Discord application per operator,
     // OAuth 2.0. The operator may enter the pair in the console instead,
-    // where it is stored encrypted and wins (`Social\SocialProviderSettings`).
+    // where it wins (the client secret is stored encrypted) (`Social\SocialProviderSettings`).
     // Without both, Discord is offered nowhere.
     //
     // `redirect` stays null on purpose, as for Steam: the callback is built

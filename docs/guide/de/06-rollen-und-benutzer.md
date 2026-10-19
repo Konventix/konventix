@@ -96,12 +96,12 @@ Ist Einloggen aus, ist auch Registrieren aus.
 - **Discord** braucht eine Discord-Anwendung (siehe
   [`docs/operations.md`](../../operations.md), „Sign-in providers“). **Client-ID**
   und **Client-Secret** kommen aus der Installation oder werden hier
-  eingetragen; eingetragene Werte werden verschlüsselt gespeichert und nie
-  wieder angezeigt, **Entfernen** lässt wieder den Wert der Installation
-  gelten. Solange nicht beide gesetzt sind, ist Discord **nicht verfügbar**
+  eingetragen; das Client-Secret und der Web-API-Key werden verschlüsselt
+  gespeichert, und kein Zugangswert wird je wieder angezeigt. **Entfernen**
+  lässt wieder den Wert der Installation gelten. Solange nicht beide gesetzt sind, ist Discord **nicht verfügbar**
   und wird nirgends angeboten, egal was die Schalter sagen. Die Karte zeigt
   die **Callback-URLs**, die du in der Discord-Anwendung einträgst — eine pro
-  Brand-Host und eine für die Konsole; Discord nimmt höchstens zehn.
+  Brand-Domain-Host und eine für die Konsole; Discord nimmt höchstens zehn.
 - **Steam** braucht nichts. Der optionale **Web-API-Schlüssel** bringt
   Anzeigename und Avatar in eine Steam-Registrierung.
 

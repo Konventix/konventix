@@ -43,7 +43,8 @@ instance is configured before anyone can sign in.
 4. **Availability is credentials.** A provider is offered only while its
    required credentials resolve (Discord: client id and secret; Steam:
    none). Credentials are operator-only — one provider application per
-   operator, never per brand — resolved console row (encrypted) before
+   operator, never per brand — resolved console row (the client secret and the Web API key are stored
+   encrypted; no credential is ever shown again) before
    environment (`DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`,
    `STEAM_API_KEY`), and follow ADR-0058's "whether, never what": a page
    learns where a value comes from, never the value.
@@ -76,8 +77,8 @@ instance is configured before anyone can sign in.
 
 ## Consequences
 
-- Login, Linked accounts and the sign-up completion page render from
-  `offered(brand)`; no page names a provider.
+- Login and Linked accounts render from `offered(brand)`; the sign-up
+  completion page checks `allows(Signup)`; no page names a provider.
 - Competition's `LinkedProvider` gains `discord`; a discipline that requires
   it works only on brands that offer linking Discord.
 - Operators register one Discord application and every host's callback;
