@@ -30,6 +30,7 @@ use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
+use Konventix\Identity\ConsoleSso\ConsoleOidcLoginOffer;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
@@ -56,6 +57,7 @@ use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
 use Konventix\Identity\Locales\UsersTableLocaleLookup;
+use Konventix\Identity\Metrics\IdentityMetrics;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
@@ -89,6 +91,7 @@ use Konventix\Platform\Locales\UserLocaleLookup;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\OperatorPresence;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Users\UserDirectory;
@@ -146,6 +149,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
         Route::aliasMiddleware('signups-open', EnsureSignupsOpen::class);
 
         $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class]);
+
+        // #534: the console sign-in counter (ADR-0059).
+        $this->app->make(MetricCatalog::class)->register(...IdentityMetrics::definitions());
     }
 
     /**
@@ -468,6 +474,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // with an error is worse than no link.
             'canRegister' => Features::enabled(Features::registration()) && app(OperatorSettings::class)->signupsOpen(),
             'status' => $request->session()->get('status'),
+            // #534: the console's single sign-on — on the operator host while
+            // it is switched on, null everywhere else.
+            'consoleSso' => app(ConsoleOidcLoginOffer::class)->forLoginPage(),
             // #532: a person who cannot get in can still ask what we hold —
             // the public form lives on brand hosts, not on the console.
             'canRequestData' => app(BrandContext::class)->current() !== null,

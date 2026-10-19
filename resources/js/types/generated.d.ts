@@ -2769,6 +2769,11 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly consents: Record<string, any>;
             };
+            export type ConsoleSsoLoginData = {
+                readonly buttonLabel: string;
+                readonly ssoOnly: boolean;
+                readonly available: boolean;
+            };
             export type LinkedAccountData = {
                 readonly provider: string;
                 readonly label: string;
