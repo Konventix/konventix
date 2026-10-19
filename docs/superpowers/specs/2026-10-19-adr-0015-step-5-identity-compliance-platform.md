@@ -316,3 +316,13 @@ New permissions; API token actors gaining `Capability::Authenticated`; convertin
 3. **Operator zone mail card shows the whole operator.** Recommendation: yes (R70) — the operator zone is operator-wide; the community-zone mail card keeps the selected brands' budgets. Alternative: follow the selection like every other zone.
 4. **Revenue card capability.** Recommendation: `commerce.view-invoices` (money figures; Brand Admin and the bookkeeping roles hold it). Alternative: `commerce.view-orders` (desk staff would see revenue).
 5. **Plan split.** The work is 19 tasks; it ships as two plans (5a conversions, 5b permissions, guard and dashboards) in one release. Recommendation: execute 5a first and push per slice; 5b starts once step 4 is on develop (its guard task needs Competition converted).
+
+## Decisions (operator, 2026-10-20)
+
+The open questions above are settled:
+
+1. **#507:** guard rule 2 stays as written (models as types allowed; static model access in controllers forbidden). The umbrella spec is adjusted accordingly (plan 5b).
+2. **#516:** all 15 unused permissions are removed by migration, with an architecture test that every permission has a check; `competition.view-entrant-contacts` stays. Each of the 15 is re-verified as unused against the code at execution time.
+3. **Mail budget card:** one operator-wide figure by default; every brand with its own mail transport gets its own dataset in the same card, next to the operator transport's.
+4. **Revenue card:** visible with `commerce.view-invoices`.
+5. **Order and releases:** 5a ships as 0.32.0, 5b as 0.32.1 (milestones 0.32.0 and 0.32.1); both run overnight 2026-10-20 after 0.31.1. Issues: 5a #546–#554, 5b #555–#559 plus #507, #516.
