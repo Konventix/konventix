@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Konventix\Competition\Desk\DeskPowers;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionPause;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
@@ -18,6 +19,7 @@ use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Competition\Queries\EntrantsAdminQuery;
 use Konventix\Competition\Queries\MatchesAdminQuery;
+use Konventix\Competition\Queries\PausesAdminQuery;
 use Konventix\Competition\Queries\ScoreEntriesAdminQuery;
 use Konventix\Competition\Queries\StagesAdminQuery;
 use Konventix\Competition\Queries\TeamsAdminQuery;
@@ -154,6 +156,16 @@ trait ScopesToOperator
     {
         /** @var Stage $model */
         $model = $dispatcher->query(StagesAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($stage)->firstOrFail();
+
+        $this->ensureOperatorOwns($model->brand_id);
+
+        return $model;
+    }
+
+    private function pauseRow(ActionDispatcher $dispatcher, string $pause): CompetitionPause
+    {
+        /** @var CompetitionPause $model */
+        $model = $dispatcher->query(PausesAdminQuery::class, app(ConsoleScope::class)->brandIds())->whereKey($pause)->firstOrFail();
 
         $this->ensureOperatorOwns($model->brand_id);
 

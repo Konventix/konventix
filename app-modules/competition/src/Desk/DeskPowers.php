@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Desk;
 
-use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Actions\CorrectMatchResult;
+use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\RecordResultAtDesk;
+use Konventix\Competition\Actions\UndoCheckIn;
+use Konventix\Competition\Actions\UpdateCompetition;
 use Konventix\Platform\Authorization\Actor;
 
 /**
@@ -13,7 +17,8 @@ use Konventix\Platform\Authorization\Actor;
  * proof route and the desk channel all ask here rather than each asking a
  * gate. Page-wide flags (R3): the desk's Actions take matches, stages and
  * entrants, not the competition on the page. Community's moderation
- * capability is named by string (ADR-0004).
+ * capability is named by string (ADR-0004). Each flag is the capability of the
+ * Action behind it, so a button and its gate cannot drift (umbrella §4.3).
  */
 final readonly class DeskPowers
 {
@@ -31,11 +36,11 @@ final readonly class DeskPowers
     public static function of(Actor $actor): self
     {
         return new self(
-            checkInEntrants: $actor->can(Permission::CheckInEntrants),
-            recordResults: $actor->can(Permission::RecordResults),
-            correctResults: $actor->can(Permission::CorrectResults),
-            manageSchedule: $actor->can(Permission::ManageSchedule),
-            manageCompetitions: $actor->can(Permission::ManageCompetitions),
+            checkInEntrants: $actor->can(UndoCheckIn::capability()),
+            recordResults: $actor->can(RecordResultAtDesk::capability()),
+            correctResults: $actor->can(CorrectMatchResult::capability()),
+            manageSchedule: $actor->can(GenerateBracket::capability()),
+            manageCompetitions: $actor->can(UpdateCompetition::capability()),
             moderateRooms: $actor->can(self::MODERATE_COMMUNITY),
         );
     }

@@ -47,7 +47,8 @@ final class CompetitionListReader
             ->whereIn('id', $competitions->getCollection()->pluck('discipline_id')->unique())
             ->pluck('name', 'id');
 
-        return $competitions->through(function (Competition $competition) use ($entrantCounts, $formats, $disciplineNames, $eventNames): array {
+        /** @var LengthAwarePaginator<int, array<string, mixed>> $rows */
+        $rows = $competitions->through(function (Competition $competition) use ($entrantCounts, $formats, $disciplineNames, $eventNames): array {
             [$nextStatus, $nextLabel] = CompetitionTransitions::next($competition->status);
 
             return (new CompetitionRowData(
@@ -65,5 +66,7 @@ final class CompetitionListReader
                 nextLabel: $nextLabel,
             ))->toArray();
         });
+
+        return $rows;
     }
 }

@@ -13,7 +13,7 @@ use WeakReference;
  * the activity reader and the channel ask (`canRead`, `canWrite`, `roleOf`
  * for every author on a page …); `exists()` is never asked of it — a slot
  * filled earlier in the request makes a room exist. Nothing about the *viewer's reach* is kept
- * here — `reachable()` and the Gate are asked on every call.
+ * here — `reachable()` and the capability are asked on every call.
  *
  * Bound `scoped()`, never `singleton()`: Octane forgets it after every
  * request. It also forgets itself when the request object changes, because

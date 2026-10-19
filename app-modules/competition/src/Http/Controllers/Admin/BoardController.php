@@ -6,21 +6,19 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\People\StagePeople;
+use Konventix\Competition\Board\StageCalls;
 use Konventix\Competition\Data\BoardPageData;
-use Konventix\Competition\Data\BoardPlayCallData;
 use Konventix\Competition\Data\BoardPowersData;
 use Konventix\Competition\Data\BoardStageData;
 use Konventix\Competition\Desk\TournamentDesk;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\PlayCall;
-use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Queries\CompetitionsAdminQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -28,8 +26,11 @@ use Konventix\Platform\Operators\SelectionClass;
 
 /**
  * The competition board (board design §7, D-CMP-30): the page, its JSON
- * refetch and the block modal's lazy tabs. `ViewCompetitions` opens all
- * three; writes live in `BoardPlanController`, `BoardPauseController` and
+ * refetch and the block modal's lazy tabs. ADR-0015 step 4 (R26):
+ * `CompetitionsAdminQuery` (`view-competitions`) is asked before anything
+ * else on all three; the modal's stage and competition are read through the
+ * view finders; the viewer's powers come from `DeskPowers`. Writes live in
+ * `BoardPlanController`, `BoardPauseController`, `BoardCallController` and
  * the desk's controllers. An event of another operator's brand, or of a
  * brand with `competition` off, answers 404 (`ScopesToOperator`). Console
  * copy is English.
@@ -39,9 +40,9 @@ final class BoardController
 {
     use ScopesToOperator;
 
-    public function show(Request $request, ConsoleSelection $selection, ConsoleEventSources $sources, BoardCache $cache): Response
+    public function show(Request $request, ConsoleSelection $selection, ConsoleEventSources $sources, BoardCache $cache, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ViewCompetitions->value);
+        $dispatcher->query(CompetitionsAdminQuery::class, []);
 
         $events = $this->operatorEvents($sources);
         $requested = $request->string('event')->toString();
@@ -57,14 +58,14 @@ final class BoardController
                 events: array_map(static fn (array $each): array => ['id' => $each['id'], 'name' => $each['name']], $events),
                 selectedEventId: $event['id'] ?? null,
                 boxMinutes: $box,
-                powers: BoardPowersData::current(),
+                powers: BoardPowersData::of($this->deskPowers($request)),
             ),
         ]);
     }
 
-    public function data(Request $request, ConsoleEventSources $sources, BoardCache $cache): JsonResponse
+    public function data(Request $request, ConsoleEventSources $sources, BoardCache $cache, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ViewCompetitions->value);
+        $dispatcher->query(CompetitionsAdminQuery::class, []);
 
         $event = $this->chosenEvent($request->string('event')->toString(), $this->operatorEvents($sources));
 
@@ -73,28 +74,17 @@ final class BoardController
         return response()->json($cache->remember($event['brandId'], $event['id'], BoardCache::box($request->query('box')))->toArray());
     }
 
-    public function stage(Request $request, string $stage, TournamentDesk $desk, StagePeople $people): JsonResponse
+    public function stage(Request $request, string $stage, TournamentDesk $desk, StagePeople $people, StageCalls $calls, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ViewCompetitions->value);
-
-        /** @var Stage $model */
-        $model = Stage::withoutBrandScope()->findOrFail($stage);
-        $this->ensureOperatorOwns($model->brand_id);
+        $model = $this->stageRow($dispatcher, $stage);
 
         /** @var Competition $competition */
-        $competition = Competition::withoutBrandScope()->where('brand_id', $model->brand_id)->findOrFail($model->competition_id);
+        $competition = $dispatcher->query(CompetitionsAdminQuery::class, [$model->brand_id])->findOrFail($model->competition_id);
 
         return response()->json((new BoardStageData(
             desk: $desk->for($competition, $model->id, $this->deskPowers($request)),
             people: $people->for($model),
-            calls: array_values(PlayCall::withoutBrandScope()
-                ->where('brand_id', $model->brand_id)
-                ->where('stage_id', $model->id)
-                ->orderByDesc('issued_at')
-                ->get()
-                ->unique(fn (PlayCall $call): string => $call->roundKey() ?? '')
-                ->map(fn (PlayCall $call): BoardPlayCallData => BoardPlayCallData::ofCall($call))
-                ->all()),
+            calls: $calls->for($model),
         ))->toArray());
     }
 
