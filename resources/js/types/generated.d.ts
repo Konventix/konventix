@@ -2769,6 +2769,11 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly consents: Record<string, any>;
             };
+            export type CredentialFieldData = {
+                readonly field: string;
+                readonly secret: boolean;
+                readonly source: Konventix.Identity.Enums.ValueSource;
+            };
             export type LinkedAccountData = {
                 readonly provider: string;
                 readonly label: string;
@@ -2846,6 +2851,24 @@ declare namespace Konventix {
                 readonly device: string;
                 readonly lastActiveAt: string;
                 readonly isCurrentDevice: boolean;
+            };
+            export type SocialProviderSettingsCardData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly available: boolean;
+                readonly missingCredentials: string[];
+                readonly credentials: Konventix.Identity.Data.CredentialFieldData[];
+                readonly switches: Konventix.Identity.Data.SocialSwitchData[];
+                readonly providerOnlyAccounts: number;
+                readonly callbackUrls: string[];
+                readonly callbackUrlLimit: number | null;
+            };
+            export type SocialSwitchData = {
+                readonly action: Konventix.Identity.Enums.SocialAction;
+                readonly stored: boolean | null;
+                readonly inherited: boolean;
+                readonly effective: boolean;
+                readonly source: Konventix.Identity.Enums.SwitchSource;
             };
             export type VerifyEmailMailData = {
                 readonly verifyUrl: string;

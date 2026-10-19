@@ -61,6 +61,7 @@ use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Profile\MaskedEmail;
+use Konventix\Identity\Queries\SocialProviderSettingsQuery;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -374,6 +375,15 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 icon: 'users',
                 order: 20,
                 permission: Permission::ViewUsers->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            new NavigationItem(
+                module: 'identity',
+                label: 'Sign-in providers',
+                url: '/admin/settings/sign-in',
+                icon: 'log-in',
+                order: 21,
+                query: SocialProviderSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
