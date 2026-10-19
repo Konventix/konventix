@@ -17,7 +17,8 @@ use Konventix\Platform\Authorization\Query;
  * The dashboard's "open disputes" overview (ADR-0015 step 4, addendum §7):
  * one grouped row per tournament in `signup_closed` or `running` with
  * matches whose dispute is open — `brand_id`, `competition_id`,
- * `competition_name`, `disputes`, `oldest_at` — oldest first. Behind
+ * `competition_name`, `disputes`, `oldest_at`, `stage_id` (the stage of the
+ * oldest open dispute, which the desk opens on) — oldest first. Behind
  * `competition.record-results`, the capability that resolves a dispute
  * before a result exists. Argument `[0]` brand ULIDs, narrowed to the
  * console scope; `BrandScope` is lifted and replaced by that list.
@@ -43,6 +44,7 @@ final class OpenDisputesQuery implements Query
             ->whereIn('c.status', [CompetitionStatus::SignupClosed->value, CompetitionStatus::Running->value])
             ->selectRaw('competition_matches.brand_id, competition_matches.competition_id, c.name as competition_name')
             ->selectRaw('count(*) as disputes, min(competition_matches.disputed_at) as oldest_at')
+            ->selectRaw('(array_agg(competition_matches.stage_id ORDER BY competition_matches.disputed_at, competition_matches.id))[1] as stage_id')
             ->groupBy('competition_matches.brand_id', 'competition_matches.competition_id', 'c.name')
             ->orderByRaw('min(competition_matches.disputed_at)')
             ->orderBy('competition_matches.competition_id');

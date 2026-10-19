@@ -24,10 +24,11 @@ use Laravel\Pennant\Feature;
  * `competition.record-results` is offered nothing. The clock stands at
  * 2026-11-21 20:00 UTC. Helpers prefixed `compAttn`.
  */
-function compAttnDispute(Competition $competition, string $at, ?string $resolvedAt = null): void
+function compAttnDispute(Competition $competition, string $at, ?string $resolvedAt = null, ?Stage $stage = null): void
 {
     CompetitionMatch::factory()->create([
         'competition_id' => $competition->id,
+        'stage_id' => $stage?->id,
         'disputed_at' => $at,
         'dispute_resolved_at' => $resolvedAt,
     ]);
@@ -97,6 +98,19 @@ it('lists the open disputes per tournament as a warning and the unconfirmed scor
             'url' => "/admin/competitions/{$this->cup->id}/desk?stage={$this->board->id}",
             'severity' => 'info',
         ]);
+});
+
+it('links the open dispute to the stage of its oldest dispute', function (): void {
+    [, $reader] = dashboardConsoleOperator(['competition.record-results'], 'admin.attn-comp.test');
+    $this->withBrand($this->a);
+    $second = Stage::factory()->create(['competition_id' => $this->cup->id, 'name' => 'Finals', 'sequence' => 2]);
+    compAttnDispute($this->cup, '2026-11-21 19:50:00', stage: $second);
+    compAttnDispute($this->cup, '2026-11-21 19:40:00', stage: $second);
+
+    $items = collect(dashboardAttentionFor($reader, 'admin.attn-comp.test'))->keyBy('key');
+
+    expect($items["competition.disputes.{$this->cup->id}"]['url'])
+        ->toBe("/admin/competitions/{$this->cup->id}/desk?stage={$second->id}");
 });
 
 it('turns unconfirmed scores into a warning after thirty minutes', function (): void {

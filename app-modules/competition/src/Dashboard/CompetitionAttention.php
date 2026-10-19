@@ -19,8 +19,8 @@ use Konventix\Platform\Modules\ModuleGate;
  * (ADR-0015 step 4, addendum §7): per running tournament its open disputes,
  * always a warning because a disputed match holds its bracket; per
  * leaderboard stage its unconfirmed scores, a warning once the oldest has
- * waited `SCORES_WARN_AFTER_MINUTES`. Both link to the desk, the scores to
- * their stage. One grouped read each across the selected brands with
+ * waited `SCORES_WARN_AFTER_MINUTES`. Both link to the desk on the
+ * stage in question (a dispute's: that of the oldest). One grouped read each across the selected brands with
  * Competition on. Registered at boot into a singleton: everything
  * request-bound is resolved inside `items()`.
  */
@@ -59,7 +59,7 @@ final class CompetitionAttention implements AttentionProvider
                 label: __('Open disputes: :competition', ['competition' => (string) $row->competition_name]),
                 count: (int) $row->disputes,
                 oldestAt: CarbonImmutable::parse((string) $row->oldest_at, 'UTC'),
-                url: route('admin.competitions.desk', ['competition' => $row->competition_id], absolute: false),
+                url: route('admin.competitions.desk', ['competition' => $row->competition_id, 'stage' => $row->stage_id], absolute: false),
                 severity: AttentionItem::SEVERITY_WARNING,
             );
         }
