@@ -37,6 +37,7 @@ final class CommerceMetrics
             new MetricDefinition('payment_webhooks_total', MetricKind::Counter, 'PSP webhooks by provider and outcome: accepted (2xx), rejected (4xx), error (5xx), throttled (refused by the rate limit before any handler ran).', ['provider', 'outcome']),
             new MetricDefinition('stripe_webhook_rejected_total', MetricKind::Counter, 'Stripe webhook deliveries refused with 400, by reason: secret_missing, signature_mismatch, payload_invalid.', ['reason']),
             new MetricDefinition('payment_webhook_duration_seconds', MetricKind::Histogram, 'Time to answer a PSP webhook.', ['provider'], [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]),
+            new MetricDefinition('payments_awaiting_webhook', MetricKind::Gauge, 'Hosted payments past their session lifetime that the provider has not answered with any webhook since they started.', ['provider']),
             new MetricDefinition('payments_pending', MetricKind::Gauge, 'Orders still awaiting payment.', ['brand']),
             new MetricDefinition('deferred_orders_open', MetricKind::Gauge, 'Orders waiting for a bank transfer or a payment at the entrance (ADR-0071).', ['brand', 'provider']),
             new MetricDefinition('deferred_orders_overdue', MetricKind::Gauge, 'Bank transfer orders past their due day — shown, never enforced (ADR-0071).', ['brand', 'provider']),

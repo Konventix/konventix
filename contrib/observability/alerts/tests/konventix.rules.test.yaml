@@ -114,21 +114,63 @@ tests:
               summary: "Waiting room for sxlan is not admitting"
               runbook: "docs/operations.md#konventixwaitingroomstuck"
 
+  # #535: a fresh checkout in a quiet period leaves the gauge at 0 (the
+  # session has not expired yet): nothing fires, however old the last webhook.
   - interval: 1m
     input_series:
-      - series: 'konventix_payments_pending{job="konventix", namespace="konventix", brand="sxlan"}'
-        values: '3x30'
+      - series: 'konventix_payments_awaiting_webhook{job="konventix", namespace="konventix", provider="stripe"}'
+        values: '0x30'
       - series: 'konventix_payment_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", provider="stripe"}'
         values: '0x30'
     alert_rule_test:
       - eval_time: 20m
         groupname: konventix.app
         alertname: KonventixWebhookSilence
+        exp_alerts: []
+
+  # A payment whose session expired with no webhook since: fires after 5m.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_payments_awaiting_webhook{job="konventix", namespace="konventix", provider="stripe"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixWebhookSilence
+        exp_alerts: []
+      - eval_time: 10m
+        groupname: konventix.app
+        alertname: KonventixWebhookSilence
         exp_alerts:
-          - exp_labels: {job: konventix, namespace: konventix, provider: stripe, severity: critical, team: konventix, konventix_namespace: konventix}
+          - exp_labels: {provider: stripe, severity: critical, team: konventix, konventix_namespace: konventix}
             exp_annotations:
-              summary: "No stripe webhook for 15 minutes while payments are pending"
+              summary: "stripe has sent no webhook since a payment that should have been answered by now"
               runbook: "docs/operations.md#konventixwebhooksilence"
+
+  # #535: a refused Stripe delivery names its reason; no increase, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_stripe_webhook_rejected_total{job="konventix", namespace="konventix", reason="signature_mismatch"}'
+        values: '0 0 0 1 2 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: konventix.app
+        alertname: KonventixStripeWebhookRejected
+        exp_alerts:
+          - exp_labels: {reason: signature_mismatch, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "Stripe webhooks are being refused: signature_mismatch"
+              runbook: "docs/operations.md#konventixstripewebhookrejected"
+
+  - interval: 1m
+    input_series:
+      - series: 'konventix_stripe_webhook_rejected_total{job="konventix", namespace="konventix", reason="signature_mismatch"}'
+        values: '4x30'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixStripeWebhookRejected
+        exp_alerts: []
 
   # #178: a throttled webhook increases the counter from the first minute,
   # so `increase(...[5m]) > 0` holds from about 1m; `for: 5m` fires it by

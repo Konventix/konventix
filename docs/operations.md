@@ -136,9 +136,9 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other fifteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other sixteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
-KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
+KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
 KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
 KonventixMailQuotaExhausted, KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
@@ -146,7 +146,7 @@ by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
 reports, which is the acceptance in place of a live trigger. Two of those
-fourteen need more than the unit test to prove the *metric*, not just the
+sixteen need more than the unit test to prove the *metric*, not just the
 rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
 proven by running a sandbox payment flow — a Stripe test-mode webhook
 withheld, and a run of declined test cards. KonventixWalArchivingFailing,
@@ -2316,22 +2316,35 @@ while this fires.
 
 ### KonventixWebhookSilence
 
-Payments are pending and the named provider has sent no webhook for
-fifteen minutes. Check the provider's dashboard for webhook delivery
-errors, the ingress log for `api/commerce/webhooks/<provider>` with a
-non-2xx status, and that the webhook URL and signing secret in the
-settlement console are current. `commerce:reconcile-payments --pending`
-settles what the provider knows about meanwhile.
+A provider has sent no webhook at all since a payment that should have been
+answered by now (critical, five minutes after the gauge goes above zero).
+`konventix_payments_awaiting_webhook{provider}` counts payments that are
+`pending` on a still-`pending` order, opened a hosted session (`external_id`
+set), are older than `commerce.metrics.webhook_overdue_minutes` (45: the
+31-minute Stripe session plus about 15 minutes for Stripe to deliver
+`checkout.session.expired`) and were created **after** the provider's last
+webhook arrival (the seed of the first scrape after deploy when none was ever
+recorded). Even an expired or abandoned checkout makes Stripe send
+`checkout.session.expired`, so a count that stays above zero means delivery is
+broken, not that payers are slow.
 
-A Stripe delivery that fails verification answers 400 and, since #268, writes
-one `Stripe webhook rejected; the delivery did not verify.` warning and
-increments `stripe_webhook_rejected_total{reason}`. Read the reason:
-`secret_missing` means no signing secret is configured (console or
-environment), `signature_mismatch` a secret that does not match the
-endpoint's (rotated or copied from another endpoint), `payload_invalid` a
-body that is not a parseable event. The warning carries `ip`,
-`payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
-the body or signature. There is no alert rule on it; it is for diagnosis.
+The 45 minutes assume Stripe's 31-minute session. Mollie and Unzer hosted
+payments can legitimately stay open longer, so an instance taking either
+should raise `commerce.metrics.webhook_overdue_minutes`
+(`COMMERCE_WEBHOOK_OVERDUE_MINUTES`) accordingly.
+
+Before 0.30.0 the rule compared the last webhook's age against 15 minutes
+while any order was pending, so in a quiet period the first new checkout
+tripped it a minute later while the payer was still typing their card
+(#535). Abandoned checkouts no longer fire it: a session now ends after 31
+minutes and the gauge only looks at payments that outlived it.
+
+Check the provider's dashboard for webhook delivery errors, the ingress log
+for `api/commerce/webhooks/<provider>` with a non-2xx status, and that the
+webhook URL and signing secret in the settlement console are current (a
+refused Stripe delivery also raises KonventixStripeWebhookRejected).
+`commerce:reconcile-payments --pending` settles what the provider knows about
+meanwhile.
 
 If the Orders list shows nothing pending for the brand the metric names,
 compare `konventix_payments_pending` on `/metrics` with
@@ -2343,6 +2356,20 @@ against an empty table (2026-09-13). Since 0.6.2 every brand is written on
 every scrape, `0` included. A stale row from an older release goes away with
 `valkey-cli --scan --pattern 'konventix:metrics:*payments_pending*' | xargs
 valkey-cli del` on the app's Redis; the next scrape rewrites it.
+
+### KonventixStripeWebhookRejected
+
+A Stripe delivery failed verification and was answered with 400 (warning,
+named by `reason`). Since #268 each refusal writes one
+`Stripe webhook rejected; the delivery did not verify.` warning and
+increments `stripe_webhook_rejected_total{reason}`. Read the reason:
+`secret_missing` means no signing secret is configured (console or
+environment), `signature_mismatch` a secret that does not match the
+endpoint's (rotated or copied from another endpoint), `payload_invalid` a
+body that is not a parseable event. The warning carries `ip`,
+`payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
+the body or signature. While it lasts no Stripe payment settles, so
+KonventixWebhookSilence follows once a payment outlives its session.
 
 ### KonventixWebhookThrottled
 

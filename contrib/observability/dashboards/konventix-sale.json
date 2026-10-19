@@ -1306,7 +1306,7 @@
           "range": true
         }
       ],
-      "description": "KonventixWebhookSilence fires at 900 s while payments are pending.",
+      "description": "Context only: a quiet sale has long gaps. KonventixWebhookSilence watches the awaiting-webhook count below.",
       "fieldConfig": {
         "defaults": {
           "unit": "s",
@@ -1342,12 +1342,12 @@
     },
     {
       "type": "timeseries",
-      "title": "Stripe webhooks refused per hour by reason",
+      "title": "Payments awaiting a webhook",
       "gridPos": {
-        "w": 24,
+        "w": 12,
         "h": 8,
-        "x": 0,
-        "y": 69
+        "x": 12,
+        "y": 61
       },
       "targets": [
         {
@@ -1356,12 +1356,12 @@
             "type": "prometheus",
             "uid": "VictoriaMetrics"
           },
-          "expr": "sum by (reason) (increase(konventix_stripe_webhook_rejected_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
-          "legendFormat": "{{reason}}",
+          "expr": "max by (provider) (konventix_payments_awaiting_webhook{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "{{provider}}",
           "range": true
         }
       ],
-      "description": "Each refusal also logs one warning (#268). secret_missing = no signing secret configured, every delivery is refused; signature_mismatch = the secret does not belong to this endpoint (rotated, or another environment); payload_invalid = not a Stripe event. No alert yet.",
+      "description": "Hosted payments older than 45 minutes with no webhook from the provider since they started. Above zero for 5 minutes fires KonventixWebhookSilence.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -1396,7 +1396,62 @@
       "id": 28
     },
     {
-      "id": 29,
+      "type": "timeseries",
+      "title": "Stripe webhooks refused per hour by reason",
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 69
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (reason) (increase(konventix_stripe_webhook_rejected_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{reason}}",
+          "range": true
+        }
+      ],
+      "description": "Each refusal also logs one warning (#268). secret_missing = no signing secret configured, every delivery is refused; signature_mismatch = the secret does not belong to this endpoint (rotated, or another environment); payload_invalid = not a Stripe event. Any refusal fires KonventixStripeWebhookRejected.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 29
+    },
+    {
+      "id": 30,
       "type": "row",
       "title": "Messages",
       "collapsed": false,
@@ -1461,7 +1516,7 @@
           "sort": "desc"
         }
       },
-      "id": 30
+      "id": 31
     },
     {
       "type": "timeseries",
@@ -1517,7 +1572,7 @@
           "sort": "desc"
         }
       },
-      "id": 31
+      "id": 32
     },
     {
       "type": "timeseries",
@@ -1572,10 +1627,10 @@
           "sort": "desc"
         }
       },
-      "id": 32
+      "id": 33
     },
     {
-      "id": 33,
+      "id": 34,
       "type": "row",
       "title": "Waiting room and stock",
       "collapsed": false,
@@ -1639,7 +1694,7 @@
           "sort": "desc"
         }
       },
-      "id": 34
+      "id": 35
     },
     {
       "type": "timeseries",
@@ -1693,7 +1748,7 @@
           "sort": "desc"
         }
       },
-      "id": 35
+      "id": 36
     },
     {
       "type": "timeseries",
@@ -1748,7 +1803,7 @@
           "sort": "desc"
         }
       },
-      "id": 36
+      "id": 37
     },
     {
       "type": "timeseries",
@@ -1803,7 +1858,7 @@
           "sort": "desc"
         }
       },
-      "id": 37
+      "id": 38
     },
     {
       "type": "timeseries",
@@ -1867,7 +1922,7 @@
           "sort": "desc"
         }
       },
-      "id": 38
+      "id": 39
     },
     {
       "type": "stat",
@@ -1926,7 +1981,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 39
+      "id": 40
     },
     {
       "type": "timeseries",
@@ -1981,10 +2036,10 @@
           "sort": "desc"
         }
       },
-      "id": 40
+      "id": 41
     },
     {
-      "id": 41,
+      "id": 42,
       "type": "row",
       "title": "Seating",
       "collapsed": false,
@@ -2057,7 +2112,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 42
+      "id": 43
     },
     {
       "type": "stat",
@@ -2112,7 +2167,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 43
+      "id": 44
     },
     {
       "type": "stat",
@@ -2167,7 +2222,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 44
+      "id": 45
     },
     {
       "type": "stat",
@@ -2229,7 +2284,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 45
+      "id": 46
     },
     {
       "type": "stat",
@@ -2292,7 +2347,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 46
+      "id": 47
     },
     {
       "type": "timeseries",
@@ -2346,7 +2401,7 @@
           "sort": "desc"
         }
       },
-      "id": 47
+      "id": 48
     },
     {
       "type": "timeseries",
@@ -2400,7 +2455,7 @@
           "sort": "desc"
         }
       },
-      "id": 48
+      "id": 49
     },
     {
       "type": "timeseries",
@@ -2455,7 +2510,7 @@
           "sort": "desc"
         }
       },
-      "id": 49
+      "id": 50
     },
     {
       "type": "stat",
@@ -2510,7 +2565,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 50
+      "id": 51
     },
     {
       "type": "timeseries",
@@ -2564,10 +2619,10 @@
           "sort": "desc"
         }
       },
-      "id": 51
+      "id": 52
     },
     {
-      "id": 52,
+      "id": 53,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
@@ -2632,7 +2687,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 53
+      "id": 54
     },
     {
       "type": "stat",
@@ -2687,7 +2742,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 54
+      "id": 55
     },
     {
       "type": "stat",
@@ -2742,7 +2797,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 55
+      "id": 56
     },
     {
       "type": "stat",
@@ -2796,7 +2851,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 56
+      "id": 57
     },
     {
       "type": "stat",
@@ -2850,7 +2905,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 57
+      "id": 58
     },
     {
       "type": "stat",
@@ -2909,7 +2964,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 58
+      "id": 59
     },
     {
       "type": "timeseries",
@@ -2963,7 +3018,7 @@
           "sort": "desc"
         }
       },
-      "id": 59
+      "id": 60
     },
     {
       "type": "timeseries",
@@ -3017,7 +3072,7 @@
           "sort": "desc"
         }
       },
-      "id": 60
+      "id": 61
     },
     {
       "type": "timeseries",
@@ -3071,7 +3126,7 @@
           "sort": "desc"
         }
       },
-      "id": 61
+      "id": 62
     },
     {
       "type": "stat",
@@ -3126,7 +3181,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 62
+      "id": 63
     },
     {
       "type": "timeseries",
@@ -3181,7 +3236,7 @@
           "sort": "desc"
         }
       },
-      "id": 63
+      "id": 64
     },
     {
       "type": "stat",
@@ -3236,7 +3291,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 64
+      "id": 65
     },
     {
       "type": "timeseries",
@@ -3290,10 +3345,10 @@
           "sort": "desc"
         }
       },
-      "id": 65
+      "id": 66
     },
     {
-      "id": 66,
+      "id": 67,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
@@ -3358,7 +3413,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 67
+      "id": 68
     },
     {
       "type": "stat",
@@ -3412,7 +3467,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 68
+      "id": 69
     },
     {
       "type": "stat",
@@ -3467,7 +3522,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 69
+      "id": 70
     },
     {
       "type": "timeseries",
@@ -3531,7 +3586,7 @@
           "sort": "desc"
         }
       },
-      "id": 70
+      "id": 71
     },
     {
       "type": "timeseries",
@@ -3585,7 +3640,7 @@
           "sort": "desc"
         }
       },
-      "id": 71
+      "id": 72
     }
   ]
 }
