@@ -277,3 +277,22 @@ it('links an existing account by its verified address, then refuses it when its 
     expect(User::query()->where('email', 'staff@example.test')->count())->toBe(1)
         ->and(identityOidcRolesOf($existing))->toBe([]);
 });
+
+it('lands on the console dashboard when the remembered URL belongs to another host', function (): void {
+    Brand::factory()->for($this->operator)->withDomain('brand.oidcflow.test')->create(['slug' => 'oidcflow-brand-intended']);
+    $location = (string) $this->get(OIDC_FLOW_BASE.'/auth/oidc/redirect')->headers->get('Location');
+    $query = $this->idp->acceptRedirect($location);
+
+    $this->withSession(['url.intended' => 'http://brand.oidcflow.test/somewhere'])
+        ->get(OIDC_FLOW_BASE.'/auth/oidc/callback?'.http_build_query(['code' => 'code-1', 'state' => $query['state']]))
+        ->assertRedirect(OIDC_FLOW_BASE.'/admin');
+});
+
+it('returns to a remembered console URL', function (): void {
+    $location = (string) $this->get(OIDC_FLOW_BASE.'/auth/oidc/redirect')->headers->get('Location');
+    $query = $this->idp->acceptRedirect($location);
+
+    $this->withSession(['url.intended' => OIDC_FLOW_BASE.'/admin/users'])
+        ->get(OIDC_FLOW_BASE.'/auth/oidc/callback?'.http_build_query(['code' => 'code-1', 'state' => $query['state']]))
+        ->assertRedirect(OIDC_FLOW_BASE.'/admin/users');
+});

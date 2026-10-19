@@ -161,6 +161,9 @@ final class OidcDiscovery
             $response = Http::acceptJson()
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
                 ->timeout(self::TIMEOUT_SECONDS)
+                // An answer that is not the document is a failure; a redirect
+                // would also leave the https-only rule behind.
+                ->withoutRedirecting()
                 ->get($url);
         } catch (ConnectionException) {
             throw new OidcUnavailable('unreachable');

@@ -70,8 +70,8 @@ final class OidcClient
             }
 
             // One source for the address and its verification: userinfo
-            // never vouches for an address the ID token named.
-            if (array_key_exists('email', $claims)) {
+            // speaks for them only when the ID token carries neither.
+            if (array_key_exists('email', $claims) || array_key_exists('email_verified', $claims)) {
                 unset($userinfo['email'], $userinfo['email_verified']);
             }
 
@@ -99,7 +99,8 @@ final class OidcClient
 
         $request = Http::asForm()->acceptJson()
             ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
-            ->timeout(self::TIMEOUT_SECONDS);
+            ->timeout(self::TIMEOUT_SECONDS)
+            ->withoutRedirecting();
 
         if ($metadata->clientSecretPost) {
             $form['client_id'] = $clientId;
@@ -138,6 +139,7 @@ final class OidcClient
             $response = Http::acceptJson()->withToken($accessToken)
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
                 ->timeout(self::TIMEOUT_SECONDS)
+                ->withoutRedirecting()
                 ->get($endpoint);
         } catch (ConnectionException) {
             throw new OidcUnavailable('unreachable');

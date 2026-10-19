@@ -10,6 +10,7 @@ use Illuminate\Support\Timebox;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
 use Konventix\Identity\Models\ConsoleOidcSetting;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
@@ -239,4 +240,34 @@ it('says so when the configuration itself keeps SSO only on', function (): void 
     $this->artisan('identity:console-sso:disable')
         ->expectsOutputToContain('consoleOidc.enforce')
         ->assertSuccessful();
+});
+
+it('reads the break-glass list case-insensitively and by whole address', function (): void {
+    $settings = app(ConsoleOidcSettings::class);
+
+    expect($settings->isBreakGlass('RESCUE@Example.test'))->toBeTrue()
+        ->and($settings->isBreakGlass('rescue@example.test.evil'))->toBeFalse()
+        ->and($settings->isBreakGlass('xrescue@example.test'))->toBeFalse()
+        ->and($settings->isBreakGlass(null))->toBeFalse();
+
+    $this->post(SSO_ONLY_BASE.'/login', ['email' => 'RESCUE@Example.test', 'password' => 'password'])
+        ->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($this->rescue);
+});
+
+it('refuses the social callback on the console host but not on a brand host', function (): void {
+    $this->get(SSO_ONLY_BASE.'/auth/steam/callback')
+        ->assertRedirect()
+        ->assertSessionHasErrors('sso');
+
+    $this->app->forgetScopedInstances();
+    $this->withBrand();
+
+    $this->get('http://localhost/auth/steam/callback')->assertSessionDoesntHaveErrors('sso');
+});
+
+it('does not log anybody in at the two-factor challenge on the console host without a started login', function (): void {
+    $this->post(SSO_ONLY_BASE.'/two-factor-challenge', ['code' => '000000']);
+
+    $this->assertGuest();
 });

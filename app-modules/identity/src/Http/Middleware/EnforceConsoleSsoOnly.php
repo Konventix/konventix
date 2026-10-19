@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
 use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Platform\Operators\OperatorContext;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -60,7 +61,8 @@ final class EnforceConsoleSsoOnly
             'reset-link' => $breakGlass
                 ? $next($request)
                 : $this->genericReset($request),
-            default => redirect()->route('login')->withErrors(['sso' => __(self::REFUSAL)]),
+            'social' => redirect()->route('login')->withErrors(['sso' => __(self::REFUSAL)]),
+            default => throw new LogicException("Unknown console SSO-only surface [{$surface}]."),
         };
     }
 

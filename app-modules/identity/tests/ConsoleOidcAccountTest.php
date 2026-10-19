@@ -2,11 +2,15 @@
 
 declare(strict_types=1);
 
+use Illuminate\Cache\Events\KeyForgetFailed;
+use Illuminate\Cache\Events\KeyForgotten;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Actions\SignInWithConsoleOidc;
+use Konventix\Identity\Actions\SyncConsoleOidcRoles;
 use Konventix\Identity\ConsoleSso\ConsoleOidcOutcome;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSignInResult;
 use Konventix\Identity\ConsoleSso\OidcIdentity;
@@ -25,6 +29,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * #534 spec §4–§5 and §9 "Matching", "Creation", "Sync": the account and
@@ -322,3 +327,72 @@ it('never matches an existing account by an address longer than 255 characters',
     expect(oidcAccountSignIn($identity)->outcome)->toBe(ConsoleOidcOutcome::AddressConflict)
         ->and(SocialIdentity::query()->where('user_id', $user->getKey())->exists())->toBeFalse();
 });
+
+it('never links a local account whose own address is unconfirmed, and creates nothing', function (): void {
+    $user = User::factory()->unverified()->create(['email' => 'staff@example.test']);
+
+    $result = oidcAccountSignIn(oidcAccountIdentity());
+
+    expect($result->outcome)->toBe(ConsoleOidcOutcome::AddressConflict)
+        ->and($result->user)->toBeNull()
+        ->and(SocialIdentity::query()->where('provider', 'oidc')->exists())->toBeFalse()
+        ->and(identityOidcRolesOf($user))->toBe([])
+        ->and(User::query()->count())->toBe(1);
+});
+
+it('links a local account whose own address is confirmed', function (): void {
+    $user = User::factory()->create(['email' => 'staff@example.test', 'email_verified_at' => now()]);
+
+    $result = oidcAccountSignIn(oidcAccountIdentity());
+
+    expect($result->user?->getKey())->toBe($user->getKey())
+        ->and(SocialIdentity::query()->where('user_id', $user->getKey())->where('provider', 'oidc')->exists())->toBeTrue()
+        ->and(identityOidcRolesOf($user))->toBe([(string) $this->adminRole->getKey()]);
+});
+
+it('refuses an address that matches more than one account', function (): void {
+    // Postgres' unique index is case-sensitive: two rows can differ in case alone.
+    User::factory()->create(['email' => 'staff@example.test']);
+    User::factory()->create(['email' => 'Staff@example.test']);
+
+    $result = oidcAccountSignIn(oidcAccountIdentity());
+
+    expect($result->outcome)->toBe(ConsoleOidcOutcome::AddressConflict)
+        ->and(SocialIdentity::query()->where('provider', 'oidc')->exists())->toBeFalse()
+        ->and(User::query()->count())->toBe(2);
+});
+
+it('drops the cached permissions after the sign-in transaction has committed', function (): void {
+    $levels = [];
+    $cacheKey = app(PermissionRegistrar::class)->cacheKey;
+    // The array store reports a forget of an absent key as a failed one.
+    Event::listen([KeyForgotten::class, KeyForgetFailed::class], function (KeyForgotten|KeyForgetFailed $event) use (&$levels, $cacheKey): void {
+        if ($event->key === $cacheKey) {
+            $levels[] = DB::transactionLevel();
+        }
+    });
+    $outside = DB::transactionLevel();
+
+    oidcAccountSignIn(oidcAccountIdentity());
+
+    expect($levels)->not->toBeEmpty()
+        ->and(end($levels))->toBe($outside);
+});
+
+it('lets the account use the granted role on a fresh permission read', function (): void {
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->getPermissions();
+
+    $user = oidcAccountSignIn(oidcAccountIdentity())->user;
+
+    $registrar->forgetCachedPermissions();
+    $registrar->setPermissionsTeamId((string) $this->operator->getKey());
+
+    expect(User::query()->findOrFail($user->getKey())->can('platform.access-admin'))->toBeTrue();
+});
+
+it('cannot sync roles when run by a person', function (): void {
+    $this->actingAs(User::factory()->create());
+
+    app(ActionDispatcher::class)->dispatch(SyncConsoleOidcRoles::class, User::factory()->create(), new Collection);
+})->throws(AuthorizationDenied::class);

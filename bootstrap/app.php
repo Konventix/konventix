@@ -341,5 +341,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'token',
             'rconPassword',
             'serverPassword',
+            // The console sign-in's client secret and the social providers'
+            // credentials, in both spellings the forms and configs use.
+            'apiKey',
+            'client_secret',
+            'clientSecret',
+            'client_id',
+            'clientId',
         ]);
     })->create();

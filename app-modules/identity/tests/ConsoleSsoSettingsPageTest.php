@@ -233,3 +233,13 @@ it('offers the mapping editor to an admin who holds both capabilities', function
     $this->actingAs($this->admin)->get(SSO_PAGE_URL)
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditMappings', true));
 });
+
+it('never flashes the client secret back into the form after a refused save', function (): void {
+    $this->idp->down = true;
+
+    $this->actingAs($this->admin)
+        ->put(SSO_PAGE_URL, ssoPageForm(['enabled' => true, 'clientSecret' => 'typed-secret']))
+        ->assertSessionHasErrors('enabled')
+        ->assertSessionHas('_old_input.enabled')
+        ->assertSessionMissing('_old_input.clientSecret');
+});

@@ -18,6 +18,7 @@ use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\SystemOnly;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Turns a verified OIDC identity into a console account (#534, spec §4):
@@ -45,7 +46,14 @@ final class SignInWithConsoleOidc implements AuthorizesRows, AuthorizingAction
     {
         return DB::transaction(function () use ($identity): ConsoleOidcSignInResult {
             $linked = $this->linkedAccount($identity);
-            $user = $linked ?? $this->accountByVerifiedEmail($identity);
+            $matches = $linked === null ? $this->accountsByVerifiedEmail($identity) : [];
+
+            // An address two accounts share (they differ in case alone) names nobody.
+            if (count($matches) > 1) {
+                return ConsoleOidcSignInResult::refused(ConsoleOidcOutcome::AddressConflict);
+            }
+
+            $user = $linked ?? ($matches[0] ?? null);
             $desired = $this->sync->desiredFor($identity->groups);
 
             if ($user === null) {
@@ -68,6 +76,11 @@ final class SignInWithConsoleOidc implements AuthorizesRows, AuthorizingAction
 
             $this->sync->handle($user, $desired);
 
+            // The role actions drop the cache inside this transaction, where a
+            // concurrent request can read the old rows and cache them again:
+            // once more when the outermost transaction has committed.
+            DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
+
             return ConsoleOidcSignInResult::signedIn($user->refresh());
         });
     }
@@ -85,17 +98,22 @@ final class SignInWithConsoleOidc implements AuthorizesRows, AuthorizingAction
         return $row?->user;
     }
 
-    /** Spec §4.2: an unverified address never matches an existing account. */
-    private function accountByVerifiedEmail(OidcIdentity $identity): ?User
+    /**
+     * Spec §4.2: an unverified address never matches an existing account.
+     *
+     * @return array<int, User>
+     */
+    private function accountsByVerifiedEmail(OidcIdentity $identity): array
     {
         if (! $identity->emailVerified || $identity->email === null) {
-            return null;
+            return [];
         }
 
         return User::query()
             ->whereRaw('lower(email) = ?', [mb_strtolower($identity->email)])
             ->lockForUpdate()
-            ->first();
+            ->get()
+            ->all();
     }
 
     /** R6: a new account needs an address nobody holds yet. */
@@ -136,6 +154,13 @@ final class SignInWithConsoleOidc implements AuthorizesRows, AuthorizingAction
     /** R6: an account that already holds another subject is never re-pointed. */
     private function link(User $user, OidcIdentity $identity): bool
     {
+        // The provider's word about the address is not enough for an account
+        // whose own address nobody confirmed: whoever registered it first
+        // would be signed in as the staff member.
+        if ($user->email_verified_at === null) {
+            return false;
+        }
+
         $holdsOne = $user->socialIdentities()
             ->where('provider', OidcIdentity::PROVIDER)
             ->lockForUpdate()

@@ -21,6 +21,7 @@ use Konventix\Identity\ConsoleSso\OidcSignInFailed;
 use Konventix\Identity\ConsoleSso\OidcUnavailable;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Observability\Metrics;
 use Konventix\Platform\Operators\OperatorContext;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -142,7 +143,20 @@ final class ConsoleOidcController
 
         $this->count(ConsoleOidcOutcome::SignedIn);
 
-        return $this->outstandingContractRedirect($request) ?? redirect()->intended(route('admin.dashboard'));
+        return $this->outstandingContractRedirect($request) ?? $this->intendedOnConsole($request, $operator);
+    }
+
+    /** A remembered URL on another host (a brand's) is dropped: this login is the console's. */
+    private function intendedOnConsole(Request $request, Operator $operator): RedirectResponse
+    {
+        $intended = $request->session()->get('url.intended');
+        $host = is_string($intended) ? parse_url($intended, PHP_URL_HOST) : null;
+
+        if (! is_string($host) || ! is_string($operator->admin_host) || strcasecmp($host, $operator->admin_host) !== 0) {
+            $request->session()->forget('url.intended');
+        }
+
+        return redirect()->intended(route('admin.dashboard'));
     }
 
     /** Off, or issuer, client id or secret missing: the routes do not exist. */
