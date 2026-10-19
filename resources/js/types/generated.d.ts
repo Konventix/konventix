@@ -2162,6 +2162,21 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly visible: boolean;
             };
+            export type NextEventCardData = {
+                readonly events: Konventix.Event.Data.NextEventData[];
+            };
+            export type NextEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly running: boolean;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+                readonly daysToStart: number | null;
+                readonly url: string;
+            };
             export type OpeningPeriodData = {
                 readonly dayOfWeek: number;
                 readonly opensAt: string;

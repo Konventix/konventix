@@ -22,6 +22,8 @@ use Konventix\Event\Queries\VenuesAdminQuery;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\EventTimeline;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -84,6 +86,26 @@ class EventServiceProvider extends ModuleServiceProvider
     private function rebindEventTimeline(): void
     {
         $this->app->booted(fn () => $this->app->bind(EventTimeline::class, EventsTimeline::class));
+    }
+
+    /**
+     * Event's console-dashboard card (#525, addendum §4): the next event's
+     * name, dates in the brand's zone and days to start (or "running"), live.
+     * Event is not gateable, so the capability is the only filter: the page
+     * offers the card to whoever may run `EventsAdminQuery`
+     * (`event.view-events`).
+     */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'event.next',
+            module: 'event',
+            zone: DashboardCard::ZONE_NEXT_EVENT,
+            component: 'event/dashboard/NextEventCard',
+            endpoint: 'admin.dashboard.event.next',
+            query: EventsAdminQuery::class,
+            order: 10,
+        ));
     }
 
     /**
