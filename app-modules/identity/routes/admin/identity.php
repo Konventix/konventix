@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Identity\Http\Controllers\Admin\BrandSocialProviderOverridesAdminController;
 use Konventix\Identity\Http\Controllers\Admin\SocialProviderSettingsAdminController;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
 
@@ -28,3 +29,6 @@ Route::delete('/users/{user}/undeliverable', [UserAdminController::class, 'clear
 // provider credentials. No operator parameter: one per host.
 Route::get('/settings/sign-in', [SocialProviderSettingsAdminController::class, 'edit'])->name('admin.settings.sign-in.edit');
 Route::put('/settings/sign-in/{provider}', [SocialProviderSettingsAdminController::class, 'update'])->name('admin.settings.sign-in.update');
+
+// #533: a brand's own sign-in switches, from the card on the brand edit page.
+Route::put('/brands/{brand}/sign-in', [BrandSocialProviderOverridesAdminController::class, 'update'])->name('admin.brands.sign-in.update');

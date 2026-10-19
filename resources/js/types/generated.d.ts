@@ -2763,6 +2763,13 @@ declare namespace Konventix {
                 timezone: string | null;
                 markVerified: boolean;
             };
+            export type BrandSocialProviderCardData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly available: boolean;
+                readonly switches: Konventix.Identity.Data.SocialSwitchData[];
+                readonly providerOnlyAccounts: number;
+            };
             export type CompleteSocialSignupData = {
                 readonly name: string;
                 readonly username: string;
@@ -2832,6 +2839,14 @@ declare namespace Konventix {
             };
             export type RegistrationAttemptMailData = {
                 readonly resetUrl: string;
+            };
+            export type SaveBrandSocialProviderOverridesData = {
+                readonly overrides: Array<{
+                    provider: string;
+                    signup: boolean | null;
+                    login: boolean | null;
+                    link: boolean | null;
+                }>;
             };
             export type SaveSocialProviderSettingsData = {
                 readonly signup: boolean | null;

@@ -26,10 +26,12 @@ use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Actions\AuthenticateUser;
 use Konventix\Identity\Actions\CreateNewUser;
 use Konventix\Identity\Actions\ResetUserPassword;
+use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
+use Konventix\Identity\Data\BrandSocialProviderCardData;
 use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
@@ -71,6 +73,8 @@ use Konventix\Identity\Sessions\RedisSessionIndexRepository;
 use Konventix\Identity\Sessions\SessionIndex;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Social\DiscordProvider;
+use Konventix\Identity\Social\ProviderOnlyAccounts;
+use Konventix\Identity\Social\SocialProvider;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SocialProviderSettings;
 use Konventix\Identity\Social\SteamProvider;
@@ -82,13 +86,17 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
+use Konventix\Platform\Features\BrandSettingsCard;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Locales\UserLocaleLookup;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -385,6 +393,42 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 order: 21,
                 query: SocialProviderSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+    }
+
+    /**
+     * #533: the brand edit page's "Sign-in with Steam and Discord" card. The
+     * closure runs per request and resolves every scoped binding itself
+     * (.ai/rules/providers.md); a viewer who may not save sees no card.
+     */
+    protected function registerBrandSettingsCards(): void
+    {
+        $this->app->make(BrandSettingsCardRegistry::class)->register(
+            new BrandSettingsCard(
+                component: 'identity/admin/SocialProviderBrandCard',
+                props: static function (Brand $brand): ?array {
+                    if (! app(ActionDispatcher::class)->can(SaveBrandSocialProviderOverrides::class, $brand)) {
+                        return null;
+                    }
+
+                    $settings = app(SocialProviderSettings::class);
+                    $providerOnlyAccounts = app(ProviderOnlyAccounts::class);
+                    $brandId = (string) $brand->getKey();
+
+                    return [
+                        'brandId' => $brandId,
+                        'providers' => array_map(
+                            static fn (SocialProvider $provider): array => BrandSocialProviderCardData::ofProvider(
+                                $provider,
+                                $settings,
+                                $brandId,
+                                $providerOnlyAccounts->count($provider->key()),
+                            )->toArray(),
+                            app(SocialProviderRegistry::class)->all(),
+                        ),
+                    ];
+                },
             ),
         );
     }
