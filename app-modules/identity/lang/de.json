@@ -269,6 +269,6 @@
     "Only for the emergency accounts named in the configuration. Everyone else signs in with single sign-on.": "Nur für die Notfallkonten aus der Konfiguration. Alle anderen loggen sich mit Single Sign-On ein.",
     "Single sign-on connection removed.": "Single-Sign-On-Verbindung gelöst.",
     "The connection test failed. Check the issuer URL and that the identity provider is reachable.": "Der Verbindungstest ist fehlgeschlagen. Prüfe die Issuer-URL und ob der Identity Provider erreichbar ist.",
-    "Choose a role": "Rolle wählen",
+    "Choose a role": "Wähle eine Rolle",
     "The group to role mapping can only be changed by people who may also manage roles.": "Die Zuordnung Gruppe → Rolle können nur Personen ändern, die auch Rollen verwalten dürfen."
 }
