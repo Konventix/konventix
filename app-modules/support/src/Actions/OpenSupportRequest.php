@@ -83,7 +83,8 @@ final class OpenSupportRequest implements AuthorizesRows, AuthorizingAction
             // report was filed on the operator console.
             'filed_on_brand_id' => $brandId,
             'user_id' => $userId,
-            'email' => $userId === null ? Str::lower(trim((string) $input->email)) : null,
+            // A guest without an address stores null, not '' (#531).
+            'email' => $userId === null ? (Str::lower(trim((string) $input->email)) ?: null) : null,
             'contact_consent' => $input->contactConsent,
             'categories' => $categories,
             'message' => $input->message,

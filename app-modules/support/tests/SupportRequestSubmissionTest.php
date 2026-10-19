@@ -224,16 +224,60 @@ it('accepts a report from somebody who does not want to be contacted', function 
     expect(SupportRequest::query()->sole()->contact_consent)->toBeFalse();
 });
 
-it('refuses a guest with no address, because there would be nowhere to answer', function (): void {
+it('refuses a guest who may be contacted but left no address, because there would be nowhere to answer', function (): void {
     $this->withBrand();
 
     $this->postJson('/support/requests', supportSubmission(['email' => null]))
         ->assertStatus(422)
         ->assertJsonValidationErrors(['email']);
 
+    $this->postJson('/support/requests', supportSubmission(['email' => '   ']))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['email']);
+
     $this->postJson('/support/requests', supportSubmission(['email' => 'not-an-address']))
         ->assertStatus(422)
         ->assertJsonValidationErrors(['email']);
+
+    // A wrong address stays wrong without consent, too.
+    $this->postJson('/support/requests', supportSubmission(['email' => 'not-an-address', 'contactConsent' => false]))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['email']);
+
+    expect(SupportRequest::query()->count())->toBe(0);
+});
+
+it('stores a guest report without an address when the guest does not want to be contacted (#531)', function (): void {
+    $this->withBrand();
+
+    foreach ([null, ''] as $email) {
+        $this->postJson('/support/requests', supportSubmission(['email' => $email, 'contactConsent' => false]))
+            ->assertCreated()
+            ->assertJsonPath('isGuest', true);
+    }
+
+    $requests = SupportRequest::query()->get();
+
+    expect($requests)->toHaveCount(2)
+        ->and($requests->pluck('email')->all())->toBe([null, null])
+        ->and($requests->pluck('contact_consent')->all())->toBe([false, false])
+        ->and($requests->pluck('user_id')->all())->toBe([null, null]);
+});
+
+it('spends no address budget on a guest report without an address (#531)', function (): void {
+    $this->withBrand();
+
+    // Five from distinct origins without an address: none share an
+    // address budget, and none is refused for one.
+    for ($i = 0; $i < 5; $i++) {
+        $this->postJson(
+            '/support/requests',
+            supportSubmission(['email' => null, 'contactConsent' => false]),
+            ['REMOTE_ADDR' => "10.0.1.{$i}"],
+        )->assertCreated();
+    }
+
+    expect(RateLimiter::attempts('support-report:address:'.sha1('')))->toBe(0);
 });
 
 /*

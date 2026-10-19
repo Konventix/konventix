@@ -266,6 +266,11 @@ so in its own listener: for a guest it is the only key to the report, and
 withholding it would mean accepting a report the person can never read
 again.
 
+A guest gives an address only when they tick "You may contact me" (#531);
+without consent the field is optional. A guest report without an address is
+stored with `email` null, gets no receipt and spends no per-address budget —
+the reference in the toast is all the person keeps.
+
 A thread has two directions and one event. `SupportRequestMessagePosted`
 feeds two listeners that split on who wrote the entry: an operator's
 external reply is news to the reporter, a reporter's own reply is news to
