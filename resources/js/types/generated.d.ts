@@ -2810,6 +2810,13 @@ declare namespace Konventix {
                 readonly listedInAttendees: boolean;
                 readonly locale: string | null;
             };
+            export type ProviderOfferData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly signup: boolean;
+                readonly login: boolean;
+                readonly link: boolean;
+            };
             export type RegisterData = {
                 readonly name: string;
                 readonly username: string;
@@ -2852,6 +2859,9 @@ declare namespace Konventix {
                 | 'identity.manage-social-providers'
                 | 'identity.impersonate-user';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
+            export type SocialAction = 'signup' | 'login' | 'link';
+            export type SwitchSource = 'brand' | 'operator' | 'config';
+            export type ValueSource = 'database' | 'environment' | 'none';
         }
     }
     namespace Messaging {

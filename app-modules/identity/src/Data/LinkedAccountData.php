@@ -61,20 +61,7 @@ final class LinkedAccountData extends Data
             linkedAt: $identity?->linked_at->toIso8601String(),
             canUnlink: $identity !== null && $canUnlink,
             providerUserId: $identity?->provider_user_id,
-            profileUrl: $identity === null ? null : self::profileUrlOf($provider->key(), $identity->provider_user_id),
+            profileUrl: $identity === null ? null : $provider->profileUrl($identity->provider_user_id),
         );
-    }
-
-    /**
-     * Steam is the only provider, and `SocialProvider` has no place yet for
-     * facts about a provider's public pages. The next provider moves this
-     * onto the contract rather than growing the match.
-     */
-    private static function profileUrlOf(string $provider, string $providerUserId): ?string
-    {
-        return match ($provider) {
-            'steam' => 'https://steamcommunity.com/profiles/'.rawurlencode($providerUserId),
-            default => null,
-        };
     }
 }

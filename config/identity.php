@@ -36,4 +36,34 @@ return [
         'connection' => null,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Sign-in providers
+    |--------------------------------------------------------------------------
+    |
+    | #533 (ADR-0082): whether people may sign up, log in and link an account
+    | with each provider, before the operator or a brand says otherwise in the
+    | console (`Social\SocialProviderSettings` resolves brand → operator →
+    | here). Steam keeps what it always did; Discord starts off. Discord is
+    | offered nowhere, whatever these say, until its client id and secret
+    | resolve (`services.discord`, or the console). The chart sets these from
+    | `social.providers.<provider>.*`.
+    |
+    */
+
+    'social' => [
+        'providers' => [
+            'steam' => [
+                'signup' => filter_var(env('SOCIAL_STEAM_SIGNUP', true), FILTER_VALIDATE_BOOL),
+                'login' => filter_var(env('SOCIAL_STEAM_LOGIN', true), FILTER_VALIDATE_BOOL),
+                'link' => filter_var(env('SOCIAL_STEAM_LINK', true), FILTER_VALIDATE_BOOL),
+            ],
+            'discord' => [
+                'signup' => filter_var(env('SOCIAL_DISCORD_SIGNUP', false), FILTER_VALIDATE_BOOL),
+                'login' => filter_var(env('SOCIAL_DISCORD_LOGIN', false), FILTER_VALIDATE_BOOL),
+                'link' => filter_var(env('SOCIAL_DISCORD_LINK', false), FILTER_VALIDATE_BOOL),
+            ],
+        ],
+    ],
+
 ];

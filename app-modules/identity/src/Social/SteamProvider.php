@@ -12,7 +12,7 @@ use SocialiteProviders\Steam\Provider as SteamDriver;
 use Throwable;
 
 /**
- * Steam, the one social driver at release (decision log D-IDN-01 as amended).
+ * Steam, one of the two social drivers (decision log D-IDN-01, amended twice; ADR-0082).
  *
  * Steam is OpenID 2.0, not OAuth2, which makes it cheaper and stranger than a
  * normal provider:
@@ -56,6 +56,30 @@ final class SteamProvider implements SocialProvider
     public function label(): string
     {
         return 'Steam';
+    }
+
+    /**
+     * The Web API key is the only credential, and optional (#533): without it
+     * a Steam login still works and carries no display name or avatar.
+     */
+    public function credentialConfigKeys(): array
+    {
+        return ['api_key' => 'services.steam.client_secret'];
+    }
+
+    public function requiredCredentials(): array
+    {
+        return [];
+    }
+
+    public function profileUrl(string $providerUserId): string
+    {
+        return 'https://steamcommunity.com/profiles/'.rawurlencode($providerUserId);
+    }
+
+    public function callbackUrlLimit(): ?int
+    {
+        return null;
     }
 
     public function redirect(): RedirectResponse

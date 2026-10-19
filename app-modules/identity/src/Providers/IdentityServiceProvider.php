@@ -69,6 +69,7 @@ use Konventix\Identity\Sessions\RedisSessionIndexRepository;
 use Konventix\Identity\Sessions\SessionIndex;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Social\SocialProviderRegistry;
+use Konventix\Identity\Social\SocialProviderSettings;
 use Konventix\Identity\Social\SteamProvider;
 use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Enums\Channel;
@@ -216,6 +217,12 @@ class IdentityServiceProvider extends ModuleServiceProvider
 
             return $registry;
         });
+
+        // #533 (ADR-0082): the sign-in switches and provider credentials,
+        // read once per request. Scoped, never a singleton: under Octane a
+        // value saved in the console must be live on the next request, and the
+        // drivers in the singleton registry resolve this at call time.
+        $this->app->scoped(SocialProviderSettings::class);
 
         // Community Socialite providers are not auto-discovered the way the
         // built-in ones are: the Manager package fires `SocialiteWasCalled`
