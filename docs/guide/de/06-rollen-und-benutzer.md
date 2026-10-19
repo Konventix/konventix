@@ -83,6 +83,92 @@ Unter **Identität › Benutzer:innen** (`/admin/users`) findest du alle Konten.
 Dort kannst du ein Konto sperren und wieder entsperren oder zwei Konten
 derselben Person zusammenführen.
 
+## Einloggen mit Steam und Discord
+
+Unter **Identität › Login-Anbieter** (`/admin/settings/sign-in`) legst du je
+Anbieter fest, ob sich Leute damit **registrieren** (ein Konto anlegen),
+**einloggen** und es unter *Verknüpfte Konten* mit ihrem Konto **verbinden**
+dürfen. Jeder Schalter steht auf **Standard (Konfiguration: an/aus)** — dem
+Wert der Installation (`social.providers.*` im Helm-Chart) — oder auf **An** /
+**Aus**; das gilt dann für jede Brand. Registrieren setzt Einloggen voraus:
+Ist Einloggen aus, ist auch Registrieren aus.
+
+- **Discord** braucht eine Discord-Anwendung (siehe
+  [`docs/operations.md`](../../operations.md), „Sign-in providers“). **Client-ID**
+  und **Client-Secret** kommen aus der Installation oder werden hier
+  eingetragen; das Client-Secret und der Web-API-Key werden verschlüsselt
+  gespeichert, und kein Zugangswert wird je wieder angezeigt. **Entfernen**
+  lässt wieder den Wert der Installation gelten. Solange nicht beide gesetzt sind, ist Discord **nicht verfügbar**
+  und wird nirgends angeboten, egal was die Schalter sagen. Die Karte zeigt
+  die **Callback-URLs**, die du in der Discord-Anwendung einträgst — eine pro
+  Brand-Domain-Host und eine für die Konsole; Discord nimmt höchstens zehn.
+- **Steam** braucht nichts. Der optionale **Web-API-Schlüssel** bringt
+  Anzeigename und Avatar in eine Steam-Registrierung.
+
+Schaltest du Einloggen aus, siehst du, wie viele aktive Konten keinen anderen
+Weg hinein haben (kein Passwort, kein Passkey, kein anderer Anbieter), und
+wirst vorher gefragt. Diese Leute können „Passwort vergessen?“ nutzen — jedes
+über einen Anbieter angelegte Konto hat eine echte Adresse.
+
+Eine Brand kann abweichen: siehe [Eine Brand einrichten](03-brand-einrichten.md#login-anbieter).
+Die Login-Seite der Konsole nutzt immer die Werte dieser Seite. Eine Disziplin,
+die ein verbundenes Discord-Konto verlangt, funktioniert nur auf Brands, die
+das Verbinden mit Discord anbieten.
+
+## Einloggen in die Konsole mit Single Sign-On
+
+Wenn dein Team schon einen Identity Provider nutzt (Authentik, Keycloak,
+Entra ID …), kann es sich damit an der Konsole einloggen. Die Einstellungen
+findest du in der Seitenleiste in der Gruppe Identity unter **Konsolen-Login**
+(`/admin/settings/console-sso`); die Berechtigung dafür hat nur der Betreiber. Sie wirkt nur zusammen mit der
+Rollenverwaltung: Wer den Identity Provider festlegt, bestimmt, wer sich
+einloggt, und das ist so mächtig wie Rollen vergeben. Ohne Rollenverwaltung
+siehst du die Verbindung nur gelesen.
+
+- **Verbindung:** Issuer-URL, Client-ID und Client-Secret kommen
+  normalerweise aus der Konfiguration (Helm). Ein Wert, den du hier einträgst,
+  gilt stattdessen; neben jedem Feld steht, woher der aktuelle Wert kommt.
+  Das Secret wird nie angezeigt. **Verbindung testen** liest das
+  Discovery-Dokument und die Schlüssel, ohne jemanden einzuloggen; schlägt der
+  Test fehl, sagt die Seite nur, dass er fehlgeschlagen ist. Der Identity
+  Provider muss über https erreichbar sein. Die Redirect-URL, die du beim
+  Identity Provider einträgst, steht oben auf der Seite.
+- **Zuordnung Gruppe → Rolle:** Jede Zeile gibt allen, die der Identity
+  Provider in diese Gruppe steckt, eine Konsolenrolle. Der Gruppenname muss
+  genau so geschrieben sein, wie der Provider ihn schickt. Ohne Zuordnung
+  bekommt niemand Zugang. Das erste Einloggen legt das Konto an, aber nur,
+  wenn eine Rolle zugeordnet ist. Die Zuordnung speichern kannst du nur, wenn
+  du auch Rollen vergeben darfst (für die Verbindung gilt dasselbe). Gibt es schon ein Konto mit derselben
+  Adresse, wird es verknüpft, wenn der Identity Provider die Adresse als
+  bestätigt meldet und das Konto seine Adresse selbst bestätigt hat; sonst
+  bricht das Einloggen ab, und eine Person mit der Betreiber-Admin-Rolle muss es klären.
+- **Rollen ändern sich beim nächsten Einloggen.** Nimmst du jemanden aus
+  der Gruppe, verliert die Person die Rolle bei ihrem nächsten
+  Single-Sign-On-Login; offene Sitzungen behalten sie bis dahin. Rollen,
+  die du von Hand vergeben hast, fasst Single Sign-On nie an. Nimmst du
+  jemanden nur aus der Gruppe im Identity Provider, nimmt ihm das die
+  Konsolenrollen erst beim nächsten Single-Sign-On-Login; „Nur SSO“ verhindert
+  in der Zwischenzeit lediglich das Einloggen mit Passwort.
+- **Kein zweiter Faktor von Konventix:** Nach Single Sign-On fragt die
+  Konsole keine eigene Zwei-Faktor-Bestätigung ab. Darum kümmert sich der
+  Identity Provider.
+- **Nur SSO:** Dann gibt es Passwort, Passkey und „Passwort vergessen“ an der
+  Konsole nur noch für die Notfallkonten aus der Konfiguration (Standard: die
+  Adresse aus der Installation). Auf der Login-Seite liegen sie unter
+  **Notfallzugang**. Brand-Seiten ändern sich nicht. Ist der Identity
+  Provider nicht erreichbar, bleibt das Passwort für alle anderen trotzdem
+  zu. Ist er weg und kein Notfallkonto greifbar, kann die Technik
+  `php artisan identity:console-sso:disable` ausführen (siehe
+  [`docs/operations.md`](../../operations.md)).
+- **Kein Zurücksetzen für unbestätigte Konten:** Ein Konto, das Single Sign-On
+  angelegt hat und dessen Adresse der Identity Provider nicht bestätigt hat,
+  bekommt keinen Link zum Zurücksetzen des Passworts. Die Person loggt sich
+  über den Identity Provider ein; die Adresse bestätigt sie über den
+  normalen Bestätigungsablauf.
+- Auf der Seite eines Kontos unter **Benutzer:innen** siehst du, ob es mit
+  dem Identity Provider verknüpft ist, und kannst die Verbindung mit
+  **Verbindung lösen** entfernen.
+
 ## Wenn eine Seite „403“ meldet
 
 - Prüfe, ob in der Brand-Auswahl die richtige Brand gewählt ist — eine Rolle

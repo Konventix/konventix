@@ -85,6 +85,7 @@ function accountName(
         </div>
 
         <ul
+            v-if="props.accounts.length > 0"
             class="divide-y divide-border rounded-surfaces-panel edge-surfaces border-border"
         >
             <li
@@ -168,7 +169,11 @@ function accountName(
                         </Button>
                     </Form>
 
-                    <Button v-if="!account.linked" as-child variant="outline">
+                    <Button
+                        v-if="!account.linked && account.canLink"
+                        as-child
+                        variant="outline"
+                    >
                         <a :href="socialRedirect(account.provider).url">
                             {{ $t('Connect') }}
                         </a>
@@ -176,6 +181,10 @@ function accountName(
                 </div>
             </li>
         </ul>
+
+        <p v-else class="text-sm text-text-muted" data-test="no-accounts">
+            {{ $t('There is no account you can connect here.') }}
+        </p>
 
         <p v-if="!props.hasPassword" class="text-sm text-text-muted">
             {{

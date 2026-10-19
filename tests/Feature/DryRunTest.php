@@ -112,6 +112,11 @@ function dryRunSkippedRoutes(): array
         'social.callback' => 'requires a signed Steam response',
         'social.complete' => 'requires a pending social signup in session',
 
+        // Console sign-in through the operator's OIDC provider (#534): the
+        // console host only, so a brand host answers 404 by design.
+        'console-oidc.redirect' => 'hands off to the operator\'s identity provider; console host only (#534)',
+        'console-oidc.callback' => 'requires a signed OIDC response; console host only (#534)',
+
         // The entrance device API (ADR-0033) authenticates with a device
         // token, not a session, and returns a delta feed rather than a page.
         'entrance.delta' => 'device-token API',

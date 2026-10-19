@@ -1961,7 +1961,7 @@ declare namespace Konventix {
                 'automatic' | 'sides_confirm' | 'desk_confirm' | 'off';
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
-            export type LinkedProvider = 'steam';
+            export type LinkedProvider = 'steam' | 'discord';
             export type MatchCancellationReason =
                 'redrawn' | 'side_removed' | 'voided' | 'cancelled';
             export type MatchHistoryKind =
@@ -2763,11 +2763,81 @@ declare namespace Konventix {
                 timezone: string | null;
                 markVerified: boolean;
             };
+            export type BrandSocialProviderCardData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly available: boolean;
+                readonly switches: Konventix.Identity.Data.SocialSwitchData[];
+                readonly providerOnlyAccounts: number;
+            };
             export type CompleteSocialSignupData = {
                 readonly name: string;
                 readonly username: string;
                 readonly email: string;
                 readonly consents: Record<string, any>;
+            };
+            export type ConsoleOidcConnectionTestData = {
+                readonly ok: boolean;
+                readonly issuer: string | null;
+                readonly authorizationEndpoint: string | null;
+                readonly tokenEndpoint: string | null;
+                readonly userinfoEndpoint: string | null;
+                readonly keyCount: number;
+                readonly error: string | null;
+            };
+            export type ConsoleOidcIdentityData = {
+                readonly subject: string;
+                readonly linkedAt: string;
+            };
+            export type ConsoleOidcRoleMappingData = {
+                readonly group: string;
+                readonly roleId: string;
+            };
+            export type ConsoleOidcRoleMappingsData = {
+                readonly mappings: Konventix.Identity.Data.ConsoleOidcRoleMappingData[];
+            };
+            export type ConsoleOidcRoleOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandId: string | null;
+                readonly brandName: string | null;
+            };
+            export type ConsoleOidcSettingsData = {
+                readonly enabled: boolean | null;
+                readonly enforce: boolean | null;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly removeClientSecret: boolean;
+                readonly scopes: string | null;
+                readonly buttonLabel: string | null;
+                readonly groupsClaim: string | null;
+            };
+            export type ConsoleOidcStatusData = {
+                readonly enabled: boolean;
+                readonly enforce: boolean;
+                readonly configEnabled: boolean;
+                readonly configEnforce: boolean;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly scopes: string;
+                readonly buttonLabel: string;
+                readonly groupsClaim: string;
+                readonly hasClientSecret: boolean;
+                readonly configured: boolean;
+                readonly sources: Record<string, string>;
+                readonly callbackUrl: string;
+                readonly breakGlassEmails: string[];
+            };
+            export type ConsoleSsoLoginData = {
+                readonly buttonLabel: string;
+                readonly ssoOnly: boolean;
+                readonly available: boolean;
+            };
+            export type CredentialFieldData = {
+                readonly field: string;
+                readonly secret: boolean;
+                readonly source: Konventix.Identity.Enums.ValueSource;
             };
             export type LinkedAccountData = {
                 readonly provider: string;
@@ -2779,6 +2849,7 @@ declare namespace Konventix {
                 readonly canUnlink: boolean;
                 readonly providerUserId: string | null;
                 readonly profileUrl: string | null;
+                readonly canLink: boolean;
             };
             export type MergeUserAccountData = {
                 readonly email: string;
@@ -2810,6 +2881,13 @@ declare namespace Konventix {
                 readonly listedInAttendees: boolean;
                 readonly locale: string | null;
             };
+            export type ProviderOfferData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly signup: boolean;
+                readonly login: boolean;
+                readonly link: boolean;
+            };
             export type RegisterData = {
                 readonly name: string;
                 readonly username: string;
@@ -2820,6 +2898,25 @@ declare namespace Konventix {
             export type RegistrationAttemptMailData = {
                 readonly resetUrl: string;
             };
+            export type SaveBrandSocialProviderOverridesData = {
+                readonly overrides: Array<{
+                    provider: string;
+                    signup: boolean | null;
+                    login: boolean | null;
+                    link: boolean | null;
+                }>;
+            };
+            export type SaveSocialProviderSettingsData = {
+                readonly signup: boolean | null;
+                readonly login: boolean | null;
+                readonly link: boolean | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly apiKey: string | null;
+                readonly clearClientId: boolean;
+                readonly clearClientSecret: boolean;
+                readonly clearApiKey: boolean;
+            };
             export type SessionData = {
                 readonly id: string;
                 readonly ipAddress: string | null;
@@ -2827,6 +2924,24 @@ declare namespace Konventix {
                 readonly device: string;
                 readonly lastActiveAt: string;
                 readonly isCurrentDevice: boolean;
+            };
+            export type SocialProviderSettingsCardData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly available: boolean;
+                readonly missingCredentials: string[];
+                readonly credentials: Konventix.Identity.Data.CredentialFieldData[];
+                readonly switches: Konventix.Identity.Data.SocialSwitchData[];
+                readonly providerOnlyAccounts: number;
+                readonly callbackUrls: string[];
+                readonly callbackUrlLimit: number | null;
+            };
+            export type SocialSwitchData = {
+                readonly action: Konventix.Identity.Enums.SocialAction;
+                readonly stored: boolean | null;
+                readonly inherited: boolean;
+                readonly effective: boolean;
+                readonly source: Konventix.Identity.Enums.SwitchSource;
             };
             export type VerifyEmailMailData = {
                 readonly verifyUrl: string;
@@ -2850,8 +2965,12 @@ declare namespace Konventix {
                 | 'identity.view-user-sessions'
                 | 'identity.revoke-user-sessions'
                 | 'identity.manage-social-providers'
-                | 'identity.impersonate-user';
+                | 'identity.impersonate-user'
+                | 'identity.manage-console-sso';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
+            export type SocialAction = 'signup' | 'login' | 'link';
+            export type SwitchSource = 'brand' | 'operator' | 'config';
+            export type ValueSource = 'database' | 'environment' | 'none';
         }
     }
     namespace Messaging {

@@ -552,6 +552,28 @@ only when its value is set (`redis.instances.*`, `pageCache.*`,
 | `COMMERCE_PSP_CONNECT_TIMEOUT` / `COMMERCE_PSP_TIMEOUT` / `COMMERCE_PSP_RETRIES` | `5` / `15` (s) / `1` | Stripe, Mollie and Unzer calls; a zero timeout means the default; Unzer never retries |
 | `KONVENTIX_RUNTIME_CACHES` | `false` | rollback for one release: the entrypoint compiles views and the event map at start again instead of using the image-built ones (B1) |
 
+**New in 0.30.0** (#533, ADR-0082): the chart emits these from
+`social.providers.<provider>.{signup,login,link}`; the console overrides them.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SOCIAL_STEAM_SIGNUP`, `SOCIAL_STEAM_LOGIN`, `SOCIAL_STEAM_LINK` | `true` | whether Steam may create accounts, log in, be linked |
+| `SOCIAL_DISCORD_SIGNUP`, `SOCIAL_DISCORD_LOGIN`, `SOCIAL_DISCORD_LINK` | `false` | the same for Discord; Discord is offered nowhere without `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET` |
+
+**New in 0.30.0 (#534, console sign-in through OIDC).** Each emitted only
+when its value is set (`consoleOidc.*`); unset keeps the default.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `CONSOLE_OIDC_ENABLED` | `false` | console sign-in through OIDC |
+| `CONSOLE_OIDC_ISSUER` | — | issuer URL (https); discovery at `<issuer>/.well-known/openid-configuration` |
+| `CONSOLE_OIDC_CLIENT_ID` | — | the console's client id at the provider |
+| `CONSOLE_OIDC_SCOPES` | `openid profile email groups` | requested scopes (`openid` is always added) |
+| `CONSOLE_OIDC_BUTTON_LABEL` | `Single Sign-On` | "Mit <label> einloggen" |
+| `CONSOLE_OIDC_GROUPS_CLAIM` | `groups` | the claim the group -> role mapping reads |
+| `CONSOLE_OIDC_ENFORCE` | `false` | SSO only on the console host |
+| `CONSOLE_OIDC_BREAK_GLASS_EMAILS` | `install.adminEmail` (chart) | comma-separated; configuration only; empty list with SSO only = the CLI is the only way back |
+
 Every PHP role must reach the image entrypoint (B1: `args:`, never
 `command:`). The one exception is the migrate Job behind a pooler, whose
 shell wrapper calls the entrypoint by path after swapping in the direct host
@@ -575,7 +597,7 @@ complete without that list.
 | `mail` | `MAIL_USERNAME`, `MAIL_PASSWORD` | operator fallback transport only; brand transports are DB rows |
 | `payments` | `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET` | this instance's own Stripe account (ADR-0058); overridable in the console; Mollie/Unzer keys are brand data |
 | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | generated once with `messaging:vapid-keys`; rotation invalidates subscriptions |
-| `social` | `STEAM_API_KEY` | optional |
+| `social` | `STEAM_API_KEY`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `CONSOLE_OIDC_CLIENT_SECRET` | all optional; Discord sign-in needs the pair (here or in the console, where only the client secret is stored encrypted, #533); the console OIDC client secret (#534) |
 | `sentry` | `SENTRY_LARAVEL_DSN` | optional |
 | `reverb` | `REVERB_APP_ID/KEY/SECRET` | only for the `config` provider; empty with `brands` |
 

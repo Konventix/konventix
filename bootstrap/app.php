@@ -317,7 +317,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // store in cleartext — and the settlement console posts PSP secrets
         // through ordinary form fields: Stripe's pair for the whole instance
         // (ADR-0058 point 2, camelCase because it arrives as a Data object) and
-        // Mollie's and Unzer's per-brand keys (ADR-0039 point 4). A mistyped
+        // Mollie's and Unzer's per-brand keys (ADR-0039 point 4), and the
+        // sign-in providers' OAuth credentials (ADR-0082, the console's
+        // write-only `clientId` / `clientSecret` and the Web API key). A mistyped
         // signing secret beside a perfectly good `sk_live_` must not leave the
         // good one behind. Laravel's own default (`password`,
         // `password_confirmation`, `current_password`) is restated because
@@ -333,6 +335,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'publishableKey',
             'publishable_key',
             'api_key',
+            'apiKey',
+            'client_secret',
+            'clientSecret',
+            'client_id',
+            'clientId',
             'private_key',
             // GameOps' write-only connection and manual-server secrets
             // (design §8.3): `password` is already above.

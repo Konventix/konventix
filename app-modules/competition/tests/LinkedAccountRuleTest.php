@@ -421,7 +421,7 @@ it('saves the requirement from the console discipline form and refuses a provide
     ];
 
     $this->actingAs($admin)
-        ->put('http://admin.tournaments.test/admin/disciplines/'.$discipline->getKey(), [...$payload, 'requiresLinkedProvider' => 'discord'])
+        ->put('http://admin.tournaments.test/admin/disciplines/'.$discipline->getKey(), [...$payload, 'requiresLinkedProvider' => 'google'])
         ->assertSessionHasErrors('requiresLinkedProvider');
 
     $this->actingAs($admin)
@@ -435,4 +435,11 @@ it('saves the requirement from the console discipline form and refuses a provide
         ->assertSessionHasNoErrors();
 
     expect($discipline->refresh()->requires_linked_provider)->toBeNull();
+
+    // #533: Discord is a provider Identity links now (ADR-0082).
+    $this->actingAs($admin)
+        ->put('http://admin.tournaments.test/admin/disciplines/'.$discipline->getKey(), [...$payload, 'requiresLinkedProvider' => 'discord'])
+        ->assertSessionHasNoErrors();
+
+    expect($discipline->refresh()->requires_linked_provider)->toBe(LinkedProvider::Discord);
 });

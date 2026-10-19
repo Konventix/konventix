@@ -79,6 +79,85 @@ next screen. Keep roles narrow: the entrance crew needs no access to orders.
 **Identity › Users** (`/admin/users`) lists every account. There you can lock
 and unlock an account, or merge two accounts of the same person.
 
+## Sign-in with Steam and Discord
+
+Under **Identity › Sign-in providers** (`/admin/settings/sign-in`) you decide,
+per provider, whether people may **sign up** with it (create an account),
+**log in** with it, and **link** it to their account under *Linked accounts*.
+Each switch reads **Default (configuration: on/off)** — the deployment's value
+(`social.providers.*` in the Helm chart) — or **On** / **Off**, which applies
+to every brand. Sign-up needs log-in: while log-in is off, sign-up is off too.
+
+- **Discord** needs a Discord application (see
+  [`docs/operations.md`](../../operations.md), "Sign-in providers"). Its
+  **Client ID** and **Client secret** come from the deployment or are entered
+  here; the client secret and the Web API key are stored encrypted, no credential is
+  ever shown again, and
+  **Remove** lets the deployment's value apply again. Until both are set,
+  Discord is **Unavailable** and offered nowhere, whatever the switches say.
+  The card lists the **callback URLs** to register in the Discord application
+  — one per brand domain host and one for the console; Discord accepts at most ten.
+- **Steam** needs nothing. Its optional **Web API key** adds a display name
+  and avatar to a Steam sign-up.
+
+Turning log-in off shows how many active accounts have no other way in (no
+password, no passkey, no other provider) and asks first. Those people can use
+"Forgot password?" — every account created with a provider has a real
+address.
+
+A brand can differ: see [Setting up a brand](03-setting-up-a-brand.md#sign-in-providers).
+The console's own login page always uses the values on this page. A
+discipline that requires a linked Discord account works only on brands that
+offer linking Discord.
+
+## Console sign-in with single sign-on
+
+If your team already uses an identity provider (Authentik, Keycloak, Entra
+ID, …), it can sign in to the console with it. The settings are in the
+sidebar's Identity group under **Console sign-in**
+(`/admin/settings/console-sso`); only the operator holds the permission. It works only together with role
+management: whoever sets the identity provider decides who signs in, which is
+as powerful as assigning roles. Without role management the connection is
+read-only for you.
+
+- **Connection:** issuer URL, client ID and client secret normally come from
+  the configuration (Helm). A value you enter here applies instead; every
+  field says where the current value comes from. The secret is never shown.
+  **Test connection** reads the discovery document and the keys without
+  signing anyone in; when it fails, the page only says that it failed. The
+  identity provider must be reachable over https. The redirect URL to
+  register at the provider is at the top of the page.
+- **Group to role mapping:** each row gives a console role to everyone the
+  provider puts in that group. The group name must match exactly what the
+  provider sends. Without a mapping nobody gets in. The first sign-in creates
+  the account, but only when a role is mapped. You can save the mapping only
+  if you may also assign roles (the connection needs the same). An existing account with the same address is
+  linked when the provider reports the address as verified and the account
+  itself has confirmed it; otherwise the sign-in stops and an operator
+  administrator has to sort it out.
+- **Roles change at the next sign-in.** Take someone out of the group and
+  they lose the role at their next single sign-on; open sessions keep it
+  until then. Roles you assigned by hand are never touched. Removing someone from the
+  group at the provider takes their console roles away only at their next
+  single sign-on; in the meantime SSO only merely stops them from using a
+  password.
+- **No second factor from Konventix:** after single sign-on the console asks
+  for no two-factor code of its own. The provider handles that.
+- **SSO only:** password, passkey and "forgot password" on the console are
+  then for the emergency accounts from the configuration only (default: the
+  address from the installation). On the login page they sit under
+  **Emergency access**. Brand sites do not change. If the provider cannot be
+  reached, the password stays closed for everyone else too. If it is down
+  and no emergency account is at hand, the technical team can run
+  `php artisan identity:console-sso:disable` (see
+  [`docs/operations.md`](../../operations.md)).
+- **No reset for unconfirmed accounts:** an account that single sign-on
+  created, and whose address the provider did not confirm, gets no password
+  reset link. The person signs in through the identity provider and confirms
+  the address through the normal verification flow.
+- On an account's page under **Users** you see whether it is linked to the
+  provider and can remove the link with **Remove connection**.
+
 ## When a page says "403"
 
 - Check that the brand picker shows the right brand — a role on another brand

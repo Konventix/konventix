@@ -136,9 +136,9 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other fifteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other sixteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
-KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
+KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
 KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
 KonventixMailQuotaExhausted, KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
@@ -146,7 +146,7 @@ by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
 reports, which is the acceptance in place of a live trigger. Two of those
-fourteen need more than the unit test to prove the *metric*, not just the
+sixteen need more than the unit test to prove the *metric*, not just the
 rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
 proven by running a sandbox payment flow — a Stripe test-mode webhook
 withheld, and a run of declined test cards. KonventixWalArchivingFailing,
@@ -174,6 +174,83 @@ user's role on another brand does not count here. `permissions:sync` strips
 operator-only grants from brand roles (customised or not) and lists them, one
 `Revoked operator-only grants from [role] on [brand]: …` line per role.
 
+## Console sign-in through OIDC
+
+Staff log in to the console with the operator's identity provider (#534,
+ADR-0083). Off until an issuer, a client id and a secret are set and the
+switch is on (Helm or the console's "Konsolen-Login" page).
+
+### Registering the console at the identity provider
+
+- A confidential client using the authorization-code flow; PKCE (S256) is
+  always sent.
+- One redirect URI: `https://<admin host>/auth/oidc/callback`. Brand hosts
+  never take part.
+- The issuer and the endpoints it announces must be https (http only with
+  `APP_ENV=local`).
+- Scopes `openid profile email groups` (the default; `CONSOLE_OIDC_SCOPES`
+  or the page change it). The ID token, or else userinfo, must carry the
+  groups claim (default name `groups`) and `email`; `email_verified` must be
+  `true`, and the existing account must have confirmed its own address, for
+  an existing account to be linked by its address.
+  - Authentik: the default `profile` scope mapping already emits `groups`
+    (group names).
+  - Keycloak: add a "Group Membership" mapper with claim name `groups`
+    ("Full group path" off, unless the mapping uses paths such as `/staff`).
+  - Entra ID: "Token configuration -> Add groups claim"; it emits group object
+    ids, so the console mapping lists the ids.
+- Map at least one group to a console role on the page before anyone tries:
+  without a mapping nobody is created or let in.
+
+### Helm values
+
+`consoleOidc.enabled`, `.issuer`, `.clientId`, `.scopes`, `.buttonLabel`,
+`.groupsClaim`, `.enforce` render `CONSOLE_OIDC_*` into the ConfigMap when
+set; `consoleOidc.breakGlassEmails` (a list) renders
+`CONSOLE_OIDC_BREAK_GLASS_EMAILS`, falling back to `install.adminEmail`.
+The client secret is `CONSOLE_OIDC_CLIENT_SECRET` in the `social` secret
+group (OpenBao path of `secrets.social.baoPath`); writing it to OpenBao is
+an operator step. The client secret is the only encrypted field of the
+console page's row. A value saved on the page wins over the configuration,
+except the break-glass list, which exists only in the configuration. With
+"SSO only" on and `install.adminEmail` empty the list is empty: set
+`consoleOidc.breakGlassEmails` (the chart warns in `values.yaml` and
+`NOTES.txt`), or the CLI below is the only way back.
+
+### When the identity provider is broken
+
+With "SSO only" in force (sign-in on, SSO only on, issuer, client id and
+secret set) the console host refuses password, passkey, reset and social
+login to every address off the break-glass list, also while the provider
+cannot be reached. The break-glass addresses can still log in with a
+password or passkey (login page -> "Notfallzugang"). Without one at hand:
+
+```
+kubectl -n <namespace> exec deploy/<fullname>-web -- php artisan identity:console-sso:disable
+```
+
+`<fullname>` is the chart's release fullname (the deployment is
+`<fullname>-web`). The command clears the console page's "enabled" and "SSO
+only" values (audited as `identity.console-sso.switches-reset`, written only when it
+actually cleared something); the configuration then decides. If the command warns that the configuration
+itself enforces, set `consoleOidc.enforce: false` in the values and redeploy.
+
+Known limitation: a break-glass reset mail ("Passwort vergessen") is not sent
+for an account without a brand membership on an instance with more than one
+brand. The CLI above is the way out there.
+
+### Reading a refused sign-in
+
+The Platform dashboard's row "Console sign-in" counts
+`konventix_identity_console_oidc_sign_ins_total` by `outcome`. Each refusal
+also logs `identity.console_oidc.refused` with `outcome` and a `reason` code
+(for example `token_exchange`, `signature`, `expired`, `audience`, `nonce`,
+`issuer`, `userinfo`; empty when there is none) and never a name or an
+address. `no_role` / `no_console_access` mean the group mapping grants
+nothing that opens the console; `address_conflict` means the provider sent no
+verified address, or the address belongs to a local account that has not
+confirmed it, or the account is linked to a different subject.
+
 ## Closing sign-up
 
 Operator settings in the console, "Let visitors create accounts": off, the
@@ -183,6 +260,54 @@ link. Existing accounts log in as before. `SIGNUPS_ENABLED=false` in the environ
 `app.signups.enabled`) closes sign-up for the whole instance whatever the
 switch says — the console then shows why beside the switch — which is what a
 test system on a public host wants.
+
+## Sign-in providers (Steam, Discord)
+
+Whether people may sign up, log in and link an account with Steam and Discord
+(#533, ADR-0082) resolves per brand: the brand's override, else the
+operator's setting (console, **Identity › Sign-in providers**), else the
+environment — `SOCIAL_STEAM_SIGNUP/LOGIN/LINK` (default on) and
+`SOCIAL_DISCORD_SIGNUP/LOGIN/LINK` (default off), the chart's
+`social.providers.<provider>.*`. The console host has no brand and uses the
+operator's values. Every save is audited as
+`identity.social-provider-settings.saved` (who, which provider, which switches
+changed, whether a credential changed — never a value).
+
+### Setting up Discord
+
+1. In the Discord developer portal (`https://discord.com/developers/applications`),
+   create one application for the operator and open **OAuth2**.
+2. Copy the **Client ID**; **Reset Secret** and copy the **Client Secret**.
+3. Under **Redirects**, add every URL the console's Sign-in providers page
+   lists for Discord: `https://<host>/auth/discord/callback` for each brand
+   host and for the console host. Discord accepts ten; past that, register
+   the hosts people actually sign in on. A missing URL shows Discord's own
+   "Invalid OAuth2 redirect_uri" page before anybody comes back.
+4. Either enter the pair on the console page (only the client secret is stored encrypted; a saved value wins), or put
+   `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` into the OpenBao entry of
+   the chart's `social` secret group (`secrets.social.baoPath`, beside
+   `STEAM_API_KEY`). The ExternalSecret refreshes within
+   `externalSecrets.refreshInterval`; the pods read the environment at start,
+   so restart the web role afterwards
+   (`kubectl rollout restart deployment/<fullname>-web`). Writing OpenBao is
+   an operator step.
+5. Switch Discord on — on the console page, or with
+   `social.providers.discord.*` in the values.
+
+Discord asks for `identify email`. The address only pre-fills the sign-up
+form; the ordinary verification mail follows.
+
+### When something is off
+
+- **Discord shows "Unavailable"** — the client id or secret does not resolve.
+  Removing the pair takes Discord offline everywhere at once; the switches
+  keep their values for when it returns.
+- **"That sign-in could not be completed"** after Discord — the secret was
+  rotated at Discord but not here, or the session lost its `state` (the
+  person switched hosts mid-way). Enter the new secret.
+- **Somebody cannot log in after a switch went off** — they can reset their
+  password; every account a provider created has a real address. The console
+  counts these accounts before log-in is switched off.
 
 ## Opening seating on an event
 
@@ -2316,22 +2441,35 @@ while this fires.
 
 ### KonventixWebhookSilence
 
-Payments are pending and the named provider has sent no webhook for
-fifteen minutes. Check the provider's dashboard for webhook delivery
-errors, the ingress log for `api/commerce/webhooks/<provider>` with a
-non-2xx status, and that the webhook URL and signing secret in the
-settlement console are current. `commerce:reconcile-payments --pending`
-settles what the provider knows about meanwhile.
+A provider has sent no webhook at all since a payment that should have been
+answered by now (critical, five minutes after the gauge goes above zero).
+`konventix_payments_awaiting_webhook{provider}` counts payments that are
+`pending` on a still-`pending` order, opened a hosted session (`external_id`
+set), are older than `commerce.metrics.webhook_overdue_minutes` (45: the
+31-minute Stripe session plus about 15 minutes for Stripe to deliver
+`checkout.session.expired`) and were created **after** the provider's last
+webhook arrival (the seed of the first scrape after deploy when none was ever
+recorded). Even an expired or abandoned checkout makes Stripe send
+`checkout.session.expired`, so a count that stays above zero means delivery is
+broken, not that payers are slow.
 
-A Stripe delivery that fails verification answers 400 and, since #268, writes
-one `Stripe webhook rejected; the delivery did not verify.` warning and
-increments `stripe_webhook_rejected_total{reason}`. Read the reason:
-`secret_missing` means no signing secret is configured (console or
-environment), `signature_mismatch` a secret that does not match the
-endpoint's (rotated or copied from another endpoint), `payload_invalid` a
-body that is not a parseable event. The warning carries `ip`,
-`payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
-the body or signature. There is no alert rule on it; it is for diagnosis.
+The 45 minutes assume Stripe's 31-minute session. Mollie and Unzer hosted
+payments can legitimately stay open longer, so an instance taking either
+should raise `commerce.metrics.webhook_overdue_minutes`
+(`COMMERCE_WEBHOOK_OVERDUE_MINUTES`) accordingly.
+
+Before 0.30.0 the rule compared the last webhook's age against 15 minutes
+while any order was pending, so in a quiet period the first new checkout
+tripped it a minute later while the payer was still typing their card
+(#535). Abandoned checkouts no longer fire it: a session now ends after 31
+minutes and the gauge only looks at payments that outlived it.
+
+Check the provider's dashboard for webhook delivery errors, the ingress log
+for `api/commerce/webhooks/<provider>` with a non-2xx status, and that the
+webhook URL and signing secret in the settlement console are current (a
+refused Stripe delivery also raises KonventixStripeWebhookRejected).
+`commerce:reconcile-payments --pending` settles what the provider knows about
+meanwhile.
 
 If the Orders list shows nothing pending for the brand the metric names,
 compare `konventix_payments_pending` on `/metrics` with
@@ -2343,6 +2481,20 @@ against an empty table (2026-09-13). Since 0.6.2 every brand is written on
 every scrape, `0` included. A stale row from an older release goes away with
 `valkey-cli --scan --pattern 'konventix:metrics:*payments_pending*' | xargs
 valkey-cli del` on the app's Redis; the next scrape rewrites it.
+
+### KonventixStripeWebhookRejected
+
+A Stripe delivery failed verification and was answered with 400 (warning,
+named by `reason`). Since #268 each refusal writes one
+`Stripe webhook rejected; the delivery did not verify.` warning and
+increments `stripe_webhook_rejected_total{reason}`. Read the reason:
+`secret_missing` means no signing secret is configured (console or
+environment), `signature_mismatch` a secret that does not match the
+endpoint's (rotated or copied from another endpoint), `payload_invalid` a
+body that is not a parseable event. The warning carries `ip`,
+`payload_bytes` and, when the body decodes, `event_id` / `event_type`, never
+the body or signature. While it lasts no Stripe payment settles, so
+KonventixWebhookSilence follows once a payment outlives its session.
 
 ### KonventixWebhookThrottled
 

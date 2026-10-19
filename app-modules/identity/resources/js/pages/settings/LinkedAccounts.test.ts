@@ -31,4 +31,12 @@ describe('LinkedAccounts page', () => {
         expect(page).toContain(':href="account.profileUrl"');
         expect(page).toContain('rel="noopener noreferrer"');
     });
+
+    it('offers Connect only where linking is on (#533)', () => {
+        expect(page).toContain('v-if="!account.linked && account.canLink"');
+    });
+
+    it('renders the list only when it has rows (#533)', () => {
+        expect(page).toContain('v-if="props.accounts.length > 0"');
+    });
 });

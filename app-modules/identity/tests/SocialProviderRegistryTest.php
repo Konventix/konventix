@@ -23,9 +23,9 @@ it('resolves the steam driver by its key', function (): void {
 it('refuses a provider key nobody registered', function (): void {
     $registry = app(SocialProviderRegistry::class);
 
-    expect($registry->has('discord'))->toBeFalse();
+    expect($registry->has('google'))->toBeFalse();
 
-    $registry->get('discord');
+    $registry->get('google');
 })->throws(UnknownSocialProvider::class);
 
 it('lists exactly the registered providers', function (): void {
@@ -34,7 +34,7 @@ it('lists exactly the registered providers', function (): void {
         app(SocialProviderRegistry::class)->all(),
     );
 
-    // Steam only, at release: D-IDN-01 as amended. Google and Discord were
-    // dropped rather than deferred, and this asserts the drop.
-    expect($keys)->toBe(['steam']);
+    // Steam and Discord: D-IDN-01 amended a second time (2026-10-19, #533,
+    // ADR-0082). Google stays dropped, and this asserts it.
+    expect($keys)->toBe(['steam', 'discord']);
 });

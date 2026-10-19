@@ -279,6 +279,33 @@ it('starts the checkout anyway when Stripe refuses the statement descriptor', fu
     expect(Payment::withoutBrandScope()->findOrFail($redirect->paymentId)->external_id)->toBe('cs_test_fake');
 });
 
+it('opens every Stripe session for 31 minutes, below the cart\'s 60-minute checkout grace (#535)', function (): void {
+    $brand = $this->withBrand();
+    [$account, $order, $fake] = stripeAdapterTestSetup($brand);
+
+    app(StripeSettlementAdapter::class)->startCheckout($account, $order, 'https://brand.test/return');
+
+    expect($fake->sessions[0]['expires_at'])
+        ->toBeInt()
+        ->toBeGreaterThanOrEqual(now()->addMinutes(30)->getTimestamp())
+        ->toBeLessThanOrEqual(now()->addMinutes(32)->getTimestamp());
+});
+
+it('keeps the session lifetime on the retry without the statement descriptor (#535)', function (): void {
+    $brand = $this->withBrand();
+    [$account, $order] = stripeAdapterTestSetup($brand);
+
+    $fake = new StripeAdapterTestRefusesDescriptorApi;
+    app()->instance(StripeApi::class, $fake);
+
+    Log::spy();
+
+    app(StripeSettlementAdapter::class)->startCheckout($account, $order, 'https://brand.test/return');
+
+    expect($fake->sessions)->toHaveCount(2)
+        ->and($fake->sessions[1]['expires_at'])->toBe($fake->sessions[0]['expires_at']);
+});
+
 it('lets any other Stripe rejection surface instead of retrying blindly', function (): void {
     $brand = $this->withBrand();
     [$account, $order] = stripeAdapterTestSetup($brand);

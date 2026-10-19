@@ -5,9 +5,11 @@ declare(strict_types=1);
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Contracts\Container\Container;
 use Konventix\Identity\Models\SocialIdentity;
+use Konventix\Identity\Models\SocialProviderSetting;
 use Konventix\Identity\Models\User;
 use Laravel\Socialite\Contracts\Factory;
 use SocialiteProviders\Steam\Provider as SteamDriver;
@@ -189,5 +191,37 @@ it('still knows the Steam driver on a factory the Octane sandbox resolved', func
 it('404s a provider nobody registered', function (): void {
     $this->withBrand();
 
-    $this->get('http://localhost/auth/discord/redirect')->assertNotFound();
+    $this->get('http://localhost/auth/google/redirect')->assertNotFound();
+});
+
+it('asks Steam for the profile with the console key before STEAM_API_KEY (#533)', function (): void {
+    $this->withBrand();
+    config(['services.steam.client_secret' => 'env-steam-key']);
+    SocialProviderSetting::factory()->create(['provider' => 'steam', 'api_key' => 'db-steam-key']);
+
+    $history = [];
+    $stack = HandlerStack::create(new MockHandler([
+        new Response(200, [], "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n"),
+        new Response(200, [], "ns:http://specs.openid.net/auth/2.0\nis_valid:true\n"),
+        new Response(200, [], (string) json_encode(['response' => ['players' => [[
+            'steamid' => '76561198000000001',
+            'personaname' => 'gaben',
+            'avatarmedium' => 'https://avatars.steamstatic.com/gaben.jpg',
+        ]]]])),
+    ]));
+    $stack->push(Middleware::history($history));
+    Socialite::driver('steam')->setHttpClient(new Client(['handler' => $stack]));
+
+    $this->withSession(['identity.social.steam.nonce' => 'a-known-nonce'])
+        ->get('http://localhost/auth/steam/callback?'.http_build_query(
+            ['nonce' => 'a-known-nonce'] + identitySteamCallbackParams()
+        ))
+        ->assertRedirect(route('social.complete', ['provider' => 'steam']));
+
+    $profileCall = collect($history)
+        ->map(fn (array $transaction): string => (string) $transaction['request']->getUri())
+        ->first(fn (string $uri): bool => str_contains($uri, 'GetPlayerSummaries'));
+
+    expect($profileCall)->toContain('key=db-steam-key')
+        ->and(session('identity.social.pending.nickname'))->toBe('gaben');
 });

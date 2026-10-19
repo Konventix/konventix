@@ -57,6 +57,18 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
      */
     private const string INTEGRATION_IDENTIFIER = 'konventix-instant-checkout-qvxbrmda';
 
+    /**
+     * How long a hosted session stays payable (#535). Stripe's own default
+     * is 24 hours and its minimum is 30 minutes after creation; the extra
+     * minute absorbs clock skew. It sits below the cart's 60-minute
+     * `Cart::CHECKOUT_GRACE_MINUTES`, so the session is dead before the
+     * expiry sweep cancels the order: a payer can no longer pay a session
+     * whose order is gone (unapplied money), and Stripe sends
+     * `checkout.session.expired`, which `StripeWebhookController` records as
+     * `checkout_expired`.
+     */
+    public const int CHECKOUT_SESSION_MINUTES = 31;
+
     public function __construct(
         private readonly StripeApi $stripe,
         private readonly LineDiscounts $lineDiscounts,
@@ -129,6 +141,7 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
 
         $params = [
             'mode' => 'payment',
+            'expires_at' => now()->addMinutes(self::CHECKOUT_SESSION_MINUTES)->getTimestamp(),
             'client_reference_id' => $payment->id,
             'line_items' => $this->lineItems($order),
             'success_url' => $returnUrl,

@@ -12,12 +12,15 @@ namespace Konventix\Competition\Enums;
  * keeps the console's select, the validation and the generated TypeScript in
  * step.
  *
- * Only Steam is supported today. Adding a provider means adding a case here
+ * Steam and Discord (#533, ADR-0082). Adding a provider means adding a case here
  * and having Identity announce links for it. Nothing else needs to change.
+ * A discipline that requires a provider works only on brands that offer
+ * linking it.
  */
 enum LinkedProvider: string
 {
     case Steam = 'steam';
+    case Discord = 'discord';
 
     /**
      * The provider's own name, which is the same in German and English copy.
@@ -26,6 +29,7 @@ enum LinkedProvider: string
     {
         return match ($this) {
             self::Steam => 'Steam',
+            self::Discord => 'Discord',
         };
     }
 }

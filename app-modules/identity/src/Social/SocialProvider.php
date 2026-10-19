@@ -11,9 +11,9 @@ use Illuminate\Http\Request;
  * One way into an account that is not an email and a password.
  *
  * SPEC.md: "Social login behind a `SocialProvider` driver contract. Steam is a
- * driver, so are Discord, Google, and whatever comes next." Steam is the only
- * driver at release (decision log D-IDN-01, as amended), and this contract is
- * what stops that from meaning "Steam is hardcoded" — the shape below is
+ * driver, so are Discord, Google, and whatever comes next." Steam and Discord
+ * are the drivers (decision log D-IDN-01, amended twice; ADR-0082), and this
+ * contract is what stops either from being hardcoded — the shape below is
  * deliberately the *hardest* case rather than the average one, so an OAuth2
  * provider slots in without widening it:
  *
@@ -54,4 +54,38 @@ interface SocialProvider
      *                                    missing nonce, an unparseable id.
      */
     public function identityFromCallback(Request $request): SocialIdentityData;
+
+    /**
+     * The credential fields this provider takes, each mapped to the config
+     * key of its environment default (#533): Steam
+     * `['api_key' => 'services.steam.client_secret']`, Discord
+     * `['client_id' => 'services.discord.client_id', 'client_secret' => …]`.
+     * The console offers exactly these fields; `SocialProviderSettings`
+     * resolves them operator row before environment.
+     *
+     * @return array<string, string>
+     */
+    public function credentialConfigKeys(): array;
+
+    /**
+     * The fields that must resolve before this provider is offered at all
+     * (#533 "available"). Empty when the provider works without any.
+     *
+     * @return list<string>
+     */
+    public function requiredCredentials(): array;
+
+    /**
+     * The provider's public profile of an identity, for the linked-accounts
+     * page (#349), or null where the provider has none.
+     */
+    public function profileUrl(string $providerUserId): ?string;
+
+    /**
+     * Null when nothing has to be registered at the provider (Steam's OpenID
+     * realm is the host itself); otherwise how many redirect URLs the
+     * provider's portal accepts (Discord: 10) — the console lists the
+     * per-host callbacks and warns above the limit.
+     */
+    public function callbackUrlLimit(): ?int;
 }

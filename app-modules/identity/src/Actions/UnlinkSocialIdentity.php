@@ -6,6 +6,7 @@ namespace Konventix\Identity\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
@@ -23,6 +24,13 @@ final class UnlinkSocialIdentity
      */
     public function handle(User $user, string $provider): void
     {
+        // #534: the console's OIDC identity is not a brand-facing way in. It
+        // is shown read-only on the console user page and removed only there
+        // (`UnlinkConsoleOidcIdentity`); a brand page cannot touch it.
+        if ($provider === OidcIdentity::PROVIDER) {
+            return;
+        }
+
         DB::transaction(function () use ($user, $provider): void {
             /** @var SocialIdentity|null $identity */
             $identity = $user->socialIdentities()
@@ -62,8 +70,11 @@ final class UnlinkSocialIdentity
             return;
         }
 
+        // The console's OIDC identity opens no brand host, so it is not
+        // "another way in" for this rule (#534).
         $others = $user->socialIdentities()
             ->where('provider', '!=', $provider)
+            ->where('provider', '!=', OidcIdentity::PROVIDER)
             ->count();
 
         if ($others > 0) {

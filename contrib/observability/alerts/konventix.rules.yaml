@@ -68,14 +68,20 @@ groups:
 
       - alert: KonventixWebhookSilence
         expr: |
-          (time() - konventix_payment_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 900
-          and on ()
-          (sum(konventix_payments_pending{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0)
-        for: 1m
+          max by (provider) (konventix_payments_awaiting_webhook{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 5m
         labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
         annotations:
-          summary: "No {{ $labels.provider }} webhook for 15 minutes while payments are pending"
+          summary: "{{ $labels.provider }} has sent no webhook since a payment that should have been answered by now"
           runbook: "docs/operations.md#konventixwebhooksilence"
+
+      - alert: KonventixStripeWebhookRejected
+        expr: |
+          sum by (reason) (increase(konventix_stripe_webhook_rejected_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 0
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Stripe webhooks are being refused: {{ $labels.reason }}"
+          runbook: "docs/operations.md#konventixstripewebhookrejected"
 
       - alert: KonventixWebhookThrottled
         expr: |

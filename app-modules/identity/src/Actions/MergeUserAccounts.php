@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Events\AccountMergeAborted;
 use Konventix\Identity\Events\AccountsMerged;
@@ -260,7 +261,7 @@ final class MergeUserAccounts
         if ($conflicting->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'email' => [__('Both accounts have :provider connected — disconnect one before merging.', [
-                    'provider' => ucfirst((string) $conflicting->first()),
+                    'provider' => self::providerLabel((string) $conflicting->first()),
                 ])],
             ]);
         }
@@ -299,5 +300,11 @@ final class MergeUserAccounts
         $report->finishListeners();
 
         return $other;
+    }
+
+    /** The name a person knows a sign-in method by: single sign-on is "Single Sign-On", not its provider key. */
+    private static function providerLabel(string $provider): string
+    {
+        return $provider === OidcIdentity::PROVIDER ? 'Single Sign-On' : ucfirst($provider);
     }
 }

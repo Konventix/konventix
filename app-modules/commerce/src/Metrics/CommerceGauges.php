@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Metrics;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
@@ -72,6 +73,12 @@ final class CommerceGauges implements Collector
             ->helpText('Orders still awaiting payment.')
             ->value($snapshots->reader('commerce', 'payments_pending'));
 
+        Prometheus::addGauge('Payments awaiting webhook')
+            ->name('payments_awaiting_webhook')
+            ->label('provider')
+            ->helpText('Hosted payments past their session lifetime that the provider has not answered with any webhook since they started.')
+            ->value($snapshots->reader('commerce', 'payments_awaiting_webhook'));
+
         Prometheus::addGauge('Deferred orders open')
             ->name('deferred_orders_open')
             ->labels(['brand', 'provider'])
@@ -102,8 +109,7 @@ final class CommerceGauges implements Collector
             ->helpText('When a webhook from the provider last arrived; seeded with the first scrape after deploy.')
             ->value(function (): array {
                 $store = Cache::store((string) config('cache.persistent_store'));
-                $store->add(CommerceMetrics::WEBHOOK_SEEDED_KEY, now()->getTimestamp());
-                $seededAt = (int) $store->get(CommerceMetrics::WEBHOOK_SEEDED_KEY);
+                $seededAt = $this->webhookSeededAt();
 
                 $rows = [];
 
@@ -126,6 +132,7 @@ final class CommerceGauges implements Collector
 
         return [
             'payments_pending' => $this->paymentsPending(),
+            'payments_awaiting_webhook' => $this->paymentsAwaitingWebhook(),
             'deferred_orders_open' => $deferred['open'],
             'deferred_orders_overdue' => $deferred['overdue'],
             'waiting_room_depth' => $this->perWaitingRoomBrand(
@@ -169,6 +176,68 @@ final class CommerceGauges implements Collector
         }
 
         return $rows;
+    }
+
+    /**
+     * `payments_awaiting_webhook` (#535): per configured provider, the
+     * pending payments on a still-pending order that opened a hosted session
+     * (`external_id` set), are older than `commerce.metrics.webhook_overdue_minutes`
+     * and were created after the provider's last webhook arrival (or the
+     * seed, when none was ever recorded). Their session has long expired and
+     * the provider has said nothing at all since: broken delivery, not an
+     * abandoned checkout. One grouped query; the per-provider cut-off is
+     * applied in PHP because it lives in the persistent store.
+     *
+     * @return list<array{0: float|int, 1: list<string>}>
+     */
+    private function paymentsAwaitingWebhook(): array
+    {
+        $minutes = (int) config('commerce.metrics.webhook_overdue_minutes', 45);
+        $overdueBefore = now()->subMinutes($minutes > 0 ? $minutes : 45);
+
+        $store = Cache::store((string) config('cache.persistent_store'));
+        $seededAt = $this->webhookSeededAt();
+        $providers = $this->configuredWebhookProviders();
+
+        $payments = Payment::withoutBrandScope()
+            ->toBase()
+            ->join('orders', 'orders.id', '=', 'payments.order_id')
+            ->where('payments.status', PaymentStatus::Pending->value)
+            ->where('orders.status', OrderStatus::Pending->value)
+            ->whereIn('payments.provider', $providers)
+            ->whereNotNull('payments.external_id')
+            ->where('payments.external_id', '!=', '')
+            ->where('payments.created_at', '<', $overdueBefore)
+            ->select('payments.provider', 'payments.created_at')
+            ->get();
+
+        $rows = [];
+
+        foreach ($providers as $provider) {
+            $lastWebhook = Carbon::createFromTimestamp((int) ($store->get(CommerceMetrics::webhookReceivedKey($provider)) ?? $seededAt));
+
+            $count = $payments
+                ->where('provider', $provider)
+                ->filter(fn (object $payment): bool => Carbon::parse($payment->created_at)->greaterThan($lastWebhook))
+                ->count();
+
+            $rows[] = [$count, [$provider]];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The moment of the first look after deploy, set once and never
+     * overwritten: what "last webhook" means for a provider that has not
+     * been heard from yet.
+     */
+    private function webhookSeededAt(): int
+    {
+        $store = Cache::store((string) config('cache.persistent_store'));
+        $store->add(CommerceMetrics::WEBHOOK_SEEDED_KEY, now()->getTimestamp());
+
+        return (int) $store->get(CommerceMetrics::WEBHOOK_SEEDED_KEY);
     }
 
     /**

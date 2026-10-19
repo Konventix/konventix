@@ -14,8 +14,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * page reads and its TypeScript type come from here, never from a hand-written
  * interface or an inline `->map()` in the controller).
  *
- * Every registered provider gets a row, linked or not — the page's job is to
- * show the ways into this account that exist *and* the ones that could.
+ * A provider gets a row when it is linked, or when linking it is on for this
+ * brand (#533 rule 3) — the page shows the ways into this account that exist
+ * *and* the ones that could.
  *
  * `providerUserId` travels since #349. An identity without a nickname — an
  * Eventula import, a login from before the nickname was copied — read only
@@ -42,12 +43,18 @@ final class LinkedAccountData extends Data
         public readonly ?string $providerUserId,
         /** The provider's public profile of that id, where it has one. */
         public readonly ?string $profileUrl,
+        /**
+         * #533: whether "Connect" is offered — the provider's link switch is
+         * on for this brand and nothing is linked yet.
+         */
+        public readonly bool $canLink = false,
     ) {}
 
     public static function ofProvider(
         SocialProvider $provider,
         ?SocialIdentity $identity,
         bool $canUnlink,
+        bool $canLink = false,
     ): self {
         return new self(
             provider: $provider->key(),
@@ -61,20 +68,8 @@ final class LinkedAccountData extends Data
             linkedAt: $identity?->linked_at->toIso8601String(),
             canUnlink: $identity !== null && $canUnlink,
             providerUserId: $identity?->provider_user_id,
-            profileUrl: $identity === null ? null : self::profileUrlOf($provider->key(), $identity->provider_user_id),
+            profileUrl: $identity === null ? null : $provider->profileUrl($identity->provider_user_id),
+            canLink: $identity === null && $canLink,
         );
-    }
-
-    /**
-     * Steam is the only provider, and `SocialProvider` has no place yet for
-     * facts about a provider's public pages. The next provider moves this
-     * onto the contract rather than growing the match.
-     */
-    private static function profileUrlOf(string $provider, string $providerUserId): ?string
-    {
-        return match ($provider) {
-            'steam' => 'https://steamcommunity.com/profiles/'.rawurlencode($providerUserId),
-            default => null,
-        };
     }
 }

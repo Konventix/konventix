@@ -26,10 +26,16 @@ use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Actions\AuthenticateUser;
 use Konventix\Identity\Actions\CreateNewUser;
 use Konventix\Identity\Actions\ResetUserPassword;
+use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
+use Konventix\Identity\Console\DisableConsoleSsoCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
+use Konventix\Identity\ConsoleSso\ConsoleOidcLoginOffer;
+use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
+use Konventix\Identity\Data\BrandSocialProviderCardData;
+use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Enums\Permission;
@@ -39,9 +45,11 @@ use Konventix\Identity\Gdpr\IdentitySubjectResolver;
 use Konventix\Identity\Http\Controllers\AccountRegistrationController;
 use Konventix\Identity\Http\Controllers\PasskeyController;
 use Konventix\Identity\Http\Middleware\BindPasskeyRelyingParty;
+use Konventix\Identity\Http\Middleware\EnforceConsoleSsoOnly;
 use Konventix\Identity\Http\Middleware\EnsureCredentialsAreStrings;
 use Konventix\Identity\Http\Middleware\EnsureRecoveryCodesGrant;
 use Konventix\Identity\Http\Middleware\EnsureSignupsOpen;
+use Konventix\Identity\Http\Middleware\RefuseResetForUnvouchedOidcAccount;
 use Konventix\Identity\Http\Responses\ConsentAwareLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwarePasskeyLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
@@ -55,11 +63,14 @@ use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
 use Konventix\Identity\Locales\UsersTableLocaleLookup;
+use Konventix\Identity\Metrics\IdentityMetrics;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Profile\MaskedEmail;
+use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
+use Konventix\Identity\Queries\SocialProviderSettingsQuery;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -68,7 +79,11 @@ use Konventix\Identity\Sessions\RedisSessionIndex;
 use Konventix\Identity\Sessions\RedisSessionIndexRepository;
 use Konventix\Identity\Sessions\SessionIndex;
 use Konventix\Identity\Sessions\SessionRepository;
+use Konventix\Identity\Social\DiscordProvider;
+use Konventix\Identity\Social\ProviderOnlyAccounts;
+use Konventix\Identity\Social\SocialProvider;
 use Konventix\Identity\Social\SocialProviderRegistry;
+use Konventix\Identity\Social\SocialProviderSettings;
 use Konventix\Identity\Social\SteamProvider;
 use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Enums\Channel;
@@ -78,16 +93,22 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Enums\CookieCategory;
+use Konventix\Platform\Features\BrandSettingsCard;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Locales\UserLocaleLookup;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorPresence;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Users\UserDirectory;
@@ -103,6 +124,7 @@ use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContr
 use Laravel\Passkeys\Passkey as BasePasskey;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Socialite\Contracts\Factory as SocialiteFactory;
+use SocialiteProviders\Discord\DiscordExtendSocialite;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Steam\SteamExtendSocialite;
 
@@ -144,7 +166,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // routes get the class wrapped on above.
         Route::aliasMiddleware('signups-open', EnsureSignupsOpen::class);
 
-        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class]);
+        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class, DisableConsoleSsoCommand::class]);
+
+        // #534: the console sign-in counter (ADR-0059).
+        $this->app->make(MetricCatalog::class)->register(...IdentityMetrics::definitions());
     }
 
     /**
@@ -197,10 +222,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The social drivers this deployment offers (decision log D-IDN-01 as
-     * amended: Steam only). Registering a driver here is the whole cost of
-     * adding one — nothing downstream of `SocialProviderRegistry` names a
-     * provider.
+     * The social drivers this deployment offers (decision log D-IDN-01,
+     * amended twice: Steam and Discord; ADR-0082). Registering a driver here
+     * is the whole cost of adding one — nothing downstream of
+     * `SocialProviderRegistry` names a provider.
      *
      * Safe as a singleton: the drivers hold no request state, resolving
      * `request()` per call instead (see `SteamProvider::driver()`).
@@ -209,13 +234,25 @@ class IdentityServiceProvider extends ModuleServiceProvider
     {
         $this->app->tag([IdentityImportSummary::class], 'konventix.import-summary');
 
+        // #534: the console sign-in settings, row before configuration.
+        // Scoped, not singleton: a console save must be live on the next
+        // request of the same worker (the `StripeCredentials` reasoning).
+        $this->app->scoped(ConsoleOidcSettings::class);
+
         $this->app->singleton(SocialProviderRegistry::class, function ($app): SocialProviderRegistry {
             $registry = new SocialProviderRegistry;
 
             $registry->register($app->make(SteamProvider::class));
+            $registry->register($app->make(DiscordProvider::class));
 
             return $registry;
         });
+
+        // #533 (ADR-0082): the sign-in switches and provider credentials,
+        // read once per request. Scoped, never a singleton: under Octane a
+        // value saved in the console must be live on the next request, and the
+        // drivers in the singleton registry resolve this at call time.
+        $this->app->scoped(SocialProviderSettings::class);
 
         // Community Socialite providers are not auto-discovered the way the
         // built-in ones are: the Manager package fires `SocialiteWasCalled`
@@ -243,7 +280,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // release that carried the afterResolving fix (v0.6.4, 2026-09-21).
         // Tests never notice, there both containers are the same object.
         $this->app->afterResolving(SocialiteFactory::class, function (SocialiteFactory $factory, Container $app): void {
-            (new SteamExtendSocialite)->handle($app->make(SocialiteWasCalled::class));
+            $event = $app->make(SocialiteWasCalled::class);
+
+            (new SteamExtendSocialite)->handle($event);
+            (new DiscordExtendSocialite)->handle($event);
         });
 
         // Compliance's public verification link resolves an address to an
@@ -362,6 +402,62 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 permission: Permission::ViewUsers->value,
                 area: NavigationItem::AREA_ADMIN,
             ),
+            new NavigationItem(
+                module: 'identity',
+                label: 'Sign-in providers',
+                url: '/admin/settings/sign-in',
+                icon: 'log-in',
+                order: 21,
+                query: SocialProviderSettingsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // #534: Settings › Console sign-in, operator-only; the entry
+            // follows the page's own Query (ADR-0015).
+            new NavigationItem(
+                module: 'identity',
+                label: 'Console sign-in',
+                url: '/admin/settings/console-sso',
+                icon: 'shield-check',
+                order: 18,
+                query: ConsoleOidcRoleMappingsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+    }
+
+    /**
+     * #533: the brand edit page's "Sign-in with Steam and Discord" card. The
+     * closure runs per request and resolves every scoped binding itself
+     * (.ai/rules/providers.md); a viewer who may not save sees no card.
+     */
+    protected function registerBrandSettingsCards(): void
+    {
+        $this->app->make(BrandSettingsCardRegistry::class)->register(
+            new BrandSettingsCard(
+                component: 'identity/admin/SocialProviderBrandCard',
+                props: static function (Brand $brand): ?array {
+                    if (! app(ActionDispatcher::class)->can(SaveBrandSocialProviderOverrides::class, $brand)) {
+                        return null;
+                    }
+
+                    $settings = app(SocialProviderSettings::class);
+                    $providerOnlyAccounts = app(ProviderOnlyAccounts::class);
+                    $brandId = (string) $brand->getKey();
+
+                    return [
+                        'brandId' => $brandId,
+                        'providers' => array_map(
+                            static fn (SocialProvider $provider): array => BrandSocialProviderCardData::ofProvider(
+                                $provider,
+                                $settings,
+                                $brandId,
+                                $providerOnlyAccounts->count($provider->key()),
+                            )->toArray(),
+                            app(SocialProviderRegistry::class)->all(),
+                        ),
+                    ];
+                },
+            ),
         );
     }
 
@@ -440,6 +536,19 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 ]);
             }
 
+            // #534: "SSO only" closes passkey sign-in on the console host for
+            // everyone off the break-glass list — the account is only known
+            // here, after the assertion was verified.
+            if (app(OperatorContext::class)->hasOperator()) {
+                $consoleSso = app(ConsoleOidcSettings::class);
+
+                if ($consoleSso->ssoOnly() && ! $consoleSso->isBreakGlass($user->email)) {
+                    throw ValidationException::withMessages([
+                        'credential' => [__(EnforceConsoleSsoOnly::REFUSAL)],
+                    ]);
+                }
+            }
+
             return $user->state === AccountState::Active;
         });
     }
@@ -462,9 +571,19 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // with an error is worse than no link.
             'canRegister' => Features::enabled(Features::registration()) && app(OperatorSettings::class)->signupsOpen(),
             'status' => $request->session()->get('status'),
+            // #534: the console's single sign-on — on the operator host while
+            // it is switched on, null everywhere else.
+            'consoleSso' => app(ConsoleOidcLoginOffer::class)->forLoginPage(),
             // #532: a person who cannot get in can still ask what we hold —
             // the public form lives on brand hosts, not on the console.
             'canRequestData' => app(BrandContext::class)->current() !== null,
+            // #533: one button per provider this brand offers for log-in —
+            // the operator's values on the console host, where no brand
+            // resolves.
+            'socialProviders' => array_values(array_filter(
+                app(SocialProviderSettings::class)->offered(app(BrandContext::class)->id()),
+                static fn (ProviderOfferData $offer): bool => $offer->login,
+            )),
             ...app(OperatorPresence::class)->props(),
         ]));
 
@@ -690,6 +809,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $credentials = EnsureCredentialsAreStrings::class;
         $signupsOpen = EnsureSignupsOpen::class;
         $relyingParty = BindPasskeyRelyingParty::class;
+        $ssoOnly = EnforceConsoleSsoOnly::class;
+        $unvouched = RefuseResetForUnvouchedOidcAccount::class;
 
         $additions = [
             // The signup gate on both halves of the form (hotfix
@@ -698,14 +819,14 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // hidden is not the only thing in the way.
             'register' => [$signupsOpen],
             'register.store' => [$signupsOpen, 'throttle:registration', $credentials],
-            'password.email' => ['throttle:password-reset', $credentials],
-            'password.update' => ['throttle:password-reset', $credentials],
+            'password.email' => ['throttle:password-reset', $credentials, $ssoOnly.':reset-link', $unvouched.':link'],
+            'password.update' => ['throttle:password-reset', $credentials, $ssoOnly.':reset', $unvouched.':submit'],
             // Review finding 5: Fortify offers no limiter hook for this one
             // either, and it is a password oracle behind a session.
             'password.confirm.store' => ['throttle:password-confirmation'],
             // Already throttled through `fortify.limiters.login`; it joins the
             // list for the credential guard alone (review finding 6).
-            'login.store' => [$credentials],
+            'login.store' => [$credentials, $ssoOnly.':password'],
             // D-IDP-18: the reveal needs a grant minted moments earlier by
             // `MintRecoveryCodesGrant`, and spends it. Only the GET — the
             // POST that regenerates is how a person who lost the codes gets
@@ -721,6 +842,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
             'passkey.registration-options' => [$relyingParty],
             'passkey.store' => [$relyingParty],
             'passkey.destroy' => [$relyingParty],
+            // #534 (R4): "SSO only" also closes social sign-in on the console
+            // host; brand hosts never resolve an operator and pass through.
+            'social.redirect' => [$ssoOnly.':social'],
+            'social.callback' => [$ssoOnly.':social'],
         ];
 
         // Fortify registers both halves of the reset form as `guest`, so a
