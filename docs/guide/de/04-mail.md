@@ -25,7 +25,9 @@ Mailserver senden darf (SPF/DKIM), sonst landen Mails im Spam.
 Das **Sendekontingent** begrenzt Mails pro Stunde und pro Tag und reserviert
 einen Anteil für Massenversand, damit ein Newsletter keine Ticketmails
 blockiert. Leer gelassen gilt der Standard der Instanz. Läuft das Kontingent
-voll, warten Mails, statt verloren zu gehen.
+voll, warten Mails, statt verloren zu gehen; dringende Mails hält das
+Kontingent nie zurück. Brands ohne eigenen SMTP-Server teilen sich ein
+gemeinsames Kontingent.
 
 ## Testen
 

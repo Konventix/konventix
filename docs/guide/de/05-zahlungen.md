@@ -1,6 +1,8 @@
 # Zahlungen
 
-Alles unter **Verkauf › Abrechnung** (`/admin/settlement-accounts`).
+Alles unter **Verkauf › Abrechnung** (`/admin/settlement-accounts`). Die
+Abrechnung ist Betreiber-Sache: Brand-Rollen können sie nicht erhalten,
+Brand-Teams sehen die Seite nicht.
 
 Das Geld fließt direkt von der zahlenden Person auf ein Konto des Betreibers;
 Konventix verwahrt nie Gelder. Eine Brand kann mehrere Zahlungsarten

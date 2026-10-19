@@ -1,6 +1,8 @@
 # Payments
 
 Everything lives under **Commerce › Settlement** (`/admin/settlement-accounts`).
+Settlement is the operator's job: brand roles cannot be granted it, and brand
+teams do not see the page.
 
 Money flows directly from the payer to an account of the operator; Konventix
 never holds funds. A brand can offer several payment methods at once; the

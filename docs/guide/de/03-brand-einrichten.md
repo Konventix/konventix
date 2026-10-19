@@ -4,6 +4,9 @@ Brands verwaltest du unter **Plattform › Brands** (`/admin/brands`). Hast du b
 der Installation schon eine Brand angelegt, öffnest du sie hier; sonst legst
 du mit **Neue Brand** eine an.
 
+> Brands, Hostnamen und Module verwalten nur Betreiber-Nutzer:innen. Brand-Teams
+> sehen diese Seiten nicht (siehe [Rollen](06-rollen-und-benutzer.md)).
+
 ## Details und Hostnamen
 
 Die Karte **Details** enthält **Name**, **Slug**, **Währung** und **Sprache**.
@@ -42,8 +45,11 @@ ausgeschaltet. Schalte nur ein, was die Brand wirklich nutzt, und klicke
 | Agenda | veröffentlichtes Programm einer Veranstaltung |
 | Community | Gemeinschaft der Teilnehmenden zwischen den Veranstaltungen |
 | Competition | Turniere und Wettbewerbe |
+| Extensibility | Zugriff für externe Programme über die Token-API |
+| FAQ | Hilfe-Seiten unter `/help` mit Fragen und Kategorien |
 | Game Ops | Technik hinter den Turnier-Matches, z. B. Spielserver |
 | Gallery | Fotogalerien |
+| Newsletter | Mailing-Listen mit Opt-in; noch in Vorbereitung, der Schalter hat derzeit keine Funktion |
 | Resources | alles, was begrenzt ist und gebucht wird, z. B. Sitzplätze |
 | Sponsoring | Sponsor:innen und wo sie gezeigt werden |
 | Staffing | Helfende und ihre Schichten |

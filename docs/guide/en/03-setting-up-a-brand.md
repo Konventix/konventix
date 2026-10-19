@@ -4,6 +4,9 @@ Brands live under **Platform › Brands** (`/admin/brands`). If the installation
 already created a brand, open it there; otherwise create one with **New
 brand**.
 
+> Only operator users manage brands, host names and modules. Brand teams do not
+> see these pages (see [Roles](06-roles-and-users.md)).
+
 ## Details and hosts
 
 The **Details** card holds **Name**, **Slug**, **Currency** and **Language**.
@@ -39,8 +42,11 @@ only what the brand actually uses, then **Save modules**.
 | Agenda | the published programme of an event |
 | Community | the participant community between events |
 | Competition | tournaments and contests |
+| Extensibility | access for external programs through the token API |
+| FAQ | help pages at `/help` with questions and categories |
 | Game Ops | the machinery behind tournament matches, e.g. game servers |
 | Gallery | photo galleries |
+| Newsletter | opt-in mailing lists; still in preparation, the switch currently does nothing |
 | Resources | anything limited that people book, e.g. seats |
 | Sponsoring | sponsors and where they are shown |
 | Staffing | helpers and their shifts |

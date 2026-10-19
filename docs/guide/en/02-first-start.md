@@ -67,5 +67,8 @@ applies to the whole instance:
   console says so next to the switch, and the switch has no effect.
 - **Token API enabled** — only needed when external programs should access
   Konventix with API tokens (**API tokens**, `/admin/settings/api-tokens`).
+  For this you can optionally set a separate API host (`--api-host`, or the
+  chart value `install.apiHost`); it must differ from the admin host and from
+  every brand domain.
 
 Next: [Setting up a brand](03-setting-up-a-brand.md).

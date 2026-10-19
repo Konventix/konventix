@@ -69,6 +69,9 @@ für die ganze Instanz gilt:
   (`SIGNUPS_ENABLED=false`, typisch für Testsysteme), zeigt die Konsole das
   neben dem Schalter an, und der Schalter hat keine Wirkung.
 - **Token-API aktiviert** — nur nötig, wenn externe Programme über API-Tokens
-  zugreifen sollen (**API-Tokens**, `/admin/settings/api-tokens`).
+  zugreifen sollen (**API-Tokens**, `/admin/settings/api-tokens`). Dafür gibt
+  es optional einen eigenen API-Host (`--api-host` bzw. Chart-Wert
+  `install.apiHost`); er muss sich vom Admin-Host und von allen Brand-Domains
+  unterscheiden.
 
 Weiter mit [Eine Brand einrichten](03-brand-einrichten.md).

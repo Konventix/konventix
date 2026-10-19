@@ -23,7 +23,8 @@ for (SPF/DKIM), or mail ends up as spam.
 The **Sending quota** caps mail per hour and per day and reserves a share for
 bulk mail, so a newsletter cannot block ticket mail. Left empty, the
 instance default applies. When the quota is used up, mail waits instead of
-getting lost.
+getting lost; urgent mail is never held. Brands without their own SMTP server
+share one common quota.
 
 ## Testing
 
