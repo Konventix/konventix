@@ -21,6 +21,7 @@ use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Exceptions\QuantityReductionRefusedException;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationQuantityReduction;
+use Throwable;
 
 /**
  * Partial cancellation (D-REG-15): the buyer of three double tickets keeps
@@ -198,24 +199,36 @@ final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAct
      * audit write never takes part in the reduction's rollback. The actor is
      * captured now: at an outer commit the dispatcher's `runAs()` has already
      * restored the previous one (as `Platform\Authorization\AfterCommit`).
+     * A failing audit write is reported (`report()`), never thrown: the
+     * reduction it describes has committed.
      */
     private function recordAfterCommit(Registration $registration, RegistrationQuantityReduction $reduction): void
     {
         $actor = app(ActorContext::class)->current();
 
-        $record = fn (): mixed => $this->auditRecorder->record(
-            action: 'registration.quantity-reduced',
-            subjectId: (string) $registration->getKey(),
-            brandId: (string) $registration->brand_id,
-            context: [
-                'reduction_id' => $reduction->id,
-                'units' => $reduction->units,
-                'previous_quantity' => $registration->quantity + $reduction->units,
-                'new_quantity' => $registration->quantity,
-                'reason_code' => $reduction->reason_code,
-                'reason_note' => $reduction->reason_note,
-            ],
-        );
+        $record = function () use ($registration, $reduction): void {
+            try {
+                $this->auditRecorder->record(
+                    action: 'registration.quantity-reduced',
+                    subjectId: (string) $registration->getKey(),
+                    brandId: (string) $registration->brand_id,
+                    context: [
+                        'reduction_id' => $reduction->id,
+                        'units' => $reduction->units,
+                        'previous_quantity' => $registration->quantity + $reduction->units,
+                        'new_quantity' => $registration->quantity,
+                        'reason_code' => $reduction->reason_code,
+                        'reason_note' => $reduction->reason_note,
+                    ],
+                );
+            } catch (Throwable $e) {
+                // The reduction has committed: its money and seats have
+                // moved. A failing audit write must not read as a failed
+                // reduction (the console would show it as a units error and
+                // invite a second one) - it is reported for the operator.
+                report($e);
+            }
+        };
 
         DB::afterCommit(fn (): mixed => $actor === null ? $record() : app(ActorContext::class)->runAs($actor, $record));
     }

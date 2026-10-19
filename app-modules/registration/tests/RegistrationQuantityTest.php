@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
@@ -403,4 +404,43 @@ it('reduces through the console and records the audit entry', function (): void 
     expect($entry->context['units'])->toBe(2)
         ->and($entry->context['previous_quantity'])->toBe(3)
         ->and($entry->context['new_quantity'])->toBe(1);
+});
+
+it('reports an audit write that fails after the reduction committed and still answers success', function (): void {
+    Exceptions::fake();
+    [, $admin] = quantityTestOperator([
+        'platform.access-admin',
+        'registration.view-registrations',
+        'registration.reduce-registration-quantity',
+    ]);
+
+    $this->withBrand();
+
+    $type = quantityTestType([
+        new GrantData(kind: GrantKind::Admission, role: 'visitor', quantity: 1),
+    ]);
+    $registration = app(SubmitRegistration::class)->handle($type, (string) Str::ulid(), quantitySubmission(3));
+
+    // Only the reduction's own audit row fails; other audit rows of the request are untouched.
+    Event::listen('eloquent.creating: '.AuditLogEntry::class, function (AuditLogEntry $entry): void {
+        if ($entry->action === 'registration.quantity-reduced') {
+            throw new RuntimeException('audit store down');
+        }
+    });
+
+    try {
+        $this->actingAs($admin)
+            ->post('http://admin.quantity.test/admin/registrations/'.$registration->id.'/reduce-quantity', [
+                'units' => 2,
+                'reasonCode' => 'registrant-request',
+                'reasonNote' => 'Two colleagues dropped out.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+    } finally {
+        Event::forget('eloquent.creating: '.AuditLogEntry::class);
+    }
+
+    expect($registration->refresh()->quantity)->toBe(1);
+    Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage() === 'audit store down');
 });
