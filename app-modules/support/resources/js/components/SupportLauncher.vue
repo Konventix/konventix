@@ -4,6 +4,7 @@ import { LifeBuoy } from '@lucide/vue';
 import { computed } from 'vue';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import adminSupportRequests from '@/routes/admin/support/requests';
+import { create as createDataRequest } from '@/routes/data-requests/public';
 import {
     formSlots as formSlotsRoute,
     knownIssues as knownIssuesRoute,
@@ -74,6 +75,13 @@ const endpoint = computed(() =>
 
 const isGuest = computed(() => page.props.auth?.user == null);
 
+// #532: requests about one's own data go to the formal process with its
+// statutory deadline, not into the support inbox. Brand hosts only — the
+// public form does not exist on the console.
+const dataRequestUrl = computed(() =>
+    isConsole.value ? null : createDataRequest.url(),
+);
+
 const { knownIssues } = useKnownIssues(
     () => dialog.isOpen.value,
     () => (isConsole.value ? null : knownIssuesRoute.url()),
@@ -103,6 +111,7 @@ const { slots: beforeSlots } = useFormSlots(
             :open="dialog.isOpen.value"
             :endpoint="endpoint"
             :is-guest="isGuest"
+            :data-request-url="dataRequestUrl"
             :context="context.snapshot"
             :known-issues="knownIssues"
             :before-slots="beforeSlots"

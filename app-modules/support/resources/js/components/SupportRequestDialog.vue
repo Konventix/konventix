@@ -78,6 +78,12 @@ const props = withDefaults(
          * address until some surface has a reason to pass one.
          */
         accountEmail?: string | null;
+        /**
+         * The public data-request form (#532), or null on the console. A
+         * person who wants to know or delete what we hold belongs in that
+         * process, with its statutory deadline, not in a support report.
+         */
+        dataRequestUrl?: string | null;
         /** Snapshot taken at submit time, never earlier. */
         context: () => SupportClientContext;
         /**
@@ -96,6 +102,7 @@ const props = withDefaults(
     }>(),
     {
         accountEmail: null,
+        dataRequestUrl: null,
         knownIssues: () => [],
         beforeSlots: () => [],
     },
@@ -440,6 +447,27 @@ function submit(): void {
                         </span>
                     </Label>
                 </div>
+
+                <p
+                    v-if="dataRequestUrl"
+                    class="text-sm text-text-muted"
+                    data-test="support-data-request-hint"
+                >
+                    {{
+                        $t(
+                            'Want to know what data we hold about you, or have it deleted?',
+                        )
+                    }}
+                    <!--
+                        A full navigation, not an Inertia visit: the dialog
+                        lives in the shell and would stay open over the form.
+                    -->
+                    <a
+                        :href="dataRequestUrl"
+                        class="text-text underline decoration-border underline-offset-4 hover:decoration-current"
+                        >{{ $t('Make a data request') }}</a
+                    >
+                </p>
 
                 <Collapsible>
                     <CollapsibleTrigger
