@@ -12,6 +12,9 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Moves a team's entries between `incomplete` and `registered` as its roster
@@ -45,9 +48,15 @@ use Konventix\Competition\Models\Entrant;
  *   `incomplete` because the organizer moved a player would unseed a team
  *   mid-tournament. `start` already refuses while anything is `incomplete`,
  *   so nothing incomplete can be in there to begin with.
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class SyncEntrantCompleteness
+final class SyncEntrantCompleteness implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * @return int how many entries changed state
      */

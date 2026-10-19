@@ -8,7 +8,7 @@ use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
-use Konventix\Competition\Actions\AnnounceProjectedEnd;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Models\CompetitionPause;

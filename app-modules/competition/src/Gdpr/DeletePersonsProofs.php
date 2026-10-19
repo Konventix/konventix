@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Competition\Actions;
+namespace Konventix\Competition\Gdpr;
 
 use Illuminate\Support\Arr;
 use Konventix\Competition\Models\MatchHistoryEntry;

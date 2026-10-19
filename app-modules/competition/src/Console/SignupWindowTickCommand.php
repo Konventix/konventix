@@ -15,6 +15,8 @@ use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
@@ -62,7 +64,7 @@ final class SignupWindowTickCommand extends Command
 
     protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, and hand unconfirmed game-server results to the desk.';
 
-    public function handle(CloseSignup $close, AnnounceSignupOpened $announce, EscalateServerResults $escalate, ModuleGate $gate, BrandContext $brands): int
+    public function handle(CloseSignup $close, ModuleGate $gate, BrandContext $brands, ActionDispatcher $dispatcher): int
     {
         $now = CarbonImmutable::now();
 
@@ -94,14 +96,14 @@ final class SignupWindowTickCommand extends Command
                 continue;
             }
 
-            if ($this->asBrand($brands, $competition, fn (): bool => $announce->handle($competition, $now))) {
+            if ($this->asBrand($brands, $competition, fn (): bool => $dispatcher->as(Actor::system('competition:signup-clock'))->dispatch(AnnounceSignupOpened::class, $competition, $now))) {
                 $announced++;
             }
         }
 
         // Spec A8: a game-server result both sides have not confirmed in
         // time goes to the desk. Gated per brand like the two passes above.
-        $escalated = $escalate->handle($now, $isActive);
+        $escalated = $dispatcher->as(Actor::system('competition:escalate-server-results'))->dispatch(EscalateServerResults::class, $now, $isActive);
 
         $this->info("Closed signup for {$closed} competition(s), announced {$announced} open signup(s), handed {$escalated} game-server result(s) to the desk.");
 

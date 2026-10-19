@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Competition\Actions;
+namespace Konventix\Competition\Gdpr;
 
 use Carbon\CarbonInterface;
 use Konventix\Competition\Board\BoardCache;

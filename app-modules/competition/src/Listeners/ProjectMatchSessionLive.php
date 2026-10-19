@@ -17,6 +17,8 @@ use Konventix\Competition\Exceptions\ResultSubmissionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\GameOps\Events\MatchSessionLive;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -93,7 +95,7 @@ final class ProjectMatchSessionLive
                 'state_at' => $liveAt,
             ])->save();
 
-            app(RecordMatchHistory::class)->handle($match, MatchHistoryKind::SessionLive);
+            app(ActionDispatcher::class)->as(Actor::system('competition:session-live'))->dispatch(RecordMatchHistory::class, $match, MatchHistoryKind::SessionLive);
 
             return true;
         });

@@ -6,6 +6,7 @@ namespace Konventix\Competition\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Data\MatchHistoryPayload;
 use Konventix\Competition\Enums\MatchHistoryKind;
@@ -17,6 +18,8 @@ use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
@@ -55,8 +58,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * gone out", `announced_at` for "was the match put on again since" — and
  * moves `finished_event_emitted_at` forward when it does emit.
  */
-final class RecordMatchResult implements AuthorizingAction
+final class RecordMatchResult implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
 
     /**
@@ -78,6 +82,17 @@ final class RecordMatchResult implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::RecordResults;
+    }
+
+    /**
+     * The match's brand must be one the console user may act on, with
+     * Competition on (`ChecksConsoleBrand`). `competition:game-ops` and every
+     * other system actor pass; the settling Actions call `handle()` and were
+     * authorized themselves.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
     }
 
     /**

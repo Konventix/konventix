@@ -7,7 +7,7 @@ namespace Konventix\Competition\Jobs;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
-use Konventix\Competition\Actions\DeletePersonsProofs;
+use Konventix\Competition\Gdpr\DeletePersonsProofs;
 
 /**
  * Deletes an erased person's proof images off the request path (#322): the

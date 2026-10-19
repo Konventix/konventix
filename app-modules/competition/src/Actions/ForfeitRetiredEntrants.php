@@ -11,6 +11,9 @@ use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Once a competition has a result, no retired entrant stands in an open match
@@ -28,10 +31,15 @@ use Konventix\Competition\Models\MatchSlot;
  *
  * It loops until nobody is left: a forfeit between two retired teams sends
  * one of them on as the winner, into a match the next pass takes it out of.
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class ForfeitRetiredEntrants
+final class ForfeitRetiredEntrants implements AuthorizesRows, AuthorizingAction
 {
     use ForfeitsOpenMatches;
+    use SystemOnly;
 
     public function handle(string $competitionId, string $brandId): void
     {

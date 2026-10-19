@@ -17,7 +17,7 @@ use Konventix\Competition\Models\MatchSlot;
 
 /**
  * Final review I1 (0.21.0): the redelivery guard of a game-server result
- * (`FileServerResult::wasFiledBefore()`) holds for the CURRENT play-through
+ * (`History\PlayThroughs::wasFiledBefore()`) holds for the CURRENT play-through
  * only. A replayed match (void and replay, or a reschedule) that repeats an
  * earlier play-through's score line and winner is a new result and is filed;
  * a true redelivery within the same play-through is still dropped, and a

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Listeners;
 
-use Konventix\Competition\Actions\ProjectEligibleRegistration;
+use Konventix\Competition\Projections\ProjectEligibleRegistration;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;

@@ -16,6 +16,9 @@ use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Throwable;
 
 /**
@@ -37,10 +40,15 @@ use Throwable;
  *
  * Each report is handled on its own: one that throws is reported and the
  * pass goes on with the rest (final review M6).
+ *
+ * An inner Action (ADR-0015 step 4, R22): its outer Actions call it with
+ * `->handle()`; a listener or command dispatches it as a named system actor;
+ * no person may dispatch it (`SystemOnly`).
  */
-final class EscalateServerResults
+final class EscalateServerResults implements AuthorizesRows, AuthorizingAction
 {
     use GuardsCompetitionLifecycle;
+    use SystemOnly;
 
     public function __construct(
         private readonly RecordMatchHistory $history,

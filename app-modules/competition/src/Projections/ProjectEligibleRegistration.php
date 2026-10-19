@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Competition\Actions;
+namespace Konventix\Competition\Projections;
 
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\ParticipantProfile;
@@ -20,7 +20,7 @@ use Konventix\Competition\Models\ParticipantProfile;
  * **A tombstoned registrant is never written into `user_id`** (#336,
  * amended fix round 1). `submitted()` and `announced()` are the two writers
  * of `user_id`; both refuse a tombstoned id the same way
- * `Actions\ForgetPerson::forever()` does — null the reference on the
+ * `Gdpr\ForgetPerson::forever()` does — null the reference on the
  * existing row and keep it, never delete it. The row's `registration_id`
  * still identifies a real registration, and Registration's own handler is
  * the one that tombstones *that*; this module must not disagree with
@@ -102,7 +102,7 @@ final class ProjectEligibleRegistration
     /**
      * A tombstoned id is never written into `user_id`, on an existing row or
      * a new one (#336, fix round 1): the row stays exactly as
-     * `Actions\ForgetPerson::forever()` leaves it after an erasure — nulled,
+     * `Gdpr\ForgetPerson::forever()` leaves it after an erasure — nulled,
      * not deleted — so the two paths that ever touch a tombstoned person's
      * eligibility row agree. Nothing is created here: a registration this
      * module never projected before the erasure has no row to null and gets

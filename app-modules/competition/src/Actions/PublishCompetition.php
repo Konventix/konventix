@@ -6,6 +6,7 @@ namespace Konventix\Competition\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\SignupOpened;

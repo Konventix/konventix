@@ -16,7 +16,7 @@ use Konventix\Competition\Models\CompetitionMatch;
  * The desk turns the game server's result down (spec A8): the report goes,
  * a `server_result_rejected` entry keeps what it said and the desk's note,
  * and the match is left to normal reporting. A redelivery of the same result
- * is not filed again (`FileServerResult::wasFiledBefore()`).
+ * is not filed again (`History\PlayThroughs::wasFiledBefore()`).
  *
  * The desk names the report it looked at (`$reportId`); one that is not the
  * match's pending report any more is refused, so a stale tab cannot turn

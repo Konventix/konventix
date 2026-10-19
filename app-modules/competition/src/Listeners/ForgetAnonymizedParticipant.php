@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Listeners;
 
 use Carbon\CarbonImmutable;
-use Konventix\Competition\Actions\ForgetPerson;
+use Konventix\Competition\Gdpr\ForgetPerson;
 use Konventix\Competition\Jobs\DeletePersonsProofsJob;
 use Konventix\Identity\Events\UserAnonymized;
 
@@ -13,7 +13,7 @@ use Konventix\Identity\Events\UserAnonymized;
  * The second way this module learns a person was erased (#336) — the first
  * is its own GDPR handler, `Gdpr\CompetitionGdprHandler::delete()`, which
  * runs in the same fan-out that emits this event (`IdentityGdprHandler::delete()`).
- * Both call `Actions\ForgetPerson::forever()`, so having two triggers costs
+ * Both call `Gdpr\ForgetPerson::forever()`, so having two triggers costs
  * nothing extra to keep in step and buys back exactly what a single trigger
  * cannot: `registration:announce-standing` and `admission:announce-ownership`
  * are backfills, run at any time, long after an erasure, and each restates a
