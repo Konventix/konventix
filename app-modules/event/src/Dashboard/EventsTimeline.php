@@ -17,8 +17,9 @@ use Konventix\Platform\Dashboard\TimelineEvent;
  *
  * `starts_at`/`ends_at` are wall clock in the event's own zone (ADR-0027),
  * so every comparison runs on `startsAtInstant()`/`endsAtInstant()` in PHP.
- * The SQL narrows by brand and state; where it narrows by date at all it
- * widens the cut by `MARGIN_DAYS`, and the exact cut happens on instants.
+ * The SQL narrows by brand and state; `next()`, `previous()` and
+ * `endedBetween()` all narrow by date in SQL and widen the cut by
+ * `MARGIN_DAYS`, and the exact cut happens on instants.
  *
  * Reads `withoutBrandScope()` scoped to the asked brand (ADR-0010's named
  * escape): the dashboard asks from the admin host, where `BrandScope`
@@ -34,8 +35,17 @@ final class EventsTimeline implements EventTimeline
 
     public function next(string $brandId, CarbonImmutable $now): ?TimelineEvent
     {
+        // Published events that ended long ago cannot be next; the cut is
+        // widened by the zone margin and the exact decision is made below
+        // on instants. A running event is next whatever its end says.
+        $cut = $now->utc()->subDays(self::MARGIN_DAYS);
+
         $candidates = $this->ofBrand($brandId)
-            ->whereIn('state', [EventLifecycleState::Published, EventLifecycleState::Running])
+            ->where(fn (Builder $query) => $query
+                ->where('state', EventLifecycleState::Running)
+                ->orWhere(fn (Builder $published) => $published
+                    ->where('state', EventLifecycleState::Published)
+                    ->where('ends_at', '>=', $cut)))
             ->get();
 
         $running = $candidates->filter(fn (Event $event): bool => $event->state === EventLifecycleState::Running);
