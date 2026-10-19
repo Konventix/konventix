@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Laravel\Fortify\Features;
@@ -156,4 +157,30 @@ test('the brand shell stays quiet for a verified account', function () {
         ->get('/')
         ->assertOk()
         ->assertDontSee('confirm your email address', escape: false);
+});
+
+test('the shared emailUndeliverable prop is true for a marked account, false for others and null for a guest', function () {
+    $this->withBrand();
+
+    // The session flag keeps the once-per-session redirect (#529) out of the way.
+    $marked = User::factory()->undeliverable()->create();
+    $this->withSession([RedirectMandatoryEmailChange::SESSION_KEY => true])
+        ->actingAs($marked)
+        ->get('/')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('emailUndeliverable', true)
+            ->where('emailVerified', false));
+
+    auth()->logout();
+
+    $this->actingAs(User::factory()->unverified()->create())
+        ->get('/')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('emailUndeliverable', false)
+            ->where('emailVerified', false));
+
+    auth()->logout();
+
+    $this->get('/')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('emailUndeliverable', null));
 });

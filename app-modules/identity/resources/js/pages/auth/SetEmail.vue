@@ -10,24 +10,35 @@ import { logout } from '@/routes';
 import { store } from '@/routes/account-email';
 
 /**
- * What Fortify's verification notice becomes for an account that has no
- * address to verify (#293): the accounts carried over from Eventula that only
- * ever signed in through Steam. There is no "resend" here — nothing was sent
- * — only the form that makes a verification mail possible at all. Once the
- * address is saved the ordinary notice takes over on the same route.
+ * What Fortify's verification notice becomes for an account that must change
+ * its address, in two variants (`IdentityServiceProvider::verifyEmailView`).
+ * `placeholder` (#293): the accounts carried over from Eventula that only
+ * ever signed in through Steam — there is no address to verify, so there is no
+ * "resend", only the form that makes a verification mail possible at all.
+ * `undeliverable` (#529): the address on file stopped receiving mail; it is
+ * shown masked, and a password account is told its sign-in changes with it.
+ * Once the address is saved the ordinary notice takes over on the same route.
  *
  * A single-field form: the unsaved-changes guard (ADR-0038) is for edit forms
  * with something to lose; leaving this page loses nothing.
+ *
+ * The layout title and description are hoisted and static, so they fit both
+ * variants; what differs sits in the intro block below.
  */
 defineProps<{
     status?: string;
+    variant: 'placeholder' | 'undeliverable';
+    /** The address on file, masked; only for `undeliverable`. */
+    maskedEmail: string | null;
+    /** Whether the address is also the account's sign-in. */
+    hasPassword: boolean;
 }>();
 
 defineOptions({
     layout: {
         title: 'Set your email address',
         description:
-            'Your account was carried over without an email address. We need one to reach you and so you can recover your account.',
+            'We need an address that reaches you, so you get tickets and invoices and can recover your account.',
     },
 });
 
@@ -45,6 +56,31 @@ const fields = {
         role="status"
     >
         {{ $t('We have sent a confirmation link to the address you entered.') }}
+    </div>
+
+    <div
+        class="mb-4 flex flex-col gap-2 text-center text-sm text-text-muted"
+        data-test="set-email-intro"
+    >
+        <template v-if="variant === 'undeliverable'">
+            <p>
+                {{
+                    $t('Emails to :address no longer arrive.', {
+                        address: maskedEmail ?? '',
+                    })
+                }}
+            </p>
+            <p v-if="hasPassword">
+                {{ $t('You will sign in with the new address afterwards.') }}
+            </p>
+        </template>
+        <p v-else>
+            {{
+                $t(
+                    'Your account was carried over without an email address. We need one to reach you and so you can recover your account.',
+                )
+            }}
+        </p>
     </div>
 
     <div class="flex flex-col gap-6">

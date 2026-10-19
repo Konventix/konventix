@@ -58,6 +58,11 @@ declare module '@inertiajs/core' {
              */
             emailVerified: boolean | null;
             /**
+             * Whether the address of the signed-in account is marked as no
+             * longer receiving mail (#529); `null` for a guest.
+             */
+            emailUndeliverable: boolean | null;
+            /**
              * Outstanding consent-based required texts, set at login and
              * cleared by dismissing or agreeing (#380); `null` otherwise.
              */
