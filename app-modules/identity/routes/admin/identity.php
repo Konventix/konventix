@@ -20,3 +20,5 @@ Route::post('/users/{user}/lock', [UserAdminController::class, 'lock'])->name('a
 Route::post('/users/{user}/unlock', [UserAdminController::class, 'unlock'])->name('admin.users.unlock');
 Route::post('/users/{user}/merge', [UserAdminController::class, 'merge'])->name('admin.users.merge');
 Route::post('/users/{user}/merge/preview', [UserAdminController::class, 'previewMerge'])->name('admin.users.merge.preview');
+Route::post('/users/{user}/undeliverable', [UserAdminController::class, 'markUndeliverable'])->name('admin.users.mark-undeliverable');
+Route::delete('/users/{user}/undeliverable', [UserAdminController::class, 'clearUndeliverable'])->name('admin.users.clear-undeliverable');

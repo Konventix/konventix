@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Identity\Actions\ClearEmailUndeliverable;
 use Konventix\Identity\Actions\LockUserAccount;
+use Konventix\Identity\Actions\MarkEmailUndeliverable;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Actions\UnlockUserAccount;
 use Konventix\Identity\Actions\UpdateUserAccount;
@@ -22,6 +24,8 @@ use Konventix\Identity\Data\MergeUserAccountData;
 use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\UndeliverableReason;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -98,6 +102,9 @@ class UserAdminController
         // account itself. A default, cleared per list with `brand=all`.
         $brand = $this->resolveSelectionFilter($request, 'brand', $selection->brandId());
 
+        // #529: accounts whose address no longer receives mail.
+        $filters = $this->resolveFilters($request, ['undeliverable' => ['1']]);
+
         // A brand user never sees the unscoped account list (#163): the
         // membership filter always applies, and the hatch keeps it on the
         // brand they work in even if no filter value came through.
@@ -108,6 +115,7 @@ class UserAdminController
                     ->when($brand !== null, fn ($memberships) => $memberships->forBrand((string) $brand))
                     ->select('user_id'),
             ))
+            ->when($filters['undeliverable'] === '1', fn ($query) => $query->whereNotNull('email_undeliverable_at'))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = $request->string('search')->trim();
                 $term = '%'.$search.'%';
@@ -135,11 +143,12 @@ class UserAdminController
                 'name' => $user->name,
                 'email' => $user->email,
                 'state' => $user->state->value,
-                'verified' => $user->email_verified_at !== null,
+                'verified' => $user->hasVerifiedEmail(),
+                'undeliverable' => $user->isEmailUndeliverable(),
                 'brandCount' => (int) ($membershipCounts[$user->getKey()] ?? 0),
             ]),
             'brands' => $this->brandOptions(),
-            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
+            'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'undeliverable' => $filters['undeliverable']]),
         ]);
     }
 
@@ -196,7 +205,9 @@ class UserAdminController
                 'locale' => $user->locale,
                 'timezone' => $user->timezone,
                 'state' => $user->state->value,
-                'verified' => $user->email_verified_at !== null,
+                'verified' => $user->hasVerifiedEmail(),
+                'emailUndeliverableAt' => $user->email_undeliverable_at?->toIso8601String(),
+                'emailUndeliverableReason' => $user->email_undeliverable_reason,
                 'twoFactor' => $user->two_factor_confirmed_at !== null,
                 'createdAt' => $user->created_at?->toDateString(),
                 'mergedInto' => $mergedInto === null ? null : [
@@ -231,6 +242,7 @@ class UserAdminController
             // #285: the preview the operator asked for, and after a merge
             // what moved — one request each, read from the session flash.
             'canMerge' => Gate::allows(Permission::ManageUsers->value),
+            'canManage' => Gate::allows(Permission::ManageUsers->value),
             'mergePreview' => $request->session()->get('accountMergePreview'),
             'mergeResult' => $request->session()->get('accountMergeResult'),
         ]);
@@ -272,6 +284,40 @@ class UserAdminController
         $action->handle($user);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Account unlocked.')]);
+
+        return to_route('admin.users.edit', $user);
+    }
+
+    /**
+     * #529: mark the account's address as no longer receiving mail. The
+     * operator's reason is required and travels as the note of the mark (code
+     * `operator`, so a lifted bounce suppression never clears it); the audit
+     * row comes from `MarkEmailUndeliverable`'s event.
+     */
+    public function markUndeliverable(User $user, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        $dispatcher->dispatch(MarkEmailUndeliverable::class, $user, UndeliverableReason::Operator->value, $data['reason']);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Address marked as undeliverable.')]);
+
+        return to_route('admin.users.edit', $user);
+    }
+
+    public function clearUndeliverable(User $user, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        Gate::authorize(Permission::ManageUsers->value);
+        $this->ensureAccountInScope($user, $scope);
+
+        $dispatcher->dispatch(ClearEmailUndeliverable::class, $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Mark cleared.')]);
 
         return to_route('admin.users.edit', $user);
     }

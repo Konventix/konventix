@@ -427,3 +427,21 @@ test('anonymizing an account removes its passkeys outright', function (): void {
     expect($user->passkeys()->count())->toBe(0)
         ->and(Passkey::query()->whereKey($other->getKey())->exists())->toBeTrue();
 });
+
+test('a passkey login of an account with an undeliverable address goes to the address form', function (): void {
+    $this->withBrand();
+    $user = User::factory()->undeliverable()->create();
+    $rawId = random_bytes(32);
+    $passkey = Passkey::factory()->for($user)->withCredentialId($rawId)->create();
+
+    $this->mock(VerifyPasskey::class, function ($mock) use ($passkey): void {
+        $mock->shouldReceive('__invoke')->once()->andReturn($passkey);
+    });
+
+    $this->getJson(route('passkey.login-options'))->assertOk();
+
+    $this->post(route('passkey.login'), ['credential' => passkeyAssertion($rawId)])
+        ->assertRedirect(route('verification.notice'));
+
+    $this->assertAuthenticatedAs($user);
+});

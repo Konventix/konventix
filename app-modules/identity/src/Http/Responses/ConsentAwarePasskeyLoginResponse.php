@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Http\Responses;
 
 use Illuminate\Http\Request;
+use Konventix\Identity\Concerns\RedirectsMandatoryEmailChange;
 use Konventix\Identity\Concerns\RedirectsOutstandingContractConsent;
 use Laravel\Passkeys\Http\Responses\PasskeyLoginResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,9 +20,12 @@ use Symfony\Component\HttpFoundation\Response;
  * `intended()` fallback are the package's, this class only decides whether
  * the person gets there yet. The login page posts the assertion through
  * Inertia, not as JSON, precisely so this gate runs.
+ *
+ * Then the address gate (#529): `RedirectsMandatoryEmailChange`.
  */
 final class ConsentAwarePasskeyLoginResponse extends PasskeyLoginResponse
 {
+    use RedirectsMandatoryEmailChange;
     use RedirectsOutstandingContractConsent;
 
     /**
@@ -29,6 +33,8 @@ final class ConsentAwarePasskeyLoginResponse extends PasskeyLoginResponse
      */
     public function toResponse($request): Response
     {
-        return $this->outstandingContractRedirect($request) ?? parent::toResponse($request);
+        return $this->outstandingContractRedirect($request)
+            ?? $this->mandatoryEmailChangeRedirect($request)
+            ?? parent::toResponse($request);
     }
 }

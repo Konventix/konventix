@@ -5,21 +5,37 @@ declare(strict_types=1);
 namespace Konventix\Identity\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Identity\Actions\Concerns\ActsOnAccounts;
 use Konventix\Identity\Data\AdminUpdateUserData;
+use Konventix\Identity\Events\UserEmailChangedByOperator;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 
 /**
- * Operator-side account edit. Same rules the self-service profile applies:
- * changing the email un-verifies it, and `UserProfileUpdated` carries the
- * current values so read models (Messaging's recipients, Registration's
- * registrants) stay in sync (ADR-0004).
+ * Operator-side account edit. Changing the email un-verifies it, and
+ * `UserProfileUpdated` carries the current values so read models
+ * (Messaging's recipients, Registration's registrants) stay in sync
+ * (ADR-0004).
+ *
+ * #529: a changed address is also audited (`UserEmailChangedByOperator`) and
+ * confirmed the way a self-service change is — a signed link goes to the new
+ * address (built on the brand's host, `AuthMailer`), unless the operator marks
+ * the address verified, in which case `email_verified_at` is set and nothing
+ * is sent. The link goes out after the commit: the Messaging read model has
+ * the new address by then. Any change of `email` also clears the
+ * "undeliverable" mark (`User`'s saving hook).
  */
 final class UpdateUserAccount
 {
+    use ActsOnAccounts;
+
     public function handle(User $user, AdminUpdateUserData $data): User
     {
-        return DB::transaction(function () use ($user, $data): User {
+        $sendLink = false;
+
+        DB::transaction(function () use ($user, $data, &$sendLink): void {
+            $previousEmail = $user->email;
+
             $user->fill([
                 'name' => $data->name,
                 'email' => $data->email,
@@ -31,8 +47,11 @@ final class UpdateUserAccount
                 'timezone' => $data->timezone === '' ? null : $data->timezone,
             ]);
 
-            if ($user->isDirty('email')) {
-                $user->email_verified_at = null;
+            $emailChanged = $user->isDirty('email');
+            $markedVerified = $emailChanged && $data->markVerified;
+
+            if ($emailChanged) {
+                $user->forceFill(['email_verified_at' => $markedVerified ? now() : null]);
             }
 
             $user->save();
@@ -51,7 +70,23 @@ final class UpdateUserAccount
                 updatedAt: now()->toIso8601String(),
             ));
 
-            return $user;
+            if ($emailChanged) {
+                event(new UserEmailChangedByOperator(
+                    userId: $user->id,
+                    oldEmail: $previousEmail,
+                    newEmail: $user->email,
+                    markedVerified: $markedVerified,
+                    actorUserId: $this->actingUserId(),
+                ));
+            }
+
+            $sendLink = $emailChanged && ! $markedVerified;
         });
+
+        if ($sendLink) {
+            $user->sendEmailVerificationNotification();
+        }
+
+        return $user;
     }
 }

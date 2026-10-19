@@ -125,6 +125,10 @@ class HandleInertiaRequests extends Middleware
             // shop, profile settings, a Steam signup's very first page) an
             // unconfirmed address was identifiable and unprompted.
             'emailVerified' => $request->user()?->hasVerifiedEmail(),
+            // #529: the address stopped receiving mail. `EmailVerificationBanner.vue`
+            // swaps "Resend" (the mail would go to the dead address) for a link
+            // to the address form. Null for a guest, like `emailVerified`.
+            'emailUndeliverable' => $request->user()?->isEmailUndeliverable(),
             // GitLab #380: the non-blocking "a required text changed" notice,
             // `{titles, url}` while Compliance's login listener has left it
             // on the session, null otherwise. Read by key, never imported

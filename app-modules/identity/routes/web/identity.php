@@ -42,11 +42,12 @@ Route::middleware(['guest', 'signups-open', 'require-consent'])->group(function 
 });
 
 Route::middleware(['auth'])->group(function (): void {
-    // An account that arrived without an address (#293, the Eventula import's
-    // Steam-only accounts) sets one here. `auth` but not `verified` on
+    // An account that must change its address (`User::mustChangeEmail()`:
+    // placeholder #293, the Eventula import's Steam-only accounts, or
+    // undeliverable #529) sets one here. `auth` but not `verified` on
     // purpose: this is the step that makes verification possible at all.
     // The form lives on Fortify's `verification.notice`, which
-    // `IdentityServiceProvider` branches for a placeholder account.
+    // `IdentityServiceProvider` branches for such an account.
     Route::post('email', [AccountEmailController::class, 'store'])
         ->middleware('throttle:6,1')
         ->name('account-email.store');

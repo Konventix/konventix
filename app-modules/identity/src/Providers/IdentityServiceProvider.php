@@ -48,6 +48,8 @@ use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
 use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Identity\Imports\IdentityImportSummary;
 use Konventix\Identity\Listeners\ApplyProfileFieldsReset;
+use Konventix\Identity\Listeners\ClearUndeliverableOnSuppressionLifted;
+use Konventix\Identity\Listeners\MarkUndeliverableOnSuppression;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
 use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
@@ -57,6 +59,7 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\ForgetAvatarUrl;
+use Konventix\Identity\Profile\MaskedEmail;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -69,6 +72,8 @@ use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SteamProvider;
 use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Events\RecipientSuppressionAdded;
+use Konventix\Messaging\Events\RecipientSuppressionLifted;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
@@ -182,6 +187,12 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // #285: the closed account's brand memberships and role assignments
         // move to the survivor inside the merge transaction. Ungated.
         Event::listen(AccountsMerged::class, MoveIdentityDataOnAccountsMerged::class);
+
+        // #529: Messaging's suppression list is the inflow of the undeliverable
+        // state - a hard bounce on an account's address marks it, a lift of
+        // that suppression clears a hard-bounce mark. Events only (ADR-0004).
+        Event::listen(RecipientSuppressionAdded::class, MarkUndeliverableOnSuppression::class);
+        Event::listen(RecipientSuppressionLifted::class, ClearUndeliverableOnSuppressionLifted::class);
     }
 
     /**
@@ -471,17 +482,24 @@ class IdentityServiceProvider extends ModuleServiceProvider
             ...app(OperatorPresence::class)->props(),
         ]));
 
-        // One route, two screens (#293): an account still on a placeholder
-        // address has nothing a verification link could be sent to, so the
-        // notice becomes the form that collects the address. Fortify's
-        // controller has already established the account is unverified
-        // before this closure runs.
+        // One route, two screens (#293, #529): an account that must change its
+        // address — a placeholder with nothing a verification link could be
+        // sent to, or an address that stopped receiving mail — gets the form
+        // that collects one, in the matching variant (the placeholder wins when
+        // both apply). Fortify's controller has already established the
+        // account is unverified before this closure runs (`hasVerifiedEmail()`
+        // is false while marked, U2).
         Fortify::verifyEmailView(function (Request $request) {
             $user = $request->user();
 
-            if ($user instanceof User && $user->hasPlaceholderEmail()) {
+            if ($user instanceof User && $user->mustChangeEmail()) {
+                $variant = $user->hasPlaceholderEmail() ? 'placeholder' : 'undeliverable';
+
                 return Inertia::render('auth/SetEmail', [
                     'status' => $request->session()->get('status'),
+                    'variant' => $variant,
+                    'maskedEmail' => $variant === 'undeliverable' ? MaskedEmail::of($user->email) : null,
+                    'hasPassword' => $user->hasPassword(),
                     ...app(OperatorPresence::class)->props(),
                 ]);
             }
@@ -972,6 +990,25 @@ class IdentityServiceProvider extends ModuleServiceProvider
             defaultLocale: 'en',
             sample: ['url' => 'https://example.test/email/verify'],
         ));
+
+        // #529: the in-app notice an account finds when its address stopped
+        // arriving. In-app only (a mail would go to the dead address), never
+        // suppressible, sent once per transition by `MarkEmailUndeliverable`.
+        // The inbox shows the body as plain text and makes the whole row the
+        // link, so no anchor here.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'identity.email-undeliverable',
+            subjects: [
+                'de' => 'Deine E-Mail-Adresse ist nicht erreichbar',
+                'en' => 'Your email address cannot be reached',
+            ],
+            bodies: [
+                'de' => '<p>E-Mails an deine Adresse kommen nicht mehr an. Bitte hinterlege eine neue, damit du Tickets, Rechnungen und Passwort-Links bekommst.</p>',
+                'en' => '<p>Emails to your address no longer arrive. Please set a new one so you receive your tickets, invoices and password links.</p>',
+            ],
+            defaultLocale: 'en',
+            sample: ['url' => 'https://example.test/email/verify'],
+        ));
     }
 
     protected function registerMessageTopics(): void
@@ -986,6 +1023,13 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $this->app->make(TopicRegistry::class)->register(new Topic(
             key: 'identity.email-missing',
             label: 'Account needs an email address',
+            defaultChannels: [Channel::InApp],
+            suppressible: false,
+        ));
+
+        $this->app->make(TopicRegistry::class)->register(new Topic(
+            key: 'identity.email-undeliverable',
+            label: 'Email address no longer arrives',
             defaultChannels: [Channel::InApp],
             suppressible: false,
         ));

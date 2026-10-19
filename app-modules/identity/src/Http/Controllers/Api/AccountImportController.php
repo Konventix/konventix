@@ -93,7 +93,7 @@ final class AccountImportController
             'email' => $user->email,
             'hasPassword' => $user->getRawOriginal('password') !== null,
             'steamId' => $user->socialIdentities->firstWhere('provider', 'steam')?->provider_user_id,
-            'verified' => $user->email_verified_at !== null,
+            'verified' => $user->hasVerifiedEmail(),
             'member' => (bool) $user->getAttribute('is_member'),
             'roles' => json_decode((string) $user->getAttribute('role_keys'), true, 512, JSON_THROW_ON_ERROR),
         ]);

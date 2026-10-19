@@ -48,6 +48,8 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $email_undeliverable_at
+ * @property string|null $email_undeliverable_reason
  * @property string|null $password
  * @property string $username
  * @property string|null $tagline
@@ -94,6 +96,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     {
         return [
             'email_verified_at' => 'datetime',
+            'email_undeliverable_at' => 'datetime',
             'password' => 'hashed',
             'social_links' => 'array',
             'profile_visibility' => ProfileVisibility::class,
@@ -155,12 +158,70 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * Whether mail to this address is known not to arrive (#529): a hard
+     * bounce recorded on the suppression list, or an operator who marked it.
+     * Ended by a different address (the `saving` hook below) or by
+     * `Actions\ClearEmailUndeliverable`.
+     */
+    public function isEmailUndeliverable(): bool
+    {
+        return $this->email_undeliverable_at !== null;
+    }
+
+    /**
+     * Whether this account has to give a new address before it goes on: a
+     * stand-in (#293) or one that does not arrive (#529). The one question the
+     * login redirects, the address form and its guard ask.
+     */
+    public function mustChangeEmail(): bool
+    {
+        return $this->hasPlaceholderEmail() || $this->isEmailUndeliverable();
+    }
+
+    /**
+     * "Verified" means a verified address that still arrives (#529, U2). A
+     * marked account counts as unverified even when `email_verified_at` is
+     * set - an old link followed later sets it again - so Fortify's notice
+     * never bounces a marked account away, the shared prop and the `verified`
+     * gates agree, and only a new address (or the console) ends the state.
+     */
+    public function hasVerifiedEmail(): bool
+    {
+        return ! $this->isEmailUndeliverable() && $this->email_verified_at !== null;
+    }
+
+    /**
      * Resolve the factory explicitly: Laravel's convention-based lookup only
      * works for models living under the `App\Models` namespace.
      */
     protected static function newFactory(): UserFactory
     {
         return UserFactory::new();
+    }
+
+    /**
+     * The one place an address change ends the undeliverable state (#529,
+     * U4): the profile form, `SetAccountEmail`, `UpdateUserAccount`, the
+     * console and any future writer all go through `save()`. A save that sets
+     * the mark itself keeps it, and a change of case only is the same address
+     * (U6), so it keeps the mark too. `saveQuietly()` and mass updates bypass
+     * the hook; no writer of `email` uses them. Silent on purpose: the change
+     * is announced by `UserProfileUpdated`, not by a Cleared event.
+     */
+    protected static function booted(): void
+    {
+        static::saving(static function (User $user): void {
+            if (! $user->exists || ! $user->isDirty('email') || $user->isDirty('email_undeliverable_at')) {
+                return;
+            }
+
+            if (mb_strtolower((string) $user->email) === mb_strtolower((string) $user->getOriginal('email'))) {
+                return;
+            }
+
+            $user->email_undeliverable_at = null;
+            $user->email_undeliverable_reason = null;
+        });
     }
 
     /**
@@ -173,6 +234,11 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
      */
     public function sendEmailVerificationNotification(): void
     {
+        // #529 (U3): nothing is sent to an address known not to arrive.
+        if ($this->isEmailUndeliverable()) {
+            return;
+        }
+
         app(AuthMailer::class)->sendVerification($this);
     }
 

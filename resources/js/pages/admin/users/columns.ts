@@ -8,6 +8,7 @@ export type UserRow = {
     email: string;
     state: string;
     verified: boolean;
+    undeliverable: boolean;
     brandCount: number;
 };
 
@@ -39,10 +40,15 @@ export function userColumns() {
             label: trans('Name'),
             href: (row) => editUser(row.id),
             sortable: true,
-            sub: (row) =>
-                row.verified
+            sub: (row) => {
+                if (row.undeliverable) {
+                    return `${row.email} · ${trans('undeliverable')}`;
+                }
+
+                return row.verified
                     ? row.email
-                    : `${row.email} · ${trans('unverified')}`,
+                    : `${row.email} · ${trans('unverified')}`;
+            },
         }),
         col.text<UserRow>('email', {
             label: trans('Email'),

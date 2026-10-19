@@ -77,6 +77,8 @@ final class IdentityGdprHandler implements GdprHandler
                 'profile_visibility' => $user->profile_visibility->value,
                 'listed_in_attendees' => $user->listed_in_attendees,
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
+                'email_undeliverable_at' => $user->email_undeliverable_at?->toIso8601String(),
+                'email_undeliverable_reason' => $user->email_undeliverable_reason,
                 'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
                 'registered_at' => $user->created_at?->toIso8601String(),
             ],
@@ -214,6 +216,9 @@ final class IdentityGdprHandler implements GdprHandler
             'status_emoji' => null,
             'social_links' => null,
             'email_verified_at' => null,
+            // The tombstone's `.invalid` address has no deliverability to record (#529).
+            'email_undeliverable_at' => null,
+            'email_undeliverable_reason' => null,
             'password' => Str::password(64),
             'remember_token' => null,
             'two_factor_secret' => null,

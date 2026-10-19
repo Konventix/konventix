@@ -30,6 +30,8 @@ person behind it. The value here is in what is left out.
       module's file scope) shares exactly the promised fields, the avatar URL
       resolved through `AvatarUrlResolver`. Five since #243, which added
       `timezone`.
+- [x] Console: show, set and clear the "address undeliverable" mark; an operator address change mails a confirmation link on the brand host (or marks the address verified) and is audited; user-list filter (#529).
+- [ ] Convert the console user actions (UpdateUserAccount, LockUserAccount, …) and the controller to ADR-0015 with the rest of Identity (0.31.0); #529 left them in the current style on purpose.
 
 ## Backlog
 
@@ -143,6 +145,17 @@ person behind it. The value here is in what is left out.
 
 ## Done
 
+- [x] Undeliverable addresses (#529, 0.29.1): `users.email_undeliverable_at` /
+      `_reason`, `User::mustChangeEmail()`, a marked account counts as
+      unverified, one `saving` hook clears the mark on any address change,
+      `MarkEmailUndeliverable` / `ClearEmailUndeliverable` (ADR-0015 style
+      already) with auditable contract events and one in-app notice per
+      transition, GDPR columns, and the inflow from Messaging's
+      `RecipientSuppressionAdded` / `Lifted`. The login redirect, the address
+      form variant and the console follow in the same release.
+      Follow-ups: the automatic bounce inflow (IMAP / provider webhook,
+      ADR-0041 point 4), the suppression-list screen, soft bounces, a
+      security mail to the old address.
 - [x] A visible "already linked" error for Steam, and recovery codes shown
       once (bugfix round 2026-09-21, Task 13). `LinkSocialIdentity` already
       refused a Steam account linked elsewhere and the callback redirected

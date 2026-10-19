@@ -26,6 +26,11 @@ final class SendWelcomeOnVerified
         /** @var User $user */
         $user = $event->user;
 
+        // #529 (U3): no mail to an address known not to arrive.
+        if ($user->isEmailUndeliverable()) {
+            return;
+        }
+
         $brandId = $this->mailer->resolveBrandId($user);
 
         if ($brandId === null) {

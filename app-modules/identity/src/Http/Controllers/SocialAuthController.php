@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\CompleteSocialSignup;
 use Konventix\Identity\Actions\LinkSocialIdentity;
+use Konventix\Identity\Concerns\RedirectsMandatoryEmailChange;
 use Konventix\Identity\Concerns\RedirectsOutstandingContractConsent;
 use Konventix\Identity\Data\CompleteSocialSignupData;
 use Konventix\Identity\Enums\AccountState;
@@ -38,6 +39,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class SocialAuthController
 {
+    use RedirectsMandatoryEmailChange;
     use RedirectsOutstandingContractConsent;
 
     /**
@@ -265,12 +267,13 @@ final class SocialAuthController
             return $consent;
         }
 
-        // #293: an account carried over without an address (Steam-only in
-        // Eventula) goes straight to the page that collects one. `verified`
-        // would bounce it there from `dashboard` anyway; sending it directly
-        // means the first thing the person sees explains itself.
-        if ($user->hasPlaceholderEmail()) {
-            return redirect()->route('verification.notice');
+        // #293, #529: an account that must change its address (carried over
+        // without one, or the one it has no longer receives mail) goes
+        // straight to the page that collects it. `verified` would bounce it
+        // there from `dashboard` anyway; sending it directly means the first
+        // thing the person sees explains itself.
+        if (($change = $this->mandatoryEmailChangeRedirect($request)) !== null) {
+            return $change;
         }
 
         return redirect()->intended(route('dashboard'));

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Lock, LockOpen } from '@lucide/vue';
+import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import MergeAccountsCard from '@/components/admin/MergeAccountsCard.vue';
+import UndeliverableEmailCard from '@/components/admin/UndeliverableEmailCard.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { undeliverableReasonLabel } from '@/lib/undeliverableReason';
 import {
     edit as editUser,
     lock as lockUser,
@@ -39,6 +43,8 @@ type Props = {
         timezone: string | null;
         state: string;
         verified: boolean;
+        emailUndeliverableAt: string | null;
+        emailUndeliverableReason: string | null;
         twoFactor: boolean;
         createdAt: string | null;
         mergedInto: { id: string; email: string } | null;
@@ -48,6 +54,8 @@ type Props = {
     mergedAccounts: { id: string; email: string; mergedAt: string | null }[];
     /** #285: the merge card is only for operators who may merge (`ManageUsers`). */
     canMerge: boolean;
+    /** #529: mark/unmark and the address change need `ManageUsers`. */
+    canManage: boolean;
     mergePreview: Konventix.Identity.Data.AccountMergeReportData | null;
     mergeResult: Konventix.Identity.Data.AccountMergeReportData | null;
 };
@@ -61,7 +69,10 @@ const form = useForm({
     // stores it as null again.
     locale: props.user.locale ?? '',
     timezone: props.user.timezone ?? '',
+    markVerified: false,
 });
+
+const emailChanged = computed(() => form.email !== props.user.email);
 
 const page = usePage();
 
@@ -70,7 +81,10 @@ const lockForm = useForm({ reason: '' });
 useUnsavedChanges(() => form.isDirty);
 
 function submit(): void {
-    form.put(updateUser(props.user.id).url, { preserveScroll: true });
+    form.put(updateUser(props.user.id).url, {
+        preserveScroll: true,
+        onSuccess: () => form.reset('markVerified'),
+    });
 }
 
 function submitLock(): void {
@@ -109,6 +123,14 @@ function submitUnlock(): void {
             <Badge v-if="user.verified" variant="secondary">{{
                 $t('Email verified')
             }}</Badge>
+            <Badge v-if="user.emailUndeliverableAt" variant="destructive">{{
+                $t('Email undeliverable since :date (:reason)', {
+                    date: formatDateTime(user.emailUndeliverableAt),
+                    reason: undeliverableReasonLabel(
+                        user.emailUndeliverableReason,
+                    ),
+                })
+            }}</Badge>
             <Badge v-if="user.twoFactor" variant="secondary">{{ '2FA' }}</Badge>
         </AdminPageHeader>
 
@@ -134,10 +156,30 @@ function submitUnlock(): void {
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
-                                        'Changing the address un-verifies it — the person confirms the new one on next login.',
+                                        'Changing the address sends a confirmation link to the new address. Tick the box below if the person has already confirmed it.',
                                     )
                                 }}
                             </p>
+                            <div
+                                v-if="emailChanged"
+                                class="flex items-center gap-2"
+                            >
+                                <Checkbox
+                                    id="user-mark-verified"
+                                    :model-value="form.markVerified"
+                                    @update:model-value="
+                                        (value: boolean | 'indeterminate') =>
+                                            (form.markVerified = value === true)
+                                    "
+                                />
+                                <Label
+                                    for="user-mark-verified"
+                                    class="font-normal"
+                                    >{{
+                                        $t('Mark the new address as confirmed')
+                                    }}</Label
+                                >
+                            </div>
                             <InputError :message="form.errors.email" />
                         </div>
                         <div class="grid gap-4 sm:grid-cols-2">
@@ -294,6 +336,16 @@ function submitUnlock(): void {
                     </CardContent>
                 </Card>
 
+                <UndeliverableEmailCard
+                    v-if="
+                        user.state !== 'merged' &&
+                        (canManage || user.emailUndeliverableAt)
+                    "
+                    :user-id="user.id"
+                    :undeliverable-at="user.emailUndeliverableAt"
+                    :undeliverable-reason="user.emailUndeliverableReason"
+                    :can-manage="canManage"
+                />
                 <MergeAccountsCard
                     v-if="user.state !== 'merged' && canMerge"
                     :user-id="user.id"

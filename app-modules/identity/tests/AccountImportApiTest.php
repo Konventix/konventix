@@ -179,6 +179,18 @@ it('assigns roles to an imported account afterwards and refuses an unknown key',
     expect(importedRoleKeys(User::query()->where('username', 'mawiguko')->sole()))->toBe(['platform.brand-admin']);
 });
 
+it('reports an account marked undeliverable as unverified', function (): void {
+    [, $secret] = accountImportFixture();
+    importAccounts($this, $secret, [accountItem()]);
+    $user = User::query()->where('username', 'mawiguko')->sole();
+    expect($user->hasVerifiedEmail())->toBeTrue();
+    $user->forceFill(['email_undeliverable_at' => now(), 'email_undeliverable_reason' => 'hard_bounce'])->save();
+
+    $this->getJson(apiUrl('brands/sxlan/imports/accounts?source=eventula'), apiHeaders($secret))
+        ->assertOk()
+        ->assertJsonPath('data.0.verified', false);
+});
+
 it('lists imported accounts by source', function (): void {
     [, $secret] = accountImportFixture();
     importAccounts($this, $secret, [accountItem(), accountItem(['reference' => 'user:974', 'username' => 'other', 'email' => null, 'passwordHash' => null, 'steam' => ['providerUserId' => '76561197960287931', 'nickname' => null, 'avatarUrl' => null, 'linkedAt' => null], 'roles' => []])]);
