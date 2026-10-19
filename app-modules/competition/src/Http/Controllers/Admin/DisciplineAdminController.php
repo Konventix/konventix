@@ -6,22 +6,19 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Actions\CreateDiscipline;
 use Konventix\Competition\Actions\UpdateDiscipline;
+use Konventix\Competition\Console\DisciplineConsoleReader;
 use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Data\DisciplineRowData;
-use Konventix\Competition\Data\GameCatalogueOptionData;
 use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\LinkedProvider;
-use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
-use Konventix\Competition\Models\GameCatalogueEntry;
+use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -31,19 +28,15 @@ use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
- * Operator console: disciplines (design §9). What is being contested —
- * a video game, a pinball table, a quiz, a judged contest (ADR-0024) — and
- * the contest defaults every competition of that discipline inherits: team
- * size, the duration hint the later schedule estimator reads, and whether
- * draws exist (ADR-0062: the discipline is the source of record, not the
- * GameOps game), and the linked account every player must have (design §5.6).
+ * Operator console: disciplines (design §9). What is being contested — a
+ * video game, a pinball table, a quiz, a judged contest (ADR-0024) — and the
+ * contest defaults every competition of that discipline inherits.
  *
- * Runs on the admin host, where `BrandScope` hardens every brand-owned
- * query to zero rows (ADR-0029): every query here escapes it deliberately,
- * counts included — a `withCount()` would re-apply the scope on the counted
- * model and read zero (.ai/rules/app-modules-src.md). Because nothing else
- * narrows them, every read and write is held to the admin host's own brands
- * (`ScopesToOperator`): another operator's discipline answers 404.
+ * ADR-0015 step 4 (R26, R27): the list and the finder read through
+ * `DisciplinesAdminQuery` (`manage-disciplines`, console scope); the counts
+ * and the game picker through `DisciplineConsoleReader`; the writes are
+ * dispatched with the console row rule. Another operator's discipline
+ * answers 404.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class DisciplineAdminController
@@ -51,9 +44,14 @@ class DisciplineAdminController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, ConsoleSelection $selection): Response
+    public function index(Request $request, ConsoleSelection $selection, ActionDispatcher $dispatcher, DisciplineConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ManageDisciplines->value);
+        $brandIds = $this->operatorBrandIds();
+        $query = $dispatcher->query(
+            DisciplinesAdminQuery::class,
+            $brandIds,
+            $request->filled('search') ? $request->string('search')->trim()->toString() : null,
+        );
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'slug', 'team_size', 'created_at'], default: 'name');
@@ -62,28 +60,17 @@ class DisciplineAdminController
             'kind' => $this->resolveFilters($request, ['kind' => array_column(DisciplineKind::cases(), 'value')])['kind'],
         ];
 
-        $brandIds = $this->operatorBrandIds();
         $brandNames = array_intersect_key(app(ConsoleScope::class)->brandNames(), array_flip($brandIds));
 
-        $disciplines = Discipline::withoutBrandScope()
-            ->whereIn('brand_id', $brandIds)
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $query->where('name', 'ilike', '%'.$request->string('search')->trim().'%');
-            })
-            ->when($filters['brand'] !== null, fn ($query) => $query->where('brand_id', $filters['brand']))
-            ->when($filters['kind'] !== null, fn ($query) => $query->where('kind', $filters['kind']))
+        $disciplines = $query
+            ->when($filters['brand'] !== null, fn ($builder) => $builder->where('brand_id', $filters['brand']))
+            ->when($filters['kind'] !== null, fn ($builder) => $builder->where('kind', $filters['kind']))
             ->orderBy($sort['column'], $sort['direction'])
             ->orderBy('name')
             ->paginate($perPage)
             ->withQueryString();
 
-        // A grouped count rather than withCount(): the latter re-applies
-        // BrandScope on the counted model and reads zero on this host.
-        $competitionCounts = Competition::withoutBrandScope()
-            ->selectRaw('discipline_id, count(*) as aggregate')
-            ->whereIn('discipline_id', $disciplines->getCollection()->pluck('id'))
-            ->groupBy('discipline_id')
-            ->pluck('aggregate', 'discipline_id');
+        $competitionCounts = $reader->competitionCounts(array_values(array_map(strval(...), $disciplines->getCollection()->pluck('id')->all())));
 
         return Inertia::render('admin/disciplines/Index', [
             'disciplines' => $disciplines->through(fn (Discipline $discipline): array => (new DisciplineRowData(
@@ -96,7 +83,7 @@ class DisciplineAdminController
                 avgMatchMinutes: $discipline->avg_match_minutes,
                 allowDraws: $discipline->allow_draws,
                 gameId: $discipline->game_id,
-                competitions: (int) ($competitionCounts[$discipline->getKey()] ?? 0),
+                competitions: $competitionCounts[$discipline->getKey()] ?? 0,
             ))->toArray()),
             'brands' => $this->operatorBrandOptions($brandIds),
             'options' => $this->kindOptions(),
@@ -106,8 +93,6 @@ class DisciplineAdminController
 
     public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageDisciplines->value);
-
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
@@ -118,11 +103,9 @@ class DisciplineAdminController
         return to_route('admin.disciplines.edit', $discipline->getKey());
     }
 
-    public function edit(string $discipline): Response
+    public function edit(string $discipline, ActionDispatcher $dispatcher, DisciplineConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ManageDisciplines->value);
-
-        $model = $this->find($discipline);
+        $model = $this->disciplineRow($dispatcher, $discipline);
 
         $brand = app(ConsoleScope::class)->brand($model->brand_id);
 
@@ -133,24 +116,14 @@ class DisciplineAdminController
                 ...DisciplineData::fromModel($model)->toArray(),
             ],
             'options' => $this->kindOptions(),
-            // The game picker (ADR-0062): this brand's live games from
-            // GameOps' catalogue, plus the discipline's own game if it was
-            // retired since, so the form never silently drops it.
-            'catalogue' => $this->catalogueFor($model),
-            // Why the team-size field may be frozen: `UpdateDiscipline` is
-            // the authority and refuses the change server-side either way.
-            'competitions' => Competition::withoutBrandScope()
-                ->where('brand_id', $model->brand_id)
-                ->where('discipline_id', $model->getKey())
-                ->count(),
+            'catalogue' => $reader->catalogue($model),
+            'competitions' => $reader->competitionsUsing($model),
         ]);
     }
 
     public function update(Request $request, string $discipline, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageDisciplines->value);
-
-        $model = $this->find($discipline);
+        $model = $this->disciplineRow($dispatcher, $discipline);
 
         $dispatcher->dispatch(UpdateDiscipline::class, $model, DisciplineData::validateAndCreate($request->all()));
 
@@ -160,37 +133,9 @@ class DisciplineAdminController
     }
 
     /**
-     * @return list<GameCatalogueOptionData>
-     */
-    private function catalogueFor(Discipline $discipline): array
-    {
-        $options = GameCatalogueEntry::withoutBrandScope()
-            ->forBrand($discipline->brand_id)
-            ->where(fn ($query) => $query
-                ->whereNull('retired_at')
-                ->when($discipline->game_id !== null, fn ($inner) => $inner->orWhere('game_id', $discipline->game_id)))
-            ->orderBy('name')
-            ->get()
-            ->map(static fn (GameCatalogueEntry $entry): GameCatalogueOptionData => GameCatalogueOptionData::ofEntry($entry))
-            ->all();
-
-        return array_values($options);
-    }
-
-    private function find(string $discipline): Discipline
-    {
-        /** @var Discipline $model */
-        $model = Discipline::withoutBrandScope()->findOrFail($discipline);
-
-        $this->ensureOperatorOwns($model->brand_id);
-
-        return $model;
-    }
-
-    /**
-     * The form's two closed sets: the kinds, and the providers a discipline
-     * may require everyone to have linked (design §5.6). The select adds
-     * "None" itself.
+     * The form's closed sets: the kinds, the providers a discipline may
+     * require everyone to have linked (design §5.6), and the game-server
+     * result modes. The select adds "None" itself.
      *
      * @return array{kind: list<string>, linkedProvider: list<array{value: string, label: string}>, gameServerResults: list<string>}
      */

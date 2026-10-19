@@ -64,7 +64,7 @@ final class SignupWindowTickCommand extends Command
 
     protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, and hand unconfirmed game-server results to the desk.';
 
-    public function handle(CloseSignup $close, ModuleGate $gate, BrandContext $brands, ActionDispatcher $dispatcher): int
+    public function handle(ModuleGate $gate, BrandContext $brands, ActionDispatcher $dispatcher): int
     {
         $now = CarbonImmutable::now();
 
@@ -82,7 +82,7 @@ final class SignupWindowTickCommand extends Command
             }
 
             try {
-                $this->asBrand($brands, $competition, fn (): Competition => $close->handle($competition));
+                $this->asBrand($brands, $competition, fn (): Competition => $dispatcher->as(Actor::system('competition:signup-clock'))->dispatch(CloseSignup::class, $competition));
                 $closed++;
             } catch (IllegalCompetitionStateTransitionException) {
                 // Moved on under the lock (a console click beat the tick).

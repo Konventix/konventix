@@ -79,6 +79,8 @@ use Konventix\Competition\Listeners\RecordReportedResult;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Prizes\PrizeSponsorUsage;
+use Konventix\Competition\Queries\CompetitionsAdminQuery;
+use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
@@ -359,8 +361,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     /**
      * Design §9: the two console screens this slice ships, in the operator
      * area (ADR-0029). Admin entries carry no brand gate — there is no brand
-     * on that host — so the capability is the only filter, and the registry
-     * applies it at render time.
+     * on that host — so the Query of each entry's page is the only filter
+     * (`canQuery()`, ADR-0015 step 4 §5.3), and the registry applies it at
+     * render time.
      *
      * `order` sits with Resources' pair (40/41): both are things an
      * organizer configures per event rather than daily operations.
@@ -374,7 +377,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 url: '/admin/competitions',
                 icon: 'trophy',
                 order: 50,
-                permission: Permission::ViewCompetitions->value,
+                query: CompetitionsAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -383,7 +386,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 url: '/admin/competitions/board',
                 icon: 'layout-grid',
                 order: 51,
-                permission: Permission::ViewCompetitions->value,
+                query: CompetitionsAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -392,7 +395,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 url: '/admin/disciplines',
                 icon: 'gamepad-2',
                 order: 52,
-                permission: Permission::ManageDisciplines->value,
+                query: DisciplinesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

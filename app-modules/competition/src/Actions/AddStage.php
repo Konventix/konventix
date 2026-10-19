@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\StageData;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Adds a stage behind the competition's last one (board design §9.3,
@@ -24,13 +30,29 @@ use Konventix\Competition\Models\Stage;
  * next stage takes from this one"). A `signup` stage behind another is
  * allowed: a second, separate bracket of the same signup.
  */
-final class AddStage
+final class AddStage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageCompetitions;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Competition $competition, StageData $data): Stage
     {
