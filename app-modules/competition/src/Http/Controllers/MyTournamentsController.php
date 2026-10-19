@@ -82,15 +82,9 @@ final class MyTournamentsController
      * (403). A member regenerating the code would be locking their own team
      * out of Discord.
      */
-    public function regenerateCode(Request $request, string $team, ActionDispatcher $dispatcher, RegenerateInviteCode $regenerate): RedirectResponse
+    public function regenerateCode(Request $request, string $team, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $userId = $this->actorId($request);
-        $model = $this->findOwnTeam($dispatcher, $team);
-
-        // Part 2b dispatches this Action (R24) and drops the captaincy check.
-        abort_unless($model->isCaptain($userId), 403);
-
-        $regenerate->handle($model);
+        $dispatcher->dispatch(RegenerateInviteCode::class, $this->findOwnTeam($dispatcher, $team));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('New invite code generated.')]);
 
@@ -102,17 +96,12 @@ final class MyTournamentsController
      * `Running` only — the Action refuses later, and the refusal comes back
      * as a message rather than a 500. A member is refused by the Action (403).
      */
-    public function withdraw(Request $request, string $entrant, ActionDispatcher $dispatcher, WithdrawEntrant $withdraw): RedirectResponse
+    public function withdraw(Request $request, string $entrant, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $userId = $this->actorId($request);
         $model = $this->findOwnEntrant($dispatcher, $entrant);
 
-        // Part 2b dispatches this Action (R24) and drops the captaincy check.
-        $team = $dispatcher->query(MyTeamsQuery::class)->whereKey($model->competition_team_id)->firstOrFail();
-        abort_unless($team->isCaptain($userId), 403);
-
         try {
-            $withdraw->handle($model, WithdrawalReason::CaptainWithdrew);
+            $dispatcher->dispatch(WithdrawEntrant::class, $model, WithdrawalReason::CaptainWithdrew);
         } catch (CompetitionEntryException $e) {
             return back()->withErrors(['entrant' => $e->participantMessage()]);
         }
@@ -128,13 +117,12 @@ final class MyTournamentsController
      * The mode, the window and the captaincy are the Action's, so the page
      * and the endpoint cannot drift apart. There is no self-service undo.
      */
-    public function checkIn(Request $request, string $entrant, ActionDispatcher $dispatcher, CheckInEntrant $checkIn): RedirectResponse
+    public function checkIn(Request $request, string $entrant, ActionDispatcher $dispatcher): RedirectResponse
     {
         $userId = $this->actorId($request);
 
         try {
-            // Part 2b dispatches this Action (R24).
-            $checkIn->handle($this->findOwnEntrant($dispatcher, $entrant), $userId);
+            $dispatcher->dispatch(CheckInEntrant::class, $this->findOwnEntrant($dispatcher, $entrant), $userId);
         } catch (CompetitionEntryException $e) {
             return back()->withErrors(['entrant' => $e->participantMessage()]);
         }

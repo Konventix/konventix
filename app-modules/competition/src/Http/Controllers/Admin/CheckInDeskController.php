@@ -21,6 +21,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
@@ -139,11 +140,11 @@ class CheckInDeskController
         ]);
     }
 
-    public function checkIn(string $entrant, CheckInEntrant $checkIn): RedirectResponse
+    public function checkIn(string $entrant, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::CheckInEntrants->value);
 
-        $this->run(fn () => $checkIn->handle($this->findEntrant($entrant)));
+        $this->run(fn () => $dispatcher->dispatch(CheckInEntrant::class, $this->findEntrant($entrant)));
 
         return $this->done(__('Checked in.'));
     }

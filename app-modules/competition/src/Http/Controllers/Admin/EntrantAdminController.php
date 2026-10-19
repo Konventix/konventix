@@ -31,6 +31,7 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Users\UserDirectory;
@@ -195,11 +196,11 @@ class EntrantAdminController
         return $this->done(__('Entry declined; the slot is free.'));
     }
 
-    public function withdraw(string $entrant, WithdrawEntrant $withdraw): RedirectResponse
+    public function withdraw(string $entrant, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageEntrants->value);
 
-        $this->run(fn () => $withdraw->handle($this->findEntrant($entrant), WithdrawalReason::OrganizerWithdrew));
+        $this->run(fn () => $dispatcher->dispatch(WithdrawEntrant::class, $this->findEntrant($entrant), WithdrawalReason::OrganizerWithdrew));
 
         return $this->done(__('Entry withdrawn.'));
     }
@@ -224,11 +225,11 @@ class EntrantAdminController
         return $this->done(__('Team renamed.'));
     }
 
-    public function regenerateCode(string $team, RegenerateInviteCode $regenerate): RedirectResponse
+    public function regenerateCode(string $team, ActionDispatcher $dispatcher): RedirectResponse
     {
         Gate::authorize(Permission::ManageEntrants->value);
 
-        $regenerate->handle($this->findTeam($team));
+        $dispatcher->dispatch(RegenerateInviteCode::class, $this->findTeam($team));
 
         return $this->done(__('New invite code issued.'));
     }
