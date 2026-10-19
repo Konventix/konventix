@@ -53,15 +53,18 @@ describe('SegmentBar', () => {
 
         await wrapper.setProps({
             segments: [
-                segment('A', 1, 'red'),
+                segment('B', 2, 'blue'),
                 segment('Same', 3, 'green'),
                 segment('Same', 4, 'orange'),
-                segment('B', 2, 'blue'),
+                segment('A', 1, 'red'),
             ],
         });
 
         expect(wrapper.findAll('[data-test="segment"]')).toHaveLength(4);
         expect(wrapper.findAll('li')).toHaveLength(4);
+        expect(
+            wrapper.findAll('li').map((row) => row.text().replace(/\s+/g, ' ')),
+        ).toEqual(['B2', 'Same3', 'Same4', 'A1']);
         expect(warn).not.toHaveBeenCalled();
         warn.mockRestore();
     });
