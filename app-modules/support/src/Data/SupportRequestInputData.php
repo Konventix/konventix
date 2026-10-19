@@ -22,8 +22,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * submission's validation rules, its Inertia props and its generated
  * TypeScript (ADR-0009).
  *
- * `email` is required only when nobody is signed in — a rule the endpoint
- * adds, because this class cannot see the guard. `contactConsent` gates
+ * `email` is required only when nobody is signed in and the guest agreed
+ * to be contacted — a rule the endpoint adds, because this class cannot see
+ * the guard (#531). `contactConsent` gates
  * every *reply* mail (D-SUP-07); a guest still gets the acknowledgement
  * without it, because that mail **is** their access link and withholding it
  * would mean filing a report they can never read again.

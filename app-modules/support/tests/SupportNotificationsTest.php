@@ -218,6 +218,24 @@ it('sends a guest the receipt at the address they typed, with their own access l
         ->and($payload['accessNoteEn'])->toContain('30 days');
 });
 
+it('sends no receipt to a guest who left no address, and logs no warning (#531)', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    Log::spy();
+
+    $this->postJson('/support/requests', supportSubmission([
+        'email' => null,
+        'contactConsent' => false,
+    ]))->assertCreated();
+
+    expect(supportNotices('support.request-received'))->toHaveCount(0);
+
+    Log::shouldNotHaveReceived('warning', [
+        Mockery::on(fn (mixed $message): bool => is_string($message) && str_contains($message, 'support receipt')),
+        Mockery::any(),
+    ]);
+});
+
 it('sends an account the receipt on the reporter topic, pointing at My support requests', function (): void {
     $brand = $this->withBrand();
     $user = supportRecipient($brand->id);

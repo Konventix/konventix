@@ -90,7 +90,7 @@ export interface SupportFormValues {
  */
 export function localErrors(
     values: SupportFormValues,
-    requiresEmail: boolean,
+    isGuest: boolean,
 ): Record<string, string> {
     const errors: Record<string, string> = {};
 
@@ -111,7 +111,9 @@ export function localErrors(
         });
     }
 
-    if (requiresEmail && values.email.trim() === '') {
+    // A guest who may be contacted needs an address to be contacted at; one
+    // who may not can report without leaving any (#531).
+    if (isGuest && values.contactConsent && values.email.trim() === '') {
         errors.email = trans('Tell us an e-mail address so we can answer you.');
     }
 
@@ -131,11 +133,9 @@ export function successMessage(
     if (isGuest) {
         const address = email.trim();
 
+        // No address, no receipt: the reference is all the guest keeps.
         return address === ''
-            ? trans(
-                  'Thanks — your reference is :reference. We sent you a confirmation.',
-                  { reference },
-              )
+            ? trans('Thanks — your reference is :reference.', { reference })
             : trans(
                   'Thanks — your reference is :reference. We sent a confirmation to :address.',
                   { reference, address },

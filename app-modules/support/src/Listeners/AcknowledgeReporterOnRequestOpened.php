@@ -66,6 +66,13 @@ final class AcknowledgeReporterOnRequestOpened
         }
 
         $isGuest = $request->user_id === null;
+
+        if ($isGuest && ($request->email === null || $request->email === '')) {
+            // A guest who left no address (#531): nobody to send the
+            // receipt to, and that is not a failure.
+            return;
+        }
+
         $url = $this->links->reporterUrl($request);
 
         try {

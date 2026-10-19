@@ -82,17 +82,22 @@ describe('what the dialog can say before asking the server', () => {
      * (D-SUP-07). The address is required only for a guest — an account
      * already has one.
      */
-    it('requires an address from a guest and from nobody else, and never requires consent', () => {
+    it('requires an address only from a guest who may be contacted, and never requires consent', () => {
         const values = {
             categories: ['function'],
             message: 'x'.repeat(MESSAGE_MIN),
             email: '   ',
-            contactConsent: false,
+            contactConsent: true,
         };
 
         expect(localErrors(values, true).email).toBeDefined();
         expect(localErrors(values, false).email).toBeUndefined();
         expect(localErrors(values, false)).toEqual({});
+
+        // #531: a guest who does not want to be contacted may leave none.
+        const anonymous = { ...values, contactConsent: false };
+
+        expect(localErrors(anonymous, true)).toEqual({});
     });
 });
 
@@ -105,6 +110,9 @@ describe('the copy', () => {
     it('tells a guest where the confirmation went and an account where to look', () => {
         expect(successMessage('A1B2C3D4', true, 'you@example.test')).toBe(
             'Thanks — your reference is A1B2C3D4. We sent a confirmation to you@example.test.',
+        );
+        expect(successMessage('A1B2C3D4', true, '  ')).toBe(
+            'Thanks — your reference is A1B2C3D4.',
         );
         expect(successMessage('A1B2C3D4', false, '')).toContain(
             'My support requests',

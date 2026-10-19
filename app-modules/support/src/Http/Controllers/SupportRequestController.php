@@ -73,17 +73,20 @@ final class SupportRequestController
 
         $data = SupportRequestInputData::validateAndCreate($request->all());
 
+        $guestEmail = $userId === null ? trim((string) $data->email) : '';
+
         // The rule the Data class cannot express, because it cannot see the
         // guard (design §6.4): an address is how a guest is reached, and an
-        // account already has one.
-        if ($userId === null && ($data->email === null || trim($data->email) === '')) {
+        // account already has one. A guest who does not want to be
+        // contacted may report without one (#531).
+        if ($userId === null && $data->contactConsent && $guestEmail === '') {
             throw ValidationException::withMessages([
                 'email' => __('Tell us an e-mail address so we can answer you.'),
             ]);
         }
 
-        if ($userId === null) {
-            $this->hitAddressBudget((string) $data->email);
+        if ($guestEmail !== '') {
+            $this->hitAddressBudget($guestEmail);
         }
 
         // Defence 4. A refusal is a field error, not a silent drop: a human

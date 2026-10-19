@@ -83,7 +83,7 @@ final class OpenSupportRequest implements AuthorizesRows, AuthorizingAction
             // report was filed on the operator console.
             'filed_on_brand_id' => $brandId,
             'user_id' => $userId,
-            'email' => $userId === null ? Str::lower(trim((string) $input->email)) : null,
+            'email' => $this->guestEmail($userId, $input->email),
             'contact_consent' => $input->contactConsent,
             'categories' => $categories,
             'message' => $input->message,
@@ -117,5 +117,20 @@ final class OpenSupportRequest implements AuthorizesRows, AuthorizingAction
         ));
 
         return $request;
+    }
+
+    /**
+     * A guest's address, lower-cased, or null when they left none (#531) —
+     * never an empty string. An account's address belongs to Identity.
+     */
+    private function guestEmail(?string $userId, ?string $email): ?string
+    {
+        if ($userId !== null) {
+            return null;
+        }
+
+        $email = trim((string) $email);
+
+        return $email === '' ? null : Str::lower($email);
     }
 }

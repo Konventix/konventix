@@ -64,7 +64,10 @@ const props = withDefaults(
         open: boolean;
         /** The route this host posts to (§6.4). */
         endpoint: string;
-        /** No account behind this visitor: an address is required. */
+        /**
+         * No account behind this visitor: an address field is shown, and it
+         * is required only once they agree to be contacted (#531).
+         */
         isGuest: boolean;
         /**
          * Shown to an account instead of an input, and never posted — an
@@ -140,6 +143,19 @@ const errors = computed<Record<string, string>>(() => ({
     ...(form.errors as Record<string, string>),
     ...clientErrors.value,
 }));
+
+// An address is only required with consent (#531): unticking it must not
+// leave a "tell us an address" error standing next to an optional field.
+watch(contactConsent, (consent) => {
+    if (consent || props.isGuest === false) {
+        return;
+    }
+
+    const next = { ...clientErrors.value };
+    delete next.email;
+    clientErrors.value = next;
+    form.clearErrors('email');
+});
 
 const counter = computed(() => counterText(message.value.length));
 
@@ -366,7 +382,9 @@ function submit(): void {
 
                 <div v-if="isGuest" class="grid gap-2">
                     <Label :for="emailId">{{
-                        $t('Your e-mail address')
+                        contactConsent
+                            ? $t('Your e-mail address')
+                            : $t('Your e-mail address (optional)')
                     }}</Label>
                     <Input
                         :id="emailId"
@@ -378,6 +396,13 @@ function submit(): void {
                         "
                         :aria-invalid="errors.email ? 'true' : undefined"
                     />
+                    <p v-if="!contactConsent" class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'Without an address we cannot answer you or send you a link to this report.',
+                            )
+                        }}
+                    </p>
                     <div :id="`${emailId}-error`">
                         <InputError :message="errors.email" />
                     </div>
@@ -409,7 +434,7 @@ function submit(): void {
                         <span v-if="isGuest" class="block text-text-muted">
                             {{
                                 $t(
-                                    'We send you a confirmation with your access link either way.',
+                                    'If you leave an address, we send you a confirmation with your access link.',
                                 )
                             }}
                         </span>

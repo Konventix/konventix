@@ -6,7 +6,7 @@ Decisions: ADR-0022 (Support module), ADR-0063 (Support is always on — amends 
 
 ## 1. Goal
 
-Every page of Konventix — brand hosts and the operator console alike — carries a small floating button. It opens a minimal dialog: what kind of problem, a few sentences, and for a visitor without an account an e-mail address. Submitting it stores a `SupportRequest` that already knows everything the person cannot be expected to tell us: the correlation id of the page and of the submission, the route, the release, the brand, the account, the previous page, the browser and viewport. Operators see new requests in the console and by mail, a "purchase affected" report additionally raises an out-of-band alert, and the reporter can follow the request — signed in on "My support requests", or as a guest through a mailed link — until it is resolved. Everything is GDPR-exportable and has a retention clock.
+Every page of Konventix — brand hosts and the operator console alike — carries a small floating button. It opens a minimal dialog: what kind of problem, a few sentences, and for a visitor without an account an e-mail address (required only if they may be contacted, #531). Submitting it stores a `SupportRequest` that already knows everything the person cannot be expected to tell us: the correlation id of the page and of the submission, the route, the release, the brand, the account, the previous page, the browser and viewport. Operators see new requests in the console and by mail, a "purchase affected" report additionally raises an out-of-band alert, and the reporter can follow the request — signed in on "My support requests", or as a guest through a mailed link — until it is resolved. Everything is GDPR-exportable and has a retention clock.
 
 This is issue #88 in full, not a cutover-week subset. The slices in §15 order the work so the report channel itself lands first.
 
@@ -70,8 +70,8 @@ All ids ULIDs (ADR-0014). All tables in `app-modules/support/database/migrations
 | `id` | ulid PK | Human reference = last 8 characters, upper-cased (`referenceShort`), the same convention Commerce uses for orders. |
 | `filed_on_brand_id` | ulid, nullable, FK brands | Provenance only (ADR-0050 §1): which brand host the report came in on; `null` from the operator console. **Not a query scope** — the model does not use `BelongsToBrand`; the console lists across brands and filters by this column. |
 | `user_id` | ulid, nullable | The signed-in reporter. Nulled by the GDPR handler. |
-| `email` | string(255), nullable | Required when `user_id` is null. Lower-cased. Nulled by the GDPR handler. |
-| `contact_consent` | bool | "You may contact me about this". Without it, no reply mail is sent; the acknowledgement with the access link is still sent to a guest because it *is* the access. |
+| `email` | string(255), nullable | Required when `user_id` is null and `contact_consent` is true; otherwise optional (#531). Lower-cased. Nulled by the GDPR handler. |
+| `contact_consent` | bool | "You may contact me about this". Without it, no reply mail is sent; the acknowledgement with the access link is still sent to a guest who left an address because it *is* the access. A guest without an address gets nothing. |
 | `categories` | jsonb, cast `list<SupportCategory>` | Multi-select, at least one. |
 | `message` | text | 10–4000 characters. |
 | `state` | string, enum `SupportRequestState` | `received` → `seen` → `in_progress` → `resolved` \| `wont_fix`; `seen` is set by the first console open, the rest by staff. |
@@ -154,13 +154,13 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
 2. Known-issue banner (§9.4), only when the brand has an active one.
 3. Category chips, multi-select (`role="group"`, each a toggle button with `aria-pressed`): Purchase affected · Visibility · Function · Display · Suggestion. At least one required.
 4. Message `Textarea` (new primitive `components/ui/textarea`, added in S1), 10–4000 characters, counter.
-5. E-mail input — guests only; pre-filled and read-only for accounts (display only, not posted).
-6. Consent checkbox "You may contact me about this report" (unchecked by default; for a guest, a hint that the confirmation mail with the access link is sent regardless).
+5. E-mail input — guests only, required once they tick the consent checkbox and labelled "(optional)" until then (#531); pre-filled and read-only for accounts (display only, not posted).
+6. Consent checkbox "You may contact me about this report" (unchecked by default; for a guest, a hint that an address brings the confirmation mail with the access link).
 7. Collapsible "What we send with your report" listing §5 and the page correlation id.
 8. Honeypot input (`website`, visually hidden, `tabindex=-1`, `autocomplete=off`).
 9. Footer: Cancel · Send.
 
-Submit through `useHttp` (JSON, never an Inertia visit, so the page underneath is untouched). 422 renders field errors inline (`InputError`); 429 renders "Too many reports, please try again in a few minutes"; success closes the dialog and toasts "Thanks — reference ABCD1234. We sent a confirmation to you@example" (guest) or "… You can follow it under My support requests" (account) with a link.
+Submit through `useHttp` (JSON, never an Inertia visit, so the page underneath is untouched). 422 renders field errors inline (`InputError`); 429 renders "Too many reports, please try again in a few minutes"; success closes the dialog and toasts "Thanks — reference ABCD1234. We sent a confirmation to you@example" (guest with an address; a guest without one gets the reference only) or "… You can follow it under My support requests" (account) with a link.
 
 Copy is English, literal strings, like the rest of the UI (flagged for a later i18n pass, §14). Mail templates are `de`/`en`.
 
@@ -175,7 +175,7 @@ Routes (bare, wrapped by the provider):
 - `routes/web/support.php`: `POST /support/requests` → `support.requests.store` (brand host; guests allowed).
 - `routes/admin/support.php`: `POST /support/requests` → `admin.support.requests.store` (operator host; always an authenticated operator). Same controller, same Action; the launcher chooses by `usePage().props.admin !== null`.
 
-Both carry `throttle:support-report`. Limiter in `SupportServiceProvider::registerRateLimiters()`: `Limit::perMinutes(10, 5)->by($user?->id ?? $request->ip())`. Second axis for guests in the controller: 3 per hour per `sha1($email)`. A non-empty honeypot answers **201 with a fake reference** and stores nothing (a bot that gets a 422 learns; one that gets a 201 does not). `CaptchaVerifier` contract (`verify(Request): bool`) bound to `NullCaptchaVerifier`; `config/support.php` `captcha.driver = null|turnstile` so a Turnstile driver can be dropped in without touching the controller (operator decision 2026-09-21: keep an optional captcha in mind).
+Both carry `throttle:support-report`. Limiter in `SupportServiceProvider::registerRateLimiters()`: `Limit::perMinutes(10, 5)->by($user?->id ?? $request->ip())`. Second axis for guests who give an address, in the controller: 3 per hour per `sha1($email)`. A non-empty honeypot answers **201 with a fake reference** and stores nothing (a bot that gets a 422 learns; one that gets a 201 does not). `CaptchaVerifier` contract (`verify(Request): bool`) bound to `NullCaptchaVerifier`; `config/support.php` `captcha.driver = null|turnstile` so a Turnstile driver can be dropped in without touching the controller (operator decision 2026-09-21: keep an optional captcha in mind).
 
 Validation lives in `SupportRequestInputData::rules()` (categories, message, email, consent, honeypot) and `SupportClientContextData::rules()` (bounded lengths, id shape). Authorization: `OpenSupportRequest` is *not* an `AuthorizingAction` — filing a report needs no capability; it is the one public write of the module, like Compliance's public data request.
 
@@ -192,7 +192,7 @@ Support declares two topics and five templates in `registerMessageTopics()` / `r
 
 | Template | To | When |
 |---|---|---|
-| `support.request-received` | reporter | on `SupportRequestOpened`. Guest: contains the signed access link (§8) and the reference. Account: reference and link to `/my/support-requests/{id}`. Sent regardless of `contact_consent` — it is the receipt and, for a guest, the only key to the request. |
+| `support.request-received` | reporter | on `SupportRequestOpened`. Guest: contains the signed access link (§8) and the reference. Account: reference and link to `/my/support-requests/{id}`. Sent regardless of `contact_consent` — it is the receipt and, for a guest, the only key to the request. Not sent to a guest who left no address (#531). |
 | `support.request-notice` | operators | on `SupportRequestOpened`, `urgent: true`; `title` = "New support request ABCD1234 · Purchase affected, Function", `detail` = first 200 characters of the message plus brand, route, release; `url` = absolute console link. One template, branch-free (Commerce's `operations-notice` shape). |
 | `support.request-state-changed` | reporter | on `SupportRequestStateChanged` to `in_progress`, `resolved`, `wont_fix` — only if `contact_consent` (the receipt already told them how to check). |
 | `support.request-replied` | reporter | on `SupportRequestMessagePosted` with `external` visibility, only if `contact_consent` |
@@ -341,7 +341,7 @@ Operator decisions (2026-09-21, chat), recorded here and in `docs/inventory/deci
 | D-SUP-02 | The launcher is on every brand host and on the operator console; Support becomes non-gateable (ADR-0063). |
 | D-SUP-03 | Data model §4 with reserved `external_reference` and `subject_module`/`subject_id`. |
 | D-SUP-04 | Trust boundary §5: server-derived fields win; two correlation ids; visit ring buffer. |
-| D-SUP-05 | Guests may file with an e-mail address; throttle per user/IP plus per address, honeypot, no stored IP; a captcha seam (`CaptchaVerifier`) exists from day one, no captcha configured. |
+| D-SUP-05 | Guests may file with an e-mail address, or without one when they do not want to be contacted (#531); throttle per user/IP plus per address, honeypot, no stored IP; a captcha seam (`CaptchaVerifier`) exists from day one, no captcha configured. |
 | D-SUP-06 | "Purchase affected" reaches the alert channel through a metric and a vmalert rule, and operators through Support's own topic — never Commerce's topic key. |
 | D-SUP-07 | Capabilities view / triage / view-reporter-contact; default role Support Desk; reporters get "My support requests"; guests get the whole process by mail with 30-day signed links and self-service re-issue. |
 | D-SUP-08 | No screenshots, no form contents, no IP; 180-day retention after closing; GDPR handler exports by user id and by address. |
