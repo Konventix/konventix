@@ -262,3 +262,96 @@ it('refuses a token that claims no signature at all', function (): void {
 
     consoleOidcProtocolVerify($none);
 })->throws(OidcSignInFailed::class);
+
+it('refuses an http issuer and an http endpoint in an otherwise valid document', function (): void {
+    expect(fn () => app(OidcDiscovery::class)->metadata('http://idp.test/application/o/konventix/'))
+        ->toThrow(OidcUnavailable::class);
+
+    $this->idp->documentOverrides = ['token_endpoint' => 'http://idp.test/application/o/konventix/token'];
+
+    expect(fn () => app(OidcDiscovery::class)->metadata(IdentityFakeOidcProvider::ISSUER))
+        ->toThrow(OidcUnavailable::class);
+});
+
+it('compares the issuer exactly, trailing slash included', function (): void {
+    $this->idp->documentOverrides = ['issuer' => rtrim(IdentityFakeOidcProvider::ISSUER, '/')];
+
+    app(OidcDiscovery::class)->metadata(IdentityFakeOidcProvider::ISSUER);
+})->throws(OidcUnavailable::class);
+
+it('refetches the key set at most once a minute whatever the tokens say', function (): void {
+    consoleOidcProtocolVerify($this->idp->idToken());
+
+    foreach (range(1, 5) as $n) {
+        [, $payload, $signature] = explode('.', $this->idp->idToken());
+        $header = JWT::urlsafeB64Encode((string) json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => 'random-'.$n]));
+
+        expect(fn () => consoleOidcProtocolVerify($header.'.'.$payload.'.'.$signature))->toThrow(OidcSignInFailed::class);
+    }
+
+    expect($this->idp->jwksRequests)->toBe(2);
+});
+
+it('does not refetch the key set for a malformed token', function (): void {
+    consoleOidcProtocolVerify($this->idp->idToken());
+
+    expect(fn () => consoleOidcProtocolVerify('not-a-token'))->toThrow(OidcSignInFailed::class)
+        ->and($this->idp->jwksRequests)->toBe(1);
+});
+
+it('refuses an issued-at time in the future beyond the leeway', function (): void {
+    consoleOidcProtocolVerify($this->idp->idToken(['iat' => time() + 120]));
+})->throws(OidcSignInFailed::class);
+
+it('accepts an expiry within the leeway and refuses one beyond it', function (): void {
+    $claims = consoleOidcProtocolVerify($this->idp->idToken(['iat' => time() - 600, 'exp' => time() - 30]));
+
+    expect($claims['sub'])->toBe('subject-1')
+        ->and(fn () => consoleOidcProtocolVerify($this->idp->idToken(['iat' => time() - 600, 'exp' => time() - 90])))
+        ->toThrow(OidcSignInFailed::class);
+});
+
+it('accepts several audiences when the authorized party is this client and refuses a foreign one', function (): void {
+    $audiences = [IdentityFakeOidcProvider::CLIENT_ID, 'other-client'];
+
+    expect(consoleOidcProtocolVerify($this->idp->idToken(['aud' => $audiences, 'azp' => IdentityFakeOidcProvider::CLIENT_ID]))['sub'])
+        ->toBe('subject-1')
+        ->and(fn () => consoleOidcProtocolVerify($this->idp->idToken(['azp' => 'other-client'])))
+        ->toThrow(OidcSignInFailed::class);
+});
+
+it('refuses an HS256 token signed with the public key as the secret', function (): void {
+    $key = app(OidcDiscovery::class)->keys(consoleOidcProtocolMetadata())['k1'];
+    $pem = openssl_pkey_get_details($key->getKeyMaterial())['key'];
+
+    $token = JWT::encode([
+        'iss' => IdentityFakeOidcProvider::ISSUER,
+        'sub' => 'subject-1',
+        'aud' => IdentityFakeOidcProvider::CLIENT_ID,
+        'iat' => time(),
+        'exp' => time() + 300,
+        'nonce' => 'nonce-1',
+    ], $pem, 'HS256', 'k1');
+
+    consoleOidcProtocolVerify($token);
+})->throws(OidcSignInFailed::class);
+
+it('refuses an empty expected nonce', function (): void {
+    app(IdTokenVerifier::class)->verify($this->idp->idToken(), consoleOidcProtocolMetadata(), IdentityFakeOidcProvider::CLIENT_ID, '');
+})->throws(InvalidArgumentException::class);
+
+it('takes the address and its verification from one source', function (): void {
+    $this->idp->claims = ['groups' => null, 'email_verified' => null];
+    $this->idp->userinfo = ['sub' => 'subject-1', 'groups' => ['crew'], 'email' => 'other@example.test', 'email_verified' => true];
+
+    $fromToken = consoleOidcProtocolIdentity();
+
+    expect($fromToken->email)->toBe('staff@example.test')
+        ->and($fromToken->emailVerified)->toBeFalse();
+
+    $this->idp->claims = ['groups' => null, 'email' => null, 'email_verified' => null];
+    $fromUserinfo = consoleOidcProtocolIdentity();
+
+    expect($fromUserinfo->email)->toBe('other@example.test')
+        ->and($fromUserinfo->emailVerified)->toBeTrue();
+});

@@ -38,9 +38,17 @@ final readonly class OidcProviderMetadata
             }
 
             $required[$key] = trim($value);
+
+            if ($key !== 'issuer' && ! self::isSecureUrl($required[$key])) {
+                throw new OidcUnavailable('discovery_invalid');
+            }
         }
 
         $userinfo = $document['userinfo_endpoint'] ?? null;
+        if (is_string($userinfo) && trim($userinfo) !== '' && ! self::isSecureUrl(trim($userinfo))) {
+            throw new OidcUnavailable('discovery_invalid');
+        }
+
         $methods = $document['token_endpoint_auth_methods_supported'] ?? null;
         $methods = is_array($methods) ? $methods : ['client_secret_basic'];
 
@@ -52,5 +60,21 @@ final readonly class OidcProviderMetadata
             jwksUri: $required['jwks_uri'],
             clientSecretPost: ! in_array('client_secret_basic', $methods, true) && in_array('client_secret_post', $methods, true),
         );
+    }
+
+    /**
+     * Tokens, codes and the client secret travel to these URLs: https only,
+     * `http` solely in the `local` environment (a developer's own provider).
+     */
+    public static function isSecureUrl(string $url): bool
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if (! is_string($host) || $host === '') {
+            return false;
+        }
+
+        return $scheme === 'https' || ($scheme === 'http' && app()->environment('local'));
     }
 }

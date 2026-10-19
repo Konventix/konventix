@@ -38,6 +38,10 @@ final class OidcDiscovery
      */
     public function metadata(string $issuer, bool $fresh = false): OidcProviderMetadata
     {
+        if (! OidcProviderMetadata::isSecureUrl($issuer)) {
+            throw new OidcUnavailable('discovery_invalid');
+        }
+
         $key = 'identity:console-oidc:discovery:'.sha1($issuer);
         $cached = $fresh ? null : Cache::get($key);
 
@@ -50,8 +54,9 @@ final class OidcDiscovery
         $metadata = OidcProviderMetadata::ofDocument($document);
 
         // OIDC Discovery §4.3: the document names the issuer it was fetched
-        // for. A trailing slash is the one difference tolerated.
-        if (rtrim($metadata->issuer, '/') !== rtrim($issuer, '/')) {
+        // for, compared exactly: the settings store the form the operator
+        // entered, and tokens carry the provider's own spelling.
+        if ($metadata->issuer !== $issuer) {
             throw new OidcUnavailable('discovery_issuer_mismatch');
         }
 
@@ -62,7 +67,10 @@ final class OidcDiscovery
     }
 
     /**
-     * The verification keys by key id.
+     * The verification keys by key id. A key without `alg` is read as RS256
+     * (R12) whatever its type; for an EC or OKP key without `alg` that makes
+     * the key unusable rather than loose, since a token's algorithm must
+     * match the key's.
      *
      * @return array<string, Key>
      *

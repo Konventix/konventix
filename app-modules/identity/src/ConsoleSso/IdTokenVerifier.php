@@ -9,6 +9,8 @@ use Firebase\JWT\ExpiredException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Firebase\JWT\SignatureInvalidException;
+use Illuminate\Support\Facades\Cache;
+use InvalidArgumentException;
 use stdClass;
 use Throwable;
 use UnexpectedValueException;
@@ -29,6 +31,8 @@ final class IdTokenVerifier
 
     private const int LEEWAY_SECONDS = 60;
 
+    private const int REFETCH_SECONDS = 60;
+
     public function __construct(private readonly OidcDiscovery $discovery) {}
 
     /**
@@ -38,6 +42,10 @@ final class IdTokenVerifier
      */
     public function verify(string $idToken, OidcProviderMetadata $metadata, string $clientId, string $nonce): array
     {
+        if ($nonce === '') {
+            throw new InvalidArgumentException('The expected nonce must not be empty.');
+        }
+
         $claims = $this->decode($idToken, $metadata);
 
         if (($claims['iss'] ?? null) !== $metadata->issuer) {
@@ -51,7 +59,7 @@ final class IdTokenVerifier
             throw new OidcSignInFailed('audience');
         }
 
-        if (count($audiences) > 1 && ($claims['azp'] ?? null) !== $clientId) {
+        if ((count($audiences) > 1 || array_key_exists('azp', $claims)) && ($claims['azp'] ?? null) !== $clientId) {
             throw new OidcSignInFailed('authorized_party');
         }
 
@@ -75,28 +83,45 @@ final class IdTokenVerifier
      */
     private function decode(string $jwt, OidcProviderMetadata $metadata): array
     {
+        $keys = $this->discovery->keys($metadata);
+
         try {
-            return $this->decodeWith($jwt, $this->discovery->keys($metadata));
+            return $this->decodeWith($jwt, $keys);
         } catch (OidcSignInFailed $failure) {
             throw $failure;
         } catch (ExpiredException|BeforeValidException) {
             throw new OidcSignInFailed('expired');
-        } catch (SignatureInvalidException|UnexpectedValueException) {
-            // An unknown `kid` or a signature the cached set cannot verify:
-            // the provider may have rotated its keys. Once, with a fresh set.
-            return $this->decodeAgain($jwt, $metadata);
+        } catch (SignatureInvalidException $failure) {
+            return $this->refetchOrFail($jwt, $metadata, $keys, knownKey: true);
+        } catch (UnexpectedValueException) {
+            return $this->refetchOrFail($jwt, $metadata, $keys, knownKey: false);
         } catch (Throwable) {
             throw new OidcSignInFailed('token');
         }
     }
 
     /**
+     * Key rotation buys one look at a fresh key set: only for a token naming a
+     * `kid` the cached set lacks, or failing against the key of its own `kid`
+     * — never for a malformed token — and at most once a minute whatever the
+     * tokens say, so forged tokens cannot make the provider's JWKS endpoint a
+     * target.
+     *
+     * @param  array<string, Key>  $keys
      * @return array<string, mixed>
      *
      * @throws OidcSignInFailed
      */
-    private function decodeAgain(string $jwt, OidcProviderMetadata $metadata): array
+    private function refetchOrFail(string $jwt, OidcProviderMetadata $metadata, array $keys, bool $knownKey): array
     {
+        $kid = $this->keyId($jwt);
+
+        $worthIt = $kid !== null && (! isset($keys[$kid]) || $knownKey);
+
+        if (! $worthIt || ! Cache::add('identity:console-oidc:jwks-refetch:'.sha1($metadata->jwksUri), 1, self::REFETCH_SECONDS)) {
+            throw new OidcSignInFailed('signature');
+        }
+
         try {
             return $this->decodeWith($jwt, $this->discovery->keys($metadata, fresh: true));
         } catch (OidcSignInFailed $failure) {
@@ -104,6 +129,14 @@ final class IdTokenVerifier
         } catch (Throwable) {
             throw new OidcSignInFailed('signature');
         }
+    }
+
+    private function keyId(string $jwt): ?string
+    {
+        $header = json_decode(JWT::urlsafeB64Decode(explode('.', $jwt)[0]), true);
+        $kid = is_array($header) ? ($header['kid'] ?? null) : null;
+
+        return is_string($kid) && $kid !== '' ? $kid : null;
     }
 
     /**

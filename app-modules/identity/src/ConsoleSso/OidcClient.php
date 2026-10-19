@@ -69,6 +69,12 @@ final class OidcClient
                 throw new OidcSignInFailed('userinfo_subject');
             }
 
+            // One source for the address and its verification: userinfo
+            // never vouches for an address the ID token named.
+            if (array_key_exists('email', $claims)) {
+                unset($userinfo['email'], $userinfo['email_verified']);
+            }
+
             $claims += $userinfo;
         }
 
