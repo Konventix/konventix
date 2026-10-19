@@ -20,10 +20,10 @@
 
 - [ ] Reschedule flow in the admin UI calls `UpdateEventDetails`, which
       emits `EventRescheduled` on any schedule change regardless of
-      lifecycle state — `RescheduleEvent` (which guards on Published) is now
-      only reachable programmatically. Decide whether post-publish schedule
-      edits should be forced through `RescheduleEvent`'s guard in the
-      controller.
+      lifecycle state. `RescheduleEvent` was deleted in 0.29.0 (it had no
+      caller); date changes run through `UpdateEventDetails` only. Decide
+      whether post-publish schedule edits should be guarded by lifecycle
+      state inside `UpdateEventDetails`.
 - [ ] `src/Gdpr/` handler for organiser contact details — implemented even when
       it reports no subject data, so Compliance's fan-out is complete by
       construction.

@@ -104,7 +104,8 @@
       `default_shape` is not applied when a place is created (800 × 800
       always); the marquee selects by axis-aligned bbox only.
 - [ ] Multi-claim picker (found in the 2026-09-10 fix wave's whole-branch
-      review, #278): `FindSeatClaimForRegistrant` and the
+      review, #278): `Queries\MySeatClaimQuery` (the
+      successor of the deleted `FindSeatClaimForRegistrant`) and the
       `registration.mine.show` slot both take the registration's newest
       non-released claim. An amendment deliberately creates a second claim
       (design §7.5 "Amendment adds a seating grant"), so a registration

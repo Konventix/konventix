@@ -155,8 +155,16 @@ on its own page.
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
 data, not code (ADR-0013).
 
-Proposed catalogue: `ViewEvents`, `CreateEvent`, `UpdateEvent`, `PublishEvent`,
-`RescheduleEvent`, `CancelEvent`, `ArchiveEvent`, `ViewVenues`, `ManageVenues`.
+Catalogue: `ViewEvents`, `CreateEvent`, `UpdateEvent`, `PublishEvent`,
+`CancelEvent`, `ArchiveEvent`, `ViewVenues`, `ManageVenues`, and
+`RescheduleEvent` (`event.reschedule-event`), which no code asks for any more:
+date changes run through `UpdateEventDetails` under `update-event`.
+
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. `AnnounceEvent`, `PublishEvent`, `UnpublishEvent`, `StartEvent` and `ConcludeEvent` take `publish-event`, `CancelEvent` `cancel-event`, `ArchiveEvent` `archive-event`, `UpdateEventDetails`, `UnassignVenue`, `AssignVenue` and `SaveEventHubLayout` `update-event`, `CreateEvent` `create-event`, `CreateVenue` and `UpdateVenue` `manage-venues`, each with the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; Event is not gateable, so there is no module-switch term; system actors pass). `CreateEvent` and `CreateVenue` take a brand id: it must lie in the console scope (a token's brand is fixed by `ResolveApiBrand`). `AssignVenue` also checks that the venue belongs to the event's brand. `UpdateEventDetails` saves details and days in one transaction through the inner Action `SyncEventDays` (`SystemOnly`, also called by `CreateEvent`), so an invalid day list changes nothing; `RescheduleEvent` had no caller and is deleted. Console endpoints find their row through `EventsAdminQuery` (`view-events`) or `VenuesAdminQuery` (`view-venues`) and their edit pages through `EditableEventQuery` (`update-event`) and `EditableVenueQuery` (`manage-venues`); the token API keeps `EventsQuery` and probes venues through `ManagedVenuesQuery`; the public landing page reads through `PublicEventsQuery`, dispatched as the system actor `event:public` for guests. The event dashboard offers only the lifecycle transitions the user may run. The navigation entries "Events" and "Venues" name `EventsAdminQuery` and `VenuesAdminQuery`. The demo seeders and the load-test fixture dispatch as `event:demo-seed` and `load-test:fixture`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+
+## Console dashboard
+
+One card on the console start page (step-3 addendum §4), behind `EventsAdminQuery` with `event.view-events` — Event declares no default roles, so today the Brand Admin and the Operator Admin see it. **Next event** (`event.next`, live, next-event zone, first in its zone): for each brand its next event as `Dashboard\EventsTimeline` answers it (the running event with the earliest end, else the published event with the earliest end that has not ended; all comparisons on instants, ADR-0027) — name, start and end in the brand's zone, and either "Running" (de: läuft) or the calendar days to the start (`TimelineEvent::daysToStart()`). The same reader answers Registration's, Admission's and Resources' cards through Platform's `EventTimeline` contract; it narrows by brand, state and date in SQL and decides on instants in PHP.
 
 ## Activation
 
