@@ -130,7 +130,9 @@ function submit(): void {
                         <legend class="text-sm font-medium text-text">
                             {{ moduleLabel(group.module) }}
                         </legend>
-                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                        <div
+                            class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"
+                        >
                             <div
                                 v-for="permission in group.permissions"
                                 :key="permission"

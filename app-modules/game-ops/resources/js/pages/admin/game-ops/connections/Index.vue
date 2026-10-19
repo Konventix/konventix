@@ -45,7 +45,7 @@ onMounted(() => router.reload({ only: ['templates'] }));
             :data-test="`connections-${brand.id}`"
         >
             <h2 class="text-lg font-semibold">{{ brand.name }}</h2>
-            <div class="grid gap-4 lg:grid-cols-2">
+            <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <ConnectionCard
                     v-for="card in brand.cards"
                     :key="card.kind"

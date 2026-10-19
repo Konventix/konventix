@@ -196,7 +196,7 @@ onMounted(() => canvas.value?.fitAll());
         </AdminPageHeader>
 
         <div
-            class="grid min-h-0 flex-1 gap-3 lg:grid-cols-[16rem_minmax(0,1fr)_20rem]"
+            class="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[16rem_minmax(0,1fr)_20rem]"
         >
             <aside
                 class="min-h-0 overflow-hidden rounded-md border border-border bg-surface"

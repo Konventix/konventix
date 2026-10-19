@@ -453,7 +453,7 @@ function submit(): void {
 
                             <div
                                 v-if="form.priceDeclaration"
-                                class="grid gap-4 rounded-md border border-border p-3 sm:grid-cols-3"
+                                class="grid grid-cols-1 gap-4 rounded-md border border-border p-3 sm:grid-cols-3"
                             >
                                 <div class="grid gap-2">
                                     <Label for="type-price">{{

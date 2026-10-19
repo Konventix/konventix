@@ -134,7 +134,7 @@ async function retire(): Promise<void> {
                 <CardHeader>
                     <CardTitle>{{ $t('Identity') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="game-name">{{ $t('Name') }}</Label>
                         <Input id="game-name" v-model="form.name" />

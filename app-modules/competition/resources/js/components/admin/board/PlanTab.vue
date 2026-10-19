@@ -183,104 +183,110 @@ const formatRoundTime = (iso: string | null): string =>
             </label>
         </div>
 
-        <table v-if="!props.block.isLeaderboard" class="w-full text-sm">
-            <thead>
-                <tr class="text-left text-text-muted">
-                    <th scope="col">{{ $t('Round') }}</th>
-                    <th scope="col">{{ $t('Matches') }}</th>
-                    <th scope="col">{{ $t('Maps') }}</th>
-                    <th scope="col">{{ $t('Play time') }}</th>
-                    <th scope="col">{{ $t('Turnaround') }}</th>
-                    <th scope="col">{{ $t('Reserve') }}</th>
-                    <th scope="col">{{ $t('Planned') }}</th>
-                    <th scope="col">{{ $t('Projected') }}</th>
-                    <th scope="col">
-                        <span class="sr-only">{{ $t('Actions') }}</span>
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr
-                    v-for="round in props.block.rounds"
-                    :key="round.key"
-                    class="border-t border-border"
-                >
-                    <td>{{ roundLabel(round.bracket, round.round) }}</td>
-                    <td>{{ round.matches }}</td>
-                    <td>
-                        {{ (round.matches * round.expectedMaps).toFixed(1) }}
-                    </td>
-                    <td>{{ round.playMinutes }}</td>
-                    <td>
-                        <Input
-                            v-model.number="
-                                form.roundOverrides[round.key].turnaround
-                            "
-                            type="number"
-                            class="w-20"
-                            :placeholder="String(round.turnaround)"
-                            :aria-label="$t('Turnaround')"
-                            :disabled="!props.canManage"
-                        />
-                    </td>
-                    <td>
-                        <Input
-                            v-model.number="
-                                form.roundOverrides[round.key].reserve
-                            "
-                            type="number"
-                            class="w-20"
-                            :placeholder="String(round.reserve)"
-                            :aria-label="$t('Reserve')"
-                            :disabled="!props.canManage"
-                        />
-                    </td>
-                    <td>
-                        {{ formatRoundTime(round.plannedStartsAt) }} –
-                        {{ formatRoundTime(round.plannedEndsAt) }}
-                    </td>
-                    <td>
-                        {{ formatRoundTime(round.projectedStartsAt) }} –
-                        {{ formatRoundTime(round.projectedEndsAt) }}
-                        <span
-                            v-if="round.actualEndsAt"
-                            class="block text-xs text-text-muted"
-                            >{{ $t('Actual') }}:
-                            {{ formatRoundTime(round.actualStartsAt) }} –
-                            {{ formatRoundTime(round.actualEndsAt) }}</span
-                        >
-                    </td>
-                    <td class="flex flex-wrap gap-1 py-1">
-                        <Button
-                            v-if="props.canManage"
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            @click="reset(round.key)"
-                            >{{ $t('Reset') }}</Button
-                        >
-                        <template
-                            v-if="props.canManage && round.openMatches > 0"
-                        >
+        <div v-if="!props.block.isLeaderboard" class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-text-muted">
+                        <th scope="col">{{ $t('Round') }}</th>
+                        <th scope="col">{{ $t('Matches') }}</th>
+                        <th scope="col">{{ $t('Maps') }}</th>
+                        <th scope="col">{{ $t('Play time') }}</th>
+                        <th scope="col">{{ $t('Turnaround') }}</th>
+                        <th scope="col">{{ $t('Reserve') }}</th>
+                        <th scope="col">{{ $t('Planned') }}</th>
+                        <th scope="col">{{ $t('Projected') }}</th>
+                        <th scope="col">
+                            <span class="sr-only">{{ $t('Actions') }}</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="round in props.block.rounds"
+                        :key="round.key"
+                        class="border-t border-border"
+                    >
+                        <td>{{ roundLabel(round.bracket, round.round) }}</td>
+                        <td>{{ round.matches }}</td>
+                        <td>
+                            {{
+                                (round.matches * round.expectedMaps).toFixed(1)
+                            }}
+                        </td>
+                        <td>{{ round.playMinutes }}</td>
+                        <td>
+                            <Input
+                                v-model.number="
+                                    form.roundOverrides[round.key].turnaround
+                                "
+                                type="number"
+                                class="w-20"
+                                :placeholder="String(round.turnaround)"
+                                :aria-label="$t('Turnaround')"
+                                :disabled="!props.canManage"
+                            />
+                        </td>
+                        <td>
+                            <Input
+                                v-model.number="
+                                    form.roundOverrides[round.key].reserve
+                                "
+                                type="number"
+                                class="w-20"
+                                :placeholder="String(round.reserve)"
+                                :aria-label="$t('Reserve')"
+                                :disabled="!props.canManage"
+                            />
+                        </td>
+                        <td>
+                            {{ formatRoundTime(round.plannedStartsAt) }} –
+                            {{ formatRoundTime(round.plannedEndsAt) }}
+                        </td>
+                        <td>
+                            {{ formatRoundTime(round.projectedStartsAt) }} –
+                            {{ formatRoundTime(round.projectedEndsAt) }}
+                            <span
+                                v-if="round.actualEndsAt"
+                                class="block text-xs text-text-muted"
+                                >{{ $t('Actual') }}:
+                                {{ formatRoundTime(round.actualStartsAt) }} –
+                                {{ formatRoundTime(round.actualEndsAt) }}</span
+                            >
+                        </td>
+                        <td class="flex flex-wrap gap-1 py-1">
                             <Button
+                                v-if="props.canManage"
                                 type="button"
                                 size="sm"
-                                variant="outline"
-                                @click="apply(round, 'planned')"
-                                >{{ $t('Apply plan to round') }}</Button
+                                variant="ghost"
+                                @click="reset(round.key)"
+                                >{{ $t('Reset') }}</Button
                             >
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                @click="apply(round, 'projected')"
-                                >{{ $t('Apply projection to round') }}</Button
+                            <template
+                                v-if="props.canManage && round.openMatches > 0"
                             >
-                        </template>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    @click="apply(round, 'planned')"
+                                    >{{ $t('Apply plan to round') }}</Button
+                                >
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    @click="apply(round, 'projected')"
+                                    >{{
+                                        $t('Apply projection to round')
+                                    }}</Button
+                                >
+                            </template>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
 
         <div class="flex flex-col gap-1">
             <Label for="plan-notes">{{ $t('Notes') }}</Label>

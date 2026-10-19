@@ -161,7 +161,7 @@ async function remove(): Promise<void> {
                 <CardHeader>
                     <CardTitle>{{ $t('Product') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="product-name">{{ $t('Name') }}</Label>
                         <Input id="product-name" v-model="form.name" />
@@ -397,7 +397,9 @@ async function remove(): Promise<void> {
                                 <Trash2 class="size-4" />
                             </Button>
                         </div>
-                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div
+                            class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                        >
                             <div class="grid gap-2">
                                 <Label :for="`variant-${index}-label`">
                                     {{ $t('Label') }}

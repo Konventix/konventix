@@ -128,13 +128,16 @@ function submit(): void {
             </Button>
         </AdminPageHeader>
 
-        <form class="grid gap-6 lg:grid-cols-3" @submit.prevent="submit">
+        <form
+            class="grid grid-cols-1 gap-6 lg:grid-cols-3"
+            @submit.prevent="submit"
+        >
             <div class="flex flex-col gap-6 lg:col-span-2">
                 <Card>
                     <CardHeader>
                         <CardTitle>{{ $t('Identity') }}</CardTitle>
                     </CardHeader>
-                    <CardContent class="grid gap-4 sm:grid-cols-2">
+                    <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="discipline-name">{{
                                 $t('Name')

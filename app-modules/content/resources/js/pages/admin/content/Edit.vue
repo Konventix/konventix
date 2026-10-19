@@ -227,14 +227,14 @@ function sendTestMail(): void {
             </Button>
         </AdminPageHeader>
 
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card class="lg:col-span-2">
                 <CardHeader>
                     <CardTitle>{{ $t('Content') }}</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <form class="flex flex-col gap-4" @submit.prevent="submit">
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="entry-type">{{ $t('Type') }}</Label>
                                 <NativeSelect
