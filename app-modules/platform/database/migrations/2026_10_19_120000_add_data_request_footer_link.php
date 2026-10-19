@@ -22,6 +22,7 @@ return new class extends Migration
     public function up(): void
     {
         $now = now();
+        $brandCache = app(BrandCache::class);
 
         $operatorIds = DB::table('operators')->pluck('id');
 
@@ -56,8 +57,6 @@ return new class extends Migration
 
             // The footer prop is cached per brand (0.24.0 §4a); a footer
             // write bumps every brand of the operator, and so does this one.
-            $brandCache = app(BrandCache::class);
-
             foreach (DB::table('brands')->where('operator_id', $operatorId)->pluck('id') as $brandId) {
                 $brandCache->bump($brandId);
             }

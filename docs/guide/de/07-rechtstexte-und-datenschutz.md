@@ -11,9 +11,10 @@ alle drei als **Platzhalter** an; ersetze sie vor dem ersten Verkauf.
 
 Verlinke in der Datenschutzerklärung im Abschnitt zu den Rechten betroffener
 Personen das öffentliche Formular für Datenanfragen, `/privacy/request` (siehe
-[Datenanfragen](#datenanfragen)). Der mitgelieferte Platzhaltertext der
-Datenschutzerklärung nennt derzeit noch `/privacy/requests` — richtig ist
-`/privacy/request` (behoben in Issue #532).
+[Datenanfragen](#datenanfragen)). Platzhaltertexte, die vor 0.29.3 angelegt
+wurden, nennen noch `/privacy/requests` — richtig ist `/privacy/request`.
+Seit 0.29.3 verlinken außerdem die Fußzeile („Meine Daten anfragen“), die
+Anmeldeseite und der Feedback-Dialog das Formular.
 
 Texte des Betreibers gelten für alle Brands. Eine Brand übernimmt sie, solange
 sie keine eigene Version veröffentlicht.

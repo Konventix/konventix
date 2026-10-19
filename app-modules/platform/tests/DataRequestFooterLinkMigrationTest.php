@@ -43,7 +43,7 @@ it('leaves an operator that already links the form alone and is safe to run twic
 });
 
 it('shows the new link in the footer of a brand whose footer was already cached', function (): void {
-    $brand = $this->withBrand();
+    $this->withBrand();
 
     $this->get('/')->assertOk();
 
@@ -55,6 +55,4 @@ it('shows the new link in the footer of a brand whose footer was already cached'
             'footer.links',
             fn ($links): bool => collect($links)->contains(fn ($link): bool => $link['url'] === '/privacy/request'),
         ));
-
-    expect($brand->operator_id)->not->toBeNull();
 });

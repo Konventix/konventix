@@ -11,9 +11,10 @@ all three as **placeholders**; replace them before the first sale.
 
 In the privacy policy, link the public data request form, `/privacy/request`,
 in the section on the rights of data subjects (see
-[Data requests](#data-requests)). The shipped placeholder text of the privacy
-policy currently names `/privacy/requests` — the correct path is
-`/privacy/request` (fixed in issue #532).
+[Data requests](#data-requests)). Placeholder texts created before 0.29.3
+still name `/privacy/requests` — the correct path is `/privacy/request`.
+Since 0.29.3 the footer ("Meine Daten anfragen"), the login page and the
+feedback dialog link the form as well.
 
 The operator's texts apply to every brand. A brand inherits them as long as it
 publishes no version of its own.
