@@ -48,6 +48,8 @@ use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
 use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Identity\Imports\IdentityImportSummary;
 use Konventix\Identity\Listeners\ApplyProfileFieldsReset;
+use Konventix\Identity\Listeners\ClearUndeliverableOnSuppressionLifted;
+use Konventix\Identity\Listeners\MarkUndeliverableOnSuppression;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
 use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
@@ -69,6 +71,8 @@ use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SteamProvider;
 use Konventix\Messaging\Contracts\BrandAudience;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Events\RecipientSuppressionAdded;
+use Konventix\Messaging\Events\RecipientSuppressionLifted;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
@@ -182,6 +186,12 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // #285: the closed account's brand memberships and role assignments
         // move to the survivor inside the merge transaction. Ungated.
         Event::listen(AccountsMerged::class, MoveIdentityDataOnAccountsMerged::class);
+
+        // #529: Messaging's suppression list is the inflow of the undeliverable
+        // state - a hard bounce on an account's address marks it, a lift of
+        // that suppression clears a hard-bounce mark. Events only (ADR-0004).
+        Event::listen(RecipientSuppressionAdded::class, MarkUndeliverableOnSuppression::class);
+        Event::listen(RecipientSuppressionLifted::class, ClearUndeliverableOnSuppressionLifted::class);
     }
 
     /**

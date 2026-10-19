@@ -332,8 +332,8 @@ one.
 | `MessageFailed` | An attempt fails and will or will not be retried | `message_id`, `channel`, `failure_code`, `attempt`, `will_retry` | implemented |
 | `MessageBounced` | A provider reports a bounce | `message_id`, `recipient_id`, `bounce_type`, `bounced_at` | proposed |
 | `MessageSuppressed` | A channel's send is refused before dispatch (preferences or suppression list) | `message_id`, `brand_id`, `recipient_id`, `template_key`, `channel`, `reason_code` | implemented |
-| `RecipientSuppressionAdded` | An address or recipient joins the brand's suppression list | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `reason_code`, `suppressed_at` | implemented |
-| `RecipientSuppressionLifted` | A suppression is lifted | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `lifted_at` | implemented |
+| `RecipientSuppressionAdded` | An address or recipient joins the brand's suppression list (consumed by Identity, #529: a `mail` / `hard_bounce` entry on an active account's address marks the account undeliverable) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `reason_code`, `suppressed_at` | implemented |
+| `RecipientSuppressionLifted` | A suppression is lifted (consumed by Identity, #529: clears a `hard_bounce` mark) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `lifted_at` | implemented |
 | `NotificationRead` | An in-app notification is marked read (first read only — re-reads emit nothing) | `notification_id`, `recipient_id`, `read_at` | implemented |
 | `NotificationArchived` | An in-app notification is archived (first time only) | `notification_id`, `recipient_id`, `archived_at` | implemented |
 

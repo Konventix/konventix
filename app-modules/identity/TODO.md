@@ -143,6 +143,17 @@ person behind it. The value here is in what is left out.
 
 ## Done
 
+- [x] Undeliverable addresses (#529, 0.29.1): `users.email_undeliverable_at` /
+      `_reason`, `User::mustChangeEmail()`, a marked account counts as
+      unverified, one `saving` hook clears the mark on any address change,
+      `MarkEmailUndeliverable` / `ClearEmailUndeliverable` (ADR-0015 style
+      already) with auditable contract events and one in-app notice per
+      transition, GDPR columns, and the inflow from Messaging's
+      `RecipientSuppressionAdded` / `Lifted`. The login redirect, the address
+      form variant and the console follow in the same release.
+      Follow-ups: the automatic bounce inflow (IMAP / provider webhook,
+      ADR-0041 point 4), the suppression-list screen, soft bounces, a
+      security mail to the old address.
 - [x] A visible "already linked" error for Steam, and recovery codes shown
       once (bugfix round 2026-09-21, Task 13). `LinkSocialIdentity` already
       refused a Steam account linked elsewhere and the callback redirected
