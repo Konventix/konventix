@@ -83,6 +83,26 @@ it('refuses each match write to a person who is on no side, audited and logged, 
         ->and(ScoreEntry::query()->count())->toBe(0);
 });
 
+it('refuses a side-B roster member speaking for entrant A', function (): void {
+    $brand = $this->withBrand();
+    $world = compMatchAuthWorld($brand);
+    $sideB = (string) $world['sideB']->getKey();
+    $report = new MatchReportData(scores: [1 => 16, 2 => 9]);
+
+    $this->actingAs($world['sideB']);
+
+    foreach ([
+        [ReportMatchResult::class, [$world['match'], $world['entrantA'], $report, $sideB]],
+        [ConfirmMatchResult::class, [$world['match'], $world['entrantA'], $sideB]],
+        [DisputeMatchResult::class, [$world['match'], $world['entrantA'], 'Falsch', $sideB]],
+    ] as [$action, $arguments]) {
+        expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+    }
+
+    expect($world['match']->refresh()->reported_at)->toBeNull()
+        ->and($world['match']->disputed_at)->toBeNull();
+});
+
 it('lets the two sides start, report and confirm a match through the dispatcher', function (): void {
     $brand = $this->withBrand();
     $world = compMatchAuthWorld($brand);

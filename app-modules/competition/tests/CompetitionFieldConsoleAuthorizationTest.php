@@ -16,6 +16,7 @@ use Konventix\Competition\Actions\UndoCheckIn;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Queries\CheckInListQuery;
 use Konventix\Competition\Queries\EntrantsAdminQuery;
@@ -82,6 +83,31 @@ it('runs the field Actions through the dispatcher for the Tournament Admin', fun
 
     $dispatcher->dispatch(DisqualifyEntrant::class, $field[0]->refresh());
     expect($field[0]->refresh()->state)->toBe(EntrantState::Disqualified);
+});
+
+it('runs the incomplete-roster and add-member Actions through the dispatcher for the Tournament Admin', function (): void {
+    [$operator, $admin] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.manage-entrants']);
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    $this->activateModule('competition', $brand);
+    [$competition, $field] = competitionFieldWithRosters(3, ['status' => CompetitionStatus::Published, 'discipline_id' => Discipline::factory()->teamSize(5)->create()->getKey()]);
+    $filler = competitionEligibleUser($competition->event_id, (string) $brand->getKey());
+    $newcomer = competitionEligibleUser($competition->event_id, (string) $brand->getKey());
+    $field[0]->forceFill(['state' => EntrantState::Incomplete])->save();
+    $field[1]->forceFill(['state' => EntrantState::Incomplete])->save();
+    $addTo = CompetitionTeam::query()->findOrFail($field[2]->competition_team_id);
+    $fillTeam = CompetitionTeam::query()->findOrFail($field[1]->competition_team_id);
+    app(BrandContext::class)->forget();
+    competitionConsoleSignIn($operator, $admin);
+    $dispatcher = app(ActionDispatcher::class);
+
+    $dispatcher->dispatch(FillIncompleteEntrant::class, $field[1], [$filler]);
+    expect($fillTeam->memberUserIds())->toContain($filler);
+
+    $dispatcher->dispatch(AddTeamMember::class, $addTo, $newcomer);
+    expect($addTo->memberUserIds())->toContain($newcomer);
+
+    $dispatcher->dispatch(DeclineIncompleteEntrant::class, $field[0]);
+    expect($field[0]->refresh()->state)->toBe(EntrantState::Withdrawn);
 });
 
 it('answers a sibling brand\'s entrant and team with not found for a brand user', function (): void {
