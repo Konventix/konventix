@@ -29,7 +29,7 @@ function noEvent(data: NextEvent): boolean {
 }
 
 // The brand's wall clock, whatever zone the viewer sits in.
-function when(event: NextEventEntry, instant: string): string {
+function formatWhen(event: NextEventEntry, instant: string): string {
     return formatDateTime(instant, {
         dateStyle: 'medium',
         timeStyle: 'short',
@@ -83,11 +83,11 @@ function when(event: NextEventEntry, instant: string): string {
                     >
                         <dt class="text-text-muted">{{ $t('Starts') }}</dt>
                         <dd class="text-text" data-test="next-event-starts">
-                            {{ when(event, event.startsAt) }}
+                            {{ formatWhen(event, event.startsAt) }}
                         </dd>
                         <dt class="text-text-muted">{{ $t('Ends') }}</dt>
                         <dd class="text-text" data-test="next-event-ends">
-                            {{ when(event, event.endsAt) }}
+                            {{ formatWhen(event, event.endsAt) }}
                         </dd>
                     </dl>
                     <p
