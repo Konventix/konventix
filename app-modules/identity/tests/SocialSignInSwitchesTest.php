@@ -148,11 +148,39 @@ it('re-checks at completion: sign-up switched off after the callback creates nob
             'username' => 'ada-switches',
             'email' => 'ada-switches@example.test',
         ])
-        ->assertRedirect(route('login'));
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => switchesNoAccount('steam', withLinkHint: true)]);
 
     expect(User::query()->where('email', 'ada-switches@example.test')->exists())->toBeFalse()
         ->and(auth()->check())->toBeFalse();
 });
+
+it('refuses completion while log-in is off, since sign-up implies log-in', function (string $method): void {
+    identityCallbackFrom($this, '76561198000005308')->assertRedirect(route('social.complete', ['provider' => 'steam']));
+    $pending = session(SocialAuthController::PENDING_SESSION_KEY);
+    switchesSet('steam', ['login' => false, 'signup' => true]);
+
+    $response = $this->withSession([SocialAuthController::PENDING_SESSION_KEY => $pending])
+        ->{$method}('http://localhost/auth/steam/complete', $method === 'post' ? [
+            'name' => 'Ada Lovelace',
+            'username' => 'ada-loginoff',
+            'email' => 'ada-loginoff@example.test',
+        ] : []);
+
+    $response->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => switchesNoAccount('steam', withLinkHint: true)]);
+
+    expect(User::query()->where('email', 'ada-loginoff@example.test')->exists())->toBeFalse()
+        ->and(auth()->check())->toBeFalse();
+})->with(['get', 'post']);
+
+it('checks the switch before the handshake: a forged assertion with log-in off gets the switch message', function (string $provider): void {
+    switchesSet($provider, ['login' => false]);
+
+    $this->get("http://localhost/auth/{$provider}/callback?openid_mode=id_res&error=access_denied")
+        ->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => switchesLoginOff($provider)]);
+})->with('switch providers');
 
 it('uses the operator values on the console host and the brand override on the brand', function (): void {
     $brand = $this->withBrand();

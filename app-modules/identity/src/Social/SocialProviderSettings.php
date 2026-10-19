@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Social;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
 use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Enums\SocialAction;
@@ -98,7 +99,7 @@ final class SocialProviderSettings
             return ValueSource::None;
         }
 
-        return Overrides::textSource($this->row(null, $provider)?->credential($field), $this->config->get($configKey));
+        return Overrides::textSource($this->storedCredential($provider, $field), $this->config->get($configKey));
     }
 
     public function configDefault(string $provider, SocialAction $action): bool
@@ -182,7 +183,21 @@ final class SocialProviderSettings
             return null;
         }
 
-        return Overrides::text($this->row(null, $provider)?->credential($field), $this->config->get($configKey));
+        return Overrides::text($this->storedCredential($provider, $field), $this->config->get($configKey));
+    }
+
+    /**
+     * The operator row's value, or null when there is none or the ciphertext
+     * cannot be opened (a rotated APP_KEY, a corrupt value): an undecryptable
+     * credential is not set, so the environment applies and no page 500s.
+     */
+    private function storedCredential(string $provider, string $field): ?string
+    {
+        try {
+            return $this->row(null, $provider)?->credential($field);
+        } catch (DecryptException) {
+            return null;
+        }
     }
 
     private function credentialConfigKey(string $provider, string $field): ?string

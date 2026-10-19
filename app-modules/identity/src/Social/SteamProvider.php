@@ -155,9 +155,9 @@ final class SteamProvider implements SocialProvider
      * The Steam Web API key is optional by design, and the package is not: its
      * `getUserByToken()` throws outright when the key is empty, which would
      * turn "no key configured" into a 500 on every login. So the profile call
-     * only happens when a key resolves (console or STEAM_API_KEY, #533); without one the identity carries the
-     * SteamID64 alone and onboarding collects a display name, which it does
-     * anyway.
+     * only happens when a key resolves (console or STEAM_API_KEY, #533);
+     * without one the identity carries the SteamID64 alone and onboarding
+     * collects a display name, which it does anyway.
      *
      * @return array{nickname: ?string, avatarUrl: ?string}
      */

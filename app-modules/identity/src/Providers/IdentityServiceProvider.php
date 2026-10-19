@@ -211,9 +211,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
 
     /**
      * The social drivers this deployment offers (decision log D-IDN-01,
-     * amended twice: Steam and Discord; ADR-0082). Registering a driver here is the whole cost of
-     * adding one — nothing downstream of `SocialProviderRegistry` names a
-     * provider.
+     * amended twice: Steam and Discord; ADR-0082). Registering a driver here
+     * is the whole cost of adding one — nothing downstream of
+     * `SocialProviderRegistry` names a provider.
      *
      * Safe as a singleton: the drivers hold no request state, resolving
      * `request()` per call instead (see `SteamProvider::driver()`).

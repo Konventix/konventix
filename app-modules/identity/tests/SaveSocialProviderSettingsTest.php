@@ -23,8 +23,9 @@ use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 
 /**
  * #533: the operator row's switches and credentials, written by an ADR-0015
- * Action with one audit entry per save and never a value in it. `saveSocialSystem` is scoped to this file;
- * the console-admin helpers live in Helpers.php.
+ * Action with one audit entry per save and never a value in it.
+ * `saveSocialSystem` is scoped to this file; the console-admin helpers live
+ * in Helpers.php.
  */
 function saveSocialSystem(string $provider, array $input): SocialProviderSetting
 {

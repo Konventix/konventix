@@ -11,9 +11,9 @@ import { login } from '@/routes';
 import { store } from '@/routes/social/complete';
 
 /**
- * What the provider could not tell us. Steam asserts no email address at all and Discord's only pre-fills the field (#533),
- * so an account created this way still needs one before it can be verified,
- * recovered, or written to.
+ * What the provider could not tell us. Steam asserts no email address at all
+ * and Discord's only pre-fills the field (#533), so an account created this
+ * way still needs one before it can be verified, recovered, or written to.
  *
  * The identity itself is not on this page in any form — it lives in the
  * session, verified, and the POST carries only what the person typed. A hidden

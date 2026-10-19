@@ -125,6 +125,25 @@ it('takes a credential from the operator row before the environment, never from 
         ->and(providerSettingsFresh()->missingCredentials('steam'))->toBe([]);
 });
 
+it('treats an undecryptable credential as not set and never throws', function (): void {
+    config(['services.steam.client_secret' => 'env-steam-key', 'services.discord.client_id' => 'env-client', 'services.discord.client_secret' => 'env-secret']);
+    SocialProviderSetting::factory()->create(['provider' => 'steam', 'api_key' => 'db-steam-key']);
+    SocialProviderSetting::factory()->create(['provider' => 'discord', 'client_id' => 'db-client', 'client_secret' => 'db-secret']);
+    // A rotated APP_KEY or a corrupt value: ciphertext the key cannot open.
+    DB::table('social_provider_settings')->update(['api_key' => 'garbage-ciphertext', 'client_secret' => 'garbage-ciphertext']);
+
+    $settings = providerSettingsFresh();
+
+    expect($settings->credentials('steam')->apiKey)->toBe('env-steam-key')
+        ->and($settings->source('steam', 'api_key'))->toBe(ValueSource::Environment)
+        ->and($settings->credentials('discord')->clientSecret)->toBe('env-secret')
+        ->and($settings->source('discord', 'client_secret'))->toBe(ValueSource::Environment)
+        // The readable plain column still comes from the row.
+        ->and($settings->credentials('discord')->clientId)->toBe('db-client')
+        ->and($settings->available('discord'))->toBeTrue()
+        ->and(fn () => $settings->offered(null))->not->toThrow(Throwable::class);
+});
+
 it('stores the credentials encrypted and keeps them out of serialisation', function (): void {
     $row = SocialProviderSetting::factory()->create(['provider' => 'steam', 'api_key' => 'db-steam-key', 'client_secret' => 'never-shown']);
 
