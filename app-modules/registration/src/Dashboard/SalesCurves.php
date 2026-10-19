@@ -28,7 +28,7 @@ final readonly class SalesCurves
     public function __construct(private EventTimeline $timeline) {}
 
     /**
-     * @param  Builder<Registration>  $confirmed  SalesCurveQuery's builder, already authorised
+     * @param  Builder<Registration>  $confirmed  ConfirmedTicketsQuery's builder, already authorised
      * @return array{daysToStart: int, next: array{eventId: string, eventName: string, perDay: array<int, int>}|null, previous: array{eventId: string, eventName: string, perDay: array<int, int>}|null}
      */
     public function forBrand(Builder $confirmed, string $brandId, string $timezone, CarbonImmutable $now): array

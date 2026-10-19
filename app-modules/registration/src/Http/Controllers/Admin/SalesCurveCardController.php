@@ -15,7 +15,7 @@ use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Registration\Dashboard\SalesCurves;
 use Konventix\Registration\Data\SalesCurveCardData;
-use Konventix\Registration\Queries\SalesCurveQuery;
+use Konventix\Registration\Queries\ConfirmedTicketsQuery;
 
 /**
  * The "Verkaufskurve" dashboard card's figures (#514, step-2 addendum §4):
@@ -40,7 +40,7 @@ final class SalesCurveCardController
         SalesCurves $curves,
     ): JsonResponse {
         $brandIds = $selection->brandIds();
-        $confirmed = $dispatcher->query(SalesCurveQuery::class, $brandIds);
+        $confirmed = $dispatcher->query(ConfirmedTicketsQuery::class, $brandIds);
         $timezone = $selection->timezone();
 
         if (count($brandIds) !== 1) {

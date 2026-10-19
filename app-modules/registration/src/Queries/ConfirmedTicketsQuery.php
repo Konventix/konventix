@@ -15,10 +15,14 @@ use Konventix\Registration\Models\Registration;
 
 /**
  * The confirmed registrations behind the dashboard's "Bestätigte Tickets"
- * card (#514, step-2 addendum §4): status `confirmed` with a `confirmed_at`
- * (set exactly then, by `ConfirmRegistration`), for the brands in argument
- * `[0]` — never beyond the console scope. A cancelled registration keeps
- * its `confirmed_at` but leaves the status, so it is not counted.
+ * and "Verkaufskurve" cards (#514, step-2 addendum §4): status `confirmed`
+ * with a `confirmed_at` (set exactly then, by `ConfirmRegistration`), for
+ * the brands in argument `[0]` — never beyond the console scope. A
+ * cancelled registration keeps its `confirmed_at` but leaves the status,
+ * so it is not counted. `Dashboard\ConfirmedTicketsPerBucket` buckets it
+ * per day or week; `Dashboard\SalesCurves` narrows it to the brand's next
+ * and previous event (the per-event reads use the `(event_id, status)`
+ * index).
  *
  * Escapes `BrandScope`: the admin host resolves no brand (ADR-0029).
  *

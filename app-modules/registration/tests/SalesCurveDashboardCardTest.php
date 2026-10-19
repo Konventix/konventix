@@ -12,7 +12,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
-use Konventix\Registration\Queries\SalesCurveQuery;
+use Konventix\Registration\Queries\ConfirmedTicketsQuery;
 use Konventix\Registration\Tests\Fixtures\FixedEventTimeline;
 
 /**
@@ -72,7 +72,7 @@ it('offers the card and answers its figures only to a reader of registrations', 
 
     dashboardCardResponse($reader, salesCurveCardUrl(), [ConsoleSelection::SESSION_BRAND => $this->a->getKey()])->assertOk();
     dashboardCardResponse($other, salesCurveCardUrl(), [ConsoleSelection::SESSION_BRAND => $this->a->getKey()])->assertForbidden();
-    assertAuthorizationDeniedLogged(SalesCurveQuery::class);
+    assertAuthorizationDeniedLogged(ConfirmedTicketsQuery::class);
 });
 
 it('draws the next and the previous event by days before start, in the brand\'s zone', function (): void {
