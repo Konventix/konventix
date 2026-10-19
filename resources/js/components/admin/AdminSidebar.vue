@@ -5,6 +5,7 @@
 // live client-side search filter and pinned favorites the user can drag into
 // their own order (ADR-0042).
 import { Link, router, usePage } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AdminFavoritesNav from '@/components/admin/AdminFavoritesNav.vue';
 import AdminNavGroup from '@/components/admin/AdminNavGroup.vue';
@@ -27,6 +28,7 @@ import { useAdminFavorites } from '@/composables/useAdminFavorites';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { closeOnNavigate } from '@/lib/closeOnNavigate';
 import { iconFor } from '@/lib/navIcons';
+import { filterNavGroups } from '@/lib/navSearch';
 import { dashboard } from '@/routes/admin';
 
 type AdminNavItem = {
@@ -34,6 +36,8 @@ type AdminNavItem = {
     /** The sidebar group; the owning module unless the entry names another. */
     group: string;
     label: string;
+    /** The untranslated English label, which the sidebar search matches too. */
+    labelSource: string;
     url: string;
     icon: string | null;
     order: number;
@@ -118,20 +122,15 @@ const groups = computed(() => {
         byModule.set(item.group, items);
     }
 
-    const query = searchQuery.value.trim().toLowerCase();
-
-    return Array.from(byModule.entries())
-        .map(([module, items]) => ({
+    return filterNavGroups(
+        Array.from(byModule.entries()).map(([module, items]) => ({
             module,
-            label: humanizeModule(module),
-            items:
-                query === ''
-                    ? items
-                    : items.filter((item) =>
-                          item.label.toLowerCase().includes(query),
-                      ),
-        }))
-        .filter((group) => group.items.length > 0);
+            label: trans(humanizeModule(module)),
+            source: humanizeModule(module),
+            items,
+        })),
+        searchQuery.value,
+    );
 });
 </script>
 
@@ -187,14 +186,15 @@ const groups = computed(() => {
             <AdminNavGroup
                 v-for="group in groups"
                 :key="group.module"
-                :label="$t(group.label)"
+                :label="group.label"
                 :search-active="searchActive"
             >
                 <SidebarMenu>
                     <AdminNavLink
-                        v-for="item in group.items"
+                        v-for="{ item, englishHint } in group.items"
                         :key="item.url"
                         :label="item.label"
+                        :english-hint="englishHint"
                         :url="item.url"
                         :icon="iconFor(item.icon)"
                         :external="item.external"

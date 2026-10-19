@@ -106,9 +106,10 @@ class NavigationItem
      * wanted and cheap, and every caller of this method already stands in a
      * request. The label is translated here for the same reason: a module
      * registers it in English at boot, into a singleton, and only the
-     * request knows its locale (ADR-0068).
+     * request knows its locale (ADR-0068). `labelSource` is the untranslated
+     * key — the English text — which the console's sidebar search matches too.
      *
-     * @return array{module: string, group: string, label: string, url: string, icon: string|null, order: int, external: bool, badge: int|null}
+     * @return array{module: string, group: string, label: string, labelSource: string, url: string, icon: string|null, order: int, external: bool, badge: int|null}
      */
     public function toArray(): array
     {
@@ -116,6 +117,7 @@ class NavigationItem
             'module' => $this->module,
             'group' => $this->group ?? $this->module,
             'label' => __($this->label),
+            'labelSource' => $this->label,
             'url' => $this->url,
             'icon' => $this->icon,
             'order' => $this->order,

@@ -32,10 +32,17 @@ const props = withDefaults(
          * "0 open" is a thing to read and then ignore, every page load.
          */
         badge?: number | null;
+        /**
+         * Set while the search matched only the English source text: shown
+         * muted next to the label. Hidden from assistive tech — the label
+         * stays the link's accessible name.
+         */
+        englishHint?: string | null;
     }>(),
     {
         external: false,
         badge: null,
+        englishHint: null,
     },
 );
 
@@ -72,6 +79,12 @@ const isActive = computed(() => isCurrentUrl(props.url));
             >
                 <component :is="icon" />
                 <span>{{ label }}</span>
+                <span
+                    v-if="englishHint"
+                    class="truncate text-xs text-sidebar-foreground/60"
+                    aria-hidden="true"
+                    >{{ englishHint }}</span
+                >
                 <!--
                     The number is decoration for a screen reader — "Support
                     requests 3" says nothing — so the pill is hidden from
