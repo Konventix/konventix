@@ -112,7 +112,7 @@ it('refuses a link while linking is off and links nothing', function (string $pr
 
     switchesCallback($this, $provider, '76561198000005305')
         ->assertRedirect(route('linked-accounts.edit'))
-        ->assertSessionHas('status', __('Connecting a :provider account is not available at the moment.', ['provider' => ucfirst($provider)]));
+        ->assertSessionHasErrors(['provider' => __('Connecting a :provider account is not available at the moment.', ['provider' => ucfirst($provider)])]);
 
     expect($user->socialIdentities()->count())->toBe(0);
 })->with('switch providers');

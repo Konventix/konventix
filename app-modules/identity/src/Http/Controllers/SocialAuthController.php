@@ -367,10 +367,10 @@ final class SocialAuthController
      */
     private function refuseLink(SocialProvider $driver): RedirectResponse
     {
-        return redirect()->route('linked-accounts.edit')->with('status', __(
+        return redirect()->route('linked-accounts.edit')->withErrors(['provider' => __(
             'Connecting a :provider account is not available at the moment.',
             ['provider' => $driver->label()],
-        ));
+        )]);
     }
 
     /**
