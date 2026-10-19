@@ -103,7 +103,8 @@ final class EntrantsPageReader
      * account e-mail lives in Identity (#486): the directory is asked,
      * scoped to the competition's brand, and only its e-mail leg counts — a
      * hit on the account name alone would link a real name to a
-     * pseudonymous profile.
+     * pseudonymous profile. The caller gates it: this reader runs no
+     * capability check of its own.
      *
      * @return list<PersonOptionData>
      */

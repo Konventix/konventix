@@ -31,7 +31,9 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  * The file is stored as protected media (`ProtectedMedia`, ADR-0077) and read
  * back only through `competition.proofs.show` (#322).
  *
- * A 404 rather than a 403 for an entrant that is not the viewer's own (ADR-0015 step 4, R4): a 403 on a ULID is an answer about whether it names something.
+ * A 404 rather than a 403 for an entrant that is not the viewer's own
+ * (ADR-0015 step 4, R4): a 403 on a ULID is an answer about whether it names
+ * something.
  */
 class ProofUploadController
 {

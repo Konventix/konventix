@@ -37,12 +37,12 @@ class CheckInDeskController
 
     public function index(string $competition, ActionDispatcher $dispatcher, CheckInPageReader $reader): Response
     {
-        $entrants = $dispatcher->query(CheckInListQuery::class, app(ConsoleScope::class)->brandIds());
+        $list = $dispatcher->query(CheckInListQuery::class, app(ConsoleScope::class)->brandIds());
         $model = $this->competitionRow($dispatcher, $competition);
 
         return Inertia::render('admin/competitions/desk/CheckIn', $reader->props(
             $model,
-            $entrants->where('competition_id', $model->getKey())->orderBy('created_at')->get(),
+            $list->where('competition_id', $model->getKey())->orderBy('created_at')->get(),
         ));
     }
 

@@ -52,9 +52,8 @@ use Konventix\Platform\Authorization\Capability;
  *   of §8.5 runs with the resolution note as the note that voided rows
  *   carry.
  *
- * The capability itself is checked at the route by the console slice that
- * owns the screen (ADR-0015 leaves the gate on the operation; §9's slice
- * wires it).
+ * The capability is the Action's own `authorize()`: `record-results` before a
+ * result exists, `correct-results` after, on the match's brand.
  *
  * The winner is given explicitly rather than derived from the scores. A desk
  * resolving a dispute may award a match on something the score line does not
