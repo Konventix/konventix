@@ -9,11 +9,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Konventix\Compliance\Actions\OpenSubjectRequest;
+use Konventix\Compliance\Actions\RedeemArchiveToken;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
-use Konventix\Compliance\Models\DataSubjectRequest;
+use Konventix\Compliance\Queries\MySubjectRequestsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,7 +37,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class DataRequestController
 {
-    public function store(Request $request, OpenSubjectRequest $openSubjectRequest): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         $validated = $request->validate([
             'type' => ['required', 'in:export,deletion'],
@@ -43,8 +46,7 @@ final class DataRequestController
         $subjectId = (string) $request->user()->getAuthIdentifier();
         $type = DataSubjectRequestType::from($validated['type']);
 
-        $alreadyOpen = DataSubjectRequest::query()
-            ->where('subject_id', $subjectId)
+        $alreadyOpen = $dispatcher->query(MySubjectRequestsQuery::class)
             ->where('type', $type)
             ->whereIn('state', [DataSubjectRequestState::Received, DataSubjectRequestState::InProgress])
             ->exists();
@@ -58,7 +60,8 @@ final class DataRequestController
             return back();
         }
 
-        $openSubjectRequest(
+        $dispatcher->dispatch(
+            OpenSubjectRequest::class,
             SubjectRef::forUser($subjectId),
             $type,
             $type === DataSubjectRequestType::Deletion ? DeletionMode::Anonymize : null,
@@ -79,13 +82,11 @@ final class DataRequestController
      * module's answer about one person, and a link that carries its own
      * authority outlives the mailbox it was sent to.
      */
-    public function download(Request $request, string $subjectRequest): StreamedResponse
+    public function download(string $subjectRequest, ActionDispatcher $dispatcher): StreamedResponse
     {
-        /** @var DataSubjectRequest|null $model */
-        $model = DataSubjectRequest::query()->find($subjectRequest);
+        // Somebody else's request does not exist for this person (step-5 R4).
+        $model = $dispatcher->query(MySubjectRequestsQuery::class)->whereKey($subjectRequest)->firstOrFail();
 
-        abort_if($model === null, 404);
-        abort_unless($model->subject_id === (string) $request->user()->getAuthIdentifier(), 403);
         abort_unless($model->hasDownloadableArchive(), 404);
 
         return Storage::disk((string) $model->archive_disk)
@@ -106,16 +107,11 @@ final class DataRequestController
      * mail is already spent — the narrow, deliberate exposure the ADR
      * accepts in place of "no delivery at all".
      */
-    public function downloadWithToken(#[\SensitiveParameter] string $token): StreamedResponse
+    public function downloadWithToken(#[\SensitiveParameter] string $token, ActionDispatcher $dispatcher): StreamedResponse
     {
-        /** @var DataSubjectRequest|null $model */
-        $model = DataSubjectRequest::query()
-            ->where('archive_token_hash', hash('sha256', $token))
-            ->first();
+        $model = $dispatcher->as(Actor::system('compliance:archive-token'))->dispatch(RedeemArchiveToken::class, $token);
 
-        abort_unless($model?->hasDownloadableArchive(), 404);
-
-        $model->forceFill(['archive_token_hash' => null])->save();
+        abort_if($model === null, 404);
 
         return Storage::disk((string) $model->archive_disk)
             ->download((string) $model->archive_path, 'my-data.json');

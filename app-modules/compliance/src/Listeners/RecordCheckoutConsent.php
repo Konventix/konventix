@@ -49,6 +49,7 @@ final class RecordCheckoutConsent
         }
 
         $this->recordResolvedConsents(
+            'compliance:checkout-consent',
             $event->brandId,
             $event->subjectId,
             $event->captureContext,

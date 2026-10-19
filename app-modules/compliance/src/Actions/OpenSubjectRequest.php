@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
@@ -16,6 +17,11 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Opens a data subject request: sets the statutory 30-day deadline, seeds a
@@ -35,8 +41,26 @@ use Konventix\Compliance\Models\DataSubjectRequestResponse;
  * Pending row per module would sit forever, showing every module as "not yet
  * answered" for a request none of them will ever touch.
  */
-final class OpenSubjectRequest
+final class OpenSubjectRequest implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Step 5 (R62): a person files only for themselves. The public form's
+     * confirmation, the withdrawal path inside `WithdrawConsent` and the
+     * seeder run as system actors.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $subject = $arguments[0] ?? null;
+
+        return $actor->type === ActorType::System
+            || ($actor->type === ActorType::User && $subject instanceof SubjectRef && $subject->userId === $actor->id);
+    }
+
     public function __construct(private readonly GdprHandlerRegistry $registry) {}
 
     public function __invoke(SubjectRef $subject, DataSubjectRequestType $type, ?DeletionMode $mode = null, ?string $filedOnBrandId = null, ?string $consentId = null): DataSubjectRequest

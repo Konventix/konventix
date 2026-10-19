@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -44,4 +48,32 @@ function complianceOperator(array $permissions = [
     $registrar->setPermissionsTeamId(null);
 
     return [$operator, $admin];
+}
+
+/**
+ * Dispatches `$action` as a freshly signed-in person and asserts the whole
+ * refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the audited
+ * `authorization.denied` row with the Action's class and capability and the
+ * person as actor, and the WARNING log record.
+ */
+function complianceAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
 }

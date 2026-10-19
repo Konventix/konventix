@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Events\ConsentGranted;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -51,8 +57,23 @@ use Konventix\Platform\Brands\BrandContext;
  * later guard — must not leave a counted grant behind in the listeners'
  * metrics for a consent row that never existed.
  */
-final class GrantConsent
+final class GrantConsent implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /**
+     * Step 5 (R62): a person agrees only for themselves; the signup, checkout
+     * and declaration paths and the imports dispatch as system actors.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System
+            || ($actor->type === ActorType::User && ($arguments[0] ?? null) === $actor->id);
+    }
+
     /**
      * @param  array<string, mixed>|null  $bindingContext
      */

@@ -10,14 +10,13 @@ use Inertia\Inertia;
 use Konventix\Compliance\Actions\GrantConsent;
 use Konventix\Compliance\Actions\WithdrawConsent;
 use Konventix\Compliance\Bindings\PolicyResolver;
-use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
-use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
-use Konventix\Compliance\Models\Policy;
-use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Queries\GrantableVersionsQuery;
+use Konventix\Compliance\Queries\MyConsentsQuery;
 use Konventix\Compliance\Support\OutstandingConsents;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -39,7 +38,7 @@ use Konventix\Platform\Brands\BrandContext;
  */
 final class ConsentController
 {
-    public function store(Request $request, GrantConsent $grantConsent, OutstandingConsents $outstanding, PolicyResolver $resolver): RedirectResponse
+    public function store(Request $request, OutstandingConsents $outstanding, PolicyResolver $resolver, ActionDispatcher $dispatcher): RedirectResponse
     {
         $validated = $request->validate([
             'versionIds' => ['required', 'array', 'min:1'],
@@ -63,16 +62,10 @@ final class ConsentController
         // (.ai/rules/providers.md). No brand resolved means no catalogue and
         // nothing to record.
         $brandId = app(BrandContext::class)->id();
-        $policyIds = $brandId === null ? [] : Policy::resolvedFor($brandId)->modelKeys();
-
+        //
         // This narrows the ids the form posted back to those still published
-        // and effective.
-        $versions = PolicyVersion::withoutBrandScope()
-            ->whereIn('id', $validated['versionIds'])
-            ->whereIn('policy_id', $policyIds)
-            ->where('state', PolicyVersionState::Published)
-            ->where('effective_at', '<=', now())
-            ->get();
+        // and effective (`GrantableVersionsQuery` carries the rule above).
+        $versions = $dispatcher->query(GrantableVersionsQuery::class, $brandId, $validated['versionIds'])->get();
 
         // GitLab #380: a *bound* text is agreed to here only as part of the
         // act the gate parked in the session, and only while that act still
@@ -94,7 +87,7 @@ final class ConsentController
 
         foreach ($versions as $version) {
             if (in_array((string) $version->policy_id, $unbound, true)) {
-                $grantConsent($subjectId, $version, $context);
+                $dispatcher->dispatch(GrantConsent::class, $subjectId, $version, $context);
 
                 continue;
             }
@@ -102,7 +95,7 @@ final class ConsentController
             $text = $actTexts[(string) $version->getKey()] ?? null;
 
             if ($text !== null && $act !== null) {
-                $grantConsent($subjectId, $version, $context, null, $text->bindingIds[0] ?? null, $act->toArray());
+                $dispatcher->dispatch(GrantConsent::class, $subjectId, $version, $context, null, $text->bindingIds[0] ?? null, $act->toArray());
             }
         }
 
@@ -145,16 +138,12 @@ final class ConsentController
      * DataSubjectRequest instead of withdrawing (ADR-0050 §7) — the toast
      * says so rather than claiming a withdrawal that has not happened yet.
      */
-    public function destroy(Request $request, string $consent, WithdrawConsent $withdrawConsent): RedirectResponse
+    public function destroy(string $consent, ActionDispatcher $dispatcher): RedirectResponse
     {
-        /** @var Consent|null $model */
-        $model = Consent::query()->find($consent);
-
-        abort_if($model === null, 404);
-
-        // Brand scope already limits this to the current brand; the subject
-        // check is what stops one account withdrawing another's consent.
-        abort_unless($model->subject_id === (string) $request->user()->getAuthIdentifier(), 403);
+        // Brand scope limits this to the current brand and the Query to the
+        // signed-in person: somebody else's consent does not exist for them
+        // (step-5 R4).
+        $model = $dispatcher->query(MyConsentsQuery::class)->whereKey($consent)->firstOrFail();
 
         if ($model->isWithdrawn()) {
             Inertia::flash('toast', ['type' => 'success', 'message' => __('Consent withdrawn.')]);
@@ -162,7 +151,7 @@ final class ConsentController
             return back();
         }
 
-        $result = $withdrawConsent($model);
+        $result = $dispatcher->dispatch(WithdrawConsent::class, $model);
 
         Inertia::flash('toast', $result instanceof DataSubjectRequest
             ? ['type' => 'info', 'message' => __('Withdrawal requested — the operator will review it.')]
