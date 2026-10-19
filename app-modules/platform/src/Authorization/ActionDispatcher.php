@@ -37,7 +37,7 @@ final class ActionDispatcher
 
     public function dispatch(string $action, mixed ...$arguments): mixed
     {
-        $this->authorize($action, ...$arguments);
+        $this->assertAllowed($action, ...$arguments);
 
         $actor = $this->resolveActor();
         $instance = app($action);
@@ -55,7 +55,7 @@ final class ActionDispatcher
      *
      * @throws AuthorizationDenied
      */
-    public function authorize(string $action, mixed ...$arguments): void
+    public function assertAllowed(string $action, mixed ...$arguments): void
     {
         $this->assertAuthorizing($action);
         $actor = $this->resolveActor();

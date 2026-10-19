@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use BackedEnum;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Identity\Actions\Concerns\ActsOnAccounts;
 use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Enums\AccountState;
+use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Events\AccountMergeAborted;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Mail\AuthMailer;
@@ -18,6 +21,12 @@ use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Combine two accounts that belong to the same person into one (#81): the
@@ -81,8 +90,20 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * guarded against, ADR-0051 §9's same concern), and the row stays a legible
  * audit trail instead of a scrubbed tombstone.
  */
-final class MergeUserAccounts
+final class MergeUserAccounts implements AuthorizesRows, AuthorizingAction
 {
+    use ActsOnAccounts;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageUsers;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnAccounts($actor, $arguments);
+    }
+
     public function __construct(
         private readonly AuthMailer $mailer,
         private readonly SessionRepository $sessions,
@@ -207,11 +228,34 @@ final class MergeUserAccounts
         }
     }
 
+    /** System actors and requests outside a resolved console reach every account. */
+    private function closedAccountReachable(User $other): bool
+    {
+        $actor = app(ActorContext::class)->current();
+        $scope = app(ConsoleScope::class);
+
+        if ($actor === null || $actor->type !== ActorType::User || ! $scope->isResolved()) {
+            return true;
+        }
+
+        return $this->accountInScope($other, $scope);
+    }
+
     private function merge(User $survivor, string $otherEmail, User $performedBy): User
     {
         $other = User::query()->where('email', $otherEmail)->first();
 
         if (! $other instanceof User) {
+            throw ValidationException::withMessages([
+                'email' => [__('No account was found with that address.')],
+            ]);
+        }
+
+        // The account a merge would close is named by address, so it needs
+        // the same tie test as the survivor (#370, step-5 R54). Out of reach
+        // answers like an unknown address, so the form is no oracle for
+        // accounts of other brands.
+        if (! $this->closedAccountReachable($other)) {
             throw ValidationException::withMessages([
                 'email' => [__('No account was found with that address.')],
             ]);

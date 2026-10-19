@@ -35,7 +35,6 @@ use Konventix\Identity\Data\BrandSocialProviderCardData;
 use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
-use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Fortify\AuthenticateUser;
 use Konventix\Identity\Fortify\CreateNewUser;
@@ -71,6 +70,7 @@ use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Profile\MaskedEmail;
 use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Queries\SocialProviderSettingsQuery;
+use Konventix\Identity\Queries\UsersAdminQuery;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -399,7 +399,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 url: '/admin/users',
                 icon: 'users',
                 order: 20,
-                permission: Permission::ViewUsers->value,
+                query: UsersAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(

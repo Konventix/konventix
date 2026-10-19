@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Actions\Concerns\ActsOnAccounts;
 use Konventix\Identity\Data\AdminUpdateUserData;
+use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Events\UserEmailChangedByOperator;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Operator-side account edit. Changing the email un-verifies it, and
@@ -25,9 +30,19 @@ use Konventix\Identity\Models\User;
  * the new address by then. Any change of `email` also clears the
  * "undeliverable" mark (`User`'s saving hook).
  */
-final class UpdateUserAccount
+final class UpdateUserAccount implements AuthorizesRows, AuthorizingAction
 {
     use ActsOnAccounts;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageUsers;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnAccounts($actor, $arguments);
+    }
 
     public function handle(User $user, AdminUpdateUserData $data): User
     {
