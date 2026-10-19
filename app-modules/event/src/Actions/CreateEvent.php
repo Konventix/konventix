@@ -125,10 +125,10 @@ final class CreateEvent implements AuthorizesRows, AuthorizingAction
             ));
 
             if ($days !== []) {
-                $event = $this->syncEventDays->handle($event, $days);
+                return $this->syncEventDays->handle($event, $days);
             }
 
-            return $event;
+            return $event->refresh();
         });
     }
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Queries\PublicEventsQuery;
 use Konventix\Identity\Models\User;
@@ -44,7 +45,8 @@ it('reads every routable event when asked, so an unlisted event keeps its legacy
         ->assertStatus(301)
         ->assertRedirect('/events/hidden-26');
     $this->get('/events/draft-2026')->assertNotFound();
-    expect($draft->exists)->toBeTrue();
+    expect($draft->refresh()->state)->toBe(EventLifecycleState::Draft)
+        ->and($query->query(PublicEventsQuery::class, true)->where('slug', 'draft-26')->exists())->toBeFalse();
 });
 
 it('lists the public events for a signed-in person too', function (): void {

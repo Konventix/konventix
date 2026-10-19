@@ -26,10 +26,9 @@ use RuntimeException;
  * Its event is dispatched after the outermost commit, never inside the
  * transaction (design §6.1 step 7). A caller that wraps this call in
  * `BrandContext::withBrand()` — `ReservePlaceForOperator` holds and confirms
- * in one transaction — must not assume that scope is still open when the
- * deferred dispatch runs: whatever brand is ambient when the event is built
- * is captured and restored for the deferred callback alone, exactly as
- * `ReleaseResourceBooking` does.
+ * in one transaction — needs no such assumption: `AfterCommit` restores the
+ * brand and the actor that were ambient when the event was raised around
+ * the delivery (R13).
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
  * its own; the seat Actions call it with `->handle()` and the listeners and

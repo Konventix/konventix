@@ -357,5 +357,6 @@
     "Still without a place: :count": "Noch ohne Platz: :count",
     "Seat moved.": "Platz umgesetzt.",
     "Seat released.": "Platz freigegeben.",
-    "The chosen place does not exist.": "Der gewählte Platz existiert nicht."
+    "The chosen place does not exist.": "Der gewählte Platz existiert nicht.",
+    "Seats: :event": "Plätze: :event"
 }

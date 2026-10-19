@@ -35,12 +35,12 @@ use Konventix\Resources\Models\ResourceClaim;
  * inside the transaction, for the same reason `CreateSeatClaims` defers
  * `SeatClaimCreated`: this Action's own transaction is a savepoint nested
  * inside whatever transaction wraps `RegistrationCancelled`/`Rejected`.
- * Whatever brand is ambient right now is captured and restored around the
- * deferred dispatch, exactly as `HoldResourceBooking` does.
+ * `AfterCommit` restores the brand and the actor that are ambient now around
+ * the deferred dispatch (R13).
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
- * its own; the seat Actions call it with `->handle()` and the listeners and
- * commands dispatch it as their named system actor.
+ * its own; the listeners, commands and other system code dispatch it as their
+ * named system actor.
  */
 final class ReleaseSeatClaims implements AuthorizesRows, AuthorizingAction
 {

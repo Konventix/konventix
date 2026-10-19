@@ -19,6 +19,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Queries\SeatClaimsAdminQuery;
 
 /**
  * The seats of one registration for the console card (#279), rendered under
@@ -126,13 +127,17 @@ final class BuildRegistrationSeatCard
 
         $subject = $claims->first();
 
+        // The endpoints behind the buttons find their row through the seat Queries,
+        // (SeatClaimsAdminQuery and SeatBookingsAdminQuery) which need view-resources: a role without it would be offered a 403.
+        $mayFind = $this->dispatcher->canQuery(SeatClaimsAdminQuery::class);
+
         return new RegistrationSeatCardData(
             registrantName: $registrantId === null
                 ? null
                 : ($names[$registrantId]['name'] ?? substr($registrantId, -8)),
-            canMove: $this->dispatcher->can(TransferResourceBooking::class, $subject),
-            canRelease: $this->dispatcher->can(ReleaseSeatForOperator::class, $subject),
-            canPlace: $this->dispatcher->can(PlaceClaimForOperator::class, $subject),
+            canMove: $mayFind && $this->dispatcher->can(TransferResourceBooking::class, $subject),
+            canRelease: $mayFind && $this->dispatcher->can(ReleaseSeatForOperator::class, $subject),
+            canPlace: $mayFind && $this->dispatcher->can(PlaceClaimForOperator::class, $subject),
             claims: array_values($sections->all()),
         );
     }

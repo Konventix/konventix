@@ -21,7 +21,9 @@ use Konventix\Resources\Models\ResourceClaim;
  *
  * Arguments: `[0]` the list of brand ULIDs (`ConsoleScope::brandIds()`),
  * `[1]` the event ULID. Brand scope is lifted on purpose (the console has
- * no brand) and replaced by the explicit brand list. The brand list is narrowed to the console scope (`NarrowsToConsoleScope`): a hand-crafted call cannot read a brand the caller does not work in.
+ * no brand) and replaced by the explicit brand list. The brand list is narrowed
+ * to the console scope (`NarrowsToConsoleScope`): a hand-crafted call cannot
+ * read a brand the caller does not work in.
  *
  * @implements Query<ResourceClaim>
  */

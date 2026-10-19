@@ -23,10 +23,10 @@ use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\SeatClaimPlaced;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
-use Konventix\Resources\Models\Resource as BookableResource;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (the same trap fixed in tests/Helpers.php).
+use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
@@ -289,10 +289,8 @@ final class AssignPlacesToRegistration implements AuthorizesRows, AuthorizingAct
             );
 
             // Deferred to the outermost commit (design §6.1 step 7): see the
-            // class docblock. Whatever brand is ambient right now is
-            // captured and restored around the deferred dispatch, because by
-            // the time it runs a wrapping caller's own withBrand() block has
-            // already put the previous brand back (see ReleaseResourceBooking).
+            // class docblock. AfterCommit restores the brand and the actor
+            // that are ambient now around the deferred dispatch (R13).
             AfterCommit::dispatch($event);
 
             return $created;

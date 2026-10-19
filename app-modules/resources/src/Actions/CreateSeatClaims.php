@@ -37,15 +37,14 @@ use Konventix\Resources\Models\ResourceClaim;
  * Action's own transaction is a savepoint nested inside
  * `RegistrationConfirmed`'s/`RegistrationAmended`'s wrapping one, so a later
  * listener's failure must not leave the event dispatched for a claim the
- * rollback then undoes. Whatever brand is ambient right now is captured and
- * restored around the deferred dispatch, exactly as `HoldResourceBooking`
- * does.
+ * rollback then undoes. `AfterCommit` restores the brand and the
+ * actor that are ambient now around the deferred dispatch (R13).
  *
  * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids?: list<string>|null, seating_mode?: string|null}
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
- * its own; the seat Actions call it with `->handle()` and the listeners and
- * commands dispatch it as their named system actor.
+ * its own; the listeners, commands and other system code dispatch it as their
+ * named system actor.
  */
 final class CreateSeatClaims implements AuthorizesRows, AuthorizingAction
 {

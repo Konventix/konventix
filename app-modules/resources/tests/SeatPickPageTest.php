@@ -13,9 +13,6 @@ use Konventix\Resources\Enums\PlaceState;
 use Konventix\Resources\Enums\SeatingMode;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Models\ResourceBooking;
-// Aliased: an unqualified "Resource" in a docblock generic collides with
-// PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
-// it (tests/Helpers.php's own header comment explains the same trap).
 use Konventix\Resources\Support\ComputePlanAvailability;
 
 /**

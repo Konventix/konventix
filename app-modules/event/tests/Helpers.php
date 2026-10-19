@@ -38,7 +38,7 @@ function eventsAdminOperator(array $permissions = ['platform.access-admin', 'eve
 {
     // The instance runs as one operator (ADR-0001): reuse the one the test's
     // default brand already belongs to, so that brand is inside its console scope.
-    $operator = Operator::query()->first() ?? Operator::factory()->create();
+    $operator = instanceOperator();
     $operator->forceFill(['admin_host' => 'admin.eventsadmin.test'])->save();
 
     $registrar = app(PermissionRegistrar::class);
@@ -94,6 +94,7 @@ function eventsAdminEditable(): array
 
     return [$admin, $event, $payload];
 }
+
 /**
  * Dispatches `$action` as a signed-in person who holds no capability and
  * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the

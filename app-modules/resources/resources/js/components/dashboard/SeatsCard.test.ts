@@ -81,7 +81,7 @@ describe('SeatsCard', () => {
         expect(wrapper.text()).toContain('Kon A 2026');
         expect(wrapper.text()).not.toContain('Brand A');
         expect(wrapper.find('[role="img"]').attributes('aria-label')).toBe(
-            'Seats Kon A 2026: Booked 3, Held 1, Free 3',
+            'Seats: Kon A 2026: Booked 3, Held 1, Free 3',
         );
         expect(wrapper.find('[data-test="seats-blocked"]').text()).toBe(
             '1 seats blocked',

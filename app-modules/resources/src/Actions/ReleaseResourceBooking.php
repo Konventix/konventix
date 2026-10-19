@@ -34,10 +34,9 @@ use Konventix\Resources\Models\ResourceBooking;
  * transaction (design §6.1 step 7). Callers such as
  * `ReleaseBookingsForRegistration` and `ExpireResourceHolds` set the
  * booking's own brand in context for the duration of the release so
- * downstream listeners can read it ambiently; deferring the dispatch would
- * silently lose that brand once the caller's own `BrandContext::withBrand()`
- * restores whatever was there before, so whatever brand is ambient when the
- * event is built is captured and restored for the deferred callback alone.
+ * downstream listeners can read it ambiently; `AfterCommit` restores that
+ * brand and the actor around the delivery, after the caller's own
+ * `BrandContext::withBrand()` has put the previous brand back (R13).
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
  * its own; the seat Actions call it with `->handle()` and the listeners and

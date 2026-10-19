@@ -61,8 +61,8 @@ use Konventix\Resources\Models\ResourceType;
  * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null}
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
- * its own; the seat Actions call it with `->handle()` and the listeners and
- * commands dispatch it as their named system actor.
+ * its own; the listeners, commands and other system code dispatch it as their
+ * named system actor.
  */
 final class FulfilResourceClaims implements AuthorizesRows, AuthorizingAction
 {

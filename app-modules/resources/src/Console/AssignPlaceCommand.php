@@ -26,9 +26,10 @@ use Konventix\Resources\Models\ResourceClaim;
  * booking path.
  *
  * Runs as the system actor `resources:assign-place` in `operator` mode with no
- * user id: there is no signed-in user behind an artisan call, and being able to
- * run artisan at all is the trust boundary — the `BookOnBehalf` check applies to the console UI, not
- * here (recorded in the design's §13). No brand in context, so every query
+ * user id: there is no signed-in user behind an artisan call, and being able
+ * to run artisan at all is the trust boundary — the `BookOnBehalf` check
+ * applies to the console UI, not here (recorded in the design's §13). No brand
+ * in context, so every query
  * is `withoutBrandScope()`; `--brand` narrows when the same registration id
  * should ever appear under two brands (it cannot, ULIDs are unique, but the
  * option makes the intent explicit on a shared dev database).

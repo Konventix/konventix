@@ -78,7 +78,7 @@ function segments(
                         {{ event.brandName }}
                     </p>
                     <SegmentBar
-                        :title="$t('Seats') + ' ' + event.eventName"
+                        :title="$t('Seats: :event', { event: event.eventName })"
                         :segments="
                             segments(event, {
                                 booked: $t('Booked'),

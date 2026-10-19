@@ -346,7 +346,13 @@ class PlanAdminController
      */
     public function reserve(Request $request, string $plan, string $place, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): RedirectResponse
     {
-        $resource = $reader->place($this->find($dispatcher, $scope, $plan), $place);
+        $planModel = $this->find($dispatcher, $scope, $plan);
+
+        // 403 first, as in unreserve: the capability and row rule, asked without an audit
+        // row, before the place lookup answers 404 to a viewer who may not reserve at all.
+        abort_unless($dispatcher->can(ReservePlaceForOperator::class, $planModel), 403);
+
+        $resource = $reader->place($planModel, $place);
 
         try {
             $dispatcher->dispatch(ReservePlaceForOperator::class, $resource, (string) $request->user()->getKey());

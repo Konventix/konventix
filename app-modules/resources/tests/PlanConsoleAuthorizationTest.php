@@ -330,6 +330,17 @@ it('answers 404 to a planner reserving on an unknown plan', function (): void {
         ->assertNotFound();
 });
 
+it('answers 403 to a planner without book-on-behalf who reserves an unknown place of a known plan', function (): void {
+    $brand = $this->withBrand();
+    [$plan] = planAuthScene($brand);
+    [, $planner] = seatingOperator(['platform.access-admin', 'resources.manage-plans']);
+    $ulid = (string) Str::ulid();
+
+    $this->actingAs($planner)
+        ->post('http://admin.seating.test/admin/plans/'.$plan->getKey().'/places/'.$ulid.'/reserve')
+        ->assertForbidden();
+});
+
 it('answers 403 to a planner without book-on-behalf who unreserves a place that carries no reservation', function (): void {
     $brand = $this->withBrand();
     [$plan, , $place] = planAuthScene($brand);

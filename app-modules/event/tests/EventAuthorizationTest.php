@@ -20,6 +20,7 @@ use Konventix\Event\Actions\SyncEventDays;
 use Konventix\Event\Actions\UnassignVenue;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Actions\UpdateEventDetails;
+use Konventix\Event\Actions\UpdateVenue;
 use Konventix\Event\Data\EventData;
 use Konventix\Event\Data\HubLayoutEntryData;
 use Konventix\Event\Data\UpdateHubLayoutData;
@@ -35,6 +36,7 @@ use Konventix\Event\Models\EventHubLayout;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 
@@ -194,6 +196,34 @@ it('answers a sibling brand\'s row with not found and a brand id outside the sco
         ->and(Venue::withoutBrandScope()->count())->toBe(1);
 
     expect($dispatcher->dispatch(CreateEvent::class, (string) $a->getKey(), eventAuthData('mine')))->toBeInstanceOf(Event::class);
+});
+
+it('applies the console-brand row rule to UpdateVenue: a brand user is refused a sibling brand\'s venue, an operator user is allowed (M1)', function (): void {
+    [$operator, $admin] = eventsAdminOperator(eventAuthAllPermissions());
+    $a = Brand::factory()->for($operator)->create();
+    $b = Brand::factory()->for($operator)->create();
+    $this->withBrand($b);
+    $theirVenue = Venue::factory()->create();
+    $this->withBrand($a);
+    $mine = Venue::factory()->create();
+    $user = brandConsoleUser($a, eventAuthAllPermissions());
+
+    eventConsoleSignIn($operator, $user, (string) $a->getKey());
+    $action = app(UpdateVenue::class);
+    expect($action)->toBeInstanceOf(AuthorizesRows::class)
+        ->and($action->authorize(Actor::fromPrincipal($user), $theirVenue))->toBeFalse()
+        ->and($action->authorize(Actor::fromPrincipal($user), $mine))->toBeTrue();
+
+    eventConsoleSignIn($operator, $admin);
+    expect($action->authorize(Actor::fromPrincipal($admin), $theirVenue))->toBeTrue();
+});
+
+it('returns a created event without days with its state set', function (): void {
+    $brand = $this->withBrand();
+
+    $event = app(CreateEvent::class)->handle((string) $brand->getKey(), eventAuthData('no-days'));
+
+    expect($event->state)->toBe(EventLifecycleState::Draft);
 });
 
 it('refuses assigning a venue of another brand with the venue_id error and writes no assignment', function (): void {

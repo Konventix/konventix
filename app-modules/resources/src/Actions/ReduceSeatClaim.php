@@ -53,8 +53,8 @@ use Konventix\Resources\Models\ResourceClaimReductionReceipt;
  * operator console, which resolves no brand at all (ADR-0029).
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
- * its own; the seat Actions call it with `->handle()` and the listeners and
- * commands dispatch it as their named system actor.
+ * its own; the listeners, commands and other system code dispatch it as their
+ * named system actor.
  */
 final class ReduceSeatClaim implements AuthorizesRows, AuthorizingAction
 {

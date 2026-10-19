@@ -112,7 +112,8 @@ final class EventLandingController
             ->where('legacy_slug', Str::lower((string) $request->route('event')))
             ->first();
 
-        abort_if($event === null || ! $event->isVisibleOnLanding(), 404);
+        // `PublicEventsQuery` with `true` is `visibleOnLanding()`, the SQL of the landing rule.
+        abort_if($event === null, 404);
 
         $query = $request->getQueryString();
         $target = route('event.show', ['event' => $event->slug]).($query === null ? '' : '?'.$query);
