@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Identity\Http\Controllers\Admin\ConsoleSsoSettingsController;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
 
 Route::get('/users', [UserAdminController::class, 'index'])->name('admin.users.index');
@@ -22,3 +23,10 @@ Route::post('/users/{user}/merge', [UserAdminController::class, 'merge'])->name(
 Route::post('/users/{user}/merge/preview', [UserAdminController::class, 'previewMerge'])->name('admin.users.merge.preview');
 Route::post('/users/{user}/undeliverable', [UserAdminController::class, 'markUndeliverable'])->name('admin.users.mark-undeliverable');
 Route::delete('/users/{user}/undeliverable', [UserAdminController::class, 'clearUndeliverable'])->name('admin.users.clear-undeliverable');
+
+// #534: Settings › Console sign-in. The operator-only capability
+// `identity.manage-console-sso` is the Queries' and Actions' (ADR-0015).
+Route::get('/settings/console-sso', [ConsoleSsoSettingsController::class, 'edit'])->name('admin.settings.console-sso.edit');
+Route::put('/settings/console-sso', [ConsoleSsoSettingsController::class, 'update'])->name('admin.settings.console-sso.update');
+Route::put('/settings/console-sso/mappings', [ConsoleSsoSettingsController::class, 'updateMappings'])->name('admin.settings.console-sso.mappings.update');
+Route::post('/settings/console-sso/test', [ConsoleSsoSettingsController::class, 'test'])->middleware('throttle:10,1')->name('admin.settings.console-sso.test');

@@ -16,6 +16,7 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
@@ -388,6 +389,22 @@ function identityOidcRole(string $teamId, string $name, array $permissions = ['p
     }
 
     return $role;
+}
+
+/**
+ * #534: a console admin of `$operator` holding exactly `$permissions` on an
+ * operator role (the role name is unique per call).
+ *
+ * @param  list<string>  $permissions
+ */
+function identityConsoleAdmin(Operator $operator, array $permissions): User
+{
+    $role = identityOidcRole((string) $operator->getKey(), 'Console Admin '.Str::random(6), $permissions);
+    $admin = User::factory()->create();
+
+    app(AssignRoleToUser::class)->handle($role, (string) $admin->getKey());
+
+    return $admin;
 }
 
 /** #534: one group -> role line; `$brandId` is the role's brand (null for an operator role). */

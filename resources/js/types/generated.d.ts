@@ -2769,6 +2769,55 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly consents: Record<string, any>;
             };
+            export type ConsoleOidcConnectionTestData = {
+                readonly ok: boolean;
+                readonly issuer: string | null;
+                readonly authorizationEndpoint: string | null;
+                readonly tokenEndpoint: string | null;
+                readonly userinfoEndpoint: string | null;
+                readonly keyCount: number;
+                readonly error: string | null;
+            };
+            export type ConsoleOidcRoleMappingData = {
+                readonly group: string;
+                readonly roleId: string;
+            };
+            export type ConsoleOidcRoleMappingsData = {
+                readonly mappings: Konventix.Identity.Data.ConsoleOidcRoleMappingData[];
+            };
+            export type ConsoleOidcRoleOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandId: string | null;
+                readonly brandName: string | null;
+            };
+            export type ConsoleOidcSettingsData = {
+                readonly enabled: boolean | null;
+                readonly enforce: boolean | null;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly removeClientSecret: boolean;
+                readonly scopes: string | null;
+                readonly buttonLabel: string | null;
+                readonly groupsClaim: string | null;
+            };
+            export type ConsoleOidcStatusData = {
+                readonly enabled: boolean;
+                readonly enforce: boolean;
+                readonly configEnabled: boolean;
+                readonly configEnforce: boolean;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly scopes: string;
+                readonly buttonLabel: string;
+                readonly groupsClaim: string;
+                readonly hasClientSecret: boolean;
+                readonly configured: boolean;
+                readonly sources: Record<string, string>;
+                readonly callbackUrl: string;
+                readonly breakGlassEmails: string[];
+            };
             export type ConsoleSsoLoginData = {
                 readonly buttonLabel: string;
                 readonly ssoOnly: boolean;

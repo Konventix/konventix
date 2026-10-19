@@ -65,6 +65,7 @@ use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Profile\MaskedEmail;
+use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -375,6 +376,17 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 icon: 'users',
                 order: 20,
                 permission: Permission::ViewUsers->value,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // #534: Settings › Console sign-in, operator-only; the entry
+            // follows the page's own Query (ADR-0015).
+            new NavigationItem(
+                module: 'identity',
+                label: 'Console sign-in',
+                url: '/admin/settings/console-sso',
+                icon: 'log-in',
+                order: 18,
+                query: ConsoleOidcRoleMappingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
