@@ -7,508 +7,333 @@
 # Alertmanager mails only production, 2026-10-14).
 # Runbook anchors point into docs/operations.md.
 groups:
-    - name: konventix.app
-      rules:
-          - alert: KonventixMetricsDown
-            expr: up{job="__RELEASE__", namespace="__NAMESPACE__"} == 0
-            for: 5m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Konventix metrics endpoint is not answering'
-                runbook: 'docs/operations.md#konventixmetricsdown'
+  - name: konventix.app
+    rules:
+      - alert: KonventixMetricsDown
+        expr: up{job="__RELEASE__", namespace="__NAMESPACE__"} == 0
+        for: 5m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Konventix metrics endpoint is not answering"
+          runbook: "docs/operations.md#konventixmetricsdown"
 
-          - alert: KonventixHealthCheckCritical
-            expr: konventix_health_check_status{job="__RELEASE__", namespace="__NAMESPACE__", check=~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
-            for: 5m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Health check {{ $labels.check }} is failing'
-                runbook: 'docs/operations.md#konventixhealthcheckcritical'
+      - alert: KonventixHealthCheckCritical
+        expr: konventix_health_check_status{job="__RELEASE__", namespace="__NAMESPACE__", check=~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
+        for: 5m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Health check {{ $labels.check }} is failing"
+          runbook: "docs/operations.md#konventixhealthcheckcritical"
 
-          - alert: KonventixHealthCheckFailed
-            expr: konventix_health_check_status{job="__RELEASE__", namespace="__NAMESPACE__", check!~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
-            for: 15m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Health check {{ $labels.check }} is failing'
-                runbook: 'docs/operations.md#konventixhealthcheckfailed'
+      - alert: KonventixHealthCheckFailed
+        expr: konventix_health_check_status{job="__RELEASE__", namespace="__NAMESPACE__", check!~"Database|Redis|Horizon|Schedule|WaitingRoom"} >= 2
+        for: 15m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Health check {{ $labels.check }} is failing"
+          runbook: "docs/operations.md#konventixhealthcheckfailed"
 
-          - alert: KonventixQueueJobsFailing
-            expr: increase(konventix_queue_jobs_failed_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]) > 0
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: '{{ $labels.job_class }} failed on queue {{ $labels.queue }}'
-                runbook: 'docs/operations.md#konventixqueuejobsfailing'
+      - alert: KonventixQueueJobsFailing
+        expr: increase(konventix_queue_jobs_failed_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]) > 0
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.job_class }} failed on queue {{ $labels.queue }}"
+          runbook: "docs/operations.md#konventixqueuejobsfailing"
 
-          - alert: KonventixQueueBacklog
-            expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__", queue!="low"} > 60
-            for: 10m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Queue {{ $labels.queue }} has waited over a minute for 10 minutes'
-                runbook: 'docs/operations.md#konventixqueuebacklog'
+      - alert: KonventixQueueBacklog
+        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__", queue!="low"} > 60
+        for: 10m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Queue {{ $labels.queue }} has waited over a minute for 10 minutes"
+          runbook: "docs/operations.md#konventixqueuebacklog"
 
-          - alert: KonventixLowQueueBacklog
-            expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__", queue="low"} > 900
-            for: 15m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Queue low (invoice and credit-note PDFs) has waited over 15 minutes for 15 minutes'
-                runbook: 'docs/operations.md#konventixlowqueuebacklog'
+      - alert: KonventixLowQueueBacklog
+        expr: konventix_queue_oldest_pending_job_age{job="__RELEASE__", namespace="__NAMESPACE__", queue="low"} > 900
+        for: 15m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Queue low (invoice and credit-note PDFs) has waited over 15 minutes for 15 minutes"
+          runbook: "docs/operations.md#konventixlowqueuebacklog"
 
-          - alert: KonventixWaitingRoomStuck
-            expr: |
-                konventix_waiting_room_depth{job="__RELEASE__", namespace="__NAMESPACE__"} > 0
-                and on (brand) (time() - konventix_waiting_room_last_admission_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 180
-            for: 1m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Waiting room for {{ $labels.brand }} is not admitting'
-                runbook: 'docs/operations.md#konventixwaitingroomstuck'
+      - alert: KonventixWaitingRoomStuck
+        expr: |
+          konventix_waiting_room_depth{job="__RELEASE__", namespace="__NAMESPACE__"} > 0
+          and on (brand) (time() - konventix_waiting_room_last_admission_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 180
+        for: 1m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Waiting room for {{ $labels.brand }} is not admitting"
+          runbook: "docs/operations.md#konventixwaitingroomstuck"
 
-          - alert: KonventixWebhookSilence
-            expr: |
-                max by (provider) (konventix_payments_awaiting_webhook{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
-            for: 5m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: '{{ $labels.provider }} has sent no webhook since a payment that should have been answered by now'
-                runbook: 'docs/operations.md#konventixwebhooksilence'
+      - alert: KonventixWebhookSilence
+        expr: |
+          max by (provider) (konventix_payments_awaiting_webhook{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 5m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.provider }} has sent no webhook since a payment that should have been answered by now"
+          runbook: "docs/operations.md#konventixwebhooksilence"
 
-          - alert: KonventixStripeWebhookRejected
-            expr: |
-                sum by (reason) (increase(konventix_stripe_webhook_rejected_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 0
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Stripe webhooks are being refused: {{ $labels.reason }}'
-                runbook: 'docs/operations.md#konventixstripewebhookrejected'
+      - alert: KonventixStripeWebhookRejected
+        expr: |
+          sum by (reason) (increase(konventix_stripe_webhook_rejected_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 0
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Stripe webhooks are being refused: {{ $labels.reason }}"
+          runbook: "docs/operations.md#konventixstripewebhookrejected"
 
-          - alert: KonventixWebhookThrottled
-            expr: |
-                sum by (provider) (increase(konventix_payment_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="throttled"}[5m])) > 0
-            for: 5m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: '{{ $labels.provider }} webhooks are being throttled'
-                runbook: 'docs/operations.md#konventixwebhookthrottled'
+      - alert: KonventixWebhookThrottled
+        expr: |
+          sum by (provider) (increase(konventix_payment_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="throttled"}[5m])) > 0
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.provider }} webhooks are being throttled"
+          runbook: "docs/operations.md#konventixwebhookthrottled"
 
-          - alert: KonventixPaymentFailureRate
-            expr: |
-                sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))
-                /
-                sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"failed|received"}[10m]))
-                > 0.3
-                and sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"failed|received"}[10m])) >= 10
-            for: 10m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Over 30% of {{ $labels.provider }} payments failed in 10 minutes'
-                runbook: 'docs/operations.md#konventixpaymentfailurerate'
+      - alert: KonventixPaymentFailureRate
+        expr: |
+          sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))
+          /
+          sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"failed|received"}[10m]))
+          > 0.3
+          and sum by (provider) (increase(konventix_payments_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"failed|received"}[10m])) >= 10
+        for: 10m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Over 30% of {{ $labels.provider }} payments failed in 10 minutes"
+          runbook: "docs/operations.md#konventixpaymentfailurerate"
 
-          - alert: KonventixHttp5xxRate
-            expr: |
-                sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__", status=~"5.."}[5m]))
-                /
-                sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]))
-                > 0.05
-                and sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m])) >= 20
-            for: 5m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Over 5% of requests answered 5xx'
-                runbook: 'docs/operations.md#konventixhttp5xxrate'
+      - alert: KonventixHttp5xxRate
+        expr: |
+          sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__", status=~"5.."}[5m]))
+          /
+          sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]))
+          > 0.05
+          and sum(increase(konventix_http_requests_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m])) >= 20
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Over 5% of requests answered 5xx"
+          runbook: "docs/operations.md#konventixhttp5xxrate"
 
-          - alert: KonventixCheckoutSlow
-            expr: |
-                histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{job="__RELEASE__", namespace="__NAMESPACE__", route="commerce.cart.checkout"}[10m]))) > 3
-            for: 10m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Checkout p95 above 3 seconds'
-                runbook: 'docs/operations.md#konventixcheckoutslow'
+      - alert: KonventixCheckoutSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(konventix_http_request_duration_seconds_bucket{job="__RELEASE__", namespace="__NAMESPACE__", route="commerce.cart.checkout"}[10m]))) > 3
+        for: 10m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Checkout p95 above 3 seconds"
+          runbook: "docs/operations.md#konventixcheckoutslow"
 
-          - alert: KonventixErrorsLogged
-            expr: increase(konventix_log_records_total{job="__RELEASE__", namespace="__NAMESPACE__", level=~"error|critical|alert|emergency"}[5m]) > 0
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'The application logged {{ $labels.level }} records'
-                runbook: 'docs/operations.md#konventixerrorslogged'
+      - alert: KonventixErrorsLogged
+        expr: increase(konventix_log_records_total{job="__RELEASE__", namespace="__NAMESPACE__", level=~"error|critical|alert|emergency"}[5m]) > 0
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "The application logged {{ $labels.level }} records"
+          runbook: "docs/operations.md#konventixerrorslogged"
 
-          - alert: KonventixScheduleStale
-            expr: (time() - konventix_schedule_last_heartbeat_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 300
-            for: 1m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'The scheduler has not ticked for 5 minutes'
-                runbook: 'docs/operations.md#konventixschedulestale'
+      - alert: KonventixScheduleStale
+        expr: (time() - konventix_schedule_last_heartbeat_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 300
+        for: 1m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "The scheduler has not ticked for 5 minutes"
+          runbook: "docs/operations.md#konventixschedulestale"
 
-          - alert: KonventixResourceHoldSweepStale
-            expr: (time() - konventix_resource_hold_sweep_last_run_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 600
-            for: 1m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'The resource hold sweep has not run for 10 minutes'
-                runbook: 'docs/operations.md#konventixresourceholdsweepstale'
+      - alert: KonventixResourceHoldSweepStale
+        expr: (time() - konventix_resource_hold_sweep_last_run_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 600
+        for: 1m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "The resource hold sweep has not run for 10 minutes"
+          runbook: "docs/operations.md#konventixresourceholdsweepstale"
 
-          - alert: KonventixClaimInviteMailFailing
-            expr: |
-                sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="send_failed"}[30m]))
-                > sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="sent"}[30m]))
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Claim-link invitations for {{ $labels.brand }} are failing to send'
-                runbook: 'docs/operations.md#konventixclaiminvitemailfailing'
+      - alert: KonventixClaimInviteMailFailing
+        expr: |
+          sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="send_failed"}[30m]))
+          > sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="sent"}[30m]))
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Claim-link invitations for {{ $labels.brand }} are failing to send"
+          runbook: "docs/operations.md#konventixclaiminvitemailfailing"
 
-          - alert: KonventixMailQuotaExhausted
-            expr: |
-                konventix_mail_quota_used{job="__RELEASE__", namespace="__NAMESPACE__"}
-                >= konventix_mail_quota_limit{job="__RELEASE__", namespace="__NAMESPACE__"}
-            for: 5m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Mail quota for {{ $labels.brand }} is exhausted for this {{ $labels.window }}; mail is being held'
-                runbook: 'docs/operations.md#konventixmailquotaexhausted'
+      - alert: KonventixMailQuotaExhausted
+        expr: |
+          konventix_mail_quota_used{job="__RELEASE__", namespace="__NAMESPACE__"}
+          >= konventix_mail_quota_limit{job="__RELEASE__", namespace="__NAMESPACE__"}
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Mail quota for {{ $labels.brand }} is exhausted for this {{ $labels.window }}; mail is being held"
+          runbook: "docs/operations.md#konventixmailquotaexhausted"
 
-          - alert: KonventixConsentGateBlocking
-            expr: |
-                sum by (brand) (increase(konventix_consent_prompts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 5
-                and sum by (brand) (increase(konventix_consent_grants_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) == 0
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Everybody at {{ $labels.brand }} is being asked to agree and nobody is agreeing'
-                runbook: 'docs/operations.md#konventixconsentgateblocking'
+      - alert: KonventixConsentGateBlocking
+        expr: |
+          sum by (brand) (increase(konventix_consent_prompts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 5
+          and sum by (brand) (increase(konventix_consent_grants_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) == 0
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Everybody at {{ $labels.brand }} is being asked to agree and nobody is agreeing"
+          runbook: "docs/operations.md#konventixconsentgateblocking"
 
-          - alert: KonventixEntryConditionRefusalsAtDoor
-            expr: |
-                sum by (brand) (increase(konventix_entry_condition_decisions_total{job="__RELEASE__", namespace="__NAMESPACE__", state="refused", source="door"}[10m])) > 3
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'The door at {{ $labels.brand }} is refusing entry conditions'
-                runbook: 'docs/operations.md#konventixentryconditionrefusalsatdoor'
+      - alert: KonventixEntryConditionRefusalsAtDoor
+        expr: |
+          sum by (brand) (increase(konventix_entry_condition_decisions_total{job="__RELEASE__", namespace="__NAMESPACE__", state="refused", source="door"}[10m])) > 3
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "The door at {{ $labels.brand }} is refusing entry conditions"
+          runbook: "docs/operations.md#konventixentryconditionrefusalsatdoor"
 
-          - alert: KonventixSupportPurchaseAffected
-            expr: |
-                sum by (brand) (increase(konventix_support_requests_total{job="__RELEASE__", namespace="__NAMESPACE__", category="purchase_affected"}[10m])) > 0
-            for: 0m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'A visitor at {{ $labels.brand }} reports a purchase problem'
-                runbook: 'docs/operations.md#konventixsupportpurchaseaffected'
+      - alert: KonventixSupportPurchaseAffected
+        expr: |
+          sum by (brand) (increase(konventix_support_requests_total{job="__RELEASE__", namespace="__NAMESPACE__", category="purchase_affected"}[10m])) > 0
+        for: 0m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A visitor at {{ $labels.brand }} reports a purchase problem"
+          runbook: "docs/operations.md#konventixsupportpurchaseaffected"
 
-          - alert: KonventixSupportUnseen
-            expr: |
-                konventix_support_requests_unseen_oldest_age_seconds{job="__RELEASE__", namespace="__NAMESPACE__"} > 3600
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'A support report has been waiting unopened for more than an hour'
-                runbook: 'docs/operations.md#konventixsupportunseen'
+      - alert: KonventixSupportUnseen
+        expr: |
+          konventix_support_requests_unseen_oldest_age_seconds{job="__RELEASE__", namespace="__NAMESPACE__"} > 3600
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A support report has been waiting unopened for more than an hour"
+          runbook: "docs/operations.md#konventixsupportunseen"
 
-          - alert: KonventixShoutboxBroadcastFailing
-            expr: |
-                sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))
-                /
-                sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m]))
-                > 0.2
-                and sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m])) >= 5
-            for: 5m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Over 20% of shoutbox broadcasts for {{ $labels.brand }} failed in 10 minutes'
-                runbook: 'docs/operations.md#konventixshoutboxbroadcastfailing'
+      - alert: KonventixShoutboxBroadcastFailing
+        expr: |
+          sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="failed"}[10m]))
+          /
+          sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m]))
+          > 0.2
+          and sum by (brand) (increase(konventix_community_shoutbox_broadcasts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m])) >= 5
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Over 20% of shoutbox broadcasts for {{ $labels.brand }} failed in 10 minutes"
+          runbook: "docs/operations.md#konventixshoutboxbroadcastfailing"
 
-          - alert: KonventixCompetitionDisputeWaiting
-            expr: |
-                max by (brand) (konventix_competition_disputes_open{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
-            for: 30m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'A tournament dispute for {{ $labels.brand }} has waited for the desk for 30 minutes'
-                runbook: 'docs/operations.md#konventixcompetitiondisputewaiting'
+      - alert: KonventixCompetitionDisputeWaiting
+        expr: |
+          max by (brand) (konventix_competition_disputes_open{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 30m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A tournament dispute for {{ $labels.brand }} has waited for the desk for 30 minutes"
+          runbook: "docs/operations.md#konventixcompetitiondisputewaiting"
 
-          - alert: KonventixCompetitionStagesStalled
-            expr: |
-                max by (brand) (konventix_competition_stages_stalled{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
-            for: 45m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'A tournament stage for {{ $labels.brand }} has been stalled for 45 minutes'
-                runbook: 'docs/operations.md#konventixcompetitionstagesstalled'
+      - alert: KonventixCompetitionStagesStalled
+        expr: |
+          max by (brand) (konventix_competition_stages_stalled{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 45m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A tournament stage for {{ $labels.brand }} has been stalled for 45 minutes"
+          runbook: "docs/operations.md#konventixcompetitionstagesstalled"
 
-          - alert: KonventixGameOpsProvisioningFailing
-            expr: |
-                sum by (brand) (increase(konventix_game_ops_sessions_failed_total{job="__RELEASE__", namespace="__NAMESPACE__", reason="provisioning_failed"}[15m])) > 0
-            for: 1m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'GameOps could not get a game server for a {{ $labels.brand }} match'
-                runbook: 'docs/operations.md#konventixgameopsprovisioningfailing'
+      - alert: KonventixGameOpsProvisioningFailing
+        expr: |
+          sum by (brand) (increase(konventix_game_ops_sessions_failed_total{job="__RELEASE__", namespace="__NAMESPACE__", reason="provisioning_failed"}[15m])) > 0
+        for: 1m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "GameOps could not get a game server for a {{ $labels.brand }} match"
+          runbook: "docs/operations.md#konventixgameopsprovisioningfailing"
 
-          - alert: KonventixGameOpsWebhookRejected
-            expr: |
-                sum by (source) (increase(konventix_game_ops_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="rejected"}[10m])) > 0
-            for: 1m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: '{{ $labels.source }} webhooks are being rejected'
-                runbook: 'docs/operations.md#konventixgameopswebhookrejected'
+      - alert: KonventixGameOpsWebhookRejected
+        expr: |
+          sum by (source) (increase(konventix_game_ops_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="rejected"}[10m])) > 0
+        for: 1m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.source }} webhooks are being rejected"
+          runbook: "docs/operations.md#konventixgameopswebhookrejected"
 
-          - alert: KonventixGameOpsSpawnpointSilent
-            expr: |
-                (time() - max by (source) (konventix_game_ops_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__", source="spawnpoint"})) > 1800
-                and on ()
-                (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live"}) > 0)
-            for: 5m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'No Spawnpoint webhook for 30 minutes while matches are live'
-                runbook: 'docs/operations.md#konventixgameopsspawnpointsilent'
+      - alert: KonventixGameOpsSpawnpointSilent
+        expr: |
+          (time() - max by (source) (konventix_game_ops_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__", source="spawnpoint"})) > 1800
+          and on ()
+          (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live"}) > 0)
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "No Spawnpoint webhook for 30 minutes while matches are live"
+          runbook: "docs/operations.md#konventixgameopsspawnpointsilent"
 
-          - alert: KonventixGameOpsSessionsUnhealthy
-            expr: |
-                max by (brand) (konventix_game_ops_sessions_unhealthy{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
-            for: 10m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'A live {{ $labels.brand }} match has not been heard from by TMT2 for 20 minutes'
-                runbook: 'docs/operations.md#konventixgameopssessionsunhealthy'
+      - alert: KonventixGameOpsSessionsUnhealthy
+        expr: |
+          max by (brand) (konventix_game_ops_sessions_unhealthy{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 10m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A live {{ $labels.brand }} match has not been heard from by TMT2 for 20 minutes"
+          runbook: "docs/operations.md#konventixgameopssessionsunhealthy"
 
-          - alert: KonventixGameOpsChatRelayFailing
-            expr: |
-                sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome="failed"}[10m]))
-                /
-                sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m]))
-                > 0.5
-                and sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m])) >= 5
-            for: 5m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'Most match-room lines did not reach the game servers in 10 minutes'
-                runbook: 'docs/operations.md#konventixgameopschatrelayfailing'
+      - alert: KonventixGameOpsChatRelayFailing
+        expr: |
+          sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome="failed"}[10m]))
+          /
+          sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m]))
+          > 0.5
+          and sum(increase(konventix_game_ops_chat_lines_total{job="__RELEASE__", namespace="__NAMESPACE__", direction="out", outcome=~"relayed|failed"}[10m])) >= 5
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Most match-room lines did not reach the game servers in 10 minutes"
+          runbook: "docs/operations.md#konventixgameopschatrelayfailing"
 
-    - name: konventix.platform
-      rules:
-          - alert: KonventixDatabaseBackupMissing
-            expr: |
-                (time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"})) > 26 * 3600
-            for: 30m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'No database backup completed in 26 hours'
-                runbook: 'docs/operations.md#konventixdatabasebackupmissing'
+  - name: konventix.platform
+    rules:
+      - alert: KonventixDatabaseBackupMissing
+        expr: |
+          (time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"})) > 26 * 3600
+        for: 30m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "No database backup completed in 26 hours"
+          runbook: "docs/operations.md#konventixdatabasebackupmissing"
 
-          - alert: KonventixWalArchivingFailing
-            expr: |
-                cnpg_pg_stat_archiver_last_failed_time{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"}
-                > cnpg_pg_stat_archiver_last_archived_time{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"}
-            for: 15m
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'WAL archiving is failing on {{ $labels.pod }}'
-                runbook: 'docs/operations.md#konventixwalarchivingfailing'
+      - alert: KonventixWalArchivingFailing
+        expr: |
+          cnpg_pg_stat_archiver_last_failed_time{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"}
+          > cnpg_pg_stat_archiver_last_archived_time{namespace="__NAMESPACE__", pod=~"__RELEASE__-db-.*"}
+        for: 15m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "WAL archiving is failing on {{ $labels.pod }}"
+          runbook: "docs/operations.md#konventixwalarchivingfailing"
 
-          - alert: KonventixPodsRestarting
-            expr: increase(kube_pod_container_status_restarts_total{namespace="__NAMESPACE__", pod=~"__RELEASE__-.*"}[30m]) > 3
-            labels:
-                {
-                    severity: warning,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: '{{ $labels.pod }} restarted more than 3 times in 30 minutes'
-                runbook: 'docs/operations.md#konventixpodsrestarting'
+      - alert: KonventixPodsRestarting
+        expr: increase(kube_pod_container_status_restarts_total{namespace="__NAMESPACE__", pod=~"__RELEASE__-.*"}[30m]) > 3
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.pod }} restarted more than 3 times in 30 minutes"
+          runbook: "docs/operations.md#konventixpodsrestarting"
 
-          # The migrate Job's hook-delete-policy is before-hook-creation,hook-succeeded
-          # (job-migrate.yaml): a failed run is deleted only when the next release's
-          # hook is about to be created, not on failure, so kube-state-metrics keeps
-          # scraping the Job's series between now and then. kube_job_failed IS
-          # exposed by kube-state-metrics — a stable KSM job metric set only when
-          # the Job itself (not a single retried pod) has failed, via its
-          # `condition` label — so it reads what backoffLimit actually decided,
-          # unlike kube_job_status_failed, which counts failed *pods* and fires
-          # on a retry that then succeeds.
-          - alert: KonventixMigrateJobFailed
-            expr: max(kube_job_failed{namespace="__NAMESPACE__", job_name=~"__RELEASE__-migrate.*", condition="true"}) > 0
-            for: 0m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: 'The migrate hook job failed — the Helm upgrade did not complete'
-                runbook: 'docs/operations.md#konventixmigratejobfailed'
+      # The migrate Job's hook-delete-policy is before-hook-creation,hook-succeeded
+      # (job-migrate.yaml): a failed run is deleted only when the next release's
+      # hook is about to be created, not on failure, so kube-state-metrics keeps
+      # scraping the Job's series between now and then. kube_job_failed IS
+      # exposed by kube-state-metrics — a stable KSM job metric set only when
+      # the Job itself (not a single retried pod) has failed, via its
+      # `condition` label — so it reads what backoffLimit actually decided,
+      # unlike kube_job_status_failed, which counts failed *pods* and fires
+      # on a retry that then succeeds.
+      - alert: KonventixMigrateJobFailed
+        expr: max(kube_job_failed{namespace="__NAMESPACE__", job_name=~"__RELEASE__-migrate.*", condition="true"}) > 0
+        for: 0m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "The migrate hook job failed — the Helm upgrade did not complete"
+          runbook: "docs/operations.md#konventixmigratejobfailed"
 
-          - alert: KonventixRoleUnavailable
-            expr: kube_deployment_status_replicas_unavailable{namespace="__NAMESPACE__", deployment=~"__RELEASE__-.*"} > 0
-            for: 10m
-            labels:
-                {
-                    severity: critical,
-                    team: konventix,
-                    konventix_namespace: __NAMESPACE__,
-                }
-            annotations:
-                summary: '{{ $labels.deployment }} has unavailable replicas'
-                runbook: 'docs/operations.md#konventixroleunavailable'
+      - alert: KonventixRoleUnavailable
+        expr: kube_deployment_status_replicas_unavailable{namespace="__NAMESPACE__", deployment=~"__RELEASE__-.*"} > 0
+        for: 10m
+        labels: {severity: critical, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.deployment }} has unavailable replicas"
+          runbook: "docs/operations.md#konventixroleunavailable"

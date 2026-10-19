@@ -66,7 +66,9 @@ return [
     | before `payments_awaiting_webhook` counts it. A Stripe session lives 31
     | minutes (`StripeSettlementAdapter::CHECKOUT_SESSION_MINUTES`) and Stripe
     | then sends `checkout.session.expired`, so 45 leaves about 15 minutes
-    | for that delivery. Younger payments are checkouts still in progress or
+    | for that delivery. The 45 assume Stripe's session: an instance taking
+    | Mollie or Unzer, whose hosted payments can stay open longer, should raise
+    | it accordingly. Younger payments are checkouts still in progress or
     | abandoned, not broken delivery. A zero or non-numeric value falls back
     | to 45 in code.
     |
