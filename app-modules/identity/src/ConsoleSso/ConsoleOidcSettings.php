@@ -75,12 +75,15 @@ final class ConsoleOidcSettings
 
     /**
      * Password, passkey and reset on the console host are for the
-     * break-glass list only (spec §6.2). Independent of whether discovery
-     * currently resolves: a broken IdP never opens password login.
+     * break-glass list only (spec §6.2) — once single sign-on can actually
+     * start: enabled, enforced and configured (issuer, client id and secret
+     * resolve). An enforced but unconfigured console leaves password login
+     * open, otherwise nobody could ever get in. Independent of whether
+     * discovery currently resolves: a broken IdP never opens password login.
      */
     public function ssoOnly(): bool
     {
-        return $this->enabled() && $this->enforce();
+        return $this->enabled() && $this->enforce() && $this->configured();
     }
 
     public function issuer(): ?string

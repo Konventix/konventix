@@ -29,6 +29,7 @@ use Konventix\Identity\Actions\ResetUserPassword;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
+use Konventix\Identity\Console\DisableConsoleSsoCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
 use Konventix\Identity\ConsoleSso\ConsoleOidcLoginOffer;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
@@ -41,6 +42,7 @@ use Konventix\Identity\Gdpr\IdentitySubjectResolver;
 use Konventix\Identity\Http\Controllers\AccountRegistrationController;
 use Konventix\Identity\Http\Controllers\PasskeyController;
 use Konventix\Identity\Http\Middleware\BindPasskeyRelyingParty;
+use Konventix\Identity\Http\Middleware\EnforceConsoleSsoOnly;
 use Konventix\Identity\Http\Middleware\EnsureCredentialsAreStrings;
 use Konventix\Identity\Http\Middleware\EnsureRecoveryCodesGrant;
 use Konventix\Identity\Http\Middleware\EnsureSignupsOpen;
@@ -92,6 +94,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorPresence;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Users\UserDirectory;
@@ -148,7 +151,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // routes get the class wrapped on above.
         Route::aliasMiddleware('signups-open', EnsureSignupsOpen::class);
 
-        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class]);
+        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class, DisableConsoleSsoCommand::class]);
 
         // #534: the console sign-in counter (ADR-0059).
         $this->app->make(MetricCatalog::class)->register(...IdentityMetrics::definitions());
@@ -452,6 +455,19 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 ]);
             }
 
+            // #534: "SSO only" closes passkey sign-in on the console host for
+            // everyone off the break-glass list — the account is only known
+            // here, after the assertion was verified.
+            if (app(OperatorContext::class)->hasOperator()) {
+                $consoleSso = app(ConsoleOidcSettings::class);
+
+                if ($consoleSso->ssoOnly() && ! $consoleSso->isBreakGlass($user->email)) {
+                    throw ValidationException::withMessages([
+                        'credential' => [__(EnforceConsoleSsoOnly::REFUSAL)],
+                    ]);
+                }
+            }
+
             return $user->state === AccountState::Active;
         });
     }
@@ -705,6 +721,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $credentials = EnsureCredentialsAreStrings::class;
         $signupsOpen = EnsureSignupsOpen::class;
         $relyingParty = BindPasskeyRelyingParty::class;
+        $ssoOnly = EnforceConsoleSsoOnly::class;
 
         $additions = [
             // The signup gate on both halves of the form (hotfix
@@ -713,14 +730,14 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // hidden is not the only thing in the way.
             'register' => [$signupsOpen],
             'register.store' => [$signupsOpen, 'throttle:registration', $credentials],
-            'password.email' => ['throttle:password-reset', $credentials],
-            'password.update' => ['throttle:password-reset', $credentials],
+            'password.email' => ['throttle:password-reset', $credentials, $ssoOnly.':reset-link'],
+            'password.update' => ['throttle:password-reset', $credentials, $ssoOnly.':reset'],
             // Review finding 5: Fortify offers no limiter hook for this one
             // either, and it is a password oracle behind a session.
             'password.confirm.store' => ['throttle:password-confirmation'],
             // Already throttled through `fortify.limiters.login`; it joins the
             // list for the credential guard alone (review finding 6).
-            'login.store' => [$credentials],
+            'login.store' => [$credentials, $ssoOnly.':password'],
             // D-IDP-18: the reveal needs a grant minted moments earlier by
             // `MintRecoveryCodesGrant`, and spends it. Only the GET — the
             // POST that regenerates is how a person who lost the codes gets
@@ -736,6 +753,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
             'passkey.registration-options' => [$relyingParty],
             'passkey.store' => [$relyingParty],
             'passkey.destroy' => [$relyingParty],
+            // #534 (R4): "SSO only" also closes social sign-in on the console
+            // host; brand hosts never resolve an operator and pass through.
+            'social.redirect' => [$ssoOnly.':social'],
+            'social.callback' => [$ssoOnly.':social'],
         ];
 
         // Fortify registers both halves of the reset form as `guest`, so a
