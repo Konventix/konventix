@@ -25,6 +25,8 @@ use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Queries\ConsoleSsoRoleOptionsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -43,7 +45,7 @@ final class ConsoleSsoSettingsController
 {
     public function edit(ActionDispatcher $dispatcher, ConsoleOidcSettings $settings, OperatorContext $operators, ConsoleRoleCatalog $catalog): Response
     {
-        $dispatcher->query(ConsoleOidcRoleMappingsQuery::class);
+        $this->gate($dispatcher);
         $canEditMappings = $dispatcher->can(SaveConsoleOidcRoleMappings::class, new ConsoleOidcRoleMappingsData);
         $mappings = $canEditMappings ? $dispatcher->query(ConsoleOidcRoleMappingsQuery::class)->orderBy('group')->orderBy('created_at')->get() : collect();
         $roles = $canEditMappings ? $dispatcher->query(ConsoleSsoRoleOptionsQuery::class)->orderBy('name')->get() : collect();
@@ -59,6 +61,7 @@ final class ConsoleSsoSettingsController
                 ->values()
                 ->all(),
             'canEditMappings' => $canEditMappings,
+            'canEditSettings' => $dispatcher->can(SaveConsoleOidcSettings::class),
             'roles' => $roles
                 ->map(fn (Role $role): ConsoleOidcRoleOptionData => ConsoleOidcRoleOptionData::ofRole($role, $operatorId, $brandNames))
                 ->values()
@@ -68,7 +71,7 @@ final class ConsoleSsoSettingsController
 
     public function update(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $dispatcher->query(ConsoleOidcRoleMappingsQuery::class);
+        $this->gate($dispatcher, SaveConsoleOidcSettings::class);
         $data = ConsoleOidcSettingsData::validateAndCreate($request->all());
 
         $dispatcher->dispatch(SaveConsoleOidcSettings::class, $data);
@@ -80,7 +83,7 @@ final class ConsoleSsoSettingsController
 
     public function updateMappings(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $dispatcher->query(ConsoleOidcRoleMappingsQuery::class);
+        $this->gate($dispatcher, SaveConsoleOidcRoleMappings::class);
         $data = ConsoleOidcRoleMappingsData::validateAndCreate($request->all());
 
         $dispatcher->dispatch(SaveConsoleOidcRoleMappings::class, $data);
@@ -96,7 +99,7 @@ final class ConsoleSsoSettingsController
      */
     public function test(Request $request, ActionDispatcher $dispatcher, ConsoleOidcSettings $settings, OidcDiscovery $discovery): JsonResponse
     {
-        $dispatcher->query(ConsoleOidcRoleMappingsQuery::class);
+        $this->gate($dispatcher);
         $validated = $request->validate(['issuer' => ['nullable', 'string', 'max:255', 'url:https']]);
         $issuer = is_string($validated['issuer'] ?? null) ? $validated['issuer'] : $settings->issuer();
 
@@ -113,5 +116,26 @@ final class ConsoleSsoSettingsController
         }
 
         return response()->json(ConsoleOidcConnectionTestData::succeeded($probe['metadata'], $probe['keyCount']));
+    }
+
+    /**
+     * The explicit gate every entry point passes first, so a person without
+     * the capability gets 403 before validation, a probe or any read. The
+     * console sign-in capability is the page's (the same one the Queries
+     * declare); a write names its Action, whose own `authorize()` adds what
+     * else it needs (`platform.manage-roles`, for the connection and the
+     * mapping alike).
+     *
+     * @param  class-string<AuthorizingAction>|null  $write
+     */
+    private function gate(ActionDispatcher $dispatcher, ?string $write = null): void
+    {
+        $allowed = $write === null
+            ? $dispatcher->canQuery(ConsoleOidcRoleMappingsQuery::class)
+            : $dispatcher->can($write);
+
+        if (! $allowed) {
+            throw new AuthorizationDenied('This page is not allowed.');
+        }
     }
 }

@@ -28,7 +28,8 @@ import { fromTriState, sourceText, toTriState } from '../../../lib/consoleOidc';
  * console roles. A blank field inherits the configuration (Helm values);
  * each field says where the value in effect comes from. The client secret
  * is write-only; the break-glass list is configuration only and shown
- * read-only.
+ * read-only. Without the role-management capability the connection form is
+ * read-only too: issuer control is account control.
  */
 const props = defineProps<{
     settings: Konventix.Identity.Data.ConsoleOidcSettingsData;
@@ -37,6 +38,8 @@ const props = defineProps<{
     roles: Konventix.Identity.Data.ConsoleOidcRoleOptionData[];
     /** Mapping console roles also needs the role-management capability. */
     canEditMappings: boolean;
+    /** So does the connection: whoever controls the issuer controls who signs in. */
+    canEditSettings: boolean;
 }>();
 
 const form = useForm({
@@ -184,173 +187,186 @@ function submit(): void {
         </Card>
 
         <form class="grid max-w-3xl gap-6" novalidate @submit.prevent="submit">
-            <Card>
-                <CardHeader>
-                    <CardTitle>{{ $t('Connection') }}</CardTitle>
-                    <CardDescription>{{
-                        $t(
-                            'An empty field uses the configuration (Helm values).',
-                        )
-                    }}</CardDescription>
-                </CardHeader>
-                <CardContent class="grid gap-4">
-                    <div
-                        v-for="field in textFields"
-                        :key="field.key"
-                        class="grid gap-2"
-                    >
-                        <Label :for="`console-oidc-${field.key}`">{{
-                            field.label
-                        }}</Label>
-                        <Input
-                            :id="`console-oidc-${field.key}`"
-                            v-model="form[field.key]"
-                            :placeholder="field.inEffect ?? ''"
-                            :aria-describedby="`console-oidc-${field.key}-source`"
-                        />
-                        <p
-                            :id="`console-oidc-${field.key}-source`"
-                            class="text-xs text-text-muted"
-                        >
-                            {{ sourceText(field.source) }}
-                        </p>
-                        <InputError :message="form.errors[field.key]" />
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="console-oidc-clientSecret">{{
-                            $t('Client secret')
-                        }}</Label>
-                        <Input
-                            id="console-oidc-clientSecret"
-                            v-model="form.clientSecret"
-                            type="password"
-                            autocomplete="new-password"
-                            :disabled="form.removeClientSecret"
-                            :placeholder="
-                                status.hasClientSecret
-                                    ? $t(
-                                          'Saved — enter a new one to replace it',
-                                      )
-                                    : ''
-                            "
-                            aria-describedby="console-oidc-clientSecret-source"
-                        />
-                        <p
-                            id="console-oidc-clientSecret-source"
-                            class="text-xs text-text-muted"
-                        >
-                            {{ sourceText(status.sources.client_secret) }}
-                        </p>
-                        <Label
-                            v-if="secretSavedHere"
-                            for="console-oidc-removeClientSecret"
-                            class="flex items-center gap-2 text-sm font-normal"
-                        >
-                            <Checkbox
-                                id="console-oidc-removeClientSecret"
-                                v-model="form.removeClientSecret"
-                            />
-                            {{
-                                $t(
-                                    'Remove the secret saved here (the configuration applies again)',
-                                )
-                            }}
-                        </Label>
-                        <InputError :message="form.errors.clientSecret" />
-                    </div>
-
-                    <ConsoleOidcConnectionTest :issuer="form.issuer" />
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>{{ $t('Switches') }}</CardTitle>
-                </CardHeader>
-                <CardContent class="grid gap-4">
-                    <div
-                        v-for="item in switches"
-                        :key="item.key"
-                        class="grid gap-2"
-                    >
-                        <Label :for="`console-oidc-${item.key}`">{{
-                            item.label
-                        }}</Label>
-                        <NativeSelect
-                            :id="`console-oidc-${item.key}`"
-                            v-model="form[item.key]"
-                            class="max-w-xs"
-                            :aria-describedby="`console-oidc-${item.key}-hint`"
-                        >
-                            <option value="">
-                                {{
-                                    item.configured
-                                        ? $t('Default (configuration: on)')
-                                        : $t('Default (configuration: off)')
-                                }}
-                            </option>
-                            <option value="on">{{ $t('On') }}</option>
-                            <option value="off">{{ $t('Off') }}</option>
-                        </NativeSelect>
-                        <p
-                            :id="`console-oidc-${item.key}-hint`"
-                            class="text-xs text-text-muted"
-                        >
-                            {{ item.hint }}
-                        </p>
-                        <InputError :message="form.errors[item.key]" />
-                    </div>
-
-                    <p
-                        v-if="status.enforce && !status.configured"
-                        class="text-sm text-warning"
-                        role="status"
-                        data-test="console-oidc-enforce-unconfigured"
-                    >
-                        {{
+            <p
+                v-if="!canEditSettings"
+                class="text-sm text-text-muted"
+                data-test="console-oidc-settings-locked"
+            >
+                {{
+                    $t(
+                        'The connection can only be changed by people who may also manage roles: whoever controls the identity provider controls who signs in.',
+                    )
+                }}
+            </p>
+            <fieldset :disabled="!canEditSettings" class="grid min-w-0 gap-6">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{{ $t('Connection') }}</CardTitle>
+                        <CardDescription>{{
                             $t(
-                                'SSO only is switched on, but single sign-on is not set up (issuer, client ID and client secret). Password login stays open until it is.',
+                                'An empty field uses the configuration (Helm values).',
                             )
-                        }}
-                    </p>
-
-                    <div class="grid gap-2">
-                        <p class="text-sm font-medium">
-                            {{
-                                $t(
-                                    'Emergency accounts (from the configuration)',
-                                )
-                            }}
-                        </p>
-                        <ul
-                            v-if="status.breakGlassEmails.length > 0"
-                            class="list-inside list-disc text-sm"
+                        }}</CardDescription>
+                    </CardHeader>
+                    <CardContent class="grid gap-4">
+                        <div
+                            v-for="field in textFields"
+                            :key="field.key"
+                            class="grid gap-2"
                         >
-                            <li
-                                v-for="email in status.breakGlassEmails"
-                                :key="email"
+                            <Label :for="`console-oidc-${field.key}`">{{
+                                field.label
+                            }}</Label>
+                            <Input
+                                :id="`console-oidc-${field.key}`"
+                                v-model="form[field.key]"
+                                :placeholder="field.inEffect ?? ''"
+                                :aria-describedby="`console-oidc-${field.key}-source`"
+                            />
+                            <p
+                                :id="`console-oidc-${field.key}-source`"
+                                class="text-xs text-text-muted"
                             >
-                                {{ email }}
-                            </li>
-                        </ul>
+                                {{ sourceText(field.source) }}
+                            </p>
+                            <InputError :message="form.errors[field.key]" />
+                        </div>
+
+                        <div class="grid gap-2">
+                            <Label for="console-oidc-clientSecret">{{
+                                $t('Client secret')
+                            }}</Label>
+                            <Input
+                                id="console-oidc-clientSecret"
+                                v-model="form.clientSecret"
+                                type="password"
+                                autocomplete="new-password"
+                                :disabled="form.removeClientSecret"
+                                :placeholder="
+                                    status.hasClientSecret
+                                        ? $t(
+                                              'Saved — enter a new one to replace it',
+                                          )
+                                        : ''
+                                "
+                                aria-describedby="console-oidc-clientSecret-source"
+                            />
+                            <p
+                                id="console-oidc-clientSecret-source"
+                                class="text-xs text-text-muted"
+                            >
+                                {{ sourceText(status.sources.client_secret) }}
+                            </p>
+                            <Label
+                                v-if="secretSavedHere"
+                                for="console-oidc-removeClientSecret"
+                                class="flex items-center gap-2 text-sm font-normal"
+                            >
+                                <Checkbox
+                                    id="console-oidc-removeClientSecret"
+                                    v-model="form.removeClientSecret"
+                                />
+                                {{
+                                    $t(
+                                        'Remove the secret saved here (the configuration applies again)',
+                                    )
+                                }}
+                            </Label>
+                            <InputError :message="form.errors.clientSecret" />
+                        </div>
+
+                        <ConsoleOidcConnectionTest :issuer="form.issuer" />
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{{ $t('Switches') }}</CardTitle>
+                    </CardHeader>
+                    <CardContent class="grid gap-4">
+                        <div
+                            v-for="item in switches"
+                            :key="item.key"
+                            class="grid gap-2"
+                        >
+                            <Label :for="`console-oidc-${item.key}`">{{
+                                item.label
+                            }}</Label>
+                            <NativeSelect
+                                :id="`console-oidc-${item.key}`"
+                                v-model="form[item.key]"
+                                class="max-w-xs"
+                                :aria-describedby="`console-oidc-${item.key}-hint`"
+                            >
+                                <option value="">
+                                    {{
+                                        item.configured
+                                            ? $t('Default (configuration: on)')
+                                            : $t('Default (configuration: off)')
+                                    }}
+                                </option>
+                                <option value="on">{{ $t('On') }}</option>
+                                <option value="off">{{ $t('Off') }}</option>
+                            </NativeSelect>
+                            <p
+                                :id="`console-oidc-${item.key}-hint`"
+                                class="text-xs text-text-muted"
+                            >
+                                {{ item.hint }}
+                            </p>
+                            <InputError :message="form.errors[item.key]" />
+                        </div>
+
                         <p
-                            v-else
+                            v-if="status.enforce && !status.configured"
                             class="text-sm text-warning"
                             role="status"
-                            data-test="console-oidc-no-break-glass"
+                            data-test="console-oidc-enforce-unconfigured"
                         >
                             {{
                                 $t(
-                                    'No emergency account is configured. With SSO only switched on, nobody can sign in with a password if the identity provider fails; the way out is the command identity:console-sso:disable.',
+                                    'SSO only is switched on, but single sign-on is not set up (issuer, client ID and client secret). Password login stays open until it is.',
                                 )
                             }}
                         </p>
-                    </div>
-                </CardContent>
-            </Card>
 
-            <div class="flex items-center gap-4">
+                        <div class="grid gap-2">
+                            <p class="text-sm font-medium">
+                                {{
+                                    $t(
+                                        'Emergency accounts (from the configuration)',
+                                    )
+                                }}
+                            </p>
+                            <ul
+                                v-if="status.breakGlassEmails.length > 0"
+                                class="list-inside list-disc text-sm"
+                            >
+                                <li
+                                    v-for="email in status.breakGlassEmails"
+                                    :key="email"
+                                >
+                                    {{ email }}
+                                </li>
+                            </ul>
+                            <p
+                                v-else
+                                class="text-sm text-warning"
+                                role="status"
+                                data-test="console-oidc-no-break-glass"
+                            >
+                                {{
+                                    $t(
+                                        'No emergency account is configured. With SSO only switched on, nobody can sign in with a password if the identity provider fails; the way out is the command identity:console-sso:disable.',
+                                    )
+                                }}
+                            </p>
+                        </div>
+                    </CardContent>
+                </Card>
+            </fieldset>
+
+            <div v-if="canEditSettings" class="flex items-center gap-4">
                 <Button type="submit" :disabled="form.processing">{{
                     $t('Save')
                 }}</Button>

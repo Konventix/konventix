@@ -49,6 +49,7 @@ use Konventix\Identity\Http\Middleware\EnforceConsoleSsoOnly;
 use Konventix\Identity\Http\Middleware\EnsureCredentialsAreStrings;
 use Konventix\Identity\Http\Middleware\EnsureRecoveryCodesGrant;
 use Konventix\Identity\Http\Middleware\EnsureSignupsOpen;
+use Konventix\Identity\Http\Middleware\RefuseResetForUnvouchedOidcAccount;
 use Konventix\Identity\Http\Responses\ConsentAwareLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwarePasskeyLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
@@ -809,6 +810,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $signupsOpen = EnsureSignupsOpen::class;
         $relyingParty = BindPasskeyRelyingParty::class;
         $ssoOnly = EnforceConsoleSsoOnly::class;
+        $unvouched = RefuseResetForUnvouchedOidcAccount::class;
 
         $additions = [
             // The signup gate on both halves of the form (hotfix
@@ -817,8 +819,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // hidden is not the only thing in the way.
             'register' => [$signupsOpen],
             'register.store' => [$signupsOpen, 'throttle:registration', $credentials],
-            'password.email' => ['throttle:password-reset', $credentials, $ssoOnly.':reset-link'],
-            'password.update' => ['throttle:password-reset', $credentials, $ssoOnly.':reset'],
+            'password.email' => ['throttle:password-reset', $credentials, $ssoOnly.':reset-link', $unvouched.':link'],
+            'password.update' => ['throttle:password-reset', $credentials, $ssoOnly.':reset', $unvouched.':submit'],
             // Review finding 5: Fortify offers no limiter hook for this one
             // either, and it is a password oracle behind a session.
             'password.confirm.store' => ['throttle:password-confirmation'],

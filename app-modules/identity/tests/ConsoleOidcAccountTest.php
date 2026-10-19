@@ -7,6 +7,10 @@ use Illuminate\Cache\Events\KeyForgotten;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Actions\SignInWithConsoleOidc;
@@ -396,3 +400,124 @@ it('cannot sync roles when run by a person', function (): void {
 
     app(ActionDispatcher::class)->dispatch(SyncConsoleOidcRoles::class, User::factory()->create(), new Collection);
 })->throws(AuthorizationDenied::class);
+
+it('keeps the role OIDC owns under OIDC after the account is merged into another', function (): void {
+    $closed = oidcAccountSignIn(oidcAccountIdentity())->user;
+    $survivor = User::factory()->create(['email' => 'survivor@example.test']);
+    oidcAccountLink($survivor, 'subject-2');
+
+    identityMergeDispatch((string) $survivor->getKey(), (string) $closed->getKey());
+
+    expect(ConsoleOidcRoleGrant::query()->where('user_id', $closed->getKey())->exists())->toBeFalse()
+        ->and(ConsoleOidcRoleGrant::query()->where('user_id', $survivor->getKey())->pluck('role_id')->all())->toBe([(string) $this->adminRole->getKey()])
+        ->and(identityOidcRolesOf($survivor))->toBe([(string) $this->adminRole->getKey()]);
+
+    // The group is gone: the survivor's next sign-in takes the moved role away.
+    oidcAccountSignIn(oidcAccountIdentity(['subject' => 'subject-2', 'email' => 'survivor@example.test', 'groups' => []]));
+
+    expect(identityOidcRolesOf($survivor))->toBe([])
+        ->and(ConsoleOidcRoleGrant::query()->where('user_id', $survivor->getKey())->exists())->toBeFalse();
+});
+
+it('drops a moved grant the survivor already holds, leaving one record', function (): void {
+    $closed = oidcAccountSignIn(oidcAccountIdentity())->user;
+    $survivor = oidcAccountSignIn(oidcAccountIdentity(['subject' => 'subject-2', 'email' => 'survivor@example.test']))->user;
+
+    identityMergeDispatch((string) $survivor->getKey(), (string) $closed->getKey());
+
+    expect(ConsoleOidcRoleGrant::query()->where('role_id', $this->adminRole->getKey())->pluck('user_id')->all())->toBe([(string) $survivor->getKey()])
+        ->and(identityOidcRolesOf($survivor))->toBe([(string) $this->adminRole->getKey()]);
+});
+
+it('keeps a role the survivor was given by hand as hand-assigned after a merge', function (): void {
+    $closed = oidcAccountSignIn(oidcAccountIdentity())->user;
+    $survivor = User::factory()->create(['email' => 'survivor@example.test']);
+    oidcAccountLink($survivor, 'subject-2');
+    app(AssignRoleToUser::class)->handle($this->adminRole, (string) $survivor->getKey());
+
+    identityMergeDispatch((string) $survivor->getKey(), (string) $closed->getKey());
+
+    expect(ConsoleOidcRoleGrant::query()->where('role_id', $this->adminRole->getKey())->exists())->toBeFalse();
+
+    oidcAccountSignIn(oidcAccountIdentity(['subject' => 'subject-2', 'email' => 'survivor@example.test', 'groups' => []]));
+
+    expect(identityOidcRolesOf($survivor))->toBe([(string) $this->adminRole->getKey()]);
+});
+
+it('answers a reset-link request for an unvouched single sign-on account without a token, inside the broker timebox', function (): void {
+    Queue::fake();
+    config(['auth.timebox_duration' => 123456]);
+
+    $spy = new class extends Timebox
+    {
+        /** @var list<int> */
+        public array $durations = [];
+
+        public function call(callable $callback, int $microseconds)
+        {
+            $this->durations[] = $microseconds;
+
+            return $callback($this);
+        }
+    };
+    app()->instance(Timebox::class, $spy);
+
+    $unvouched = oidcAccountSignIn(oidcAccountIdentity(['emailVerified' => false]))->user;
+    expect($unvouched->email_verified_at)->toBeNull();
+
+    $this->from('http://admin.oidcacct.test/forgot-password')
+        ->post('http://admin.oidcacct.test/forgot-password', ['email' => 'staff@example.test'])
+        ->assertSessionHas('status');
+
+    expect(DB::table('password_reset_tokens')->where('email', 'staff@example.test')->exists())->toBeFalse()
+        ->and($spy->durations)->toBe([123456]);
+});
+
+it('still sends a reset link to a single sign-on account whose address is confirmed, and to a local account', function (): void {
+    Queue::fake();
+
+    oidcAccountSignIn(oidcAccountIdentity());
+    User::factory()->create(['email' => 'local@example.test', 'email_verified_at' => null]);
+
+    $this->post('http://admin.oidcacct.test/forgot-password', ['email' => 'staff@example.test'])->assertSessionHas('status');
+    $this->post('http://admin.oidcacct.test/forgot-password', ['email' => 'local@example.test'])->assertSessionHas('status');
+
+    expect(DB::table('password_reset_tokens')->where('email', 'staff@example.test')->exists())->toBeTrue()
+        ->and(DB::table('password_reset_tokens')->where('email', 'local@example.test')->exists())->toBeTrue();
+});
+
+it('refuses a password reset submitted for an unvouched single sign-on account', function (): void {
+    $unvouched = oidcAccountSignIn(oidcAccountIdentity(['emailVerified' => false]))->user;
+    $token = Password::broker()->createToken($unvouched);
+
+    $this->from('http://admin.oidcacct.test/login')
+        ->post('http://admin.oidcacct.test/reset-password', [
+            'token' => $token,
+            'email' => 'staff@example.test',
+            'password' => 'Correct-Horse-9-Battery',
+            'password_confirmation' => 'Correct-Horse-9-Battery',
+        ])
+        ->assertSessionHasErrors('email');
+
+    expect($unvouched->fresh()?->password)->toBeNull();
+});
+
+it('answers a sign-in that loses the race for the address with a refusal, not a 500', function (): void {
+    // The address is free at the check and taken a moment later: the row
+    // another request commits in between makes the insert collide.
+    User::creating(function (User $user): void {
+        DB::table('users')->insert([
+            'id' => (string) Str::ulid(),
+            'name' => 'Racer',
+            'email' => $user->email,
+            'username' => 'racer-'.Str::lower(Str::random(6)),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
+
+    $result = oidcAccountSignIn(oidcAccountIdentity());
+
+    expect($result->outcome)->toBe(ConsoleOidcOutcome::AddressConflict)
+        ->and(SocialIdentity::query()->where('provider', 'oidc')->exists())->toBeFalse();
+});

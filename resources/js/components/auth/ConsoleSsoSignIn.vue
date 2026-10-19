@@ -6,7 +6,7 @@ import { redirect as consoleOidcRedirect } from '@/routes/console-oidc';
 
 /**
  * The console's single sign-on button (#534 spec §6.3): "Mit <Label>
- * anmelden" above the password form. A plain link, not an Inertia visit —
+ * einloggen" above the password form. A plain link, not an Inertia visit —
  * the provider is another origin. Disabled with a notice while the provider
  * cannot be reached; under SSO only the notice adds that just the emergency
  * accounts can use a password meanwhile. Shows the callback's refusal

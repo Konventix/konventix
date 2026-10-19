@@ -14,6 +14,8 @@ use Konventix\Identity\ConsoleSso\OidcSignInFailed;
 use Konventix\Identity\Data\ConsoleOidcSettingsData;
 use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\ConsoleOidcSetting;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
@@ -23,8 +25,13 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * requires a discovery document that reads (R9). Audited through
  * `AuditRecorder` with the changed field names and the secret as a flag —
  * never a value (spec §7).
+ *
+ * Every save also needs `platform.manage-roles`: whoever controls the issuer
+ * controls which identity a sign-in resolves to, and with the mapping which
+ * roles it gets — issuer control is account control, so the connection is as
+ * powerful as role management and is gated like it.
  */
-final class SaveConsoleOidcSettings implements AuthorizingAction
+final class SaveConsoleOidcSettings implements AuthorizesRows, AuthorizingAction
 {
     public function __construct(
         private readonly OidcDiscovery $discovery,
@@ -35,6 +42,15 @@ final class SaveConsoleOidcSettings implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::ManageConsoleSso;
+    }
+
+    /**
+     * `platform.manage-roles` is a foreign capability string by the
+     * cross-module rule, the same one `SaveConsoleOidcRoleMappings` checks.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->can('platform.manage-roles');
     }
 
     /**

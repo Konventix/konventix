@@ -21,9 +21,11 @@ final class ConsoleOidcIdentityAdminController
 {
     public function destroy(User $user, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $dispatcher->dispatch(UnlinkConsoleOidcIdentity::class, $user);
+        $removed = $dispatcher->dispatch(UnlinkConsoleOidcIdentity::class, $user);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Single sign-on connection removed.')]);
+        Inertia::flash('toast', $removed === true
+            ? ['type' => 'success', 'message' => __('Single sign-on connection removed.')]
+            : ['type' => 'info', 'message' => __('This account has no single sign-on connection to remove.')]);
 
         return to_route('admin.users.edit', $user);
     }

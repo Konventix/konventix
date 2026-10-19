@@ -216,6 +216,21 @@ it('refuses to merge when both accounts have the same provider connected', funct
         ->and($other->socialIdentities()->count())->toBe(1);
 });
 
+it('names single sign-on by its label, not by the provider key, when both accounts hold one', function (): void {
+    $admin = mergeAdminOperator();
+    $survivor = User::factory()->create();
+    $other = User::factory()->create(['email' => 'other-oidc@mergeusers.test']);
+
+    SocialIdentity::factory()->for($survivor)->create(['provider' => 'oidc', 'provider_user_id' => 'https://idp.test/|one']);
+    SocialIdentity::factory()->for($other)->create(['provider' => 'oidc', 'provider_user_id' => 'https://idp.test/|two']);
+
+    $this->actingAs($admin)
+        ->post("http://admin.mergeusers.test/admin/users/{$survivor->getKey()}/merge", [
+            'email' => 'other-oidc@mergeusers.test',
+        ])
+        ->assertSessionHasErrors(['email' => __('Both accounts have :provider connected — disconnect one before merging.', ['provider' => 'Single Sign-On'])]);
+});
+
 it('requires manage-users to merge accounts', function (): void {
     $admin = mergeAdminOperator(permissions: [
         'platform.access-admin',

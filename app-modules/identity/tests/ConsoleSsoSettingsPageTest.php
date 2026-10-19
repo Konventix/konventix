@@ -225,8 +225,28 @@ it('keeps the group mapping from an admin without the role capability', function
             ->where('roles', [])
             ->where('mappings', []));
 
-    $this->actingAs($identityOnly)->put(SSO_PAGE_URL, ssoPageForm(['buttonLabel' => 'Still allowed']))->assertSessionHasNoErrors();
-    expect(ConsoleOidcSetting::query()->sole()->button_label)->toBe('Still allowed');
+});
+
+it('treats the connection settings as admin-equivalent: saving them needs role management too', function (): void {
+    // Whoever controls the issuer controls which account a sign-in resolves to.
+    $identityOnly = identityOidcConsoleAdmin($this->operator, ['platform.access-admin', 'identity.manage-console-sso']);
+
+    $this->actingAs($identityOnly)->put(SSO_PAGE_URL, ssoPageForm(['buttonLabel' => 'Hijack', 'issuer' => 'https://evil.test/']))->assertForbidden();
+
+    expect(ConsoleOidcSetting::query()->exists())->toBeFalse();
+
+    $this->actingAs($identityOnly)->get(SSO_PAGE_URL)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditSettings', false));
+});
+
+it('saves the connection settings for an admin who holds both capabilities', function (): void {
+    $this->actingAs($this->admin)->put(SSO_PAGE_URL, ssoPageForm(['buttonLabel' => 'Allowed']))->assertSessionHasNoErrors();
+
+    expect(ConsoleOidcSetting::query()->sole()->button_label)->toBe('Allowed');
+
+    $this->actingAs($this->admin)->get(SSO_PAGE_URL)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditSettings', true));
 });
 
 it('offers the mapping editor to an admin who holds both capabilities', function (): void {

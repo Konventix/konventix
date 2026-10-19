@@ -243,12 +243,22 @@ it('refuses a callback that arrives after the sign-in expired', function (): voi
     $this->assertGuest();
 });
 
-it('throttles the callback with a 429 after ten attempts a minute', function (): void {
-    for ($attempt = 0; $attempt < 10; $attempt++) {
+it('throttles the callback with a 429 after thirty attempts a minute', function (): void {
+    for ($attempt = 0; $attempt < 30; $attempt++) {
         $this->get(OIDC_FLOW_BASE.'/auth/oidc/callback?code=x&state=y')->assertRedirect();
     }
 
     $this->get(OIDC_FLOW_BASE.'/auth/oidc/callback?code=x&state=y')->assertStatus(429);
+});
+
+it('keeps the console sign-in out of the bucket the social sign-in routes share per address', function (): void {
+    // Brand-host social sign-ins and the console's own routes come from the
+    // same address (a venue, an office): exhausting one must not lock the other.
+    for ($attempt = 0; $attempt < 12; $attempt++) {
+        $this->get(OIDC_FLOW_BASE.'/auth/steam/redirect');
+    }
+
+    $this->get(OIDC_FLOW_BASE.'/auth/oidc/callback?code=x&state=y')->assertRedirect();
 });
 
 it('asks for no Konventix two-factor challenge after a single sign-on, even for an account with two-factor on', function (): void {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Identity\ConsoleSso\ConsoleOidcOutcome;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSignInResult;
@@ -43,6 +44,23 @@ final class SignInWithConsoleOidc implements AuthorizesRows, AuthorizingAction
     ) {}
 
     public function handle(OidcIdentity $identity): ConsoleOidcSignInResult
+    {
+        try {
+            return $this->signIn($identity);
+        } catch (UniqueConstraintViolationException) {
+            // A concurrent sign-in or registration took the address or the
+            // subject between our check and our insert. The transaction is
+            // rolled back (nothing half-linked); the person tries again and
+            // finds what the other request wrote. Never a 500.
+            return ConsoleOidcSignInResult::refused(ConsoleOidcOutcome::AddressConflict);
+        }
+    }
+
+    /**
+     * Caught outside the transaction: on PostgreSQL a failed statement
+     * poisons the transaction it ran in.
+     */
+    private function signIn(OidcIdentity $identity): ConsoleOidcSignInResult
     {
         return DB::transaction(function () use ($identity): ConsoleOidcSignInResult {
             $linked = $this->linkedAccount($identity);

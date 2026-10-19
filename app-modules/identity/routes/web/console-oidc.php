@@ -15,8 +15,13 @@ use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
  * by name, so this file registers before identity.php, whose
  * `auth/{provider}/redirect|callback` would otherwise claim these two
  * paths. ConsoleOidcSignInTest pins the match.
+ *
+ * Own throttle bucket (the third parameter is the key prefix): the default
+ * key is the route domain and the address, which the social sign-in routes
+ * on the same host share. Staff behind one office address must not lock
+ * each other out, nor be locked out by brand-host social sign-ins.
  */
-Route::middleware([EnsureOperatorHost::class, 'throttle:10,1'])->group(function (): void {
+Route::middleware([EnsureOperatorHost::class, 'throttle:30,1,console-oidc'])->group(function (): void {
     Route::get('auth/oidc/redirect', [ConsoleOidcController::class, 'redirect'])
         ->name('console-oidc.redirect');
 
