@@ -11,7 +11,7 @@ import { login } from '@/routes';
 import { store } from '@/routes/social/complete';
 
 /**
- * What the provider could not tell us. Steam asserts no email address at all,
+ * What the provider could not tell us. Steam asserts no email address at all and Discord's only pre-fills the field (#533),
  * so an account created this way still needs one before it can be verified,
  * recovered, or written to.
  *
@@ -32,6 +32,7 @@ const props = defineProps<{
     provider: string;
     providerLabel: string;
     suggestedName: string | null;
+    suggestedEmail: string | null;
     legalTexts: Konventix.Platform.Data.SignupLegalTextData[];
 }>();
 
@@ -132,6 +133,7 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                         type="email"
                         required
                         autocomplete="email"
+                        :default-value="props.suggestedEmail ?? ''"
                     />
                     <InputError
                         :id="fields.email.errorId"

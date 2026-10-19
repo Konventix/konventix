@@ -31,6 +31,8 @@ defineProps<{
     canResetPassword: boolean;
     canRegister: boolean;
     canRequestData?: boolean;
+    /** #533: the providers this brand offers for log-in, already filtered. */
+    socialProviders: Konventix.Identity.Data.ProviderOfferData[];
 }>();
 
 const fields = {
@@ -39,21 +41,19 @@ const fields = {
 };
 
 /**
- * The same tick the password form submits, mirrored here so the Steam link
- * — a plain navigation, not a form post — carries it too. `SocialAuthController
- * ::redirect()` reads it off the query string before handing off to Steam
- * (TODO.md: "must pass the login form's own remember checkbox through the
- * redirect"). Steam is the only driver (D-IDN-01), so the provider key is
- * hardcoded the way `SteamProvider::KEY` is everywhere else in this module —
- * there is no list to render.
+ * The same tick the password form submits, mirrored here so a provider link
+ * — a plain navigation, not a form post — carries it too.
+ * `SocialAuthController::redirect()` reads it off the query string before
+ * handing off to the provider. #533: one link per offered provider; the
+ * page names none of them.
  */
 const remember = ref(false);
 
-const steamRedirectUrl = computed(
-    () =>
-        socialRedirect('steam', { query: { remember: remember.value ? 1 : 0 } })
-            .url,
-);
+function socialRedirectUrl(provider: string): string {
+    return socialRedirect(provider, {
+        query: { remember: remember.value ? 1 : 0 },
+    }).url;
+}
 
 /**
  * Passkeys (bugfix round 2026-09-21, Task 16). The options come from
@@ -211,7 +211,10 @@ async function signInWithPasskey(): Promise<void> {
         </div>
     </Form>
 
-    <div class="relative my-6">
+    <div
+        v-if="socialProviders.length > 0 || passkeySupported"
+        class="relative my-6"
+    >
         <div class="absolute inset-0 flex items-center">
             <span class="w-full border-t border-border" />
         </div>
@@ -222,17 +225,26 @@ async function signInWithPasskey(): Promise<void> {
         </div>
     </div>
 
-    <div class="flex flex-col gap-3">
-        <Button as-child variant="outline" class="w-full" :tabindex="7">
+    <div
+        v-if="socialProviders.length > 0 || passkeySupported"
+        class="flex flex-col gap-3"
+    >
+        <Button
+            v-for="(provider, index) in socialProviders"
+            :key="provider.provider"
+            as-child
+            variant="outline"
+            class="w-full"
+            :tabindex="7 + index"
+        >
             <!--
-                A plain navigation, not a Form: Steam's OpenID round trip starts
+                A plain navigation, not a Form: the provider round trip starts
                 with a redirect, not a POST, and `SocialAuthController::redirect()`
                 reads the "remember" tick straight off this link's query string.
-                Most migrated accounts sign in this way — this is the button the
-                issue's own acceptance criteria call reachable only from the
-                settings page today.
             -->
-            <a :href="steamRedirectUrl">{{ $t('Sign in with Steam') }}</a>
+            <a :href="socialRedirectUrl(provider.provider)">{{
+                $t('Sign in with :provider', { provider: provider.label })
+            }}</a>
         </Button>
 
         <Button
@@ -240,7 +252,7 @@ async function signInWithPasskey(): Promise<void> {
             type="button"
             variant="outline"
             class="w-full"
-            :tabindex="8"
+            :tabindex="7 + socialProviders.length"
             :disabled="passkeyBusy"
             data-test="passkey-login-button"
             @click="signInWithPasskey"

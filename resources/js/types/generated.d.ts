@@ -1961,7 +1961,7 @@ declare namespace Konventix {
                 'automatic' | 'sides_confirm' | 'desk_confirm' | 'off';
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
-            export type LinkedProvider = 'steam';
+            export type LinkedProvider = 'steam' | 'discord';
             export type MatchCancellationReason =
                 'redrawn' | 'side_removed' | 'voided' | 'cancelled';
             export type MatchHistoryKind =
@@ -2779,6 +2779,7 @@ declare namespace Konventix {
                 readonly canUnlink: boolean;
                 readonly providerUserId: string | null;
                 readonly profileUrl: string | null;
+                readonly canLink: boolean;
             };
             export type MergeUserAccountData = {
                 readonly email: string;

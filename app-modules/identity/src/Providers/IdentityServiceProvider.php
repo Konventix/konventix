@@ -30,6 +30,7 @@ use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
+use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Enums\Permission;
@@ -478,6 +479,13 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // #532: a person who cannot get in can still ask what we hold —
             // the public form lives on brand hosts, not on the console.
             'canRequestData' => app(BrandContext::class)->current() !== null,
+            // #533: one button per provider this brand offers for log-in —
+            // the operator's values on the console host, where no brand
+            // resolves.
+            'socialProviders' => array_values(array_filter(
+                app(SocialProviderSettings::class)->offered(app(BrandContext::class)->id()),
+                static fn (ProviderOfferData $offer): bool => $offer->login,
+            )),
             ...app(OperatorPresence::class)->props(),
         ]));
 

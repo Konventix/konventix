@@ -183,6 +183,10 @@ final class SocialAuthController
             // Steam persona shown at an event, and a deployment with no Web API
             // key has nothing to suggest at all.
             'suggestedName' => $pending->nickname,
+            // #533: Discord asserts an address; it only pre-fills the field —
+            // the ordinary verification mail follows, and an address already in
+            // use is refused exactly as for a typed one.
+            'suggestedEmail' => $pending->email,
             // #350: one checkbox per policy version the brand requires, the
             // same list the email form shows.
             'legalTexts' => $legalTexts->required(),

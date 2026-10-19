@@ -12,7 +12,7 @@ use Konventix\Identity\Models\User;
  * The settings screen for the ways into an account that are not a password —
  * and the guard that stops somebody removing the last one.
  */
-it('lists every registered provider, linked or not', function (): void {
+it('lists a linkable provider that is not linked yet, with its Connect flag', function (): void {
     $this->withBrand();
 
     $user = User::factory()->create(['password' => Hash::make('secret-password')]);
