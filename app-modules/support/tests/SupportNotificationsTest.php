@@ -15,7 +15,6 @@ use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Models\SupportRequest;
-use Mockery;
 
 /**
  * Who hears about a report, and what they are told (design §7).
