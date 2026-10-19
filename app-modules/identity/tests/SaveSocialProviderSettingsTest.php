@@ -194,3 +194,17 @@ it('counts the active accounts whose only way in is the provider', function (): 
     expect($count->count('steam'))->toBe(1)
         ->and($count->count('discord'))->toBe(1);
 });
+
+it('saves over a stored credential that no longer decrypts', function (): void {
+    saveSocialSystem('discord', ['clientId' => 'discord-id', 'clientSecret' => 'discord-old-secret']);
+    DB::table('social_provider_settings')->where('provider', 'discord')->update(['client_secret' => 'not-a-valid-ciphertext']);
+
+    $row = saveSocialSystem('discord', ['clientSecret' => 'discord-new-secret']);
+    expect($row->fresh()->client_secret)->toBe('discord-new-secret');
+
+    DB::table('social_provider_settings')->where('provider', 'discord')->update(['client_secret' => 'not-a-valid-ciphertext']);
+
+    $row = saveSocialSystem('discord', ['login' => true]);
+    expect($row->fresh()->login)->toBeTrue()
+        ->and(DB::table('social_provider_settings')->where('provider', 'discord')->value('client_secret'))->toBeNull();
+});

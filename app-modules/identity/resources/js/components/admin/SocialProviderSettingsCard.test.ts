@@ -173,6 +173,38 @@ describe('SocialProviderSettingsCard', () => {
         expect(submitted[0].data.login).toBe(false);
     });
 
+    it('asks before removing a stored credential that accounts depend on', async () => {
+        const wrapper = mountCard({ providerOnlyAccounts: 2 });
+        await wrapper
+            .findAllComponents(CredentialField)[1]
+            .vm.$emit('update:clear', true);
+
+        confirm.mockResolvedValueOnce(false);
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(submitted).toHaveLength(0);
+
+        confirm.mockResolvedValueOnce(true);
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(submitted).toHaveLength(1);
+    });
+
+    it('does not ask about a removal when nobody depends on the provider', async () => {
+        const wrapper = mountCard({ providerOnlyAccounts: 0 });
+        await wrapper
+            .findAllComponents(CredentialField)[1]
+            .vm.$emit('update:clear', true);
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(submitted).toHaveLength(1);
+    });
+
     it('does not ask when nobody depends on the provider', async () => {
         const wrapper = mountCard({ providerOnlyAccounts: 0 });
         await selectOption(wrapper.find('#social-discord-login'), 2);

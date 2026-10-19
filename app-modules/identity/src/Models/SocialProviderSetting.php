@@ -21,7 +21,7 @@ use Konventix\Identity\Enums\SocialAction;
  * `Social\SocialProviderSettings`, never as a tenancy scope.
  *
  * `client_secret` and `api_key` are `encrypted` (APP_KEY) and hidden from
- * serialisation; `client_id` is plain but never sent to a page either.
+ * serialisation; `client_id` is plain, hidden as well, and never sent to a page.
  *
  * @property string $id
  * @property string|null $brand_id
@@ -52,7 +52,7 @@ class SocialProviderSetting extends Model
     ];
 
     /** @var list<string> */
-    protected $hidden = ['client_secret', 'api_key'];
+    protected $hidden = ['client_id', 'client_secret', 'api_key'];
 
     public function switchFor(SocialAction $action): ?bool
     {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Actions;
 
 use BackedEnum;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Identity\Actions\Concerns\ActsAsConsoleOperator;
@@ -85,7 +86,7 @@ final class SaveSocialProviderSettings implements AuthorizesRows, AuthorizingAct
                     continue;
                 }
 
-                $old = $row->credential($field);
+                $old = $this->storedCredential($row, $field);
                 $typed = $data->credential($field);
                 $new = $data->clears($field) ? null : (Overrides::filled($typed) ? trim((string) $typed) : $old);
 
@@ -114,5 +115,24 @@ final class SaveSocialProviderSettings implements AuthorizesRows, AuthorizingAct
         app(SocialProviderSettings::class)->forget();
 
         return $row;
+    }
+
+    /**
+     * The stored value, or null for one that no longer decrypts (an APP_KEY
+     * rotated without re-entering it): such a credential counts as not set
+     * (`SocialProviderSettings` does the same), so the save replaces it
+     * instead of failing. The corrupt column is cleared and the model's
+     * original synced, so Eloquent's dirty check never decrypts it.
+     */
+    private function storedCredential(SocialProviderSetting $row, string $field): ?string
+    {
+        try {
+            return $row->credential($field);
+        } catch (DecryptException) {
+            SocialProviderSetting::query()->whereKey($row->getKey())->toBase()->update([$field => null]);
+            $row->setRawAttributes([...$row->getAttributes(), $field => null], true);
+
+            return null;
+        }
     }
 }

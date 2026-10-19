@@ -112,9 +112,17 @@ const lockOut = ref<InstanceType<typeof SocialProviderLockOutConfirm>>();
 async function submit(): Promise<void> {
     const login = switchOf('login');
 
-    // The lock-out warning (#533): only when this save turns log-in off.
+    // The lock-out warning (#533): when this save turns log-in off, or removes
+    // a stored credential the provider needs (it becomes unavailable, which
+    // switches log-in off in effect; the environment may still cover it, the
+    // warning then errs on the careful side).
+    const removesCredential = props.card.credentials.some(
+        (field) => form.clear[field.field] && field.source === 'database',
+    );
+
     if (
-        turnsOff(login.stored, login.inherited, form.login) &&
+        (turnsOff(login.stored, login.inherited, form.login) ||
+            (removesCredential && loginOn.value)) &&
         !((await lockOut.value?.confirmTurnOff()) ?? true)
     ) {
         return;

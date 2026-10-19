@@ -157,6 +157,15 @@ it('answers a declined consent with the generic refusal, never a 500', function 
         ->assertSessionHasErrors(['email' => __('That sign-in could not be completed. Please try again.')]);
 });
 
+it('sends a signed-in person who declines consent back to Linked accounts', function (): void {
+    identityEnableDiscord();
+    $this->actingAs(User::factory()->create());
+
+    $this->get('http://localhost/auth/discord/callback?error=access_denied&error_description=The+resource+owner+denied')
+        ->assertRedirect(route('linked-accounts.edit'))
+        ->assertSessionHasErrors(['provider' => __('That sign-in could not be completed. Please try again.')]);
+});
+
 it('links Discord for a signed-in person through the same callback', function (): void {
     identityEnableDiscord();
     $user = User::factory()->create();

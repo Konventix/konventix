@@ -84,6 +84,19 @@ it('saves a card through the Action, audits it, and Remove brings the environmen
             ->where('providers.1.credentials.1.source', 'environment'));
 });
 
+it('does not flash a rejected credential back into the session', function (): void {
+    [, $admin] = identityConsoleAdmin();
+
+    $this->actingAs($admin)
+        ->put(SIGN_IN_PAGE.'/discord', ['login' => true, 'clientId' => 'discord-flash-client', 'clientSecret' => str_repeat('x', 1025)])
+        ->assertSessionHasErrors('clientSecret');
+
+    $old = (array) session()->get('_old_input', []);
+
+    expect($old)->not->toHaveKey('clientSecret')
+        ->and($old)->not->toHaveKey('clientId');
+});
+
 it('answers 404 for a provider nobody registered', function (): void {
     [, $admin] = identityConsoleAdmin();
 

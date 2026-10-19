@@ -101,8 +101,12 @@ final class SocialAuthController
             // Deliberately vague, and deliberately the same message for every
             // cause: which half of a forgery failed is not something to tell
             // whoever sent it.
-            return redirect()->route('login')
-                ->withErrors(['email' => __('That sign-in could not be completed. Please try again.')]);
+            $message = __('That sign-in could not be completed. Please try again.');
+
+            // A signed-in person was linking: tell them where they are.
+            return Auth::check()
+                ? redirect()->route('linked-accounts.edit')->withErrors(['provider' => $message])
+                : redirect()->route('login')->withErrors(['email' => $message]);
         }
 
         $existing = $this->findIdentity($identity);
