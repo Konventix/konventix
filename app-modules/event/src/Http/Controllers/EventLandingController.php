@@ -14,6 +14,9 @@ use Inertia\Response;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\Venue;
+use Konventix\Event\Queries\PublicEventsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Calendar\CalendarFile;
@@ -49,14 +52,12 @@ final class EventLandingController
      * database can only order the wall-clock strings, which is why the
      * partition happens in PHP, over `endsAtInstant()`.
      */
-    public function index(): Response
+    public function index(Request $request, ActionDispatcher $dispatcher): Response
     {
         $now = Carbon::now();
 
-        [$past, $upcoming] = Event::query()
-            ->listedPublicly()
-            ->with('venues')
-            ->orderBy('starts_at')
+        [$past, $upcoming] = $this->reader($request, $dispatcher)
+            ->query(PublicEventsQuery::class)
             ->get()
             ->partition(fn (Event $event): bool => $event->endsAtInstant()->lessThan($now));
 
@@ -103,9 +104,13 @@ final class EventLandingController
      * stored lowercase (`EventData::prepareForPipeline()`), and an older
      * system's links may carry capitals. The canonical binding stays exact.
      */
-    public function redirectLegacySlug(Request $request): RedirectResponse
+    public function redirectLegacySlug(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $event = Event::query()->where('legacy_slug', Str::lower((string) $request->route('event')))->first();
+        $event = $this->reader($request, $dispatcher)
+            ->query(PublicEventsQuery::class, true)
+            ->without('venues')
+            ->where('legacy_slug', Str::lower((string) $request->route('event')))
+            ->first();
 
         abort_if($event === null || ! $event->isVisibleOnLanding(), 404);
 
@@ -113,6 +118,15 @@ final class EventLandingController
         $target = route('event.show', ['event' => $event->slug]).($query === null ? '' : '?'.$query);
 
         return redirect()->to($target, 301);
+    }
+
+    /**
+     * A visitor reads as the named `event:public` actor, a signed-in person as
+     * themselves (spec D2, precedent `agenda` `ProgrammeController`).
+     */
+    private function reader(Request $request, ActionDispatcher $dispatcher): ActionDispatcher
+    {
+        return $request->user() === null ? $dispatcher->as(Actor::system('event:public')) : $dispatcher;
     }
 
     public function show(Event $event, MediaLibrary $media, BrandCache $cache): Response

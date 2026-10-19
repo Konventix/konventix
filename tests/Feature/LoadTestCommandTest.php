@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Database\Seeders\Demo\LoadTestFixture;
+use Illuminate\Support\Facades\Event as EventFacade;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
@@ -12,10 +13,13 @@ use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
+use Konventix\Event\Actions\CreateEvent;
+use Konventix\Event\Actions\PublishEvent;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -195,4 +199,22 @@ it('reports sold against capacity and fails on an oversell', function (): void {
     $this->artisan('konventix:load-test', ['action' => 'report'])
         ->expectsOutputToContain('OVERSOLD')
         ->assertFailed();
+});
+
+it('creates and publishes the load-test event as the named load-test:fixture actor', function (): void {
+    $actors = new ArrayObject;
+    EventFacade::listen('eloquent.saved: '.Event::class, function () use ($actors): void {
+        $actors->append(app(ActorContext::class)->current()?->id);
+    });
+
+    loadTestPrepareForTest($this);
+
+    $injected = array_map(
+        fn (ReflectionParameter $parameter): string => (string) $parameter->getType(),
+        (new ReflectionClass(LoadTestFixture::class))->getConstructor()->getParameters(),
+    );
+
+    expect($actors->getArrayCopy())->toContain('load-test:fixture')
+        ->and($injected)->not->toContain(CreateEvent::class)
+        ->and($injected)->not->toContain(PublishEvent::class);
 });

@@ -44,7 +44,7 @@ Route::get('/events', [EventLandingController::class, 'index'])
 Route::get('/events/{event:slug}', [EventLandingController::class, 'show'])
     ->middleware('guest-page-cache')
     ->name('event.show')
-    ->missing(fn (Request $request): RedirectResponse => app(EventLandingController::class)->redirectLegacySlug($request));
+    ->missing(fn (Request $request): RedirectResponse => app()->call([app(EventLandingController::class), 'redirectLegacySlug'], ['request' => $request]));
 
 // The event's calendar file (spec §6.2): public, no authentication, the
 // same visibility rule `show()` enforces. `.ics` sits in the URI itself,

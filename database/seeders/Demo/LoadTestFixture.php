@@ -111,8 +111,6 @@ final class LoadTestFixture
         private readonly BrandContext $brandContext,
         private readonly CreateBrand $createBrand,
         private readonly UpdateBrandFeatures $updateFeatures,
-        private readonly CreateEvent $createEvent,
-        private readonly PublishEvent $publishEvent,
         private readonly OutstandingConsents $outstandingConsents,
         private readonly GrantConsent $grantConsent,
         private readonly WaitingRoomStore $waitingRoom,
@@ -394,7 +392,8 @@ final class LoadTestFixture
 
         $startsAt = Carbon::now()->addDays(30)->startOfDay()->setTime(16, 0);
 
-        $event = $this->createEvent->handle((string) $brand->getKey(), new EventData(
+        /** @var Event $event */
+        $event = $this->system()->dispatch(CreateEvent::class, (string) $brand->getKey(), new EventData(
             name: 'Load test rush',
             slug: self::EVENT_SLUG,
             description: 'The event the 0.24.0 load test buys tickets for.',
@@ -407,7 +406,8 @@ final class LoadTestFixture
 
         // Refreshed first: the lifecycle state is the column's default, which
         // the freshly saved model does not carry until it is read back.
-        return $this->publishEvent->handle($event->refresh());
+        /** @var Event */
+        return $this->system()->dispatch(PublishEvent::class, $event->refresh());
     }
 
     private function existingQuota(Brand $brand): ?Quota

@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
+use Konventix\Event\Queries\ManagedVenuesQuery;
 use Konventix\Platform\Models\Brand;
 
 function eventApiFixture(array $permissions): string
@@ -191,4 +193,19 @@ it('freezes the clock at an offset-less start read in the event timezone', funct
     $event = Event::withoutGlobalScopes()->where('slug', 'old')->sole();
     expect($event->created_at->toIso8601ZuluString())->toBe('2020-06-01T18:00:00Z')
         ->and($event->published_at->toIso8601ZuluString())->toBe('2020-06-01T18:00:00Z');
+});
+
+it('refuses the venue slug probe to a token without manage-venues, logs the Query denial and writes nothing', function (): void {
+    $secret = eventApiFixture(['event.view-events']);
+    Log::spy();
+
+    $this->postJson(apiUrl('brands/sxlan/venues'), eventApiVenue(), apiHeaders($secret))->assertForbidden();
+
+    expect(Venue::withoutGlobalScopes()->where('slug', 'mensa')->exists())->toBeFalse();
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (mixed $message, mixed $context = []): bool => $message === 'authorization.denied'
+            && is_array($context)
+            && ($context['kind'] ?? null) === 'query'
+            && ($context['class'] ?? null) === ManagedVenuesQuery::class)
+        ->once();
 });
