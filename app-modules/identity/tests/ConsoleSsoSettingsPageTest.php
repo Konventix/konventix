@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Identity\Actions\SaveConsoleOidcSettings;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
 use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Identity\Models\ConsoleOidcSetting;
@@ -238,6 +240,21 @@ it('treats the connection settings as admin-equivalent: saving them needs role m
     $this->actingAs($identityOnly)->get(SSO_PAGE_URL)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditSettings', false));
+});
+
+it('logs a refused connection save like any other denial, before validating', function (): void {
+    Log::spy();
+    $identityOnly = identityOidcConsoleAdmin($this->operator, ['platform.access-admin', 'identity.manage-console-sso']);
+
+    // Invalid on purpose: the 403 must win over the validation answer.
+    $this->actingAs($identityOnly)->put(SSO_PAGE_URL, ssoPageForm(['issuer' => 'not a url']))->assertForbidden();
+
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context = []): bool => $message === 'authorization.denied'
+            && ($context['class'] ?? null) === SaveConsoleOidcSettings::class
+            && ($context['actor_id'] ?? null) === (string) $identityOnly->getKey())
+        ->once();
+    expect(AuditLogEntry::query()->where('action', 'authorization.denied')->where('actor_id', $identityOnly->getKey())->exists())->toBeTrue();
 });
 
 it('saves the connection settings for an admin who holds both capabilities', function (): void {

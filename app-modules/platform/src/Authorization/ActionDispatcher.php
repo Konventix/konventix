@@ -37,6 +37,26 @@ final class ActionDispatcher
 
     public function dispatch(string $action, mixed ...$arguments): mixed
     {
+        $this->authorize($action, ...$arguments);
+
+        $actor = $this->resolveActor();
+        $instance = app($action);
+
+        /** @var callable $entry */
+        $entry = method_exists($instance, 'handle') ? [$instance, 'handle'] : $instance;
+
+        return app(ActorContext::class)->runAs($actor, fn () => $entry(...$arguments));
+    }
+
+    /**
+     * The check `dispatch()` starts with, on its own: a controller that must
+     * answer 403 before it validates input calls this first. A denial is
+     * audited and logged exactly as a dispatch's is, then thrown.
+     *
+     * @throws AuthorizationDenied
+     */
+    public function authorize(string $action, mixed ...$arguments): void
+    {
         $this->assertAuthorizing($action);
         $actor = $this->resolveActor();
         $instance = app($action);
@@ -58,11 +78,6 @@ final class ActionDispatcher
 
             throw new AuthorizationDenied('This action is not allowed.');
         }
-
-        /** @var callable $entry */
-        $entry = method_exists($instance, 'handle') ? [$instance, 'handle'] : $instance;
-
-        return app(ActorContext::class)->runAs($actor, fn () => $entry(...$arguments));
     }
 
     public function can(string $action, mixed ...$arguments): bool

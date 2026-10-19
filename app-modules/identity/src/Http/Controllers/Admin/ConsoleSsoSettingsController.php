@@ -26,7 +26,6 @@ use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Queries\ConsoleSsoRoleOptionsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -120,9 +119,10 @@ final class ConsoleSsoSettingsController
 
     /**
      * The explicit gate every entry point passes first, so a person without
-     * the capability gets 403 before validation, a probe or any read. The
-     * console sign-in capability is the page's (the same one the Queries
-     * declare); a write names its Action, whose own `authorize()` adds what
+     * the capability gets 403 before validation, a probe or any read, and the
+     * denial is audited and logged by the dispatcher like any other. A read
+     * goes through the page's Query (`query()` checks its capability and logs
+     * a denial); a write names its Action, whose own `authorize()` adds what
      * else it needs (`platform.manage-roles`, for the connection and the
      * mapping alike).
      *
@@ -130,12 +130,12 @@ final class ConsoleSsoSettingsController
      */
     private function gate(ActionDispatcher $dispatcher, ?string $write = null): void
     {
-        $allowed = $write === null
-            ? $dispatcher->canQuery(ConsoleOidcRoleMappingsQuery::class)
-            : $dispatcher->can($write);
+        if ($write === null) {
+            $dispatcher->query(ConsoleOidcRoleMappingsQuery::class);
 
-        if (! $allowed) {
-            throw new AuthorizationDenied('This page is not allowed.');
+            return;
         }
+
+        $dispatcher->authorize($write);
     }
 }
