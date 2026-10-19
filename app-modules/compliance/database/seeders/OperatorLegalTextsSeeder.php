@@ -137,7 +137,7 @@ final class OperatorLegalTextsSeeder extends Seeder
                 basis, who the recipients are, how long each category is kept,
                 and the rights under Articles 15 to 22 — including how to
                 exercise them, which this software answers under
-                */privacy/requests*.
+                */privacy/request*.
                 TEXT,
             // The notice describes processing; it is not itself processed on
             // the basis of a contract.

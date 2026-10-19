@@ -78,6 +78,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
@@ -461,6 +462,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // with an error is worse than no link.
             'canRegister' => Features::enabled(Features::registration()) && app(OperatorSettings::class)->signupsOpen(),
             'status' => $request->session()->get('status'),
+            // #532: a person who cannot get in can still ask what we hold —
+            // the public form lives on brand hosts, not on the console.
+            'canRequestData' => app(BrandContext::class)->current() !== null,
             ...app(OperatorPresence::class)->props(),
         ]));
 

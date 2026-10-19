@@ -74,6 +74,12 @@ describe('SupportLauncher.vue', () => {
 describe('SupportRequestDialog.vue', () => {
     const markup = dialogMarkup;
 
+    it("points requests about one's own data at the data-request form, only when given a URL (#532)", () => {
+        expect(markup).toMatch(
+            /<p\s+v-if="dataRequestUrl"[\s\S]*?:href="dataRequestUrl"/,
+        );
+    });
+
     it('takes its accessible name from the dialog title', () => {
         expect(markup).toMatch(
             /<DialogTitle>\{\{\s*\$t\('Report a problem or give feedback'\)\s*\}\}<\/DialogTitle>/,

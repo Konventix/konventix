@@ -13,6 +13,7 @@ import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { isWebAuthnSupported, requestPasskeyAssertion } from '@/lib/webauthn';
 import { ceremonyFailureMessage } from '@/lib/webauthnCodec';
 import { register } from '@/routes';
+import { create as createDataRequest } from '@/routes/data-requests/public';
 import { store } from '@/routes/login';
 import passkeyRoutes from '@/routes/passkey';
 import { request } from '@/routes/password';
@@ -29,6 +30,7 @@ defineProps<{
     status?: string;
     canResetPassword: boolean;
     canRegister: boolean;
+    canRequestData?: boolean;
 }>();
 
 const fields = {
@@ -195,6 +197,16 @@ async function signInWithPasskey(): Promise<void> {
             <span>{{ $t("Don't have an account?") }}</span>
             <TextLink :href="register()" :tabindex="6">{{
                 $t('Create an account')
+            }}</TextLink>
+        </div>
+
+        <div
+            v-if="canRequestData"
+            class="space-x-1 text-center text-sm text-muted-foreground"
+        >
+            <span>{{ $t('No account, or no access to it?') }}</span>
+            <TextLink :href="createDataRequest()">{{
+                $t('Request your data')
             }}</TextLink>
         </div>
     </Form>

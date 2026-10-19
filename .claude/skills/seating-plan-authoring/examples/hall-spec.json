@@ -1,0 +1,44 @@
+{
+  "categories": {
+    "standard": "00000000000000000000000000",
+    "premium": "00000000000000000000000001"
+  },
+  "elements": [
+    {
+      "kind": "zone", "ref": "hall", "label": "Halle", "token": "chart-1",
+      "x": 500, "y": 500, "w": 30000, "h": 20000,
+      "category": "standard",
+      "children": [
+        { "kind": "fixture", "fixtureType": "stage", "ref": "stage", "label": "Buehne", "token": "accent",
+          "x": 10000, "y": 0, "w": 10000, "h": 3000 },
+
+        { "kind": "group", "ref": "block-a", "label": "A", "x": 1500, "y": 5000,
+          "layout": { "type": "grid", "rows": 2, "cols": 12, "spacing": 800, "rowSpacing": 800 },
+          "accessible": ["A-01", "A-13"] },
+        { "kind": "group", "ref": "block-b", "label": "B", "x": 13500, "y": 5000,
+          "layout": { "type": "grid", "rows": 2, "cols": 12, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-c", "label": "C", "x": 1500, "y": 8400,
+          "layout": { "type": "grid", "rows": 2, "cols": 12, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-d", "label": "D", "x": 13500, "y": 8400,
+          "layout": { "type": "grid", "rows": 2, "cols": 12, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-e", "label": "E", "x": 1500, "y": 11800,
+          "layout": { "type": "grid", "rows": 2, "cols": 12, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-f", "label": "F", "x": 13500, "y": 11800,
+          "layout": { "type": "grid", "rows": 2, "cols": 12, "spacing": 800, "rowSpacing": 800 },
+          "blocked": ["F-24"] },
+
+        { "kind": "group", "ref": "block-p", "label": "P", "x": 28000, "y": 5000, "rotation": 90,
+          "category": "premium",
+          "layout": { "type": "linear", "count": 10, "spacing": 1000 },
+          "labelSchema": { "place": "{row}{n}" },
+          "place": { "w": 900, "h": 900 } },
+
+        { "kind": "fixture", "fixtureType": "counter", "ref": "catering", "label": "Catering",
+          "x": 1500, "y": 17500, "w": 4000, "h": 800 },
+        { "kind": "fixture", "fixtureType": "pillar", "ref": "pillar-1",
+          "x": 12500, "y": 10000, "radius": 300 },
+        { "kind": "annotation", "text": "Notausgang", "x": 28500, "y": 19500, "fontSizeMm": 400 }
+      ]
+    }
+  ]
+}
