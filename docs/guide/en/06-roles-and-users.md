@@ -115,7 +115,10 @@ offer linking Discord.
 If your team already uses an identity provider (Authentik, Keycloak, Entra
 ID, …), it can sign in to the console with it. The settings are in the
 sidebar's Identity group under **Console sign-in**
-(`/admin/settings/console-sso`); only the operator holds the permission.
+(`/admin/settings/console-sso`); only the operator holds the permission. It works only together with role
+management: whoever sets the identity provider decides who signs in, which is
+as powerful as assigning roles. Without role management the connection is
+read-only for you.
 
 - **Connection:** issuer URL, client ID and client secret normally come from
   the configuration (Helm). A value you enter here applies instead; every
@@ -128,13 +131,16 @@ sidebar's Identity group under **Console sign-in**
   provider puts in that group. The group name must match exactly what the
   provider sends. Without a mapping nobody gets in. The first sign-in creates
   the account, but only when a role is mapped. You can save the mapping only
-  if you may also assign roles. An existing account with the same address is
+  if you may also assign roles (the connection needs the same). An existing account with the same address is
   linked when the provider reports the address as verified and the account
   itself has confirmed it; otherwise the sign-in stops and an operator
   administrator has to sort it out.
 - **Roles change at the next sign-in.** Take someone out of the group and
   they lose the role at their next single sign-on; open sessions keep it
-  until then. Roles you assigned by hand are never touched.
+  until then. Roles you assigned by hand are never touched. Removing someone from the
+  group at the provider takes their console roles away only at their next
+  single sign-on; in the meantime SSO only merely stops them from using a
+  password.
 - **No second factor from Konventix:** after single sign-on the console asks
   for no two-factor code of its own. The provider handles that.
 - **SSO only:** password, passkey and "forgot password" on the console are
@@ -145,6 +151,10 @@ sidebar's Identity group under **Console sign-in**
   and no emergency account is at hand, the technical team can run
   `php artisan identity:console-sso:disable` (see
   [`docs/operations.md`](../../operations.md)).
+- **No reset for unconfirmed accounts:** an account that single sign-on
+  created, and whose address the provider did not confirm, gets no password
+  reset link. The person signs in through the identity provider and confirms
+  the address through the normal verification flow.
 - On an account's page under **Users** you see whether it is linked to the
   provider and can remove the link with **Remove connection**.
 

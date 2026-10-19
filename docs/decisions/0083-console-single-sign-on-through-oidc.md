@@ -41,8 +41,11 @@ sign-in; that question stays open. This decision is about the console only.
    with a brand-scoped role) decides. Every OIDC sign-in grants missing
    mapped roles and revokes the ones it granted before and no longer maps.
    OIDC owns only its grants (`console_oidc_role_grants`); a role assigned
-   by hand is never touched. Revocation takes effect at the person's next
-   OIDC sign-in. If the synced roles do not open the console, the person is
+   by hand is never touched. A merge moves the closed account's grant
+   records to the survivor (a grant the survivor already has collapses into
+   its own; a role it holds by hand stays hand-assigned and its record is
+   dropped), so ownership survives the merge. Revocation takes effect at
+   the person's next OIDC sign-in. If the synced roles do not open the console, the person is
    signed out again.
 5. **Configuration defaults, console overrides.** Helm values
    `consoleOidc.*` and the secret `CONSOLE_OIDC_CLIENT_SECRET` (secret group
@@ -61,14 +64,29 @@ sign-in; that question stays open. This decision is about the console only.
 7. **MFA belongs to the provider.** No Konventix second factor or passkey
    step follows an OIDC sign-in; the session is never remembered.
 8. **Authorization and audit.** The capability `identity.manage-console-sso`
-   is operator-only; saving the group mapping needs it *and* the platform's
-   role-management capability, the same gate as assigning a role by hand.
+   is operator-only and works only together with the platform's
+   role-management capability (`platform.manage-roles`): saving the group
+   mapping *and* saving the connection need both. Whoever controls the
+   issuer controls which identity a sign-in resolves to, so issuer control
+   is account control and is gated like assigning a role by hand; without
+   role management the page shows the connection read-only.
    The sign-in runs as the system actor `identity:console-oidc`; account
    creation, linking, unlinking, grants and revocations are auditable
    events, settings and mapping changes and the CLI reset are recorded
    through `AuditRecorder` (the secret as a flag, never a value). "Test
    connection" answers every failure uniformly, so it is no probe of the
    network behind the issuer.
+
+9. **No password reset for unvouched accounts.** An account created by OIDC
+   whose address the provider did not vouch for (an `oidc` identity and
+   `email_verified_at` null) gets no reset link: the request answers the
+   usual generic response inside the broker's timebox and writes no token,
+   and a reset submission is refused. The person signs in through the
+   identity provider; once the address is confirmed through the normal
+   verification flow, a reset works as for anyone.
+10. **Own rate-limit bucket.** `/auth/oidc/*` throttles at 30 a minute under
+    its own key prefix (`console-oidc`), so staff behind one address do not
+    share a bucket with brand-host social sign-ins.
 
 ## Alternatives rejected
 

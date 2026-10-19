@@ -120,7 +120,10 @@ das Verbinden mit Discord anbieten.
 Wenn dein Team schon einen Identity Provider nutzt (Authentik, Keycloak,
 Entra ID …), kann es sich damit an der Konsole einloggen. Die Einstellungen
 findest du in der Seitenleiste in der Gruppe Identity unter **Konsolen-Login**
-(`/admin/settings/console-sso`); die Berechtigung dafür hat nur der Betreiber.
+(`/admin/settings/console-sso`); die Berechtigung dafür hat nur der Betreiber. Sie wirkt nur zusammen mit der
+Rollenverwaltung: Wer den Identity Provider festlegt, bestimmt, wer sich
+einloggt, und das ist so mächtig wie Rollen vergeben. Ohne Rollenverwaltung
+siehst du die Verbindung nur gelesen.
 
 - **Verbindung:** Issuer-URL, Client-ID und Client-Secret kommen
   normalerweise aus der Konfiguration (Helm). Ein Wert, den du hier einträgst,
@@ -135,14 +138,17 @@ findest du in der Seitenleiste in der Gruppe Identity unter **Konsolen-Login**
   genau so geschrieben sein, wie der Provider ihn schickt. Ohne Zuordnung
   bekommt niemand Zugang. Das erste Einloggen legt das Konto an, aber nur,
   wenn eine Rolle zugeordnet ist. Die Zuordnung speichern kannst du nur, wenn
-  du auch Rollen vergeben darfst. Gibt es schon ein Konto mit derselben
+  du auch Rollen vergeben darfst (für die Verbindung gilt dasselbe). Gibt es schon ein Konto mit derselben
   Adresse, wird es verknüpft, wenn der Identity Provider die Adresse als
   bestätigt meldet und das Konto seine Adresse selbst bestätigt hat; sonst
-  bricht das Einloggen ab, und ein:e Betreiber-Admin muss es klären.
+  bricht das Einloggen ab, und eine Person mit der Betreiber-Admin-Rolle muss es klären.
 - **Rollen ändern sich beim nächsten Einloggen.** Nimmst du jemanden aus
   der Gruppe, verliert die Person die Rolle bei ihrem nächsten
   Single-Sign-On-Login; offene Sitzungen behalten sie bis dahin. Rollen,
-  die du von Hand vergeben hast, fasst Single Sign-On nie an.
+  die du von Hand vergeben hast, fasst Single Sign-On nie an. Nimmst du
+  jemanden nur aus der Gruppe im Identity Provider, nimmt ihm das die
+  Konsolenrollen erst beim nächsten Single-Sign-On-Login; „Nur SSO“ verhindert
+  in der Zwischenzeit lediglich das Einloggen mit Passwort.
 - **Kein zweiter Faktor von Konventix:** Nach Single Sign-On fragt die
   Konsole keine eigene Zwei-Faktor-Bestätigung ab. Darum kümmert sich der
   Identity Provider.
@@ -154,6 +160,11 @@ findest du in der Seitenleiste in der Gruppe Identity unter **Konsolen-Login**
   zu. Ist er weg und kein Notfallkonto greifbar, kann die Technik
   `php artisan identity:console-sso:disable` ausführen (siehe
   [`docs/operations.md`](../../operations.md)).
+- **Kein Zurücksetzen für unbestätigte Konten:** Ein Konto, das Single Sign-On
+  angelegt hat und dessen Adresse der Identity Provider nicht bestätigt hat,
+  bekommt keinen Link zum Zurücksetzen des Passworts. Die Person loggt sich
+  über den Identity Provider ein; die Adresse bestätigt sie über den
+  normalen Bestätigungsablauf.
 - Auf der Seite eines Kontos unter **Benutzer:innen** siehst du, ob es mit
   dem Identity Provider verknüpft ist, und kannst die Verbindung mit
   **Verbindung lösen** entfernen.

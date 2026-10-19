@@ -231,8 +231,8 @@ kubectl -n <namespace> exec deploy/<fullname>-web -- php artisan identity:consol
 
 `<fullname>` is the chart's release fullname (the deployment is
 `<fullname>-web`). The command clears the console page's "enabled" and "SSO
-only" values (audited as `identity.console-sso.switches-reset`); the
-configuration then decides. If the command warns that the configuration
+only" values (audited as `identity.console-sso.switches-reset`, written only when it
+actually cleared something); the configuration then decides. If the command warns that the configuration
 itself enforces, set `consoleOidc.enforce: false` in the values and redeploy.
 
 Known limitation: a break-glass reset mail ("Passwort vergessen") is not sent

@@ -295,12 +295,20 @@ addresses off the break-glass list (`Http\Middleware\EnforceConsoleSsoOnly`,
 the passkey callback); a discovery failure keeps the password closed for
 everyone but the break-glass list. `identity:console-sso:disable`
 (`Actions\ResetConsoleOidcSwitches`, actor `identity:console-sso-cli`)
-clears the console switches. Saving the group mapping needs `ManageConsoleSso`
-and the platform role-management capability. Settings and mapping saves are
+clears the console switches. Saving the group mapping *and* saving the
+connection need `ManageConsoleSso` and the platform role-management
+capability (`platform.manage-roles`): issuer control is account control, so
+the console-SSO capability only works together with role management. A merge
+moves the closed account's `console_oidc_role_grants` to the survivor
+(`Listeners\MoveIdentityDataOnAccountsMerged`; a collision or a role the
+survivor holds by hand drops the moved record). A password reset is refused
+for an account holding an `oidc` identity with an unconfirmed address
+(`Http\Middleware\RefuseResetForUnvouchedOidcAccount`). Settings and mapping saves are
 audited as `identity.console-sso.settings-saved` and
 `identity.console-sso.mappings-saved`, the reset as
 `identity.console-sso.switches-reset`. The counter
-`identity_console_oidc_sign_ins_total{outcome}` is on the Platform
+`identity_console_oidc_sign_ins_total{outcome}` (exported as
+`konventix_identity_console_oidc_sign_ins_total`) is on the Platform
 dashboard.
 
 ## Consumes
