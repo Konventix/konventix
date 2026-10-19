@@ -38,6 +38,7 @@ use Konventix\Competition\Console\BackfillStagePlansCommand;
 use Konventix\Competition\Console\BoardTickCommand;
 use Konventix\Competition\Console\ProtectProofsCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
+use Konventix\Competition\Dashboard\CompetitionAttention;
 use Konventix\Competition\Data\MyCompetitionsCardData;
 use Konventix\Competition\Data\NextGamesCardData;
 use Konventix\Competition\Data\PrizesCardData;
@@ -126,6 +127,7 @@ use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -399,6 +401,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * Competition's lines in the dashboard's "needs attention" list
+     * (ADR-0015 step 4, addendum §7): open disputes and unconfirmed scores,
+     * behind `competition.record-results`.
+     */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new CompetitionAttention);
     }
 
     /**
