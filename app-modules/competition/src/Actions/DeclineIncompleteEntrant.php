@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\ForfeitsOpenMatches;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
 use Konventix\Competition\Actions\Concerns\RetiresAnEntrant;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\WithdrawalReason;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The other answer to §5.4's prompt: the roster never filled up, so the entry
@@ -28,12 +34,30 @@ use Konventix\Competition\Models\Entrant;
  * The team's members are told. Being quietly dropped from a tournament you
  * signed up for and finding out from the bracket is the thing this message
  * exists to prevent.
+ *
+ * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
  */
-final class DeclineIncompleteEntrant
+final class DeclineIncompleteEntrant implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ForfeitsOpenMatches;
     use NotifiesRosterMembers;
     use RetiresAnEntrant;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntrants;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     public function handle(Entrant $entrant): Entrant
     {

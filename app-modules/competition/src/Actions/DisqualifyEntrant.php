@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\ForfeitsOpenMatches;
 use Konventix\Competition\Actions\Concerns\RetiresAnEntrant;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\WithdrawalReason;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * An organizer's ruling (design §5.5, `ManageEntrants`).
@@ -52,11 +58,29 @@ use Konventix\Competition\Models\Entrant;
  * The standings of every stage the competition plays are recomputed once, at
  * the end: forfeits move wins and points, and a disqualified entrant leaves
  * the table (`CalculateStandings` ranks the field only).
+ *
+ * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
  */
-final class DisqualifyEntrant
+final class DisqualifyEntrant implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use ForfeitsOpenMatches;
     use RetiresAnEntrant;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntrants;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     /**
      * @return list<string> the matches forfeited

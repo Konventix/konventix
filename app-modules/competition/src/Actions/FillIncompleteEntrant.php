@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * One of the two answers to §5.4's prompt: the organizer fills a short roster
@@ -37,11 +43,29 @@ use Konventix\Competition\Models\Entrant;
  * with `state: incomplete` — and announcing it again under the same entrant
  * id would have consumers registering one team twice. The roster's final
  * shape reaches GameOps where it is actually needed, on `MatchScheduled`.
+ *
+ * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
  */
-final class FillIncompleteEntrant
+final class FillIncompleteEntrant implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
     use MaintainsTeamRoster;
     use NotifiesRosterMembers;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntrants;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
 
     /**
      * @param  list<string>  $userIds  the people the organizer picked, in order

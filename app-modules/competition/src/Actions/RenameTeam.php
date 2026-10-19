@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions;
 
+use BackedEnum;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * An organizer renames a team (design §5.2, `ManageEntrants`) — the desk's
@@ -16,9 +22,28 @@ use Konventix\Competition\Models\CompetitionTeam;
  * and the clash comes back as a field error rather than a 500: the organizer
  * typed a name another team at this event already holds, which is something
  * to be told in the form they are standing in.
+ *
+ * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
  */
-final class RenameTeam
+final class RenameTeam implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntrants;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
+     * the console scope with Competition on (`ChecksConsoleBrand`); a system
+     * actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
     public function handle(CompetitionTeam $team, string $name): CompetitionTeam
     {
         try {
