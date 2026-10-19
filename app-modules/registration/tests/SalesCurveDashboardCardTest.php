@@ -181,3 +181,16 @@ it('caches the curve for five minutes', function (): void {
 
     expect(dashboardCardResponse($reader, salesCurveCardUrl(), $pick)->json('next.total'))->toBe(2);
 });
+
+it('counts down to the start at the brand\'s midnight although the curve is cached', function (): void {
+    [, $reader] = dashboardConsoleOperator(['registration.view-registrations'], 'admin.dash-curve.test');
+    $pick = [ConsoleSelection::SESSION_BRAND => $this->a->getKey()];
+
+    // 23:58 on 17 October in Berlin (UTC+2): seven days to the 24th.
+    $this->travelTo(CarbonImmutable::parse('2026-10-17 21:58:00', 'UTC'));
+    expect(dashboardCardResponse($reader, salesCurveCardUrl(), $pick)->json('days.0'))->toBe(7);
+
+    // 00:01 on the 18th: three minutes later, inside the five-minute cache.
+    $this->travelTo(CarbonImmutable::parse('2026-10-17 22:01:00', 'UTC'));
+    expect(dashboardCardResponse($reader, salesCurveCardUrl(), $pick)->json('days.0'))->toBe(6);
+});

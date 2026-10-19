@@ -26,7 +26,9 @@ use Konventix\Registration\Queries\ConfirmedTicketsQuery;
  * The Query is dispatched first, so a person without
  * `registration.view-registrations` gets 403 even on a warm cache. The
  * curve does not depend on the period; the cache key carries it only
- * because `DashboardCache` keys on it. Every dependency is method-injected
+ * because `DashboardCache` keys on it. The cache key carries the day in the
+ * brand's zone, so the days-to-start count turns over at midnight, not up to
+ * five minutes after it. Every dependency is method-injected
  * (Octane).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
@@ -52,7 +54,7 @@ final class SalesCurveCardController
 
         $perBrand = $cache->remember(
             'registration',
-            'sales-curve',
+            'sales-curve:'.$now->setTimezone($timezone)->toDateString(),
             $brandIds,
             $period,
             fn (string $brandId): array => $curves->forBrand($confirmed, $brandId, $timezone, $now),
