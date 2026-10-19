@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
@@ -154,11 +153,14 @@ it('still resends the verification mail to an ordinary unverified account', func
 
 it('redirects an Inertia visit once, although the browser sends Sec-Fetch-Dest empty, but not a partial reload', function (): void {
     $this->withBrand();
+    // The asset version comes from a guest page load: a module test may not
+    // reach into the host's HandleInertiaRequests (ArchitectureTest).
+    $version = (string) ($this->get(route('home.plain'))->viewData('page')['version'] ?? '');
     $this->actingAs(User::factory()->undeliverable()->create());
 
     $headers = [
         'X-Inertia' => 'true',
-        'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Version' => $version,
         'Sec-Fetch-Dest' => 'empty',
         'Accept' => 'text/html, application/xhtml+xml',
     ];
