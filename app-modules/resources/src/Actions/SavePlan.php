@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\PlanConflictData;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanDocumentData;
@@ -15,6 +20,7 @@ use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Data\PlanSaveResultData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Events\PlanSaved;
@@ -61,8 +67,10 @@ use Konventix\Resources\Plans\PlanWarnings;
  * Runs on the operator host without a brand: every query escapes the brand
  * scope and every row is stamped from the plan.
  */
-final class SavePlan
+final class SavePlan implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const int VERSIONS_KEPT = 50;
 
     private const int UPSERT_CHUNK = 250;
@@ -72,6 +80,16 @@ final class SavePlan
         private readonly PlanConflicts $conflicts,
         private readonly ReleaseResourceBooking $release,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * Design §6.1. The pipeline itself is `save()`; this wrapper only turns

@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanUnpublished;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
@@ -31,8 +37,20 @@ use Konventix\Resources\Models\Resource;
  * unblock, an operator reservation and its release remain the only things
  * that move a linked quota, because each of those is symmetric on its own.
  */
-final class UnpublishPlan
+final class UnpublishPlan implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Plan $plan): Plan
     {
         return DB::transaction(function () use ($plan): Plan {

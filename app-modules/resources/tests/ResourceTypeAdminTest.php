@@ -15,6 +15,7 @@ use Konventix\Resources\Enums\CapacityMode;
 use Konventix\Resources\Enums\CategoryToken;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Queries\PlansAdminQuery;
 
 /**
  * Design §8.1 / §9.1 / §11: the category console (a "Kategorie" is a
@@ -263,7 +264,7 @@ it('contributes two admin navigation entries gated by capability', function (): 
         ->and($entries[0]->permission)->toBe('resources.manage-resource-types')
         ->and($entries[1]->label)->toBe('Seating plans')
         ->and($entries[1]->url)->toBe('/admin/plans')
-        ->and($entries[1]->permission)->toBe('resources.manage-plans');
+        ->and($entries[1]->query)->toBe(PlansAdminQuery::class);
 });
 
 /** Prefixed helper: Pest helpers are process-global (.ai/rules/tests.md). */

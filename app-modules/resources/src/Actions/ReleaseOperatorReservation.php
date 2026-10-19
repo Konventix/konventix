@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Models\ResourceBooking;
 
@@ -25,13 +31,25 @@ use Konventix\Resources\Models\ResourceBooking;
  * exactly as idempotent, so it checks the booking's state itself rather
  * than trusting the return value.
  *
- * `Permission::BookOnBehalf` is checked by the console controller.
+ * `book-on-behalf` on the booking's brand (R15; releasing an orga reservation has always asked it), checked by the dispatcher.
  */
-final class ReleaseOperatorReservation
+final class ReleaseOperatorReservation implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(
         private readonly ReleaseResourceBooking $release,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookOnBehalf;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(ResourceBooking $booking): ResourceBooking
     {

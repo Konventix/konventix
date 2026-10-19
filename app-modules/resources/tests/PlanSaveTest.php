@@ -270,7 +270,7 @@ it('validates a document as a dry run without writing anything', function (): vo
     $b = seatingPlace($type->id, 'A-02', ['x' => 800]);
     seatingSave($plan, seatingDocument([$a]));
 
-    $validation = app(ValidatePlan::class)->handle(
+    $validation = app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 1, document: seatingDocument([$a, $b]), resolutions: []),
     );
@@ -283,7 +283,7 @@ it('validates a document as a dry run without writing anything', function (): vo
         ->and(seatingPlaces($plan))->toHaveCount(1)
         ->and($plan->fresh()->version)->toBe(1);
 
-    expect(fn () => app(ValidatePlan::class)->handle(
+    expect(fn () => app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 0, document: seatingDocument([$a]), resolutions: []),
     ))->toThrow(PlanStaleException::class);
@@ -406,7 +406,7 @@ it('refuses the same document in the dry run', function (): void {
 
     $orphan = seatingPlace($type->id, 'A-01', ['parentId' => (string) Str::ulid()]);
 
-    expect(fn () => app(ValidatePlan::class)->handle(
+    expect(fn () => app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 0, document: seatingDocument([$orphan]), resolutions: []),
     ))->toThrow(ValidationException::class);

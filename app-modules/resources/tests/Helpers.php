@@ -18,6 +18,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -36,10 +37,10 @@ use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Enums\SeatingMode;
 use Konventix\Resources\Models\Plan;
-use Konventix\Resources\Models\Resource;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (the same trap fixed in PlanDiffResult.php).
+use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
@@ -623,6 +624,7 @@ function seatingUserWithBookOnBehalf(string $brandId): User
  */
 function seatingOperator(array $permissions = [
     'platform.access-admin',
+    'resources.view-resources',
     'resources.manage-resource-types',
     'resources.manage-plans',
     'resources.book-on-behalf',
@@ -1128,4 +1130,31 @@ function resourcesActorsWriting(array $tables, Closure $act): array
     $act();
 
     return array_values(array_unique($seen));
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without going through HTTP (ADR-0015): the permission team (the
+ * operator's, or the active brand's for a brand user), the person signed
+ * in, the console scope resolved and — for a brand user — activated on
+ * `$activeBrandId`. Pass `$resolveScope: false` for a request that never
+ * resolved one. Prefixed with the module: Pest helpers are process-global
+ * (.ai/rules/tests.md).
+ */
+function resourcesConsoleSignIn(Operator $operator, User $user, ?string $activeBrandId = null, bool $resolveScope = true): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($activeBrandId ?? $operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    if ($resolveScope) {
+        $scope = app(ConsoleScope::class);
+        $scope->resolve($operator, $user);
+
+        if ($activeBrandId !== null) {
+            $scope->activate($activeBrandId);
+        }
+    }
 }

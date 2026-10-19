@@ -7,12 +7,14 @@ namespace Konventix\Resources\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\PlanData;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceType;
-use Konventix\Resources\Plans\PlanGeometry;
 
 /**
  * A plan from a full document for the token API: the category ids inside the
@@ -26,8 +28,10 @@ use Konventix\Resources\Plans\PlanGeometry;
  *
  * Not DryRunSafe: `ImportPlan` announces `PlanSaved` after commit.
  */
-final class ImportPlanDocument implements AuthorizingAction
+final class ImportPlanDocument implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(
         private readonly CreatePlan $createPlan,
         private readonly ImportPlan $importPlan,
@@ -36,6 +40,13 @@ final class ImportPlanDocument implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments[0] ?? $arguments['brandId'] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     /**
@@ -89,20 +100,9 @@ final class ImportPlanDocument implements AuthorizingAction
                 heightMm: 1000,
             ), null);
 
-            $this->importPlan->handle($plan, $document, null, $translated);
+            $this->importPlan->handle($plan, $document, null, $translated, fitCanvas: true);
 
-            // Same canvas rule as the console upload: the document's bounds
-            // rounded up to the next metre, plus a metre of margin.
-            $bounds = (new PlanGeometry($plan->refresh()->document))->bounds();
-
-            if ($bounds !== null) {
-                $plan->forceFill([
-                    'width_mm' => max(1000, (int) (ceil($bounds->maxX / 1000) * 1000) + 1000),
-                    'height_mm' => max(1000, (int) (ceil($bounds->maxY / 1000) * 1000) + 1000),
-                ])->save();
-            }
-
-            return $plan;
+            return $plan->refresh();
         });
     }
 }

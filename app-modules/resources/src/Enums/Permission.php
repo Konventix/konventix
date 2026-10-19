@@ -9,9 +9,10 @@ namespace Konventix\Resources\Enums;
  * `permissions:sync`.
  *
  * `ManagePlans` is the seating console (design §8.2): creating, importing,
- * publishing and editing hall plans. Reservations on a plan's places are
- * `BookOnBehalf`, because an orga reservation is a booking like any other
- * (design §7.3); releasing one is `ReleaseBookings`.
+ * publishing and editing hall plans. Reservations on a plan's places — and
+ * giving one back — are `BookOnBehalf`, because an orga reservation is a
+ * booking like any other (design §7.3); `ReleaseBookings` is the seat
+ * console's release of a registration's seat (#279).
  */
 enum Permission: string
 {

@@ -7,8 +7,11 @@ namespace Konventix\Resources\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\PlanData;
 use Konventix\Resources\Data\PlanDocumentData;
 use Konventix\Resources\Enums\Permission;
@@ -30,11 +33,20 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * brand and event (§4.4), refused here so the operator sees a field error
  * rather than a constraint violation.
  */
-final class CreatePlan implements AuthorizingAction, DryRunSafe
+final class CreatePlan implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePlans;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments[0] ?? $arguments['brandId'] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     public function handle(string $brandId, PlanData $data, ?string $actorUserId): Plan

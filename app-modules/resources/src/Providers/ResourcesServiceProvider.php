@@ -73,6 +73,7 @@ use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
+use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\RegistrationSeatCardQuery;
 use Konventix\Resources\Support\BuildSeatSummary;
 use Konventix\Resources\Support\BuildTicketSeat;
@@ -185,7 +186,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 url: '/admin/plans',
                 icon: 'armchair',
                 order: 41,
-                permission: Permission::ManagePlans->value,
+                query: PlansAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

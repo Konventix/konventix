@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use BackedEnum;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
@@ -45,14 +51,26 @@ use Konventix\Resources\Support\SeatRace;
  * Registration quota, exactly as a sale would (design §12b/#282):
  * `PlaceSupplyChanged` fires with `reason: reserved`, `direction: consumed`.
  *
- * `Permission::BookOnBehalf` is checked by the console controller.
+ * `book-on-behalf` on the place's brand (R15), checked by the dispatcher.
  */
-final class ReservePlaceForOperator
+final class ReservePlaceForOperator implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public function __construct(
         private readonly HoldResourceBooking $hold,
         private readonly ConfirmResourceBooking $confirm,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookOnBehalf;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     public function handle(Resource $place, string $actorUserId): ResourceBooking
     {

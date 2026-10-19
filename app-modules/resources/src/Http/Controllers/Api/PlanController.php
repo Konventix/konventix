@@ -12,11 +12,12 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
+use Konventix\Resources\Actions\ExportPlan;
 use Konventix\Resources\Actions\ImportPlanDocument;
 use Konventix\Resources\Actions\PublishPlan;
 use Konventix\Resources\Models\Plan;
-use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Plans\PlanCanonicalJson;
+use Konventix\Resources\Queries\ApiPlanEventWindowQuery;
+use Konventix\Resources\Queries\ManagedPlansQuery;
 use Konventix\Resources\Queries\PlansQuery;
 
 final class PlanController
@@ -26,7 +27,7 @@ final class PlanController
     public function store(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $brandId = (string) $request->attributes->get('brand')->getKey();
-        abort_if(ResourceEventWindow::forEvent($brandId, $event) === null, 404);
+        abort_unless($dispatcher->query(ApiPlanEventWindowQuery::class, $event)->exists(), 404);
 
         $name = $request->input('name');
         $document = $request->input('document');
@@ -58,7 +59,7 @@ final class PlanController
     #[Returns(shape: ['id' => 'string', 'name' => 'string', 'eventId' => 'string', 'version' => 'int', 'publishedAt' => '?datetime'])]
     public function publish(string $plan, ActionDispatcher $dispatcher): JsonResponse
     {
-        $published = $dispatcher->dispatch(PublishPlan::class, $this->find($plan));
+        $published = $dispatcher->dispatch(PublishPlan::class, $this->find($plan, $dispatcher));
 
         return response()->json(['data' => self::map($published)]);
     }
@@ -69,14 +70,15 @@ final class PlanController
         abort_unless(Str::isUlid($plan), 404);
         $model = $dispatcher->query(PlansQuery::class)->whereKey($plan)->firstOrFail();
 
-        return response(PlanCanonicalJson::encode($model->document), 200, ['Content-Type' => 'application/json']);
+        return response($dispatcher->dispatch(ExportPlan::class, $model), 200, ['Content-Type' => 'application/json']);
     }
 
-    private function find(string $plan): Plan
+    private function find(string $plan, ActionDispatcher $dispatcher): Plan
     {
         abort_unless(Str::isUlid($plan), 404);
 
-        return Plan::query()->findOrFail($plan);
+        /** @var Plan */
+        return $dispatcher->query(ManagedPlansQuery::class)->findOrFail($plan);
     }
 
     /**

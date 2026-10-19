@@ -158,7 +158,7 @@ it('reports the same conflicts from the dry run without writing', function (): v
     seatingSave($plan, seatingDocument([$a, $b]));
     $booking = seatingOccupy(seatingPlaces($plan)->get($a['id']));
 
-    $validation = app(ValidatePlan::class)->handle(
+    $validation = app(ValidatePlan::class)->dryRun(
         $plan,
         new PlanSaveData(expectedVersion: 1, document: seatingDocument([$b]), resolutions: []),
     );
