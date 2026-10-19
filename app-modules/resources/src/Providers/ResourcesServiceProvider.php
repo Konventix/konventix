@@ -70,14 +70,14 @@ use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationRejected;
 use Konventix\Resources\Metrics\ResourcesGauges;
 use Konventix\Resources\Metrics\ResourcesMetrics;
 use Konventix\Resources\Models\Resource;
-use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
-use Konventix\Resources\Queries\RegistrationSeatCardQuery;
+use Konventix\Resources\Queries\ResourceTypesAdminQuery;
+use Konventix\Resources\Support\BuildRegistrationSeatCard;
 use Konventix\Resources\Support\BuildSeatSummary;
 use Konventix\Resources\Support\BuildTicketSeat;
 use Konventix\Resources\Support\HasFreePlaceForClaim;
+use Konventix\Resources\Support\SeatingCategoryOptions;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -177,7 +177,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 url: '/admin/resource-types',
                 icon: 'tags',
                 order: 40,
-                permission: Permission::ManageResourceTypes->value,
+                query: ResourceTypesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -283,33 +283,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             slot: 'registration.type-editor.seating-fields',
             module: 'resources',
             component: 'resources/SeatingGrantFields',
-            props: static function (array $context): array {
-                $types = ResourceType::query()
-                    ->where('event_id', $context['eventId'])
-                    ->orderBy('sort_order')
-                    ->orderBy('name')
-                    ->get();
-
-                // Bookable, not raw — the number an operator reads to size a
-                // Registration quota, never a count including draft, blocked
-                // or deleted places. A grouped count rather than per-type
-                // queries, mirroring ResourceTypeAdminController's list.
-                $placeCounts = Resource::query()
-                    ->bookable()
-                    ->whereIn('resource_type_id', $types->pluck('id'))
-                    ->selectRaw('resource_type_id, count(*) as aggregate')
-                    ->groupBy('resource_type_id')
-                    ->pluck('aggregate', 'resource_type_id');
-
-                return [
-                    'categories' => $types
-                        ->map(fn (ResourceType $type): array => [
-                            ...CategoryData::fromModel($type)->toArray(),
-                            'bookablePlaces' => (int) ($placeCounts[$type->getKey()] ?? 0),
-                        ])
-                        ->all(),
-                ];
-            },
+            props: static fn (array $context): array => app(SeatingCategoryOptions::class)->forTypeEditor($context['eventId']),
             order: 10,
         );
 
@@ -329,23 +303,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             slot: 'registration.quota-form.categories',
             module: 'resources',
             component: 'resources/CategoryOptions',
-            props: static function (): array {
-                $types = ResourceType::query()->orderBy('name')->get(['id', 'name', 'event_id']);
-
-                $eventNames = ResourceEventWindow::query()
-                    ->whereIn('event_id', $types->pluck('event_id')->unique())
-                    ->pluck('name', 'event_id');
-
-                return [
-                    'categories' => $types
-                        ->map(fn (ResourceType $type): array => [
-                            'id' => $type->id,
-                            'name' => $type->name,
-                            'eventName' => $eventNames[$type->event_id] ?? null,
-                        ])
-                        ->all(),
-                ];
-            },
+            props: static fn (): array => app(SeatingCategoryOptions::class)->forQuotaForm(),
             order: 10,
         );
 
@@ -368,7 +326,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             module: 'resources',
             component: 'resources/RegistrationSeatCard',
             props: static fn (array $context): array => [
-                'card' => app(RegistrationSeatCardQuery::class)
+                'card' => app(BuildRegistrationSeatCard::class)
                     ->handle($context['registrationId'], $context['brandId'])
                     ?->toArray(),
             ],

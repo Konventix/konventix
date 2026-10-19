@@ -8,6 +8,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -49,6 +50,12 @@ function registrationSeatScene(Brand $brand): array
  */
 function registrationSeatCard(Brand $brand, ResourceClaim $claim): ?array
 {
+    // The flags come from the dispatcher, whose row rule needs the console
+    // scope the middleware resolves in production (ADR-0015, R18).
+    if (auth()->user() !== null) {
+        app(ConsoleScope::class)->resolve(Operator::query()->findOrFail($brand->operator_id), auth()->user());
+    }
+
     return app(BrandContext::class)->withBrand($brand, fn () => app(SlotRegistry::class)
         ->for('registration.admin.show', ['registrationId' => $claim->registration_id, 'brandId' => $brand->getKey(), 'eventId' => $claim->event_id])
         ->firstWhere('component', 'resources/RegistrationSeatCard')['props']['card'] ?? null);
@@ -62,7 +69,7 @@ it('shows the seat on A-01 with its zone and ticket holder in the card props', f
     BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $holder->getKey()]);
     $admission = seatingAdmission($claim->registration_id, $eventId, $holder->id);
     $booking->forceFill(['admission_id' => $admission->id])->save();
-    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
 
     $this->actingAs($admin);
     app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
@@ -92,7 +99,7 @@ it('shows the original and the amendment claim with their own seats', function (
     [$eventId, $type, $plan, $claim] = registrationSeatScene($brand);
     $amendment = seatingClaim($eventId, $claim->registration_id, (string) Str::ulid(), [$type->id], 1, ClaimState::Placed, amendmentId: (string) Str::ulid());
     seatingBooking($plan['places'][1], seatingWindow($eventId), $claim->registration_id, $amendment);
-    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
 
     $this->actingAs($admin);
     app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
@@ -115,7 +122,7 @@ it('offers a ticket seated through the other claim to neither dialog twice', fun
     $second = seatingAdmission($claim->registration_id, $eventId);
     $booking->forceFill(['admission_id' => $first->id])->save();
     $amendment = seatingClaim($eventId, $claim->registration_id, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced, amendmentId: (string) Str::ulid());
-    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
 
     $this->actingAs($admin);
     app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
@@ -136,7 +143,7 @@ it('orders the original first, then amendments by creation, even when the origin
     $first->forceFill(['created_at' => now()->subHours(3)])->save();
     $original = seatingClaim($eventId, $registrationId, (string) Str::ulid(), [$type->id], 1, ClaimState::Unplaced);
     $original->forceFill(['created_at' => now()->subHour()])->save();
-    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+    [$operator, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
 
     $this->actingAs($admin);
     app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
@@ -207,7 +214,7 @@ it('releases the seat and sets the claim unplaced', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources');
     [, , , $claim, $booking] = registrationSeatScene($brand);
-    [, $admin] = seatingOperator(['platform.access-admin', 'resources.release-bookings']);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.release-bookings']);
 
     $this->actingAs($admin)->delete(registrationSeatUrl("/seating/bookings/{$booking->id}"))
         ->assertRedirect()->assertSessionHasNoErrors();
@@ -243,7 +250,7 @@ it('403s each booking endpoint without its capability', function (): void {
 it('404s a booking of a brand outside the console scope', function (): void {
     $brand = $this->withBrand();
     [, , , , $booking, $target] = registrationSeatScene($brand);
-    [, $admin] = seatingOperator(['platform.access-admin', 'resources.book-on-behalf', 'resources.release-bookings']);
+    [, $admin] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf', 'resources.release-bookings']);
     $foreign = Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey(), 'slug' => 'rs-foreign']);
     ResourceBooking::withoutBrandScope()->whereKey($booking->id)->update(['brand_id' => $foreign->getKey()]);
 

@@ -2,32 +2,43 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Resources\Queries;
+namespace Konventix\Resources\Support;
 
-use Illuminate\Support\Facades\Gate;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Users\UserDirectory;
+use Konventix\Resources\Actions\PlaceClaimForOperator;
+use Konventix\Resources\Actions\ReleaseSeatForOperator;
+use Konventix\Resources\Actions\TransferResourceBooking;
 use Konventix\Resources\Data\RegistrationSeatCardData;
 use Konventix\Resources\Data\RegistrationSeatClaimData;
 use Konventix\Resources\Data\RegistrationSeatRowData;
 use Konventix\Resources\Data\RegistrationSeatTicketData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
-use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
-use Konventix\Resources\Support\ClaimAdmissions;
-use Konventix\Resources\Support\PlanZoneLabels;
 
 /**
- * The seats of one registration for the console card (#279). Runs inside the
- * registration's brand (the slot caller sets it), but escapes the scope per
- * query anyway: this is console code.
+ * The seats of one registration for the console card (#279), rendered under
+ * the authority of the registration page that hosts the
+ * `registration.admin.show` slot (R18): no capability of its own, no change in
+ * who sees the card. Runs inside the registration's brand (the slot caller
+ * sets it), but escapes the scope per query anyway: this is console code.
+ *
+ * The card's three flags come from the dispatcher (R3), asked on the card's
+ * first claim: the claim is the row that carries the brand, the three Actions'
+ * `authorize()` read only brand ids, and every claim of one card belongs to
+ * one registration. The viewer's flags are therefore exactly what the Actions
+ * would decide, so the card never offers a 403.
  */
-final class RegistrationSeatCardQuery
+final class BuildRegistrationSeatCard
 {
-    public function __construct(private readonly UserDirectory $directory) {}
+    public function __construct(
+        private readonly UserDirectory $directory,
+        private readonly ActionDispatcher $dispatcher,
+    ) {}
 
     public function handle(string $registrationId, string $brandId): ?RegistrationSeatCardData
     {
@@ -113,13 +124,15 @@ final class RegistrationSeatCardQuery
             );
         });
 
+        $subject = $claims->first();
+
         return new RegistrationSeatCardData(
             registrantName: $registrantId === null
                 ? null
                 : ($names[$registrantId]['name'] ?? substr($registrantId, -8)),
-            canMove: Gate::allows(Permission::BookOnBehalf->value),
-            canRelease: Gate::allows(Permission::ReleaseBookings->value),
-            canPlace: Gate::allows(Permission::BookOnBehalf->value),
+            canMove: $this->dispatcher->can(TransferResourceBooking::class, $subject),
+            canRelease: $this->dispatcher->can(ReleaseSeatForOperator::class, $subject),
+            canPlace: $this->dispatcher->can(PlaceClaimForOperator::class, $subject),
             claims: array_values($sections->all()),
         );
     }

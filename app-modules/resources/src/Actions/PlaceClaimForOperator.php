@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
-use Illuminate\Auth\Access\AuthorizationException;
+use BackedEnum;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\OperatorPlacementData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -25,7 +30,6 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Support\ClaimAdmissions;
 use Konventix\Resources\Support\EligiblePlaces;
-use Konventix\Resources\Support\OnBehalfCapability;
 use Konventix\Resources\Support\PlaceRef;
 use Konventix\Resources\Support\SeatRace;
 
@@ -59,8 +63,10 @@ use Konventix\Resources\Support\SeatRace;
  *
  * Nothing is mailed; the audit event is dispatched after the outermost commit.
  */
-final class PlaceClaimForOperator
+final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const string REASON_REPLACED = 'operator_replaced';
 
     public const string REASON_MOVED = AssignPlaceToAdmission::REASON_REPICKED;
@@ -72,25 +78,48 @@ final class PlaceClaimForOperator
         private readonly ConfirmResourceBooking $confirm,
         private readonly ReleaseResourceBooking $release,
         private readonly EligiblePlaces $eligiblePlaces,
-        private readonly OnBehalfCapability $capability,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookOnBehalf;
+    }
+
+    /**
+     * The claim must lie in the console scope; a placement that frees tickets
+     * (`releaseAdmissionIds`) additionally needs `release-bookings` (R15, the
+     * row-dependent half of the old inline check).
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        // The person the change is attributed to is the actor (as for the seat picks, R16);
+        // a UI flag asks `can()` on the row alone, with no attribution to compare.
+        $attributedTo = $arguments[2] ?? $arguments['actorUserId'] ?? null;
+
+        if ($actor->type === ActorType::User && $attributedTo !== null && $attributedTo !== $actor->id) {
+            return false;
+        }
+
+        if (! $this->mayActOnRows($actor, ...$arguments)) {
+            return false;
+        }
+
+        $data = $arguments[1] ?? $arguments['data'] ?? null;
+
+        if ($data instanceof OperatorPlacementData && $data->releaseAdmissionIds !== []) {
+            return $actor->can(Permission::ReleaseBookings);
+        }
+
+        return true;
+    }
 
     /**
      * @throws ValidationException keyed `placeIds`
-     * @throws AuthorizationException
      */
     public function handle(ResourceClaim $claim, OperatorPlacementData $data, string $actorUserId): void
     {
-        if (! $this->capability->holds($claim->brand_id, $actorUserId, Permission::BookOnBehalf)) {
-            throw new AuthorizationException(sprintf('Placing on behalf of a registration needs %s.', Permission::BookOnBehalf->value));
-        }
-
         $rows = $data->assignments;
         $releaseIds = array_values(array_unique($data->releaseAdmissionIds));
-
-        if ($releaseIds !== [] && ! $this->capability->holds($claim->brand_id, $actorUserId, Permission::ReleaseBookings)) {
-            throw $this->refuse(__('You may not free seats here.'));
-        }
 
         if (($rows === [] && $releaseIds === []) || count($rows) > $claim->quantity) {
             throw $this->refuse(__('This registration has :count seats; the placement names :rows.', ['count' => $claim->quantity, 'rows' => count($rows)]));

@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -218,7 +217,7 @@ it('refuses an actor without book-on-behalf', function (): void {
     [, [$old]] = transferPlacedClaim($eventId, $type, [$a1]);
     $before = ResourceBooking::withoutBrandScope()->count();
 
-    expect(fn () => transferAction()->handle($old, $b3, (string) Str::ulid()))->toThrow(AuthorizationException::class);
+    resourcesAssertDenied(TransferResourceBooking::class, $old, $b3, (string) Str::ulid());
 
     expect($old->refresh()->state)->toBe(BookingState::Confirmed)
         ->and(ResourceBooking::withoutBrandScope()->count())->toBe($before);

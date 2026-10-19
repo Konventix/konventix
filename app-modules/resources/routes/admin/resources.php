@@ -7,8 +7,8 @@ declare(strict_types=1);
  * base ModuleServiceProvider from `routes/admin/`, wrapped in `web`, the
  * operator-host guard, `auth`, the console scope (`ResolveConsoleScope`, `SyncSelectionFromEventRoute`) and `can:platform.access-admin` — declare bare
  * routes here, never re-apply those. No `ensure-module` middleware either:
- * the admin host has no brand to gate on; each controller method opens
- * with `Gate::authorize()` instead.
+ * the admin host has no brand to gate on; each controller finds its rows
+ * through Queries and dispatches Actions (ADR-0015) instead.
  *
  * `/plans/upload` is declared before the `{plan}` routes so the literal
  * segment wins. The route names `download` and `upload` (rather than

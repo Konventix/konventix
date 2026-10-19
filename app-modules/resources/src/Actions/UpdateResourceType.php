@@ -7,8 +7,11 @@ namespace Konventix\Resources\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Actions\Concerns\GuardsResourceTypeIdentity;
 use Konventix\Resources\Data\ResourceTypeData;
 use Konventix\Resources\Enums\Permission;
@@ -29,13 +32,20 @@ use Konventix\Resources\Models\ResourceType;
  * *bookable*-only number for sizing a quota; the two counts answer
  * different questions on purpose).
  */
-final class UpdateResourceType implements AuthorizingAction, DryRunSafe
+final class UpdateResourceType implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
     use GuardsResourceTypeIdentity;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageResourceTypes;
+    }
+
+    /** The category must belong to a brand inside the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(ResourceType $type, ResourceTypeData $data): ResourceType

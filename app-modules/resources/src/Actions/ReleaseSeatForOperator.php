@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
-use Illuminate\Auth\Access\AuthorizationException;
+use BackedEnum;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -17,7 +22,6 @@ use Konventix\Resources\Events\SeatReleasedByOperator;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
-use Konventix\Resources\Support\OnBehalfCapability;
 use Konventix\Resources\Support\SeatRace;
 
 /**
@@ -25,25 +29,39 @@ use Konventix\Resources\Support\SeatRace;
  * are locked, the booking released with reason `operator_released_seat`;
  * the claim goes back to `unplaced` when no occupying booking of it is left.
  */
-final class ReleaseSeatForOperator
+final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const string REASON = 'operator_released_seat';
 
     public function __construct(
         private readonly ReleaseResourceBooking $release,
-        private readonly OnBehalfCapability $capability,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ReleaseBookings;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        // The person the change is attributed to is the actor (as for the seat picks, R16);
+        // a UI flag asks `can()` on the row alone, with no attribution to compare.
+        $attributedTo = $arguments[1] ?? $arguments['actorUserId'] ?? null;
+
+        if ($actor->type === ActorType::User && $attributedTo !== null && $attributedTo !== $actor->id) {
+            return false;
+        }
+
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * @throws ValidationException keyed `placeIds`
-     * @throws AuthorizationException
      */
     public function handle(ResourceBooking $booking, string $actorUserId): void
     {
-        if (! $this->capability->holds($booking->brand_id, $actorUserId, Permission::ReleaseBookings)) {
-            throw new AuthorizationException(sprintf('Releasing a seat needs %s.', Permission::ReleaseBookings->value));
-        }
-
         if ($booking->claim_id === null) {
             throw $this->refuse(__('This seat is no longer booked.'));
         }

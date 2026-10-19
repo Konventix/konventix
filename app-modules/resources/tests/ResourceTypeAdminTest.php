@@ -16,6 +16,7 @@ use Konventix\Resources\Enums\CategoryToken;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Queries\PlansAdminQuery;
+use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 
 /**
  * Design §8.1 / §9.1 / §11: the category console (a "Kategorie" is a
@@ -261,7 +262,7 @@ it('contributes two admin navigation entries gated by capability', function (): 
     expect($entries)->toHaveCount(2)
         ->and($entries[0]->label)->toBe('Categories')
         ->and($entries[0]->url)->toBe('/admin/resource-types')
-        ->and($entries[0]->permission)->toBe('resources.manage-resource-types')
+        ->and($entries[0]->query)->toBe(ResourceTypesAdminQuery::class)
         ->and($entries[1]->label)->toBe('Seating plans')
         ->and($entries[1]->url)->toBe('/admin/plans')
         ->and($entries[1]->query)->toBe(PlansAdminQuery::class);

@@ -6,8 +6,11 @@ namespace Konventix\Resources\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Actions\Concerns\GuardsResourceTypeIdentity;
 use Konventix\Resources\Data\ResourceTypeData;
 use Konventix\Resources\Enums\Permission;
@@ -19,13 +22,26 @@ use Konventix\Resources\Models\ResourceType;
  * so `brand_id` is force-filled before the save and `BelongsToBrand`'s
  * creating hook finds it already set.
  */
-final class CreateResourceType implements AuthorizingAction, DryRunSafe
+final class CreateResourceType implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksConsoleBrand;
     use GuardsResourceTypeIdentity;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageResourceTypes;
+    }
+
+    /**
+     * The brand the category is created for must lie in the console scope
+     * (the token API's brand is fixed by `ResolveApiBrand`; a system actor
+     * passes).
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments[0] ?? $arguments['brandId'] ?? null;
+
+        return is_string($brandId) && $this->mayActOnBrand($actor, $brandId);
     }
 
     public function handle(string $brandId, ResourceTypeData $data): ResourceType

@@ -14,8 +14,10 @@ use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Resources\Actions\CreateResourceType;
 use Konventix\Resources\Actions\UpdateResourceType;
 use Konventix\Resources\Data\ResourceTypeData;
-use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Queries\ApiEventWindowQuery;
+use Konventix\Resources\Queries\ApiTypeEventWindowQuery;
+use Konventix\Resources\Queries\ManagedResourceTypesQuery;
 use Konventix\Resources\Queries\ResourceTypesQuery;
 
 final class ResourceTypeController
@@ -24,7 +26,7 @@ final class ResourceTypeController
     #[Returns(list: true, shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'mode' => 'string'])]
     public function index(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
-        $this->assertEvent($request, $event);
+        abort_unless($dispatcher->query(ApiEventWindowQuery::class, $event)->exists(), 404);
 
         $page = $dispatcher->query(ResourceTypesQuery::class, $event)
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
@@ -43,10 +45,10 @@ final class ResourceTypeController
     public function store(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
-        $this->assertEvent($request, $event);
+        abort_unless($dispatcher->query(ApiTypeEventWindowQuery::class, $event)->exists(), 404);
 
         $data = ResourceTypeData::validateAndCreate([...$request->all(), 'eventId' => $event]);
-        $existing = ResourceType::query()->where('event_id', $event)->where('slug', $data->slug)->first();
+        $existing = $dispatcher->query(ManagedResourceTypesQuery::class, $event)->where('slug', $data->slug)->first();
 
         try {
             $type = $existing === null
@@ -57,11 +59,6 @@ final class ResourceTypeController
         }
 
         return response()->json(['data' => self::map($type)], $existing === null ? 201 : 200);
-    }
-
-    private function assertEvent(Request $request, string $event): void
-    {
-        abort_if(ResourceEventWindow::forEvent((string) $request->attributes->get('brand')->getKey(), $event) === null, 404);
     }
 
     /**

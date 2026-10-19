@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +9,8 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
 use Konventix\Resources\Actions\PlaceClaimForOperator;
@@ -219,9 +220,11 @@ it('refuses placing without book-on-behalf', function (): void {
     $a1 = seatingPlaceRow($plan, $type, 'A-01');
     $claim = operatorClaim($eventId, $type, 1);
 
-    expect(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([
+    resourcesAssertDenied(PlaceClaimForOperator::class, $claim, operatorPlacement([
         ['admissionId' => null, 'placeId' => $a1->id],
-    ]), (string) Str::ulid()))->toThrow(AuthorizationException::class);
+    ]), (string) Str::ulid());
+
+    expect(operatorLive($claim))->toHaveCount(0);
 });
 
 it('validates the placement data: present assignments, ulids, distinct places and releases', function (): void {
@@ -276,10 +279,10 @@ it('refuses releasing without release-bookings', function (): void {
     $a1 = seatingPlaceRow($plan, $type, 'A-01');
     $claim = operatorClaim($eventId, $type, 1, state: ClaimState::Placed);
     $booking = seatingBooking($a1, seatingWindow($eventId), $claim->registration_id, $claim);
-    $bookOnly = seatingUserWithBookOnBehalf($brand->id);
 
-    expect(fn () => app(ReleaseSeatForOperator::class)->handle($booking, $bookOnly->id))->toThrow(AuthorizationException::class)
-        ->and($booking->refresh()->state)->toBe(BookingState::Confirmed);
+    resourcesAssertDenied(ReleaseSeatForOperator::class, $booking, (string) Str::ulid());
+
+    expect($booking->refresh()->state)->toBe(BookingState::Confirmed);
 });
 
 /**
@@ -620,11 +623,11 @@ it('refuses to free a ticket\'s seat without the release capability', function (
     [$eventId, $type, $plan] = operatorScene($brand);
     $a = seatingPlaceRow($plan, $type, 'A-01');
     [$claim, [$t1]] = operatorSeatedTickets($eventId, $type, $brand, [$a], 1);
-    $desk = seatingUserWithBookOnBehalf($brand->id);
+    [$operator, $desk] = seatingOperator(['platform.access-admin', 'resources.view-resources', 'resources.book-on-behalf']);
+    resourcesConsoleSignIn($operator, $desk);
 
-    $errors = seatingRefusal(fn () => app(PlaceClaimForOperator::class)->handle($claim, operatorPlacement([], [$t1->id]), $desk->id));
-
-    expect($errors)->toHaveKey('placeIds')
+    expect(fn () => app(ActionDispatcher::class)->dispatch(PlaceClaimForOperator::class, $claim, operatorPlacement([], [$t1->id]), (string) $desk->getKey()))
+        ->toThrow(AuthorizationDenied::class)
         ->and(operatorLive($claim))->toHaveCount(1)
         ->and($claim->refresh()->state)->toBe(ClaimState::Placed);
 });

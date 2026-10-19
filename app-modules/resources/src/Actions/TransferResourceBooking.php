@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
-use Illuminate\Auth\Access\AuthorizationException;
+use BackedEnum;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -20,7 +25,6 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Support\EligiblePlaces;
-use Konventix\Resources\Support\OnBehalfCapability;
 use Konventix\Resources\Support\SeatRace;
 
 /**
@@ -34,8 +38,10 @@ use Konventix\Resources\Support\SeatRace;
  * exclusion constraint stays the final word and reports a lost race as
  * "just been taken".
  */
-final class TransferResourceBooking
+final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleBrand;
+
     public const string REASON_RESEATED = 'reseated';
 
     public function __construct(
@@ -43,19 +49,35 @@ final class TransferResourceBooking
         private readonly ConfirmResourceBooking $confirm,
         private readonly ReleaseResourceBooking $release,
         private readonly EligiblePlaces $eligiblePlaces,
-        private readonly OnBehalfCapability $capability,
     ) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::BookOnBehalf;
+    }
+
+    /**
+     * The booking and the target place must both lie in the console scope
+     * (the controller looks the target up inside the booking's brand).
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        // The person the change is attributed to is the actor (as for the seat picks, R16);
+        // a UI flag asks `can()` on the row alone, with no attribution to compare.
+        $attributedTo = $arguments[2] ?? $arguments['actorUserId'] ?? null;
+
+        if ($actor->type === ActorType::User && $attributedTo !== null && $attributedTo !== $actor->id) {
+            return false;
+        }
+
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
 
     /**
      * @throws ValidationException keyed `placeIds`
-     * @throws AuthorizationException
      */
     public function handle(ResourceBooking $booking, BookableResource $target, string $actorUserId): ResourceBooking
     {
-        if (! $this->capability->holds($booking->brand_id, $actorUserId, Permission::BookOnBehalf)) {
-            throw new AuthorizationException(sprintf('Moving a seat needs %s.', Permission::BookOnBehalf->value));
-        }
-
         if ($booking->claim_id === null) {
             throw $this->refuse(__('This seat is no longer booked.'));
         }
