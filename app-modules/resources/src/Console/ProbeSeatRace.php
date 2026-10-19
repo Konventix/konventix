@@ -50,7 +50,7 @@ final class ProbeSeatRace extends Command
 
     protected $description = 'Prove that parallel picks of one place have exactly one winner — writes real rows, never run on production (Resources).';
 
-    public function handle(DeploymentEnvironment $environment, AssignPlacesToRegistration $assignPlaces): int
+    public function handle(DeploymentEnvironment $environment): int
     {
         if ($environment->isProduction()) {
             $this->components->error('Refusing to run on production: the probe books a real place (ADR-0053).');
@@ -61,7 +61,7 @@ final class ProbeSeatRace extends Command
         $placeId = (string) $this->argument('place');
 
         if ($this->option('worker')) {
-            return $this->runAsWorker($assignPlaces, $placeId, (string) $this->option('claim'));
+            return $this->runAsWorker($placeId, (string) $this->option('claim'));
         }
 
         return $this->runAsParent($placeId, max(1, (int) $this->option('workers')));
@@ -69,14 +69,21 @@ final class ProbeSeatRace extends Command
 
     /**
      * One child: one pick, one word on stdout — `won` or `lost` — which the
-     * parent parses. Nothing else is printed.
+     * parent parses. Nothing else is printed. Each child is its own process
+     * and so builds its own system actor, `resources:probe-seat-race`.
      */
-    private function runAsWorker(AssignPlacesToRegistration $assignPlaces, string $placeId, string $claimId): int
+    private function runAsWorker(string $placeId, string $claimId): int
     {
         $claim = ResourceClaim::withoutBrandScope()->whereKey($claimId)->firstOrFail();
 
         try {
-            $assignPlaces->handle($claim, [$placeId], AssignPlacesToRegistration::ACTOR_OPERATOR, null);
+            app(ActionDispatcher::class)->as(Actor::system('resources:probe-seat-race'))->dispatch(
+                AssignPlacesToRegistration::class,
+                $claim,
+                [$placeId],
+                AssignPlacesToRegistration::ACTOR_OPERATOR,
+                null,
+            );
             $this->output->writeln('won');
         } catch (ValidationException) {
             $this->output->writeln('lost');
