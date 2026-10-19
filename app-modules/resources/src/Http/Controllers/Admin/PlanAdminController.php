@@ -28,7 +28,6 @@ use Konventix\Resources\Actions\ReleaseOperatorReservation;
 use Konventix\Resources\Actions\ReservePlaceForOperator;
 use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Actions\UnpublishPlan;
-use Konventix\Resources\Actions\ValidatePlan;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanConflictData;
 use Konventix\Resources\Data\PlanData;
@@ -47,10 +46,10 @@ use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Exceptions\PlanStaleException;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Plan;
+use Konventix\Resources\Models\Resource;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (the same trap fixed in AssignPlacesToRegistration.php).
-use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
@@ -58,6 +57,7 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Planning\ValidatePlan;
 use Konventix\Resources\Plans\PlanGeometry;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 

@@ -6,6 +6,9 @@ namespace Konventix\Resources\Actions;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Enums\BookingState;
@@ -31,9 +34,15 @@ use Konventix\Resources\Models\ResourceBooking;
  *
  * Idempotent: only occupying bookings are selected, so a second
  * cancellation finds nothing left and emits nothing.
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class ReleaseBookingsForRegistration
+final class ReleaseBookingsForRegistration implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const string REASON_REGISTRATION_CANCELLED = 'registration_cancelled';
 
     public const string REASON_REGISTRATION_REJECTED = 'registration_rejected';

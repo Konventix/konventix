@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Resources\Enums\CapacityMode;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
@@ -56,9 +59,15 @@ use Konventix\Resources\Models\ResourceType;
  * future module's and are skipped without complaint.
  *
  * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null}
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class FulfilResourceClaims
+final class FulfilResourceClaims implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     private const string CLAIM_GRANT_KIND = 'resource_claim';
 
     public function __construct(

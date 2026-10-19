@@ -17,6 +17,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Support\ClaimAdmissions;
 use Konventix\Resources\Support\PlanZoneLabels;
 
 /**

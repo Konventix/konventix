@@ -37,7 +37,6 @@ use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Resources\Actions\FindSeatClaimForAdmission;
-use Konventix\Resources\Actions\HasFreePlaceForClaim;
 use Konventix\Resources\Console\AssignPlaceCommand;
 use Konventix\Resources\Console\ExpireResourceHoldsCommand;
 use Konventix\Resources\Console\PlanExportCommand;
@@ -81,6 +80,7 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Queries\RegistrationSeatCardQuery;
+use Konventix\Resources\Support\HasFreePlaceForClaim;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**

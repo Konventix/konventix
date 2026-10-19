@@ -9,6 +9,7 @@ use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -18,8 +19,9 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Queries\EligiblePlaces;
+use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * The orga moves one seat booking to another place (#279): release with
@@ -65,7 +67,7 @@ final class TransferResourceBooking
         } catch (DeadlockException) {
             throw $this->changing($targetRef);
         } catch (QueryException $exception) {
-            if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+            if (SeatRace::isRaceFailure($exception)) {
                 throw $this->changing($targetRef);
             }
 
@@ -125,7 +127,7 @@ final class TransferResourceBooking
             } catch (ResourceUnavailableException|DeadlockException) {
                 throw $this->taken($ref);
             } catch (QueryException $exception) {
-                if (AssignPlacesToRegistration::isRaceFailure($exception)
+                if (SeatRace::isRaceFailure($exception)
                     || str_contains($exception->getMessage(), 'resource_bookings_one_place_per_admission')) {
                     throw $this->taken($ref);
                 }
@@ -144,7 +146,7 @@ final class TransferResourceBooking
                 toRef: $ref,
                 actorUserId: $actorUserId,
             );
-            DB::afterCommit(static fn () => event($event));
+            AfterCommit::dispatch($event);
 
             return $new;
         });

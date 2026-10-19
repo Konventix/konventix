@@ -7,7 +7,7 @@ namespace Konventix\Resources\Actions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Data\PlanConflictData;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanDocumentData;
@@ -153,44 +153,29 @@ final class SavePlan
             $changed = $diff->changedPlaceIds();
             $supplyChanges = $this->blockedTransitions($diff);
 
-            // Deferred to the outermost commit (design §6.1 step 7), and
-            // whatever brand is ambient right now is captured and restored
-            // around the deferred dispatch alone — a save on the admin host
-            // usually has none, but the idiom is the one `ReleaseResourceBooking`
-            // already established and is copied rather than reinvented here.
-            $brand = app(BrandContext::class)->current();
+            // Deferred to the outermost commit (design §6.1 step 7) through
+            // AfterCommit: the brand and the actor that are ambient here are
+            // restored around each delivery, so the audit and the listeners
+            // see who saved (R13, #385). The events keep their order.
+            AfterCommit::dispatch(new PlanSaved(
+                planId: $plan->id,
+                eventId: $plan->event_id,
+                brandId: $plan->brand_id,
+                version: $version,
+                changedPlaceIds: $changed,
+            ));
 
-            DB::afterCommit(function () use ($plan, $version, $changed, $supplyChanges, $brand): void {
-                $dispatch = function () use ($plan, $version, $changed, $supplyChanges): void {
-                    event(new PlanSaved(
-                        planId: $plan->id,
-                        eventId: $plan->event_id,
-                        brandId: $plan->brand_id,
-                        version: $version,
-                        changedPlaceIds: $changed,
-                    ));
-
-                    foreach ($supplyChanges as $change) {
-                        event(new PlaceSupplyChanged(
-                            changeId: (string) Str::ulid(),
-                            brandId: $plan->brand_id,
-                            eventId: $plan->event_id,
-                            resourceTypeId: $change['resourceTypeId'],
-                            reason: $change['reason'],
-                            direction: $change['direction'],
-                            places: $change['places'],
-                        ));
-                    }
-                };
-
-                if ($brand === null) {
-                    $dispatch();
-
-                    return;
-                }
-
-                app(BrandContext::class)->withBrand($brand, $dispatch);
-            });
+            foreach ($supplyChanges as $change) {
+                AfterCommit::dispatch(new PlaceSupplyChanged(
+                    changeId: (string) Str::ulid(),
+                    brandId: $plan->brand_id,
+                    eventId: $plan->event_id,
+                    resourceTypeId: $change['resourceTypeId'],
+                    reason: $change['reason'],
+                    direction: $change['direction'],
+                    places: $change['places'],
+                ));
+            }
 
             return ['version' => $version, 'changed' => $changed];
         });

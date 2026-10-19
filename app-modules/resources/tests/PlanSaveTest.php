@@ -9,7 +9,6 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Actions\PublishPlan;
 use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Actions\UnpublishPlan;
-use Konventix\Resources\Actions\ValidatePlan;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Enums\BookingState;
@@ -25,6 +24,7 @@ use Konventix\Resources\Exceptions\PlanStaleException;
 use Konventix\Resources\Models\PlanVersion;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Planning\ValidatePlan;
 
 /**
  * The save pipeline (design §6.1) and its projection (§6.2): every place in

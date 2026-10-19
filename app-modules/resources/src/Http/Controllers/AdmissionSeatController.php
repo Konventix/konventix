@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Resources\Actions\AssignPlaceToAdmission;
-use Konventix\Resources\Actions\ComputePlanAvailability;
 use Konventix\Resources\Actions\FindSeatClaimForAdmission;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PickPlacesData;
@@ -22,6 +21,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\ComputePlanAvailability;
 
 /**
  * The seat picker per ticket (#292 §6.4): the same `seating/Pick` page

@@ -10,7 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -23,9 +23,10 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Queries\EligiblePlaces;
+use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
 use Konventix\Resources\Support\PlaceRef;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * Seats one admission on one place (#292 §6.3) — the pick path behind the
@@ -178,7 +179,7 @@ final class AssignPlaceToAdmission
 
                 throw $this->taken($place);
             } catch (QueryException $exception) {
-                if (AssignPlacesToRegistration::isRaceFailure($exception)
+                if (SeatRace::isRaceFailure($exception)
                     || str_contains($exception->getMessage(), 'resource_bookings_one_place_per_admission')) {
                     $raceRefusalReason = (string) $exception->getCode() === '40P01' ? 'deadlock' : 'unavailable';
 
@@ -199,7 +200,7 @@ final class AssignPlaceToAdmission
             $locked->save();
             $claim->setRawAttributes($locked->getAttributes(), true);
 
-            $this->dispatchAfterCommit(new SeatClaimPlaced(
+            AfterCommit::dispatch(new SeatClaimPlaced(
                 claimId: $locked->id,
                 registrationId: $locked->registration_id,
                 eventId: $locked->event_id,
@@ -277,27 +278,6 @@ final class AssignPlaceToAdmission
         }
 
         throw new InvalidArgumentException(sprintf('Unknown actor type [%s].', $actorType));
-    }
-
-    /**
-     * Deferred to the outermost commit, the ambient brand captured and
-     * restored around it — exactly as `AssignPlacesToRegistration` does.
-     */
-    private function dispatchAfterCommit(object $event): void
-    {
-        $brand = app(BrandContext::class)->current();
-
-        DB::afterCommit(static function () use ($event, $brand): void {
-            if ($brand === null) {
-                event($event);
-
-                return;
-            }
-
-            app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                event($event);
-            });
-        });
     }
 
     private function taken(Resource $place): ValidationException

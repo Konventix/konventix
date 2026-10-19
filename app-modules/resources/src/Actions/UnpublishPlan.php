@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Resources\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Events\PlanUnpublished;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
@@ -48,9 +49,7 @@ final class UnpublishPlan
                 ->where('plan_id', $plan->id)
                 ->update(['is_published' => false]);
 
-            DB::afterCommit(static function () use ($plan): void {
-                event(new PlanUnpublished(planId: $plan->id, eventId: $plan->event_id, brandId: $plan->brand_id));
-            });
+            AfterCommit::dispatch(new PlanUnpublished(planId: $plan->id, eventId: $plan->event_id, brandId: $plan->brand_id));
 
             return $plan;
         });

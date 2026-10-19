@@ -10,7 +10,6 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Resources\Actions\AssignPlacesToRegistration;
-use Konventix\Resources\Actions\ComputePlanAvailability;
 use Konventix\Resources\Actions\FindSeatClaimForRegistrant;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PickPlacesData;
@@ -23,6 +22,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\ComputePlanAvailability;
 
 /**
  * The seat picker (design §7.4): the page a confirmed registrant opens from

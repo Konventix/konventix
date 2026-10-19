@@ -30,9 +30,9 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
-use Konventix\Resources\Queries\ClaimAdmissions;
-use Konventix\Resources\Queries\EligiblePlaces;
 use Konventix\Resources\Queries\UnplacedClaimsQuery;
+use Konventix\Resources\Support\ClaimAdmissions;
+use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\PlanZoneLabels;
 
 /**

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Resources\Actions;
+namespace Konventix\Resources\Support;
 
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Models\Resource;

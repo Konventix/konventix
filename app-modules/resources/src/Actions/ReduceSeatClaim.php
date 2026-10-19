@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Resources\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Enums\BookingState;
@@ -48,9 +51,15 @@ use Konventix\Resources\Models\ResourceClaimReductionReceipt;
  * Runs each release with the booking's own brand in context, exactly as
  * `ReleaseBookingsForRegistration` does — the reduction is made from the
  * operator console, which resolves no brand at all (ADR-0029).
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class ReduceSeatClaim
+final class ReduceSeatClaim implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const string REASON_QUANTITY_REDUCED = 'registration_quantity_reduced';
 
     public function __construct(

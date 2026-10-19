@@ -10,7 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -18,16 +18,17 @@ use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\SeatClaimPlaced;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Models\Resource as BookableResource;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (the same trap fixed in tests/Helpers.php).
-use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Queries\EligiblePlaces;
+use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
 use Konventix\Resources\Support\PlaceRef;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * Places a seat claim on concrete places (seating design §7.3) — the one
@@ -67,14 +68,12 @@ use Konventix\Resources\Support\PlaceRef;
  * module imports no User model — ADR-0004); `operator` with a null user id is the trusted CLI
  * path (`resources:assign-place`), recorded in the design's §13.
  *
- * `SeatClaimPlaced` is deferred to the outermost commit via `DB::afterCommit()`,
- * the same mechanism `CreateSeatClaims`, `HoldResourceBooking`,
- * `ConfirmResourceBooking` and `ReleaseResourceBooking` use (design §6.1 step
- * 7): this Action is the outermost transaction at every call site today, but
- * nothing enforces that, and a future caller that wraps it must not see the
- * claim announced placed for a pick its own rollback then undoes. Whatever
- * brand is ambient right now is captured and restored around the deferred
- * dispatch, exactly as those Actions do.
+ * `SeatClaimPlaced` is deferred to the outermost commit through Platform's
+ * `AfterCommit::dispatch()` (design §6.1 step 7): this Action is the outermost
+ * transaction at every call site today, but nothing enforces that, and a
+ * future caller that wraps it must not see the claim announced placed for a
+ * pick its own rollback then undoes. The brand and the actor that are ambient
+ * at the pick are restored around the delivery (R13).
  *
  * A refused pick is reported as `ResourceBookingRefused` so
  * `resource_bookings_total{outcome="refused"}` moves (ADR-0059) — but only
@@ -86,11 +85,11 @@ use Konventix\Resources\Support\PlaceRef;
  */
 final class AssignPlacesToRegistration
 {
-    public const string ACTOR_REGISTRANT = 'registrant';
+    public const string ACTOR_REGISTRANT = SeatRace::ACTOR_REGISTRANT;
 
-    public const string ACTOR_OPERATOR = 'operator';
+    public const string ACTOR_OPERATOR = SeatRace::ACTOR_OPERATOR;
 
-    public const string REASON_REPICKED = 'repicked';
+    public const string REASON_REPICKED = SeatRace::REASON_REPICKED;
 
     public function __construct(
         private readonly HoldResourceBooking $hold,
@@ -213,7 +212,7 @@ final class AssignPlacesToRegistration
 
                     throw $this->taken($place);
                 } catch (QueryException $exception) {
-                    if (self::isRaceFailure($exception)) {
+                    if (SeatRace::isRaceFailure($exception)) {
                         $raceRefusalReason = (string) $exception->getCode() === '40P01' ? 'deadlock' : 'unavailable';
 
                         throw $this->taken($place);
@@ -249,44 +248,10 @@ final class AssignPlacesToRegistration
             // captured and restored around the deferred dispatch, because by
             // the time it runs a wrapping caller's own withBrand() block has
             // already put the previous brand back (see ReleaseResourceBooking).
-            $brand = app(BrandContext::class)->current();
-
-            DB::afterCommit(static function () use ($event, $brand): void {
-                if ($brand === null) {
-                    event($event);
-
-                    return;
-                }
-
-                app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                    event($event);
-                });
-            });
+            AfterCommit::dispatch($event);
 
             return $created;
         });
-    }
-
-    /**
-     * The two SQLSTATEs a lost race produces: `23P01` (exclusion violation)
-     * and `40P01` (deadlock), for a `QueryException` reaching this method
-     * from a transaction at nesting level one — `resources:assign-place`
-     * calling `HoldResourceBooking` with no wrapping transaction of its own,
-     * or a direct unit test. `HoldResourceBooking` already converts the
-     * exclusion violation into `ResourceUnavailableException` when it sees
-     * it; this catches the constraint name too, for a driver that reports
-     * the code differently. The far more common case — this Action's own
-     * transaction nests `HoldResourceBooking`'s — never reaches here as a
-     * `QueryException` at all; see the `DeadlockException` catch above and
-     * the class docblock.
-     */
-    public static function isRaceFailure(QueryException $exception): bool
-    {
-        $code = (string) $exception->getCode();
-
-        return $code === '23P01'
-            || $code === '40P01'
-            || str_contains($exception->getMessage(), 'resource_bookings_no_overlap');
     }
 
     private function guardActor(ResourceClaim $claim, string $actorType, ?string $actorUserId): void

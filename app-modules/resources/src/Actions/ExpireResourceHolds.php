@@ -7,6 +7,9 @@ namespace Konventix\Resources\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Enums\BookingState;
@@ -37,9 +40,15 @@ use Konventix\Resources\Models\ResourceBooking;
  * (`cache.persistent_store`, noeviction) like the webhook heartbeats: on
  * the evictable cache instance an LRU pass would drop it, the gauge would
  * go absent, and `KonventixResourceHoldSweepStale` could never fire.
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class ExpireResourceHolds
+final class ExpireResourceHolds implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public const string LAST_RUN_CACHE_KEY = 'resources:expire-holds:last-run-at';
 
     public const string REASON_EXPIRED = 'expired';

@@ -9,6 +9,7 @@ use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
@@ -17,6 +18,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Support\OnBehalfCapability;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * The orga gives one seat of a registration back (#279). Booking and claim
@@ -85,12 +87,12 @@ final class ReleaseSeatForOperator
                     ref: (string) ($place->ref ?? $place->label),
                     actorUserId: $actorUserId,
                 );
-                DB::afterCommit(static fn () => event($event));
+                AfterCommit::dispatch($event);
             });
         } catch (DeadlockException) {
             throw $this->refuse(__('The seat on place :ref is being changed by someone else; please try again.', ['ref' => $ref]));
         } catch (QueryException $exception) {
-            if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+            if (SeatRace::isRaceFailure($exception)) {
                 throw $this->refuse(__('The seat on place :ref is being changed by someone else; please try again.', ['ref' => $ref]));
             }
 

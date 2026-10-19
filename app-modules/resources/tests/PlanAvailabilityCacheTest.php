@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
-use Konventix\Resources\Actions\ComputePlanAvailability;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\PlaceState;
+use Konventix\Resources\Support\ComputePlanAvailability;
 
 beforeEach(function (): void {
     Cache::store((string) config('cache.brand_store'))->flush();

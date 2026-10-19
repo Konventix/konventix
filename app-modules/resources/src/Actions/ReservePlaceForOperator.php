@@ -9,13 +9,14 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * An orga reservation (design §7.3, Q7): hold plus confirm in one
@@ -79,11 +80,6 @@ final class ReservePlaceForOperator
 
                 $confirmed = $this->confirm->handle($booking);
 
-                // Idiom copied from `ReleaseResourceBooking`: whatever brand
-                // is ambient now is captured and restored around the
-                // deferred dispatch alone, since a console request usually
-                // has none.
-                $brand = app(BrandContext::class)->current();
                 $event = new PlaceSupplyChanged(
                     changeId: (string) Str::ulid(),
                     brandId: $place->brand_id,
@@ -94,23 +90,16 @@ final class ReservePlaceForOperator
                     places: 1,
                 );
 
-                DB::afterCommit(static function () use ($event, $brand): void {
-                    if ($brand === null) {
-                        event($event);
-
-                        return;
-                    }
-
-                    app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                        event($event);
-                    });
-                });
+                // At the outermost commit, as the actor and under the brand
+                // that are ambient here (R13); a console request usually has
+                // no brand, and AfterCommit then leaves the context alone.
+                AfterCommit::dispatch($event);
 
                 return $confirmed;
             } catch (DeadlockException) {
                 throw ResourceUnavailableException::alreadyBooked($place->id);
             } catch (QueryException $exception) {
-                if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+                if (SeatRace::isRaceFailure($exception)) {
                     throw ResourceUnavailableException::alreadyBooked($place->id);
                 }
 

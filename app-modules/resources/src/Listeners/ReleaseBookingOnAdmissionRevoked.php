@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Resources\Listeners;
 
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Resources\Actions\ReleaseResourceBooking;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Models\ResourceBooking;
@@ -27,8 +29,6 @@ final class ReleaseBookingOnAdmissionRevoked
 {
     public const string REASON = 'admission_revoked';
 
-    public function __construct(private readonly ReleaseResourceBooking $release) {}
-
     public function handle(AdmissionRevoked $event): void
     {
         $bookings = ResourceBooking::withoutBrandScope()
@@ -37,8 +37,10 @@ final class ReleaseBookingOnAdmissionRevoked
             ->whereIn('state', BookingState::occupyingValues())
             ->get();
 
+        $system = app(ActionDispatcher::class)->as(Actor::system('resources:admission-revoked'));
+
         foreach ($bookings as $booking) {
-            $this->release->handle($booking, BookingState::Released, self::REASON);
+            $system->dispatch(ReleaseResourceBooking::class, $booking, BookingState::Released, self::REASON);
         }
     }
 }

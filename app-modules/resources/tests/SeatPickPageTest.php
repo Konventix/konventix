@@ -7,16 +7,16 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
-use Konventix\Resources\Actions\ComputePlanAvailability;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\PlaceState;
 use Konventix\Resources\Enums\SeatingMode;
 use Konventix\Resources\Events\ResourceBookingReleased;
+use Konventix\Resources\Models\ResourceBooking;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
 // it (tests/Helpers.php's own header comment explains the same trap).
-use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Support\ComputePlanAvailability;
 
 /**
  * The seat picker (design §7.4): a page only the claim's registrant can

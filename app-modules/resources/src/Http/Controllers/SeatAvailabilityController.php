@@ -6,8 +6,8 @@ namespace Konventix\Resources\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Konventix\Resources\Actions\ComputePlanAvailability;
 use Konventix\Resources\Actions\FindSeatClaimForRegistrant;
+use Konventix\Resources\Support\ComputePlanAvailability;
 
 /**
  * The picker's 15-second poll (design §7.4): plain JSON, the same

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Listeners;
 
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Resources\Actions\ReleaseBookingsForRegistration;
 use Konventix\Resources\Actions\ReleaseSeatClaims;
@@ -21,19 +23,19 @@ use Konventix\Resources\Enums\BookingState;
  */
 final class ReleaseBookingsOnRegistrationCancelled
 {
-    public function __construct(
-        private readonly ReleaseBookingsForRegistration $action,
-        private readonly ReleaseSeatClaims $releaseSeatClaims,
-    ) {}
+    private const string ACTOR = 'resources:registration-release';
 
     public function handle(RegistrationCancelled $event): void
     {
-        $this->action->handle(
+        $system = app(ActionDispatcher::class)->as(Actor::system(self::ACTOR));
+
+        $system->dispatch(
+            ReleaseBookingsForRegistration::class,
             registrationId: $event->registrationId,
             to: BookingState::Cancelled,
             reason: ReleaseBookingsForRegistration::REASON_REGISTRATION_CANCELLED,
         );
 
-        $this->releaseSeatClaims->handle($event->registrationId, ReleaseSeatClaims::REASON_CANCELLED);
+        $system->dispatch(ReleaseSeatClaims::class, $event->registrationId, ReleaseSeatClaims::REASON_CANCELLED);
     }
 }

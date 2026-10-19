@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Resources\Actions;
+namespace Konventix\Resources\Planning;
 
 use Illuminate\Validation\ValidationException;
 use Konventix\Resources\Data\PlanDocumentData;

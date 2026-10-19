@@ -6,6 +6,9 @@ namespace Konventix\Resources\Actions;
 
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Log;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
@@ -26,9 +29,15 @@ use Konventix\Resources\Models\ResourceType;
  *
  * Runs inside the reschedule's transaction: the move commits or rolls back
  * with the reschedule.
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class ShiftEventBookings
+final class ShiftEventBookings implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function handle(
         string $brandId,
         string $eventId,

@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -1066,4 +1070,62 @@ function seatPickScene(Brand $brand, int $places = 3, int $quantity = 1, Seating
         'places' => $rows,
         'window' => $window,
     ];
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the
+ * audited `authorization.denied` row naming the Action's class and capability
+ * with the person as actor, and the `authorization.denied` WARNING record
+ * (the log is spied from the start of this helper). For a participant Action
+ * (`platform.authenticated`) or a system-only one the person passes the
+ * capability and is refused by the row rule — the same three records. The
+ * arguments may be any value for a system-only Action: its `authorize()`
+ * reads none.
+ */
+function resourcesAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * The distinct ids of the actors that were ambient while `$act` ran a write
+ * (insert, update or delete) against one of `$tables`. 'none' stands for a
+ * write with no ambient actor. How a test proves a listener or command runs
+ * its Action as a named system actor without touching the Action.
+ *
+ * @param  list<string>  $tables
+ * @return list<string>
+ */
+function resourcesActorsWriting(array $tables, Closure $act): array
+{
+    $seen = [];
+    $pattern = '/^(insert into|update|delete from)\s+"?('.implode('|', array_map(fn (string $table): string => preg_quote($table, '/'), $tables)).')"?\s/i';
+
+    DB::listen(function ($query) use (&$seen, $pattern): void {
+        if (preg_match($pattern, $query->sql) === 1) {
+            $seen[] = app(ActorContext::class)->current()?->id ?? 'none';
+        }
+    });
+
+    $act();
+
+    return array_values(array_unique($seen));
 }

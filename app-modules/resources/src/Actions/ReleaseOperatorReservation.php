@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Models\ResourceBooking;
@@ -52,14 +51,6 @@ final class ReleaseOperatorReservation
             $resource = $released->resourceUnscoped();
             $type = $resource->resourceTypeUnscoped();
 
-            // Idiom copied from `ReleaseResourceBooking`: whatever brand is
-            // ambient now is captured and restored around the deferred
-            // dispatch alone. `ReleaseResourceBooking` has already
-            // committed its own transaction by the time this runs, so
-            // `DB::afterCommit()` fires the callback at once here — kept
-            // for consistency with every other emission site rather than
-            // calling `event()` directly.
-            $brand = app(BrandContext::class)->current();
             $event = new PlaceSupplyChanged(
                 changeId: (string) Str::ulid(),
                 brandId: $released->brand_id,
@@ -70,17 +61,9 @@ final class ReleaseOperatorReservation
                 places: 1,
             );
 
-            DB::afterCommit(static function () use ($event, $brand): void {
-                if ($brand === null) {
-                    event($event);
-
-                    return;
-                }
-
-                app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                    event($event);
-                });
-            });
+            // At the outermost commit, as the actor and under the brand that
+            // are ambient here (R13).
+            AfterCommit::dispatch($event);
         }
 
         return $released;

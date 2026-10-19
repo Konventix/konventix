@@ -9,7 +9,7 @@ use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Resources\Data\OperatorPlacementData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -23,10 +23,11 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
-use Konventix\Resources\Queries\ClaimAdmissions;
-use Konventix\Resources\Queries\EligiblePlaces;
+use Konventix\Resources\Support\ClaimAdmissions;
+use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\OnBehalfCapability;
 use Konventix\Resources\Support\PlaceRef;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * The orga seats a registration (#279). Two shapes, decided by the rows:
@@ -173,7 +174,7 @@ final class PlaceClaimForOperator
                     actorUserId: $actorUserId,
                     previousRefs: $previousRefs,
                 );
-                DB::afterCommit(static fn () => event($event));
+                AfterCommit::dispatch($event);
             });
         } catch (ValidationException $exception) {
             if ($raceRefusalReason !== null) {
@@ -189,7 +190,7 @@ final class PlaceClaimForOperator
         } catch (DeadlockException) {
             throw $this->changing($ref);
         } catch (QueryException $exception) {
-            if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+            if (SeatRace::isRaceFailure($exception)) {
                 throw $this->changing($ref);
             }
 
@@ -437,7 +438,7 @@ final class PlaceClaimForOperator
 
                 throw $this->taken($ref);
             } catch (QueryException $exception) {
-                if (AssignPlacesToRegistration::isRaceFailure($exception)) {
+                if (SeatRace::isRaceFailure($exception)) {
                     $raceRefusalReason = (string) $exception->getCode() === '40P01' ? 'deadlock' : 'unavailable';
 
                     throw $this->taken($ref);
@@ -462,21 +463,9 @@ final class PlaceClaimForOperator
             brandId: $claim->brand_id,
             placeIds: $newlyHeld,
         );
-        $brand = app(BrandContext::class)->current();
-
-        // The outermost commit, the ambient brand restored around it — as
-        // `AssignPlacesToRegistration` does.
-        DB::afterCommit(static function () use ($event, $brand): void {
-            if ($brand === null) {
-                event($event);
-
-                return;
-            }
-
-            app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                event($event);
-            });
-        });
+        // The outermost commit, the ambient brand and actor restored around
+        // it (R13).
+        AfterCommit::dispatch($event);
     }
 
     private function changing(?string $ref): ValidationException

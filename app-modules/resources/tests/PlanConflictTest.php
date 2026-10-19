@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Konventix\Resources\Actions\ValidatePlan;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Enums\BookingState;
@@ -13,6 +12,7 @@ use Konventix\Resources\Enums\ConflictReason;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Planning\ValidatePlan;
 
 /**
  * Design §6.3: deleting, recategorising or blocking an occupied place is a

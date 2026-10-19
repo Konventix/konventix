@@ -8,6 +8,10 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\CapacityMode;
@@ -41,9 +45,15 @@ use Konventix\Resources\Models\ResourceBooking;
  * deferred dispatch runs: whatever brand is ambient when the event is built
  * is captured and restored for the deferred callback alone, exactly as
  * `ReleaseResourceBooking` does.
+ *
+ * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
+ * its own; the seat Actions call it with `->handle()` and the listeners and
+ * commands dispatch it as their named system actor.
  */
-final class HoldResourceBooking
+final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /**
      * @param  string|null  $claimId  the seat claim this booking fulfils (S3)
      * @param  string|null  $amendmentId  the registration amendment that produced it — idempotency key with `registrationId`
@@ -142,27 +152,11 @@ final class HoldResourceBooking
                 admissionId: $admissionId,
             );
 
-            // Deferred to the outermost commit (design §6.1 step 7): SavePlan
-            // and the seat assignment release inside their own transaction,
-            // and a listener must never see a release the caller then rolls
-            // back. Without an open transaction the callback runs at once.
-            // Whatever brand is ambient right now is captured and restored
-            // around the deferred dispatch, because by the time it runs a
-            // caller's own withBrand() block has already put the previous
-            // brand back (see ReleaseResourceBooking).
-            $brand = app(BrandContext::class)->current();
-
-            DB::afterCommit(static function () use ($event, $brand): void {
-                if ($brand === null) {
-                    event($event);
-
-                    return;
-                }
-
-                app(BrandContext::class)->withBrand($brand, static function () use ($event): void {
-                    event($event);
-                });
-            });
+            // Deferred to the outermost commit (design §6.1 step 7): a
+            // listener must never see a hold the caller then rolls back.
+            // AfterCommit restores the brand and the actor that were ambient
+            // here around the delivery (R13).
+            AfterCommit::dispatch($event);
 
             return $booking;
         });

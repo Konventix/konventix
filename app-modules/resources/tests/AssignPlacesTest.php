@@ -18,6 +18,7 @@ use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\SeatRace;
 
 /**
  * Placing a seat claim (seating design §7.3): hold plus confirm per place in
@@ -297,9 +298,9 @@ it('maps a deadlock and an exclusion violation to the same refusal', function ()
         },
     );
 
-    expect(AssignPlacesToRegistration::isRaceFailure($failure('23P01')))->toBeTrue()
-        ->and(AssignPlacesToRegistration::isRaceFailure($failure('40P01')))->toBeTrue()
-        ->and(AssignPlacesToRegistration::isRaceFailure($failure('23505')))->toBeFalse();
+    expect(SeatRace::isRaceFailure($failure('23P01')))->toBeTrue()
+        ->and(SeatRace::isRaceFailure($failure('40P01')))->toBeTrue()
+        ->and(SeatRace::isRaceFailure($failure('23505')))->toBeFalse();
 });
 
 it('refuses with a clear text when the event window is not projected', function (): void {
