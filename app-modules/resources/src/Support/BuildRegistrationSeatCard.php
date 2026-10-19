@@ -127,8 +127,9 @@ final class BuildRegistrationSeatCard
 
         $subject = $claims->first();
 
-        // The endpoints behind the buttons find their row through the seat Queries,
-        // (SeatClaimsAdminQuery and SeatBookingsAdminQuery) which need view-resources: a role without it would be offered a 403.
+        // The endpoints behind the buttons find their row through the seat
+        // Queries (SeatClaimsAdminQuery, SeatBookingsAdminQuery), which need
+        // view-resources: a role without it would be offered a 403.
         $mayFind = $this->dispatcher->canQuery(SeatClaimsAdminQuery::class);
 
         return new RegistrationSeatCardData(
