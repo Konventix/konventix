@@ -2778,6 +2778,10 @@ declare namespace Konventix {
                 readonly keyCount: number;
                 readonly error: string | null;
             };
+            export type ConsoleOidcIdentityData = {
+                readonly subject: string;
+                readonly linkedAt: string;
+            };
             export type ConsoleOidcRoleMappingData = {
                 readonly group: string;
                 readonly roleId: string;

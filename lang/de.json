@@ -493,5 +493,11 @@
     "Module not enabled": "Modul nicht aktiviert",
     "Switch it on in the brand settings to use this page.": "Schalte es in den Brand-Einstellungen ein, um diese Seite zu nutzen.",
     "Ask an administrator to switch it on for this brand.": "Bitte jemanden mit Admin-Rechten, es für diese Brand einzuschalten.",
-    "Open module settings": "Moduleinstellungen öffnen"
+    "Open module settings": "Moduleinstellungen öffnen",
+    "Single sign-on": "Single Sign-On",
+    "This account signs in to the console through the identity provider.": "Dieses Konto loggt sich über den Identity Provider in die Konsole ein.",
+    "Linked": "Verknüpft",
+    "Remove connection": "Verbindung lösen",
+    "Remove the single sign-on connection?": "Single-Sign-On-Verbindung lösen?",
+    "The next single sign-on links the account again by its confirmed e-mail address. Roles stay as they are until then.": "Der nächste Single-Sign-On-Login verknüpft das Konto wieder über die bestätigte E-Mail-Adresse. Bis dahin bleiben die Rollen, wie sie sind."
 }

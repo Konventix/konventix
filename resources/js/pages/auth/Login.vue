@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Form, Head, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref } from 'vue';
+import ConsoleSsoEmergencyAccess from '@/components/auth/ConsoleSsoEmergencyAccess.vue';
+import ConsoleSsoSignIn from '@/components/auth/ConsoleSsoSignIn.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
@@ -31,6 +33,8 @@ defineProps<{
     canResetPassword: boolean;
     canRegister: boolean;
     canRequestData?: boolean;
+    /** #534: the console's single sign-on; absent off the console host. */
+    consoleSso?: Konventix.Identity.Data.ConsoleSsoLoginData | null;
 }>();
 
 const fields = {
@@ -111,120 +115,133 @@ async function signInWithPasskey(): Promise<void> {
         {{ status }}
     </div>
 
-    <Form
-        v-bind="store.form()"
-        :reset-on-success="['password']"
-        v-slot="{ errors, processing }"
-        class="flex flex-col gap-6"
-        novalidate
-        @error="focusFirstInvalid()"
-    >
-        <div class="grid gap-6">
-            <div class="grid gap-2">
-                <Label :for="fields.email.id">{{ $t('Email address') }}</Label>
-                <Input
-                    v-bind="fields.email.inputAttrs(errors.email)"
-                    type="email"
-                    name="email"
-                    required
-                    autofocus
-                    :tabindex="1"
-                    autocomplete="email"
-                    :placeholder="'email@example.com'"
-                />
-                <InputError
-                    :id="fields.email.errorId"
-                    :message="errors.email"
-                />
-            </div>
+    <ConsoleSsoSignIn v-if="consoleSso" :sso="consoleSso" class="mb-6" />
 
-            <div class="grid gap-2">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <Label :for="fields.password.id">{{
-                        $t('Password')
+    <ConsoleSsoEmergencyAccess :collapsed="consoleSso?.ssoOnly ?? false">
+        <Form
+            v-bind="store.form()"
+            :reset-on-success="['password']"
+            v-slot="{ errors, processing }"
+            class="flex flex-col gap-6"
+            novalidate
+            @error="focusFirstInvalid()"
+        >
+            <div class="grid gap-6">
+                <div class="grid gap-2">
+                    <Label :for="fields.email.id">{{
+                        $t('Email address')
                     }}</Label>
-                    <TextLink
-                        v-if="canResetPassword"
-                        :href="request()"
-                        class="text-sm"
-                        :tabindex="5"
-                    >
-                        {{ $t('Forgot your password?') }}
-                    </TextLink>
-                </div>
-                <PasswordInput
-                    v-bind="fields.password.inputAttrs(errors.password)"
-                    name="password"
-                    required
-                    :tabindex="2"
-                    autocomplete="current-password"
-                    :placeholder="$t('Password')"
-                />
-                <InputError
-                    :id="fields.password.errorId"
-                    :message="errors.password"
-                />
-            </div>
-
-            <div class="flex items-center justify-between">
-                <Label for="remember" class="flex items-center space-x-3">
-                    <Checkbox
-                        id="remember"
-                        v-model="remember"
-                        name="remember"
-                        :tabindex="3"
+                    <Input
+                        v-bind="fields.email.inputAttrs(errors.email)"
+                        type="email"
+                        name="email"
+                        required
+                        autofocus
+                        :tabindex="1"
+                        autocomplete="email"
+                        :placeholder="'email@example.com'"
                     />
-                    <span>{{ $t('Remember me') }}</span>
-                </Label>
+                    <InputError
+                        :id="fields.email.errorId"
+                        :message="errors.email"
+                    />
+                </div>
+
+                <div class="grid gap-2">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <Label :for="fields.password.id">{{
+                            $t('Password')
+                        }}</Label>
+                        <TextLink
+                            v-if="canResetPassword"
+                            :href="request()"
+                            class="text-sm"
+                            :tabindex="5"
+                        >
+                            {{ $t('Forgot your password?') }}
+                        </TextLink>
+                    </div>
+                    <PasswordInput
+                        v-bind="fields.password.inputAttrs(errors.password)"
+                        name="password"
+                        required
+                        :tabindex="2"
+                        autocomplete="current-password"
+                        :placeholder="$t('Password')"
+                    />
+                    <InputError
+                        :id="fields.password.errorId"
+                        :message="errors.password"
+                    />
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <Label for="remember" class="flex items-center space-x-3">
+                        <Checkbox
+                            id="remember"
+                            v-model="remember"
+                            name="remember"
+                            :tabindex="3"
+                        />
+                        <span>{{ $t('Remember me') }}</span>
+                    </Label>
+                </div>
+
+                <Button
+                    type="submit"
+                    class="mt-4 w-full"
+                    :tabindex="4"
+                    :disabled="processing"
+                    data-test="login-button"
+                >
+                    <Spinner v-if="processing" />
+                    {{ $t('Log in') }}
+                </Button>
             </div>
 
-            <Button
-                type="submit"
-                class="mt-4 w-full"
-                :tabindex="4"
-                :disabled="processing"
-                data-test="login-button"
+            <div
+                v-if="canRegister"
+                class="space-x-1 text-center text-sm text-muted-foreground"
             >
-                <Spinner v-if="processing" />
-                {{ $t('Log in') }}
-            </Button>
+                <span>{{ $t("Don't have an account?") }}</span>
+                <TextLink :href="register()" :tabindex="6">{{
+                    $t('Create an account')
+                }}</TextLink>
+            </div>
+
+            <div
+                v-if="canRequestData"
+                class="space-x-1 text-center text-sm text-muted-foreground"
+            >
+                <span>{{ $t('No account, or no access to it?') }}</span>
+                <TextLink :href="createDataRequest()">{{
+                    $t('Request your data')
+                }}</TextLink>
+            </div>
+        </Form>
+
+        <div class="relative my-6">
+            <div class="absolute inset-0 flex items-center">
+                <span class="w-full border-t border-border" />
+            </div>
+            <div class="relative flex justify-center text-xs uppercase">
+                <span class="bg-background px-2 text-muted-foreground">
+                    {{ $t('Or continue with') }}
+                </span>
+            </div>
         </div>
 
-        <div
-            v-if="canRegister"
-            class="space-x-1 text-center text-sm text-muted-foreground"
-        >
-            <span>{{ $t("Don't have an account?") }}</span>
-            <TextLink :href="register()" :tabindex="6">{{
-                $t('Create an account')
-            }}</TextLink>
-        </div>
-
-        <div
-            v-if="canRequestData"
-            class="space-x-1 text-center text-sm text-muted-foreground"
-        >
-            <span>{{ $t('No account, or no access to it?') }}</span>
-            <TextLink :href="createDataRequest()">{{
-                $t('Request your data')
-            }}</TextLink>
-        </div>
-    </Form>
-
-    <div class="relative my-6">
-        <div class="absolute inset-0 flex items-center">
-            <span class="w-full border-t border-border" />
-        </div>
-        <div class="relative flex justify-center text-xs uppercase">
-            <span class="bg-background px-2 text-muted-foreground">
-                {{ $t('Or continue with') }}
-            </span>
-        </div>
-    </div>
-
-    <div class="flex flex-col gap-3">
-        <Button as-child variant="outline" class="w-full" :tabindex="7">
-            <!--
+        <div class="flex flex-col gap-3">
+            <Button
+                v-if="!consoleSso?.ssoOnly"
+                as-child
+                variant="outline"
+                class="w-full"
+                :tabindex="7"
+            >
+                <!--
                 A plain navigation, not a Form: Steam's OpenID round trip starts
                 with a redirect, not a POST, and `SocialAuthController::redirect()`
                 reads the "remember" tick straight off this link's query string.
@@ -232,30 +249,31 @@ async function signInWithPasskey(): Promise<void> {
                 issue's own acceptance criteria call reachable only from the
                 settings page today.
             -->
-            <a :href="steamRedirectUrl">{{ $t('Sign in with Steam') }}</a>
-        </Button>
+                <a :href="steamRedirectUrl">{{ $t('Sign in with Steam') }}</a>
+            </Button>
 
-        <Button
-            v-if="passkeySupported"
-            type="button"
-            variant="outline"
-            class="w-full"
-            :tabindex="8"
-            :disabled="passkeyBusy"
-            data-test="passkey-login-button"
-            @click="signInWithPasskey"
-        >
-            <Spinner v-if="passkeyBusy" />
-            {{ $t('Sign in with a passkey') }}
-        </Button>
+            <Button
+                v-if="passkeySupported"
+                type="button"
+                variant="outline"
+                class="w-full"
+                :tabindex="8"
+                :disabled="passkeyBusy"
+                data-test="passkey-login-button"
+                @click="signInWithPasskey"
+            >
+                <Spinner v-if="passkeyBusy" />
+                {{ $t('Sign in with a passkey') }}
+            </Button>
 
-        <p
-            v-if="passkeyError"
-            class="text-center text-sm text-danger"
-            role="alert"
-            data-test="passkey-login-error"
-        >
-            {{ passkeyError }}
-        </p>
-    </div>
+            <p
+                v-if="passkeyError"
+                class="text-center text-sm text-danger"
+                role="alert"
+                data-test="passkey-login-error"
+            >
+                {{ passkeyError }}
+            </p>
+        </div>
+    </ConsoleSsoEmergencyAccess>
 </template>

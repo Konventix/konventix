@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Identity\Http\Controllers\Admin\ConsoleOidcIdentityAdminController;
 use Konventix\Identity\Http\Controllers\Admin\ConsoleSsoSettingsController;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
 
@@ -23,6 +24,7 @@ Route::post('/users/{user}/merge', [UserAdminController::class, 'merge'])->name(
 Route::post('/users/{user}/merge/preview', [UserAdminController::class, 'previewMerge'])->name('admin.users.merge.preview');
 Route::post('/users/{user}/undeliverable', [UserAdminController::class, 'markUndeliverable'])->name('admin.users.mark-undeliverable');
 Route::delete('/users/{user}/undeliverable', [UserAdminController::class, 'clearUndeliverable'])->name('admin.users.clear-undeliverable');
+Route::delete('/users/{user}/console-oidc', [ConsoleOidcIdentityAdminController::class, 'destroy'])->name('admin.users.console-oidc.destroy');
 
 // #534: Settings › Console sign-in. The operator-only capability
 // `identity.manage-console-sso` is the Queries' and Actions' (ADR-0015).
