@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use Firebase\JWT\JWT;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserRegistered;
@@ -140,4 +143,206 @@ function identityProjectRecipient(User $user, string $brandId): User
     ));
 
     return $user;
+}
+
+/**
+ * #534: an OpenID provider for the console-OIDC tests — discovery, a JWKS
+ * with generated RSA keys, a token endpoint handing out signed ID tokens and
+ * a userinfo endpoint, all through `Http::fake()`. Shared by every
+ * ConsoleOidc* test file, which is why it lives here (tests.md).
+ *
+ * `acceptRedirect()` plays the provider reading the app's authorization
+ * request: it keeps the nonce, so the next ID token carries it. `$claims`
+ * are merged over the defaults for every token; a null removes a claim.
+ * `$down` makes every endpoint fail to connect.
+ */
+final class IdentityFakeOidcProvider
+{
+    public const string ISSUER = 'https://idp.test/application/o/konventix/';
+
+    public const string CLIENT_ID = 'konventix-console';
+
+    public const string CLIENT_SECRET = 'fake-client-secret';
+
+    /** @var array<int, OpenSSLAsymmetricKey> RSA generation is the slow part: once per process and index. */
+    private static array $keyPool = [];
+
+    /** @var array<string, OpenSSLAsymmetricKey> kid => private key; the JWKS publishes all of them */
+    private array $keys = [];
+
+    private string $currentKid = '';
+
+    public ?string $nonce = null;
+
+    /** @var array<string, mixed> */
+    public array $claims = [];
+
+    /** @var array<string, mixed> merged over the discovery document; a null removes the key */
+    public array $documentOverrides = [];
+
+    /** @var array<string, mixed>|null null answers with the default subject only */
+    public ?array $userinfo = null;
+
+    public bool $down = false;
+
+    public int $discoveryRequests = 0;
+
+    public int $jwksRequests = 0;
+
+    public function __construct()
+    {
+        $this->rotateKey();
+    }
+
+    /** Publishes a new signing key beside the old ones and signs with it from now on. */
+    public function rotateKey(): string
+    {
+        $index = count($this->keys);
+        $key = self::$keyPool[$index] ??= openssl_pkey_new([
+            'private_key_bits' => 2048,
+            'private_key_type' => OPENSSL_KEYTYPE_RSA,
+        ]) ?: throw new RuntimeException('openssl_pkey_new failed');
+
+        $kid = 'k'.($index + 1);
+        $this->keys[$kid] = $key;
+        $this->currentKid = $kid;
+
+        return $kid;
+    }
+
+    /**
+     * The configuration a test sign-in runs against.
+     *
+     * @param  array<string, mixed>  $overrides  keys of `identity.console_oidc`
+     */
+    public function configure(array $overrides = []): void
+    {
+        config(['identity.console_oidc' => array_merge([
+            'enabled' => true,
+            'enforce' => false,
+            'issuer' => self::ISSUER,
+            'client_id' => self::CLIENT_ID,
+            'client_secret' => self::CLIENT_SECRET,
+            'scopes' => 'openid profile email groups',
+            'button_label' => 'Single Sign-On',
+            'groups_claim' => 'groups',
+            'break_glass_emails' => '',
+        ], $overrides)]);
+    }
+
+    public function fake(): void
+    {
+        $refuseIfDown = fn (HttpClientRequest $request): mixed => $this->down ? (Http::failedConnection())($request) : null;
+
+        Http::fake([
+            self::ISSUER.'.well-known/openid-configuration' => function (HttpClientRequest $request) use ($refuseIfDown): mixed {
+                if (($refused = $refuseIfDown($request)) !== null) {
+                    return $refused;
+                }
+
+                $this->discoveryRequests++;
+
+                return Http::response($this->discoveryDocument());
+            },
+            self::ISSUER.'jwks' => function (HttpClientRequest $request) use ($refuseIfDown): mixed {
+                if (($refused = $refuseIfDown($request)) !== null) {
+                    return $refused;
+                }
+
+                $this->jwksRequests++;
+
+                return Http::response($this->jwks());
+            },
+            self::ISSUER.'token' => fn (HttpClientRequest $request): mixed => $refuseIfDown($request) ?? Http::response([
+                'access_token' => 'access-1',
+                'token_type' => 'Bearer',
+                'expires_in' => 300,
+                'id_token' => $this->idToken(),
+            ]),
+            self::ISSUER.'userinfo' => fn (HttpClientRequest $request): mixed => $refuseIfDown($request)
+                ?? Http::response($this->userinfo ?? ['sub' => 'subject-1']),
+        ]);
+    }
+
+    /**
+     * Reads the app's authorization redirect the way the provider would and
+     * keeps its nonce for the next ID token.
+     *
+     * @return array<string, string> the redirect's query
+     */
+    public function acceptRedirect(string $location): array
+    {
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->nonce = is_string($query['nonce'] ?? null) ? $query['nonce'] : null;
+
+        /** @var array<string, string> $query */
+        return $query;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function discoveryDocument(): array
+    {
+        return array_filter(array_merge([
+            'issuer' => self::ISSUER,
+            'authorization_endpoint' => self::ISSUER.'authorize',
+            'token_endpoint' => self::ISSUER.'token',
+            'userinfo_endpoint' => self::ISSUER.'userinfo',
+            'jwks_uri' => self::ISSUER.'jwks',
+            'response_types_supported' => ['code'],
+            'id_token_signing_alg_values_supported' => ['RS256'],
+            'token_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post'],
+        ], $this->documentOverrides), fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * @return array{keys: list<array<string, string>>}
+     */
+    public function jwks(): array
+    {
+        $keys = [];
+
+        foreach ($this->keys as $kid => $key) {
+            /** @var array{rsa: array{n: string, e: string}} $details */
+            $details = openssl_pkey_get_details($key);
+
+            $keys[] = [
+                'kty' => 'RSA',
+                'use' => 'sig',
+                'alg' => 'RS256',
+                'kid' => $kid,
+                'n' => JWT::urlsafeB64Encode($details['rsa']['n']),
+                'e' => JWT::urlsafeB64Encode($details['rsa']['e']),
+            ];
+        }
+
+        return ['keys' => $keys];
+    }
+
+    /**
+     * A signed ID token: the defaults, then `$claims`, then `$overrides`.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    public function idToken(array $overrides = []): string
+    {
+        $now = time();
+
+        $claims = array_filter(array_merge([
+            'iss' => self::ISSUER,
+            'sub' => 'subject-1',
+            'aud' => self::CLIENT_ID,
+            'iat' => $now,
+            'exp' => $now + 300,
+            'nonce' => $this->nonce,
+            'email' => 'staff@example.test',
+            'email_verified' => true,
+            'name' => 'Staff Member',
+            'preferred_username' => 'staff',
+            'groups' => ['konventix-admins'],
+        ], $this->claims, $overrides), fn (mixed $value): bool => $value !== null);
+
+        return JWT::encode($claims, $this->keys[$this->currentKid], 'RS256', $this->currentKid);
+    }
 }

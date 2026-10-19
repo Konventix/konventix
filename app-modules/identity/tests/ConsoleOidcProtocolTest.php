@@ -1,0 +1,264 @@
+<?php
+
+declare(strict_types=1);
+
+use Firebase\JWT\JWT;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Konventix\Identity\ConsoleSso\IdTokenVerifier;
+use Konventix\Identity\ConsoleSso\OidcClient;
+use Konventix\Identity\ConsoleSso\OidcDiscovery;
+use Konventix\Identity\ConsoleSso\OidcIdentity;
+use Konventix\Identity\ConsoleSso\OidcProviderMetadata;
+use Konventix\Identity\ConsoleSso\OidcSignInFailed;
+use Konventix\Identity\ConsoleSso\OidcUnavailable;
+
+/**
+ * #534 spec §3 and §9: discovery, JWKS, PKCE, the token exchange and every
+ * ID-token check, against `IdentityFakeOidcProvider`. `consoleOidcProtocol*`
+ * helper names are scoped to this file.
+ */
+beforeEach(function (): void {
+    $this->idp = new IdentityFakeOidcProvider;
+    $this->idp->configure();
+    $this->idp->fake();
+    $this->idp->nonce = 'nonce-1';
+});
+
+function consoleOidcProtocolMetadata(): OidcProviderMetadata
+{
+    return app(OidcDiscovery::class)->metadata(IdentityFakeOidcProvider::ISSUER);
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function consoleOidcProtocolVerify(string $token): array
+{
+    return app(IdTokenVerifier::class)->verify($token, consoleOidcProtocolMetadata(), IdentityFakeOidcProvider::CLIENT_ID, 'nonce-1');
+}
+
+function consoleOidcProtocolIdentity(): OidcIdentity
+{
+    return app(OidcClient::class)->identityFromCallback(
+        consoleOidcProtocolMetadata(),
+        'code-1',
+        'http://admin.oidc.test/auth/oidc/callback',
+        'verifier-1',
+        'nonce-1',
+    );
+}
+
+it('reads the discovery document once and then serves it from the cache', function (): void {
+    $discovery = app(OidcDiscovery::class);
+
+    $first = $discovery->metadata(IdentityFakeOidcProvider::ISSUER);
+    $second = $discovery->metadata(IdentityFakeOidcProvider::ISSUER);
+
+    expect($first->tokenEndpoint)->toBe(IdentityFakeOidcProvider::ISSUER.'token')
+        ->and($second->jwksUri)->toBe(IdentityFakeOidcProvider::ISSUER.'jwks')
+        ->and($this->idp->discoveryRequests)->toBe(1);
+});
+
+it('refuses a discovery document that names another issuer', function (): void {
+    $this->idp->documentOverrides = ['issuer' => 'https://evil.test/'];
+
+    app(OidcDiscovery::class)->metadata(IdentityFakeOidcProvider::ISSUER);
+})->throws(OidcUnavailable::class);
+
+it('refuses a discovery document without a key set', function (): void {
+    $this->idp->documentOverrides = ['jwks_uri' => null];
+
+    app(OidcDiscovery::class)->metadata(IdentityFakeOidcProvider::ISSUER);
+})->throws(OidcUnavailable::class);
+
+it('treats an unreachable provider as unavailable', function (): void {
+    $this->idp->down = true;
+
+    expect(fn () => app(OidcDiscovery::class)->metadata(IdentityFakeOidcProvider::ISSUER))
+        ->toThrow(fn (OidcUnavailable $failure) => expect($failure->reason)->toBe('unreachable'));
+});
+
+it('remembers for a minute that the provider is down, for the login page', function (): void {
+    $discovery = app(OidcDiscovery::class);
+    $this->idp->down = true;
+
+    expect($discovery->reachable(IdentityFakeOidcProvider::ISSUER))->toBeFalse();
+
+    $this->idp->down = false;
+    expect($discovery->reachable(IdentityFakeOidcProvider::ISSUER))->toBeFalse();
+
+    $this->travel(61)->seconds();
+    expect($discovery->reachable(IdentityFakeOidcProvider::ISSUER))->toBeTrue();
+});
+
+it('builds the authorization request with PKCE, state and nonce', function (): void {
+    $url = app(OidcClient::class)->authorizationUrl(
+        consoleOidcProtocolMetadata(),
+        'http://admin.oidc.test/auth/oidc/callback',
+        'state-1',
+        'nonce-1',
+        'verifier-1',
+    );
+
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+    expect($url)->toStartWith(IdentityFakeOidcProvider::ISSUER.'authorize?')
+        ->and($query)->toMatchArray([
+            'response_type' => 'code',
+            'client_id' => IdentityFakeOidcProvider::CLIENT_ID,
+            'redirect_uri' => 'http://admin.oidc.test/auth/oidc/callback',
+            'scope' => 'openid profile email groups',
+            'state' => 'state-1',
+            'nonce' => 'nonce-1',
+            'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', 'verifier-1', true)), '+/', '-_'), '='),
+            'code_challenge_method' => 'S256',
+        ]);
+});
+
+it('exchanges the code with the verifier and reads a verified identity', function (): void {
+    $identity = consoleOidcProtocolIdentity();
+
+    expect($identity->subjectKey())->toBe(IdentityFakeOidcProvider::ISSUER.'|subject-1')
+        ->and($identity->email)->toBe('staff@example.test')
+        ->and($identity->emailVerified)->toBeTrue()
+        ->and($identity->name)->toBe('Staff Member')
+        ->and($identity->groups)->toBe(['konventix-admins']);
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === IdentityFakeOidcProvider::ISSUER.'token'
+        && $request['grant_type'] === 'authorization_code'
+        && $request['code_verifier'] === 'verifier-1'
+        && $request->hasHeader('Authorization', 'Basic '.base64_encode(IdentityFakeOidcProvider::CLIENT_ID.':'.IdentityFakeOidcProvider::CLIENT_SECRET)));
+});
+
+it('sends the secret in the form when the provider supports nothing else', function (): void {
+    $this->idp->documentOverrides = ['token_endpoint_auth_methods_supported' => ['client_secret_post']];
+
+    consoleOidcProtocolIdentity();
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === IdentityFakeOidcProvider::ISSUER.'token'
+        && $request['client_secret'] === IdentityFakeOidcProvider::CLIENT_SECRET
+        && ! $request->hasHeader('Authorization'));
+});
+
+it('refuses an ID token that fails a check', function (array $overrides): void {
+    consoleOidcProtocolVerify($this->idp->idToken($overrides));
+})->with([
+    'wrong audience' => [['aud' => 'someone-else']],
+    'two audiences without azp' => [['aud' => [IdentityFakeOidcProvider::CLIENT_ID, 'other-client']]],
+    'expired' => [['exp' => time() - 120, 'iat' => time() - 600]],
+    'no issued-at' => [['iat' => null]],
+    'wrong nonce' => [['nonce' => 'nonce-2']],
+    'wrong issuer' => [['iss' => 'https://evil.test/']],
+])->throws(OidcSignInFailed::class);
+
+it('refuses a tampered token after exactly one fresh look at the key set', function (): void {
+    [$header, $payload, $signature] = explode('.', $this->idp->idToken());
+    $claims = json_decode(JWT::urlsafeB64Decode($payload), true);
+    $claims['sub'] = 'subject-2';
+    $forged = $header.'.'.JWT::urlsafeB64Encode((string) json_encode($claims)).'.'.$signature;
+
+    expect(fn () => consoleOidcProtocolVerify($forged))->toThrow(OidcSignInFailed::class)
+        ->and($this->idp->jwksRequests)->toBe(2);
+});
+
+it('follows a key rotation with one refetch', function (): void {
+    consoleOidcProtocolVerify($this->idp->idToken());
+    $this->idp->rotateKey();
+
+    $claims = consoleOidcProtocolVerify($this->idp->idToken());
+
+    expect($claims['sub'])->toBe('subject-1')
+        ->and($this->idp->jwksRequests)->toBe(2);
+});
+
+it('refuses a token signed with a shared secret instead of the provider key', function (): void {
+    $token = JWT::encode([
+        'iss' => IdentityFakeOidcProvider::ISSUER,
+        'sub' => 'subject-1',
+        'aud' => IdentityFakeOidcProvider::CLIENT_ID,
+        'iat' => time(),
+        'exp' => time() + 300,
+        'nonce' => 'nonce-1',
+    ], str_repeat('s', 64), 'HS256', 'k1');
+
+    consoleOidcProtocolVerify($token);
+})->throws(OidcSignInFailed::class);
+
+it('puts the library clock leeway back after a check', function (): void {
+    consoleOidcProtocolVerify($this->idp->idToken());
+
+    expect(JWT::$leeway)->toBe(0);
+});
+
+it('reads a single-string groups claim as one group and drops blanks', function (): void {
+    $this->idp->claims = ['groups' => 'konventix-admins'];
+    expect(consoleOidcProtocolIdentity()->groups)->toBe(['konventix-admins']);
+
+    expect(OidcIdentity::ofClaims(['iss' => 'https://idp.test/', 'sub' => 's', 'groups' => ['a', '', 7, null, 'a']], 'groups')->groups)
+        ->toBe(['a', '7']);
+});
+
+it('completes missing groups from userinfo and keeps the ID token claims', function (): void {
+    $this->idp->claims = ['groups' => null];
+    $this->idp->userinfo = ['sub' => 'subject-1', 'groups' => ['crew'], 'email' => 'other@example.test'];
+
+    $identity = consoleOidcProtocolIdentity();
+
+    expect($identity->groups)->toBe(['crew'])
+        ->and($identity->email)->toBe('staff@example.test');
+});
+
+it('refuses userinfo about somebody else', function (): void {
+    $this->idp->claims = ['groups' => null];
+    $this->idp->userinfo = ['sub' => 'subject-2', 'groups' => ['crew']];
+
+    consoleOidcProtocolIdentity();
+})->throws(OidcSignInFailed::class);
+
+it('accepts email_verified sent as the string "true" and nothing else', function (): void {
+    $base = ['iss' => 'https://idp.test/', 'sub' => 's', 'email' => 'a@example.test'];
+
+    expect(OidcIdentity::ofClaims([...$base, 'email_verified' => 'true'], 'groups')->emailVerified)->toBeTrue()
+        ->and(OidcIdentity::ofClaims([...$base, 'email_verified' => 'yes'], 'groups')->emailVerified)->toBeFalse()
+        ->and(OidcIdentity::ofClaims($base, 'groups')->emailVerified)->toBeFalse();
+});
+
+it('refuses a subject key the identity table cannot hold', function (): void {
+    OidcIdentity::ofClaims(['iss' => 'https://idp.test/', 'sub' => str_repeat('x', 300)], 'groups');
+})->throws(OidcSignInFailed::class);
+
+it('never caches a key set that does not parse', function (): void {
+    $metadata = consoleOidcProtocolMetadata();
+    $discovery = app(OidcDiscovery::class);
+
+    Http::swap(new HttpFactory);
+    Http::fake([IdentityFakeOidcProvider::ISSUER.'jwks' => Http::response(['keys' => 'broken'])]);
+    expect(fn () => $discovery->keys($metadata))->toThrow(OidcUnavailable::class);
+
+    Http::swap(new HttpFactory);
+    $this->idp->fake();
+    $keys = $discovery->keys($metadata);
+
+    expect($keys)->toHaveKey('k1')
+        ->and($this->idp->jwksRequests)->toBe(1);
+});
+
+it('never caches a discovery document that does not validate', function (): void {
+    $this->idp->documentOverrides = ['jwks_uri' => null];
+    $discovery = app(OidcDiscovery::class);
+
+    expect(fn () => $discovery->metadata(IdentityFakeOidcProvider::ISSUER))->toThrow(OidcUnavailable::class);
+
+    $this->idp->documentOverrides = [];
+
+    expect($discovery->metadata(IdentityFakeOidcProvider::ISSUER)->jwksUri)->toBe(IdentityFakeOidcProvider::ISSUER.'jwks');
+});
+
+it('refuses a token that claims no signature at all', function (): void {
+    [$header, $payload] = explode('.', $this->idp->idToken());
+    $none = JWT::urlsafeB64Encode((string) json_encode(['alg' => 'none', 'typ' => 'JWT', 'kid' => 'k1'])).'.'.$payload.'.';
+
+    consoleOidcProtocolVerify($none);
+})->throws(OidcSignInFailed::class);

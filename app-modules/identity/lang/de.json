@@ -202,5 +202,10 @@
     "Role assignments": "Rollenzuweisungen",
     "Role held by both accounts": "Rolle, die beide Konten haben",
     "The surviving account keeps the permission once.": "Das verbleibende Konto behält die Berechtigung einmal.",
-    "The surviving account keeps the role once.": "Das verbleibende Konto behält die Rolle einmal."
+    "The surviving account keeps the role once.": "Das verbleibende Konto behält die Rolle einmal.",
+    "The identity provider could not be reached.": "Der Identity Provider ist nicht erreichbar.",
+    "The discovery document names a different issuer. Check the issuer URL.": "Das Discovery-Dokument nennt einen anderen Issuer. Prüf die Issuer-URL.",
+    "The discovery document is missing a required endpoint.": "Im Discovery-Dokument fehlt ein nötiger Endpunkt.",
+    "The key set (JWKS) of the identity provider could not be read.": "Der Schlüsselsatz (JWKS) des Identity Providers konnte nicht gelesen werden.",
+    "The identity provider answered with an error.": "Der Identity Provider hat mit einem Fehler geantwortet."
 }
