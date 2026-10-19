@@ -35,6 +35,8 @@ const props = defineProps<{
     status: Konventix.Identity.Data.ConsoleOidcStatusData;
     mappings: Konventix.Identity.Data.ConsoleOidcRoleMappingData[];
     roles: Konventix.Identity.Data.ConsoleOidcRoleOptionData[];
+    /** Mapping console roles also needs the role-management capability. */
+    canEditMappings: boolean;
 }>();
 
 const form = useForm({
@@ -362,7 +364,19 @@ function submit(): void {
             </div>
         </form>
 
+        <p
+            v-if="!canEditMappings"
+            class="max-w-3xl text-sm text-text-muted"
+            data-test="console-oidc-mapping-locked"
+        >
+            {{
+                $t(
+                    'The group to role mapping can only be changed by people who may also manage roles.',
+                )
+            }}
+        </p>
         <ConsoleOidcMappingEditor
+            v-else
             ref="mappingEditor"
             class="max-w-3xl"
             :mappings="mappings"

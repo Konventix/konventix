@@ -65,4 +65,26 @@ describe('ConsoleOidcMappingEditor', () => {
             wrapper.findAll('[data-test="console-oidc-mapping-row"]'),
         ).toHaveLength(0);
     });
+
+    it('starts a new row without a role and cannot save until one is chosen', async () => {
+        const wrapper = mountEditor();
+        const add = wrapper
+            .findAll('button')
+            .find((button) => button.text().includes('Add row'));
+        await add!.trigger('click');
+
+        const save = wrapper
+            .findAll('button')
+            .find((button) => button.text().includes('Save mapping'));
+
+        expect(wrapper.find('option').text()).toBe('Choose a role');
+        expect(
+            (wrapper.find('select').element as HTMLSelectElement).value,
+        ).toBe('');
+        expect(save!.attributes('disabled')).toBeDefined();
+
+        await wrapper.find('select').setValue('r1');
+
+        expect(save!.attributes('disabled')).toBeUndefined();
+    });
 });

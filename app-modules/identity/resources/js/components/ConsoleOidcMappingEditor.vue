@@ -38,7 +38,7 @@ const form = useForm({
 defineExpose({ isDirty: computed(() => form.isDirty) });
 
 function addRow(): void {
-    form.mappings.push({ group: '', roleId: props.roles[0]?.id ?? '' });
+    form.mappings.push({ group: '', roleId: '' });
 }
 
 function removeRow(index: number): void {
@@ -54,7 +54,15 @@ function rowError(
     ];
 }
 
+const incomplete = computed(() =>
+    form.mappings.some((row) => row.roleId === ''),
+);
+
 function submit(): void {
+    if (incomplete.value) {
+        return;
+    }
+
     form.put(updateMappings().url, {
         preserveScroll: true,
         onSuccess: () => form.defaults(),
@@ -112,6 +120,9 @@ function submit(): void {
                             :id="`mapping-role-${index}`"
                             v-model="row.roleId"
                         >
+                            <option v-if="row.roleId === ''" value="" disabled>
+                                {{ $t('Choose a role') }}
+                            </option>
                             <option
                                 v-for="role in roles"
                                 :key="role.id"
@@ -148,7 +159,10 @@ function submit(): void {
                         <Plus class="size-4" aria-hidden="true" />
                         {{ $t('Add row') }}
                     </Button>
-                    <Button type="submit" :disabled="form.processing">
+                    <Button
+                        type="submit"
+                        :disabled="form.processing || incomplete"
+                    >
                         {{ $t('Save mapping') }}
                     </Button>
                     <p

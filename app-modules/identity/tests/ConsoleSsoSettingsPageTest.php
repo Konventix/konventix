@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
@@ -16,9 +17,11 @@ use Konventix\Platform\Models\Brand;
  */
 const SSO_PAGE_URL = 'http://admin.ssopage.test/admin/settings/console-sso';
 
+const SSO_PAGE_TEST_FAILED = 'The connection test failed. Check the issuer URL and that the identity provider is reachable.';
+
 beforeEach(function (): void {
     $this->operator = identityOidcOperator('admin.ssopage.test');
-    $this->admin = identityConsoleAdmin($this->operator, ['platform.access-admin', 'identity.manage-console-sso']);
+    $this->admin = identityConsoleAdmin($this->operator, ['platform.access-admin', 'identity.manage-console-sso', 'platform.manage-roles']);
 
     $this->idp = new IdentityFakeOidcProvider;
     $this->idp->configure(['enabled' => false]);
@@ -194,5 +197,39 @@ it('tests the connection without signing in', function (): void {
 
     $this->actingAs($this->admin)->postJson(SSO_PAGE_URL.'/test', [])
         ->assertOk()
-        ->assertJson(['ok' => false, 'error' => __('The identity provider could not be reached.')]);
+        ->assertJson(['ok' => false, 'error' => SSO_PAGE_TEST_FAILED]);
+});
+
+it('answers every failed connection test with the same sentence', function (): void {
+    Http::fake(['https://garbage.test/*' => Http::response(['unexpected' => true])]);
+
+    $this->actingAs($this->admin)->postJson(SSO_PAGE_URL.'/test', ['issuer' => 'https://garbage.test/'])
+        ->assertOk()
+        ->assertJson(['ok' => false, 'error' => SSO_PAGE_TEST_FAILED]);
+});
+
+it('keeps the group mapping from an admin without the role capability', function (): void {
+    $identityOnly = identityConsoleAdmin($this->operator, ['platform.access-admin', 'identity.manage-console-sso']);
+    $role = identityOidcRole((string) $this->operator->getKey(), 'Escalation Target');
+
+    $this->actingAs($identityOnly)->put(SSO_PAGE_URL.'/mappings', ['mappings' => [
+        ['group' => 'crew', 'roleId' => (string) $role->getKey()],
+    ]])->assertForbidden();
+
+    expect(ConsoleOidcRoleMapping::query()->exists())->toBeFalse();
+
+    $this->actingAs($identityOnly)->get(SSO_PAGE_URL)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('canEditMappings', false)
+            ->where('roles', [])
+            ->where('mappings', []));
+
+    $this->actingAs($identityOnly)->put(SSO_PAGE_URL, ssoPageForm(['buttonLabel' => 'Still allowed']))->assertSessionHasNoErrors();
+    expect(ConsoleOidcSetting::query()->sole()->button_label)->toBe('Still allowed');
+});
+
+it('offers the mapping editor to an admin who holds both capabilities', function (): void {
+    $this->actingAs($this->admin)->get(SSO_PAGE_URL)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canEditMappings', true));
 });

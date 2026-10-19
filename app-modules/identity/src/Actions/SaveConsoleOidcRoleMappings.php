@@ -12,6 +12,8 @@ use Konventix\Identity\ConsoleSso\ConsoleRoleCatalog;
 use Konventix\Identity\Data\ConsoleOidcRoleMappingsData;
 use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\ConsoleOidcRoleMapping;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\OperatorContext;
@@ -24,7 +26,7 @@ use LogicException;
  * Audited through `AuditRecorder` with the added and removed lines
  * ("group → role").
  */
-final class SaveConsoleOidcRoleMappings implements AuthorizingAction
+final class SaveConsoleOidcRoleMappings implements AuthorizesRows, AuthorizingAction
 {
     public function __construct(
         private readonly ConsoleRoleCatalog $catalog,
@@ -35,6 +37,18 @@ final class SaveConsoleOidcRoleMappings implements AuthorizingAction
     public static function capability(): BackedEnum
     {
         return Permission::ManageConsoleSso;
+    }
+
+    /**
+     * A mapping hands out console roles, so it needs what handing a role to
+     * a person by hand needs (`platform.manage-roles`, a foreign capability
+     * string by the cross-module rule) on top of the console sign-in
+     * capability. Otherwise `identity.manage-console-sso` alone would be a
+     * way to give oneself any role.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->can('platform.manage-roles');
     }
 
     /**

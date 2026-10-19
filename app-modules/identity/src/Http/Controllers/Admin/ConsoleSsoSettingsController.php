@@ -14,7 +14,7 @@ use Konventix\Identity\Actions\SaveConsoleOidcSettings;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
 use Konventix\Identity\ConsoleSso\ConsoleRoleCatalog;
 use Konventix\Identity\ConsoleSso\OidcDiscovery;
-use Konventix\Identity\ConsoleSso\OidcUnavailable;
+use Konventix\Identity\ConsoleSso\OidcSignInFailed;
 use Konventix\Identity\Data\ConsoleOidcConnectionTestData;
 use Konventix\Identity\Data\ConsoleOidcRoleMappingData;
 use Konventix\Identity\Data\ConsoleOidcRoleMappingsData;
@@ -43,8 +43,10 @@ final class ConsoleSsoSettingsController
 {
     public function edit(ActionDispatcher $dispatcher, ConsoleOidcSettings $settings, OperatorContext $operators, ConsoleRoleCatalog $catalog): Response
     {
-        $mappings = $dispatcher->query(ConsoleOidcRoleMappingsQuery::class)->orderBy('group')->orderBy('created_at')->get();
-        $roles = $dispatcher->query(ConsoleSsoRoleOptionsQuery::class)->orderBy('name')->get();
+        $dispatcher->query(ConsoleOidcRoleMappingsQuery::class);
+        $canEditMappings = $dispatcher->can(SaveConsoleOidcRoleMappings::class, new ConsoleOidcRoleMappingsData);
+        $mappings = $canEditMappings ? $dispatcher->query(ConsoleOidcRoleMappingsQuery::class)->orderBy('group')->orderBy('created_at')->get() : collect();
+        $roles = $canEditMappings ? $dispatcher->query(ConsoleSsoRoleOptionsQuery::class)->orderBy('name')->get() : collect();
         $operator = $operators->current() ?? throw new NotFoundHttpException;
         $operatorId = (string) $operator->getKey();
         $brandNames = $catalog->brandNames($operator);
@@ -56,6 +58,7 @@ final class ConsoleSsoSettingsController
                 ->map(fn (ConsoleOidcRoleMapping $mapping): ConsoleOidcRoleMappingData => ConsoleOidcRoleMappingData::ofModel($mapping))
                 ->values()
                 ->all(),
+            'canEditMappings' => $canEditMappings,
             'roles' => $roles
                 ->map(fn (Role $role): ConsoleOidcRoleOptionData => ConsoleOidcRoleOptionData::ofRole($role, $operatorId, $brandNames))
                 ->values()
@@ -103,8 +106,10 @@ final class ConsoleSsoSettingsController
 
         try {
             $probe = $discovery->probe($issuer);
-        } catch (OidcUnavailable $failure) {
-            return response()->json(ConsoleOidcConnectionTestData::failed($failure->explanation()));
+        } catch (OidcSignInFailed) {
+            // One sentence for every failure: the typed issuer must not let a
+            // console admin tell "nothing listens there" from "it answered".
+            return response()->json(ConsoleOidcConnectionTestData::failed(__('The connection test failed. Check the issuer URL and that the identity provider is reachable.')));
         }
 
         return response()->json(ConsoleOidcConnectionTestData::succeeded($probe['metadata'], $probe['keyCount']));

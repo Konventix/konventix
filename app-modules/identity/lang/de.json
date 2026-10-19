@@ -261,5 +261,8 @@
     "Set here": "Hier gesetzt",
     "From the configuration": "Aus der Konfiguration",
     "Not set": "Nicht gesetzt",
-    "SSO only is switched on, but single sign-on is not set up (issuer, client ID and client secret). Password login stays open until it is.": "„Nur SSO“ ist an, aber Single Sign-On ist nicht eingerichtet (Issuer, Client-ID und Client-Secret). Das Einloggen mit Passwort bleibt offen, bis es eingerichtet ist."
+    "SSO only is switched on, but single sign-on is not set up (issuer, client ID and client secret). Password login stays open until it is.": "„Nur SSO“ ist an, aber Single Sign-On ist nicht eingerichtet (Issuer, Client-ID und Client-Secret). Das Einloggen mit Passwort bleibt offen, bis es eingerichtet ist.",
+    "The connection test failed. Check the issuer URL and that the identity provider is reachable.": "Der Verbindungstest ist fehlgeschlagen. Prüfe die Issuer-URL und ob der Identity Provider erreichbar ist.",
+    "Choose a role": "Rolle wählen",
+    "The group to role mapping can only be changed by people who may also manage roles.": "Die Zuordnung Gruppe → Rolle können nur Personen ändern, die auch Rollen verwalten dürfen."
 }
