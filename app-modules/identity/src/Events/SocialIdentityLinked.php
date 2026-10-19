@@ -34,7 +34,6 @@ final class SocialIdentityLinked implements AuditableEvent
         return new AuditEntry(
             action: 'identity.social-identity.linked',
             subjectId: $this->userId,
-            actorUserId: $this->userId,
             context: ['provider' => $this->provider],
         );
     }

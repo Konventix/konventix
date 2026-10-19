@@ -9,6 +9,9 @@ use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\MembershipImages;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Models\Brand;
@@ -22,9 +25,13 @@ use Konventix\Platform\Models\Brand;
  * announced with `UserProfileUpdated` so every projection converges — the
  * same event a self-service save emits. Username and display name are never
  * reset here (unique, NOT NULL; renaming someone is a support case).
+ *
+ * Step 5 (R7/R53): system-only, dispatched as `identity:profile-fields-reset` by `ApplyProfileFieldsReset`.
  */
-final class ResetProfileFields
+final class ResetProfileFields implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /** @var list<string> */
     private const array COLUMNS = ['tagline', 'status_emoji', 'social_links'];
 
