@@ -30,11 +30,6 @@ export type SearchedItem<T extends SearchableItem> = {
     englishHint: string | null;
 };
 
-export type SearchedGroup<T extends SearchableItem> = Omit<
-    SearchableGroup<T>,
-    'items'
-> & { items: SearchedItem<T>[] };
-
 export function filterNavGroups<G extends SearchableGroup<SearchableItem>>(
     groups: G[],
     query: string,
@@ -51,9 +46,11 @@ export function filterNavGroups<G extends SearchableGroup<SearchableItem>>(
             const englishHits: SearchedItem<G['items'][number]>[] = [];
 
             for (const item of group.items) {
-                if (needle === '' || groupMatches) {
-                    localeHits.push({ item, englishHint: null });
-                } else if (normalizeSearch(item.label).includes(needle)) {
+                if (
+                    needle === '' ||
+                    groupMatches ||
+                    normalizeSearch(item.label).includes(needle)
+                ) {
                     localeHits.push({ item, englishHint: null });
                 } else if (normalizeSearch(item.labelSource).includes(needle)) {
                     englishHits.push({

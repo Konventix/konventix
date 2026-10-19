@@ -78,10 +78,10 @@ const isActive = computed(() => isCurrentUrl(props.url));
                 @click="emit('activate')"
             >
                 <component :is="icon" />
-                <span>{{ label }}</span>
+                <span class="min-w-0 truncate">{{ label }}</span>
                 <span
                     v-if="englishHint"
-                    class="truncate text-xs text-sidebar-foreground/60"
+                    class="shrink-0 text-xs text-sidebar-foreground/60"
                     aria-hidden="true"
                     >{{ englishHint }}</span
                 >
