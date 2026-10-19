@@ -60,16 +60,25 @@ final class AuthMailer
 
     /**
      * The URL is built exactly as Laravel's own `VerifyEmail::
-     * verificationUrl()` does, absolute (the default) rather than prefixed
-     * with `BrandUrl::baseFor()`: a signed route's signature is computed
-     * over the exact string it will later be re-validated against
+     * verificationUrl()` does, absolute rather than prefixed with
+     * `BrandUrl::baseFor()`: a signed route's signature is computed over the
+     * exact string it will later be re-validated against
      * (`URL::hasCorrectSignature()` checks `$request->url()`, the absolute
      * form), so signing a relative path and prepending a brand base would
-     * produce a URL whose signature never matches. `absolute: true` uses
-     * the current request's host in a web request — the ordinary path, and
-     * already the right brand host since verification happens on it — and
-     * degrades to `config('app.url')` with no ambient request at all
-     * (console/queue), same as Registration's `WaitlistOfferMailData` link.
+     * produce a URL whose signature never matches. `absolute: true` uses the
+     * current request's host in a web request — the ordinary path, and already
+     * the right brand host since verification happens on it — and degrades to
+     * `config('app.url')` with no ambient request at all (console/queue), same
+     * as Registration's `WaitlistOfferMailData` link.
+     *
+     * #529: the one exception is the operator console. A request on the admin
+     * host (`OperatorContext`) has no brand and its host is the console's, but
+     * the person opens the link on their brand. There the URL is signed
+     * *against the brand's origin* (`URL::forceRootUrl()` around the signing,
+     * the previous root restored in a `finally`), so the signature matches the brand-host request
+     * that will validate it, and the whole send runs inside
+     * `BrandContext::withBrand()` because `BrandScope` reads zero rows on the
+     * admin host. A brand without a domain falls back to the ordinary URL.
      */
     public function sendVerification(User $user): void
     {
@@ -83,14 +92,51 @@ final class AuthMailer
 
         $validMinutes = (int) config('auth.verification.expire', 60);
 
-        $this->send($user, $brandId, 'identity.verify-email', new VerifyEmailMailData(
-            verifyUrl: URL::temporarySignedRoute(
-                'verification.verify',
-                Carbon::now()->addMinutes($validMinutes),
-                ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())],
-            ),
-            validMinutes: $validMinutes,
-        ), urgent: true);
+        $brand = app(OperatorContext::class)->hasOperator() ? Brand::query()->find($brandId) : null;
+
+        $deliver = function () use ($user, $brandId, $validMinutes, $brand): void {
+            $this->send($user, $brandId, 'identity.verify-email', new VerifyEmailMailData(
+                verifyUrl: $this->signedVerificationUrl($user, $validMinutes, $brand),
+                validMinutes: $validMinutes,
+            ), urgent: true);
+        };
+
+        if ($brand === null) {
+            $deliver();
+
+            return;
+        }
+
+        app(BrandContext::class)->withBrand($brand, $deliver);
+    }
+
+    private function signedVerificationUrl(User $user, int $validMinutes, ?Brand $brand): string
+    {
+        $sign = fn (): string => URL::temporarySignedRoute(
+            'verification.verify',
+            Carbon::now()->addMinutes($validMinutes),
+            ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())],
+        );
+
+        $base = $brand === null ? null : $this->brandUrl->baseFor($brand);
+
+        if ($base === null) {
+            return $sign();
+        }
+
+        // Restore the PREVIOUS root, not null: `UrlGenerator` has no getter for
+        // a forced root, but `formatRoot()` answers the root in effect (the
+        // forced one, else the request's), and forcing that back is
+        // equivalent for the rest of the request.
+        $previous = URL::formatRoot(URL::formatScheme());
+
+        URL::forceRootUrl($base);
+
+        try {
+            return $sign();
+        } finally {
+            URL::forceRootUrl($previous);
+        }
     }
 
     public function sendPasswordReset(User $user, string $token): void

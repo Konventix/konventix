@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\URL;
 use Konventix\Identity\Mail\AuthMailer;
+use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
@@ -16,6 +19,7 @@ use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Laravel\Fortify\Features;
 
@@ -262,4 +266,23 @@ it('references no Laravel stock auth notification anywhere under app-modules', f
     }
 
     expect($offenders)->toBe([]);
+});
+
+it('signs the verification link against the brand host when it is sent from the operator console host', function (): void {
+    $operator = Operator::factory()->create();
+    $operator->forceFill(['admin_host' => 'admin.authmail-host.test'])->save();
+    $brand = Brand::factory()->for($operator)->withDomain('brand.authmail-host.test')->create();
+    $user = User::factory()->unverified()->create();
+    BrandMembership::factory()->create(['user_id' => $user->getKey(), 'brand_id' => $brand->getKey()]);
+    Queue::fake();
+
+    // Run the mailer inside a request that resolved the operator host.
+    app(OperatorContext::class)->set($operator);
+    app(AuthMailer::class)->sendVerification($user);
+
+    $job = Queue::pushed(SendQueuedMessage::class)->first();
+    $link = $job->message->payload->verifyUrl;
+
+    expect(parse_url($link, PHP_URL_HOST))->toBe('brand.authmail-host.test')
+        ->and(URL::hasValidSignature(Request::create($link)))->toBeTrue();
 });

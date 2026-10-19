@@ -2761,6 +2761,7 @@ declare namespace Konventix {
                 email: string;
                 locale: string | null;
                 timezone: string | null;
+                markVerified: boolean;
             };
             export type CompleteSocialSignupData = {
                 readonly name: string;

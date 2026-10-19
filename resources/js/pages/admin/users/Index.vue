@@ -29,7 +29,10 @@ interface PaginatedUsers {
 const props = defineProps<{
     users: PaginatedUsers;
     brands: { id: string; name: string }[];
-    filters: DataTableFilters & { brand: string | null };
+    filters: DataTableFilters & {
+        brand: string | null;
+        undeliverable: string | null;
+    };
 }>();
 
 const selection = useConsoleSelection();
@@ -60,6 +63,12 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
             label: brand.name,
         })),
         clearValue: 'all',
+    },
+    {
+        name: 'undeliverable',
+        label: trans('Addresses'),
+        value: props.filters.undeliverable,
+        options: [{ value: '1', label: trans('Undeliverable') }],
     },
 ]);
 

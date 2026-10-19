@@ -30,6 +30,8 @@ person behind it. The value here is in what is left out.
       module's file scope) shares exactly the promised fields, the avatar URL
       resolved through `AvatarUrlResolver`. Five since #243, which added
       `timezone`.
+- [x] Console: show, set and clear the "address undeliverable" mark; an operator address change mails a confirmation link on the brand host (or marks the address verified) and is audited; user-list filter (#529).
+- [ ] Convert the console user actions (UpdateUserAccount, LockUserAccount, …) and the controller to ADR-0015 with the rest of Identity (0.31.0); #529 left them in the current style on purpose.
 
 ## Backlog
 

@@ -167,6 +167,7 @@ event class lands.
 | `UserAuthenticationFailed` | A login attempt is rejected | `user_id` or `null`, `brand_id`, `reason_code` | proposed |
 | `UserAccountLocked` | The account is locked, manually or by policy (first lock only — re-locking emits nothing) | `user_id`, `reason_code`, `locked_at` | implemented |
 | `UserAccountUnlocked` | The lock is lifted | `user_id`, `unlocked_at` | implemented |
+| `UserEmailChangedByOperator` | An operator changed an account's address in the console (#529); only when the address actually changes, inside the action's transaction, auditable (`identity.email.changed-by-operator`) | `user_id`, `old_email`, `new_email`, `marked_verified`, `actor_user_id` | implemented |
 | `UserEmailMarkedUndeliverable` | The account's address is marked undeliverable (first mark only; auditable `identity.email.marked-undeliverable`) | `user_id`, `reason_code` (`hard_bounce`, `operator`), `marked_at`, `actor_user_id` (null for the system), `note` (operator text, optional) | implemented |
 | `UserEmailUndeliverableCleared` | The mark is lifted without a new address (auditable `identity.email.undeliverable-cleared`); a new address clears it silently | `user_id`, `previous_reason_code`, `cleared_at`, `actor_user_id` | implemented |
 | `SocialIdentityLinked` | A social provider identity is attached | `user_id`, `provider`, `provider_user_id` | implemented |
@@ -231,6 +232,31 @@ Part D4).
 Importing a Steam identifier for a migrated account (the fourth gap #81
 named) is a separate, narrower piece of work blocked on #87 and is not
 touched here.
+
+### Address change and the console (#529)
+
+An operator's edit of an account's address (`Actions\UpdateUserAccount`) is
+confirmed the way a self-service change is: a signed link goes to the new
+address, built on the brand host the account belongs to and never the console
+host. With "mark as confirmed" ticked the action instead sets
+`email_verified_at` and sends nothing. Either way the change is audited as
+`identity.email.changed-by-operator`; a save that leaves the address alone
+audits and sends nothing, and the flag is ignored.
+
+The Edit page shows the undeliverable mark (header badge and the
+"Email delivery" card) and offers mark and clear under the capability
+`identity.manage-users`. Marking requires a free-text reason, passed as the
+note of `MarkEmailUndeliverable` (code `operator`, so a lifted bounce
+suppression never clears it); the audit rows are
+`identity.email.marked-undeliverable` (with the note) and
+`identity.email.undeliverable-cleared`. The user list filters
+`undeliverable=1` and flags each row.
+
+`POST verification.send` for a marked account answers a redirect to
+`verification.notice` and sends nothing, instead of Fortify's "link sent"
+flash (U3, `RedirectMandatoryEmailChange`). The audit entry keeps the old and
+the new address beyond an erasure (spec decision U10), so the operator's DPA
+notes must cover it.
 
 ## Consumes
 
@@ -307,11 +333,14 @@ account's earliest `BrandMembership` when there is none (console/queue
 context); a user with neither is skipped with a `Log::warning` rather than
 guessed at, the `PromoteFromWaitlist::notify()` shape. The verification URL
 is built exactly as Laravel's own `VerifyEmail::verificationUrl()` —
-`URL::temporarySignedRoute(..., absolute: true)`, never prefixed with
-`BrandUrl::baseFor()`, because a signed route's signature is checked
-against the exact absolute URL it is later requested at; prefixing a
-relative signed path with a brand base would produce a URL whose signature
-never validates. The welcome mail's `shopUrl` is set once the brand has a published product
+`URL::temporarySignedRoute(..., absolute: true)`, never a relative path with
+a brand base prepended, because a signed route's signature is checked
+against the exact absolute URL it is later requested at. The one exception
+is a send from the operator console host (#529, an operator changing an
+address): there the URL is signed against the brand's origin
+(`URL::forceRootUrl($brandBase)` around the signing) and the send runs
+inside that brand, so the link opens and validates on the brand host.
+The welcome mail's `shopUrl` is set once the brand has a published product
 (ADR-0080: the shop is on every brand, no feature check).
 
 ## Activation
