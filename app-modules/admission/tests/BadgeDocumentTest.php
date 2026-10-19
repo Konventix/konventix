@@ -231,3 +231,14 @@ it('403s an admin without the print-badge capability', function (): void {
         ->get('http://admin.badge.test/admin/admissions/'.$admission->id.'/badge')
         ->assertForbidden();
 });
+
+it('403s an admin without print-badge for any id, before looking for the ticket', function (): void {
+    [, $admin] = badgeTestOperator(['platform.access-admin']);
+    $this->withBrand();
+    $admission = Admission::factory()->create();
+
+    $this->actingAs($admin)->get('http://admin.badge.test/admin/admissions/'.Str::ulid().'/badge')->assertForbidden();
+    $this->actingAs($admin)->get('http://admin.badge.test/admin/admissions/'.$admission->id.'/badge?holder_name=Mallory')->assertForbidden();
+
+    expect(BadgeIssuance::withoutBrandScope()->count())->toBe(0);
+});

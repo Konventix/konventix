@@ -260,3 +260,18 @@ it('is 403 without manage-checkpoints and 404 for another event\'s device or ano
 
     expect($foreignLane['device']->fresh()->revoked_at)->toBeNull();
 });
+
+it('answers 403 to a user without manage-checkpoints even for another event\'s device or an unknown one, 404 only to those who may', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    ['eventId' => $otherEventId] = attendeeFixture($brand);
+    $foreignLane = entranceTestLane($otherEventId);
+    [$operator, $admin] = entranceConsole($brand);
+    [, $nobody] = entranceConsole($brand, ['platform.access-admin']);
+
+    $this->actingAs($nobody)->post(entranceConsoleUrl($operator, $eventId, "devices/{$foreignLane['device']->id}/revoke"))->assertForbidden();
+    $this->actingAs($nobody)->post(entranceConsoleUrl($operator, $eventId, 'devices/'.Str::ulid().'/revoke'))->assertForbidden();
+    $this->actingAs($admin)->post(entranceConsoleUrl($operator, $eventId, 'devices/'.Str::ulid().'/revoke'))->assertNotFound();
+
+    expect($foreignLane['device']->fresh()->revoked_at)->toBeNull();
+});
