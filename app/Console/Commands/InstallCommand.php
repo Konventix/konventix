@@ -11,11 +11,11 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UsernameGenerator;
-use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeOperatorAdminRole;
 use Spatie\Permission\PermissionRegistrar;
 
 /**

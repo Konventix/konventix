@@ -8,8 +8,9 @@ use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\Interactions\PostComment;
-use Konventix\Platform\Actions\Interactions\React;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReactToComment;
+use Konventix\Platform\Actions\Interactions\ReactToSubject;
+use Konventix\Platform\Actions\Interactions\ReportSubject;
 use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Interactions\SubjectPurger;
@@ -20,8 +21,8 @@ it('exports a person\'s comments, likes and reports', function (): void {
     $subject = interactionsSubject((string) Str::ulid());
     $person = User::factory()->create();
     app(PostComment::class)->handle($subject, $person, 'Mine');
-    app(React::class)->onSubject($subject, $person);
-    app(Report::class)->onSubject($subject, $person, ReportReason::Other, 'Note');
+    app(ReactToSubject::class)->handle($subject, $person);
+    app(ReportSubject::class)->handle($subject, $person, ReportReason::Other, 'Note');
 
     $export = (new HubAccessGdprHandler)->exportFor(SubjectRef::forUser((string) $person->getKey()))['interactions'];
 
@@ -35,8 +36,8 @@ it('keeps comment text without an author and drops likes and reports with their 
     $subject = interactionsSubject((string) Str::ulid());
     $person = User::factory()->create();
     $comment = app(PostComment::class)->handle($subject, $person, 'Stays');
-    app(React::class)->onSubject($subject, $person);
-    app(Report::class)->onSubject($subject, $person, ReportReason::Spam, null);
+    app(ReactToSubject::class)->handle($subject, $person);
+    app(ReportSubject::class)->handle($subject, $person, ReportReason::Spam, null);
 
     (new HubAccessGdprHandler)->delete(SubjectRef::forUser((string) $person->getKey()), DeletionMode::Anonymize);
 
@@ -53,7 +54,7 @@ it('purges everything on a subject and nothing elsewhere', function (): void {
     $gone = interactionsSubject((string) Str::ulid());
     $kept = interactionsSubject((string) Str::ulid());
     $comment = app(PostComment::class)->handle($gone, User::factory()->create(), 'Bye');
-    app(React::class)->onComment($comment, $gone, User::factory()->create());
+    app(ReactToComment::class)->handle($comment, $gone, User::factory()->create());
     app(PostComment::class)->handle($kept, User::factory()->create(), 'Stay');
 
     app(SubjectPurger::class)->purge($gone->module(), $gone->typeKey(), [$gone->id]);
@@ -70,7 +71,7 @@ it('nulls an erased moderator in the moderation columns of other people\'s rows'
     $reporter = User::factory()->create();
     $moderator = User::factory()->create();
     $comment = app(PostComment::class)->handle($subject, $author, 'Moderated');
-    app(Report::class)->onSubject($subject, $reporter, ReportReason::Spam, null);
+    app(ReportSubject::class)->handle($subject, $reporter, ReportReason::Spam, null);
     DB::table('interaction_comments')->where('id', $comment->id)->update(['moderated_by_user_id' => $moderator->getKey()]);
     DB::table('interaction_reports')->update(['state' => 'dismissed', 'resolution' => 'none', 'resolved_by_user_id' => $moderator->getKey(), 'resolved_at' => now()]);
 

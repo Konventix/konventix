@@ -6,13 +6,15 @@ namespace Konventix\Compliance\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Compliance\Enums\Permission;
+use Konventix\Compliance\Actions\CreateRetentionRule;
+use Konventix\Compliance\Actions\UpdateRetentionRule;
 use Konventix\Compliance\Enums\RetentionClockStart;
-use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
+use Konventix\Compliance\Queries\RetentionClocksQuery;
+use Konventix\Compliance\Queries\RetentionRulesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -36,10 +38,8 @@ class RetentionRuleController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageRetentionRules->value);
-
         $brandNames = $scope->brandNames();
 
         // D-SEL-01: the brand filter defaults from the console selection; an
@@ -51,13 +51,7 @@ class RetentionRuleController
             // ones (read-only for them), never a sibling brand's (#163).
             // RetentionRule is not BelongsToBrand — a null brand is the
             // operator-wide rule — so the scope is stated here.
-            'rules' => RetentionRule::query()
-                ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->where(
-                    fn ($inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
-                ))
-                ->when($brand !== null, fn ($query) => $query->where(
-                    fn ($inner) => $inner->whereNull('brand_id')->orWhere('brand_id', $brand),
-                ))
+            'rules' => $dispatcher->query(RetentionRulesQuery::class, $brand)
                 ->orderBy('data_category')
                 ->get()
                 ->map(fn (RetentionRule $rule): array => [
@@ -85,36 +79,30 @@ class RetentionRuleController
             'filters' => ['brand' => $brand],
             'clockStarts' => array_column(RetentionClockStart::cases(), 'value'),
             // How many events have concluded and are therefore counting.
-            'clocks' => RetentionClock::query()->count(),
+            'clocks' => $dispatcher->query(RetentionClocksQuery::class)->count(),
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRetentionRules->value);
+        // The capability first, as the gate was: a person without it gets 403
+        // before validation.
+        $dispatcher->query(RetentionRulesQuery::class);
 
-        $validated = $this->validated($request);
-
-        RetentionRule::query()->create($validated);
+        $dispatcher->dispatch(CreateRetentionRule::class, $this->validated($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Retention rule created.')]);
 
         return back();
     }
 
-    public function update(Request $request, string $rule): RedirectResponse
+    public function update(Request $request, string $rule, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRetentionRules->value);
+        // The rule being rewritten must be one this console user may write
+        // (#163): a held brand's, or any rule for an operator user.
+        $model = $dispatcher->query(RetentionRulesQuery::class, null, true)->whereKey($rule)->firstOrFail();
 
-        /** @var RetentionRule $model */
-        $model = RetentionRule::query()->findOrFail($rule);
-
-        // The rule being rewritten must be one this console user may see
-        // (#163): a held brand's, or the operator-wide one for an operator user.
-        $scope = app(ConsoleScope::class);
-        abort_unless($scope->allowsRow($model->brand_id), 404);
-
-        $model->forceFill($this->validated($request))->save();
+        $dispatcher->dispatch(UpdateRetentionRule::class, $model, $this->validated($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Retention rule saved.')]);
 
@@ -137,9 +125,6 @@ class RetentionRuleController
             'description' => ['nullable', 'string', 'max:255'],
             'active' => ['required', 'boolean'],
         ]);
-
-        // No brand is the operator-wide rule: a brand user may not write it (#163).
-        abort_unless(app(ConsoleScope::class)->allowsRow($validated['brand_id'] ?? null), 403);
 
         return $validated;
     }

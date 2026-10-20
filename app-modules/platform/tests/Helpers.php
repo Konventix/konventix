@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
-use Konventix\Platform\Actions\EnsureBrandTheme;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Enums\CommentMode;
@@ -29,9 +30,12 @@ use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\UserThemeChoice;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Observability\GaugeSnapshots;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Rooms\RoomSubjectDescription;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Konventix\Platform\Rooms\RoomSubjectType;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 use Laravel\Pennant\Feature;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -661,4 +665,57 @@ function dashboardCardResponse(User $user, string $url, array $session = []): Te
     app()->forgetScopedInstances();
 
     return $response;
+}
+
+/**
+ * Dispatches `$action` as a signed-in person who holds no capability and
+ * asserts the whole refusal (ADR-0015 "Denials"): `AuthorizationDenied`, the
+ * audited `authorization.denied` row carrying the Action's class and
+ * capability with the person as actor, and the WARNING log record. For a
+ * participant Action (`platform.authenticated`) the person passes the
+ * capability and is refused by the row rule: the same three records.
+ */
+function platformAssertDenied(string $action, mixed ...$arguments): void
+{
+    Log::spy();
+
+    $user = User::factory()->create();
+    test()->actingAs($user);
+
+    expect(fn () => app(ActionDispatcher::class)->dispatch($action, ...$arguments))->toThrow(AuthorizationDenied::class);
+
+    $audit = DB::table('audit_log_entries')
+        ->where('action', 'authorization.denied')
+        ->where('actor_id', (string) $user->getKey())
+        ->get()
+        ->first(fn (object $row): bool => (json_decode((string) $row->context, true)['action'] ?? null) === $action);
+
+    expect($audit)->not->toBeNull()
+        ->and($audit->actor_type)->toBe('user')
+        ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+
+    assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * What the console middleware does for a request, for tests that dispatch
+ * without HTTP: the permission team (the operator's, or the active brand's
+ * for a brand user), the person signed in, the console scope resolved and,
+ * for a brand user, activated on `$activeBrandId`. Prefixed with the module:
+ * Pest helpers are process-global (.ai/rules/tests.md).
+ */
+function platformConsoleSignIn(Operator $operator, User $user, ?string $activeBrandId = null): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($activeBrandId ?? $operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($user->fresh());
+
+    $scope = app(ConsoleScope::class);
+    $scope->resolve($operator, $user);
+
+    if ($activeBrandId !== null) {
+        $scope->activate($activeBrandId);
+    }
 }

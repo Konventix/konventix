@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
+use Konventix\Compliance\Actions\Concerns\ActsForTheOperator;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Events\DataExportRequested;
 use Konventix\Compliance\Events\UserDeletionRequested;
 use Konventix\Compliance\Models\DataSubjectRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Re-runs the fan-out for a request that partially failed.
@@ -33,8 +39,20 @@ use Konventix\Compliance\Models\DataSubjectRequest;
  * No DB::transaction here: this action performs no writes of its own, only
  * event dispatch.
  */
-final class RedispatchSubjectRequest
+final class RedispatchSubjectRequest implements AuthorizesRows, AuthorizingAction
 {
+    use ActsForTheOperator;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::HandleSubjectRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActForTheOperator($actor);
+    }
+
     public function __invoke(DataSubjectRequest $request): void
     {
         match ($request->type) {

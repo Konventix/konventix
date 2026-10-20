@@ -6,12 +6,12 @@ namespace Konventix\Platform\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
-use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
+use Konventix\Platform\Permissions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Permissions\PermissionCatalog;
 use Spatie\Permission\PermissionRegistrar;
 

@@ -3,15 +3,15 @@
 declare(strict_types=1);
 
 use Konventix\Platform\Actions\CreateBrand;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
-use Konventix\Platform\Actions\SaveRole;
 use Konventix\Platform\Actions\UpdateBrandModules;
+use Konventix\Platform\Actions\UpdateRole;
 use Konventix\Platform\Data\BrandData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Konventix\Platform\Permissions\PermissionCatalog;
 use Konventix\Registration\Enums\Permission as RegistrationPermission;
 
@@ -98,7 +98,7 @@ it('leaves a role the operator customized alone, grants and name', function (): 
     $action->handle($brand);
     $role = defaultRoleOf($brand, 'platform.brand-admin');
 
-    app(SaveRole::class)->update($role, 'Our Admins', ['platform.view-brands']);
+    app(UpdateRole::class)->handle($role, 'Our Admins', ['platform.view-brands']);
 
     $report = $action->handle($brand);
 

@@ -37,7 +37,7 @@ final class ActionDispatcher
 
     public function dispatch(string $action, mixed ...$arguments): mixed
     {
-        $this->authorize($action, ...$arguments);
+        $this->assertAllowed($action, ...$arguments);
 
         $actor = $this->resolveActor();
         $instance = app($action);
@@ -55,7 +55,7 @@ final class ActionDispatcher
      *
      * @throws AuthorizationDenied
      */
-    public function authorize(string $action, mixed ...$arguments): void
+    public function assertAllowed(string $action, mixed ...$arguments): void
     {
         $this->assertAuthorizing($action);
         $actor = $this->resolveActor();
@@ -210,7 +210,19 @@ final class ActionDispatcher
         foreach ($this->models($arguments) as $model) {
             $brandId = $this->brandIdOf($model);
 
-            if ($brandId !== null && ! $scope->allows($brandId)) {
+            if ($brandId === null) {
+                continue;
+            }
+
+            // Step-5 R50: spatie's team column holds the operator id for the
+            // operator team's rows (roles, role assignments). Such a row is
+            // operator-level — only an operator user reaches it, as the role
+            // console's `reachable()` decided before it dispatched.
+            $reachable = $brandId === $scope->operatorId()
+                ? $scope->allBrandsAllowed()
+                : $scope->allows($brandId);
+
+            if (! $reachable) {
                 throw (new ModelNotFoundException)->setModel($model::class, [$model->getKey()]);
             }
         }

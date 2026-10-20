@@ -13,7 +13,10 @@ use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Queries\MyConsentsQuery;
+use Konventix\Compliance\Queries\MySubjectRequestsQuery;
 use Konventix\Compliance\Support\OutstandingConsents;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Scopes\BrandScope;
 
 /**
@@ -32,7 +35,7 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  */
 final class PrivacyController
 {
-    public function edit(Request $request, OutstandingConsents $outstanding): Response
+    public function edit(Request $request, OutstandingConsents $outstanding, ActionDispatcher $dispatcher): Response
     {
         $subjectId = (string) $request->user()->getAuthIdentifier();
 
@@ -40,8 +43,7 @@ final class PrivacyController
         // in a brand context — but the version and policy behind one may be
         // operator-wide (GitLab #76), and a scoped eager load would hand this
         // page a null version to name (.ai/rules/app-modules-src.md).
-        $consents = Consent::query()
-            ->where('subject_id', $subjectId)
+        $consents = $dispatcher->query(MyConsentsQuery::class)
             ->with([
                 'policyVersion' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)
                     ->with(['policy' => fn ($inner) => $inner->withoutGlobalScope(BrandScope::class)]),
@@ -52,8 +54,9 @@ final class PrivacyController
         // Consents with a ConsentWithdrawal request already awaiting the
         // operator's decision (ADR-0050 §7/§8) — the page shows "pending"
         // instead of a button that would just open a second one.
-        $pendingWithdrawalConsentIds = DataSubjectRequest::query()
-            ->where('subject_id', $subjectId)
+        $requests = $dispatcher->query(MySubjectRequestsQuery::class);
+
+        $pendingWithdrawalConsentIds = (clone $requests)
             ->where('type', DataSubjectRequestType::ConsentWithdrawal)
             ->whereIn('state', [DataSubjectRequestState::Received, DataSubjectRequestState::InProgress])
             ->pluck('consent_id')
@@ -99,8 +102,7 @@ final class PrivacyController
             // and listing one here too would both duplicate it and mislabel
             // it — this list's type ternary in Privacy.vue only knows
             // export/deletion (ADR-0050 §7/§8).
-            'requests' => DataSubjectRequest::query()
-                ->where('subject_id', $subjectId)
+            'requests' => (clone $requests)
                 ->where('type', '!=', DataSubjectRequestType::ConsentWithdrawal)
                 ->orderByDesc('created_at')
                 ->get()
@@ -116,8 +118,7 @@ final class PrivacyController
                     'downloadable' => $subjectRequest->hasDownloadableArchive(),
                     'archiveExpiresAt' => $subjectRequest->archive_expires_at?->toDateString(),
                 ])->all(),
-            'openTypes' => DataSubjectRequest::query()
-                ->where('subject_id', $subjectId)
+            'openTypes' => (clone $requests)
                 ->whereIn('state', [DataSubjectRequestState::Received, DataSubjectRequestState::InProgress])
                 ->pluck('type')
                 ->map(fn (DataSubjectRequestType $type): string => $type->value)

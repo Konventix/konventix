@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyVersionData;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Exceptions\PublishedPolicyVersionIsImmutableException;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Edits a **draft** version's text and terms.
@@ -22,9 +28,24 @@ use Konventix\Compliance\Models\PolicyVersion;
  *
  * A superseded version is equally frozen — it is the answer to "what did
  * they agree to back then".
+ *
+ * Authorizing since 0.32.0 (#385): the console edits a draft through the dispatcher.
  */
-final class UpdatePolicyVersion
+final class UpdatePolicyVersion implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksComplianceScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManagePolicies;
+    }
+
+    /** Step 5 (R60, R61/#385): the draft of an operator-wide text is written by operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayWriteRows($actor, ...$arguments);
+    }
+
     public function __invoke(PolicyVersion $version, PolicyVersionData $data): PolicyVersion
     {
         return DB::transaction(function () use ($version, $data): PolicyVersion {

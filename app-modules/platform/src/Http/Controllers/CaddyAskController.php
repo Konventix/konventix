@@ -6,8 +6,9 @@ namespace Konventix\Platform\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Konventix\Platform\Models\BrandDomain;
-use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Queries\KnownHostsQuery;
 
 /**
  * Caddy's on-demand TLS "ask" endpoint (ADR-0001): before minting a
@@ -21,7 +22,7 @@ use Konventix\Platform\Models\Operator;
  */
 class CaddyAskController
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, ActionDispatcher $dispatcher): Response
     {
         $domain = $request->query('domain');
 
@@ -31,8 +32,7 @@ class CaddyAskController
 
         // Brand hosts and the operator's admin host (ADR-0029) both deserve
         // certificates; everything else is refused.
-        $known = BrandDomain::query()->where('host', $host)->exists()
-            || Operator::query()->where('admin_host', $host)->exists();
+        $known = $dispatcher->as(Actor::system('platform:caddy-ask'))->query(KnownHostsQuery::class, $host)->exists();
 
         abort_unless($known, 404);
 

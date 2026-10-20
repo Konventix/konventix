@@ -90,11 +90,11 @@ it('lets an operator user act on every brand of the operator', function (): void
         ->and($probe->scope($actor, [$this->brand->id, $this->sibling->id]))->toBe([$this->brand->id, $this->sibling->id]);
 });
 
-it('refuses to act for a person whose console scope was never resolved, and lets such a read ask for what it names', function (): void {
+it('refuses to act for a person whose console scope was never resolved, and narrows such a read to nothing', function (): void {
     $actor = Actor::fromPrincipal(User::factory()->create());
     $probe = admissionConsoleConcernsProbe();
 
     expect($probe->brand($actor, $this->brand->id))->toBeFalse()
         ->and($probe->rows($actor, $this->row))->toBeFalse()
-        ->and($probe->scope($actor, [$this->brand->id]))->toBe([$this->brand->id]);
+        ->and($probe->scope($actor, [$this->brand->id]))->toBe([]);
 });

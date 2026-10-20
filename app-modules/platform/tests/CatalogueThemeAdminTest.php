@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
-use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Data\BrandThemeExportData;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 
 /**
  * The console's theme catalogue (D-THM-04, spec §4): operator-only, and a

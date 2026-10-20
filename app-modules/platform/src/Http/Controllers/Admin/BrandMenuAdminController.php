@@ -6,22 +6,21 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\UpdateBrandMenu;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\BrandMenuItemData;
-use Konventix\Platform\Data\BrandMenuPageOptionData;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
-use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Navigation\BrandMenuReader;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\BrandMenuQuery;
 
 /**
  * Operator console: a brand's topbar menu (ADR-0029). Route middleware
@@ -35,10 +34,9 @@ use Konventix\Platform\Operators\SelectionClass;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class BrandMenuAdminController
 {
-    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, ConsoleScope $scope): Response
+    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, ConsoleScope $scope, ActionDispatcher $dispatcher, BrandMenuReader $pages): Response
     {
-        Gate::authorize(Permission::ManageBrandMenu->value);
-
+        $items = $dispatcher->query(BrandMenuQuery::class);
         abort_if($context->current() === null, 404);
 
         // The console scope's brands (#163): the operator's own, and only
@@ -54,42 +52,19 @@ class BrandMenuAdminController
                 'name' => $candidate->name,
             ])->all(),
             'brand' => $brand === null ? null : ['id' => $brand->getKey(), 'name' => $brand->name],
-            'items' => $brand === null ? null : $this->itemsOf($brand->getKey()),
-            'pages' => $brand === null ? [] : $this->pagesOf($brand->getKey()),
+            'items' => $brand === null ? null : $items
+                ->forBrand($brand->getKey())
+                ->inDisplayOrder()
+                ->get()
+                ->map(fn (BrandMenuItem $item): BrandMenuItemData => BrandMenuItemData::ofModel($item))
+                ->all(),
+            'pages' => $brand === null ? [] : $pages->pagesOf($brand->getKey()),
         ]);
     }
 
-    /**
-     * @return array<int, BrandMenuItemData>
-     */
-    private function itemsOf(string $brandId): array
+    public function update(BrandMenuData $data, ActionDispatcher $dispatcher, OperatorContext $context): RedirectResponse
     {
-        return BrandMenuItem::withoutBrandScope()
-            ->forBrand($brandId)
-            ->inDisplayOrder()
-            ->get()
-            ->map(fn (BrandMenuItem $item): BrandMenuItemData => BrandMenuItemData::ofModel($item))
-            ->all();
-    }
-
-    /**
-     * @return array<int, BrandMenuPageOptionData>
-     */
-    private function pagesOf(string $brandId): array
-    {
-        return StaticPage::withoutBrandScope()
-            ->forBrand($brandId)
-            ->orderBy('title')
-            ->get()
-            ->map(fn (StaticPage $page): BrandMenuPageOptionData => BrandMenuPageOptionData::ofModel($page))
-            ->all();
-    }
-
-    public function update(BrandMenuData $data, UpdateBrandMenu $updateBrandMenu, OperatorContext $context): RedirectResponse
-    {
-        Gate::authorize(Permission::ManageBrandMenu->value);
-
-        $updateBrandMenu->handle($context->current() ?? abort(404), $data);
+        $dispatcher->dispatch(UpdateBrandMenu::class, $context->current() ?? abort(404), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Menu saved.')]);
 

@@ -6,10 +6,13 @@ namespace Konventix\Compliance\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
@@ -24,13 +27,21 @@ use Konventix\Platform\ExternalReferences\ExternalReferences;
  * A reference that already points at a version of **another** policy is a
  * conflict, never a silent hand-over.
  */
-final class DraftReferencedPolicyVersion implements AuthorizingAction, DryRunSafe
+final class DraftReferencedPolicyVersion implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksComplianceScope;
+
     public const string ENTITY = 'compliance.policy-version';
 
     public static function capability(): BackedEnum
     {
         return Permission::ManagePolicies;
+    }
+
+    /** Step 5 (R60): operator-wide rows are written by operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayWriteRows($actor, ...$arguments);
     }
 
     /**

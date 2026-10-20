@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
@@ -14,8 +20,20 @@ use Laravel\Pennant\Feature;
  * Unknown names are ignored, not errors, so a stale or forged form changes
  * nothing it should not.
  */
-final class UpdateBrandFeatures
+final class UpdateBrandFeatures implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageModuleActivation;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function __construct(private readonly BrandFeatureRegistry $registry) {}
 
     /**

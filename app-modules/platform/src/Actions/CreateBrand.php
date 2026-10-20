@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\BrandData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 
 /**
  * Creates a brand with its hosts under an operator. Reverb credentials are
@@ -26,8 +33,20 @@ use Konventix\Platform\Models\Operator;
  * Capability: platform.manage-brands (checked at the route; the full
  * AuthorizingAction dispatcher of ADR-0015 is follow-up work).
  */
-final class CreateBrand
+final class CreateBrand implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrands;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsOperator($actor);
+    }
+
     public function __construct(private readonly MaterializeDefaultRoles $materialize) {}
 
     public function handle(Operator $operator, BrandData $data): Brand

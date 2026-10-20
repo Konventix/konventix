@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Http\Controllers;
 
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Media\MediaAccess;
-use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Queries\PublicMediaQuery;
 use Konventix\Platform\Storage\DiskResolver;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -35,11 +37,11 @@ class MediaFileController
      */
     private const SVG_MIME_TYPES = ['image/svg+xml', 'image/svg'];
 
-    public function __invoke(DiskResolver $disks, string $media, ?string $variant = null): StreamedResponse
+    public function __invoke(ActionDispatcher $dispatcher, DiskResolver $disks, string $media, ?string $variant = null): StreamedResponse
     {
         // Cross-brand by ULID like the rest of the library: the ULID implies
         // the brand, and rendering happens wherever it happens.
-        $item = MediaItem::withoutBrandScope()->find($media);
+        $item = $dispatcher->as(Actor::system('platform:public'))->query(PublicMediaQuery::class)->find($media);
 
         abort_if($item === null || $item->access === MediaAccess::Protected, 404);
 

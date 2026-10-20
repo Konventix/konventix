@@ -6,14 +6,13 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Konventix\Platform\Actions\ResetBrandThemeChoices;
 use Konventix\Platform\Actions\UpdateBrandThemeSettings;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\BrandThemeSettingsData;
-use Konventix\Platform\Enums\Permission;
-use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Queries\ThemedBrandQuery;
 
 /**
  * Operator console: a brand's theme settings (D-THM-06) — for the operator
@@ -22,31 +21,28 @@ use Konventix\Platform\Models\Brand;
  */
 final class BrandThemeSettingsController
 {
-    use EnsuresBrandVisible;
-
-    public function update(Request $request, Brand $brand, UpdateBrandThemeSettings $updateBrandThemeSettings): RedirectResponse
+    public function update(Request $request, Brand $brand, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageBrandTheme->value);
-        $this->ensureBrandVisible($brand);
+        $brand = $dispatcher->query(ThemedBrandQuery::class)->whereKey($brand->getKey())->firstOrFail();
 
         // Validated only after the brand check: a data parameter would be
         // validated first, and a sibling brand would answer a validation
         // redirect instead of 404 — an existence oracle (#370).
         $data = BrandThemeSettingsData::validateAndCreate($request->all());
 
-        $updateBrandThemeSettings->handle($brand, $data);
+        $dispatcher->dispatch(UpdateBrandThemeSettings::class, $brand, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme settings saved.')]);
 
         return to_route('admin.brands.theme.edit', $brand);
     }
 
-    public function resetChoices(Request $request, Brand $brand, ResetBrandThemeChoices $resetBrandThemeChoices): RedirectResponse
+    public function resetChoices(Request $request, Brand $brand, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageBrandTheme->value);
-        $this->ensureBrandVisible($brand);
+        $brand = $dispatcher->query(ThemedBrandQuery::class)->whereKey($brand->getKey())->firstOrFail();
 
-        $removed = $resetBrandThemeChoices->handle(
+        $removed = $dispatcher->dispatch(
+            ResetBrandThemeChoices::class,
             $brand,
             $request->user() === null ? null : (string) $request->user()->getAuthIdentifier(),
         );

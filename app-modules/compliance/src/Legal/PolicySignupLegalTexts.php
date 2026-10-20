@@ -7,6 +7,8 @@ namespace Konventix\Compliance\Legal;
 use Konventix\Compliance\Actions\GrantConsent;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Support\OutstandingConsents;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Data\SignupLegalTextData;
 use Konventix\Platform\Legal\SignupLegalTexts;
 
@@ -50,14 +52,16 @@ final class PolicySignupLegalTexts implements SignupLegalTexts
      */
     public function recordAgreement(string $subjectId, array $acceptedVersionIds): int
     {
-        $grant = app(GrantConsent::class);
+        // A guest is signing up: the agreement is recorded by this path's
+        // named actor (step-5 R53), inside the caller's account transaction.
+        $dispatcher = app(ActionDispatcher::class)->as(Actor::system('compliance:signup-agreement'));
         $written = 0;
 
         $accepted = app(OutstandingConsents::class)->requiredForSignup()
             ->whereIn('id', $acceptedVersionIds);
 
         foreach ($accepted as $version) {
-            $consent = $grant($subjectId, $version, self::CAPTURE_CONTEXT);
+            $consent = $dispatcher->dispatch(GrantConsent::class, $subjectId, $version, self::CAPTURE_CONTEXT);
 
             if ($consent->wasRecentlyCreated) {
                 $written++;

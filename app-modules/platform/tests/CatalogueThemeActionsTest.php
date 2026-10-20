@@ -6,8 +6,6 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\DeleteCatalogueTheme;
 use Konventix\Platform\Actions\DuplicateTheme;
-use Konventix\Platform\Actions\EnsureBrandTheme;
-use Konventix\Platform\Actions\ExportTheme;
 use Konventix\Platform\Actions\UpdateCatalogueTheme;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Data\CatalogueThemeRowData;
@@ -15,6 +13,8 @@ use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeSummaryData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\EnsureBrandTheme;
+use Konventix\Platform\Theming\ExportTheme;
 use Konventix\Platform\Theming\ThemeUsage;
 
 /**
@@ -96,7 +96,7 @@ it('refuses to delete a theme a brand offers or defaults to, and deletes an unus
 it('exports a catalogue theme as v3 with its name', function (): void {
     $theme = app(CreateCatalogueTheme::class)->handle(catalogueThemeInput(), null);
 
-    $document = json_decode(app(ExportTheme::class)->handle($theme), true, 512, JSON_THROW_ON_ERROR);
+    $document = json_decode(app(ExportTheme::class)->export($theme), true, 512, JSON_THROW_ON_ERROR);
 
     expect($document['format'])->toBe('konventix.brand-theme/v3')
         ->and($document['name'])->toBe('Retro 90s')
@@ -126,7 +126,7 @@ it('round-trips a catalogue theme with shape and dark tokens through export and 
         'fonts' => ['heading' => null, 'body' => null],
     ]), null);
 
-    $file = json_decode(app(ExportTheme::class)->handle($original), true, 512, JSON_THROW_ON_ERROR);
+    $file = json_decode(app(ExportTheme::class)->export($original), true, 512, JSON_THROW_ON_ERROR);
     $data = ImportBrandThemeData::validateAndCreate($file)->toCatalogueThemeData('fallback.json');
     $copy = app(CreateCatalogueTheme::class)->handle($data, null);
 

@@ -6,6 +6,9 @@ namespace Konventix\Platform\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Enums\Permission;
@@ -16,13 +19,20 @@ use Konventix\Platform\Models\StaticPage;
  * Deletes a page and releases every media usage it held (ADR-0035) — nothing
  * else references a static page's blocks, so nothing else needs telling.
  */
-final class DeleteStaticPage implements AuthorizingAction
+final class DeleteStaticPage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
     use ValidatesBlockComposition;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageStaticPages;
+    }
+
+    /** Step 5 (R64): the page's brand (a new page's brand) is in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function __construct(private readonly MediaLibrary $media) {}

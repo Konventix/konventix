@@ -10,7 +10,8 @@ use Konventix\Platform\Actions\Interactions\ApproveComment;
 use Konventix\Platform\Actions\Interactions\HideComment;
 use Konventix\Platform\Actions\Interactions\PostComment;
 use Konventix\Platform\Actions\Interactions\RemoveComment;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportComment;
+use Konventix\Platform\Actions\Interactions\ReportSubject;
 use Konventix\Platform\Actions\Interactions\ResolveReport;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\CommentState;
@@ -56,16 +57,16 @@ it('resolves every open report on a comment at once and hides it when upheld', f
     $subject = interactionsSubject((string) Str::ulid());
     $comment = app(PostComment::class)->handle($subject, User::factory()->create(), 'Rude');
     foreach (range(1, 3) as $ignored) {
-        app(Report::class)->onComment($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
+        app(ReportComment::class)->handle($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
     }
 
     $closed = app(ResolveReport::class)->handle((string) $brand->getKey(), 'platform', 'comment', $comment->id, ReportState::Upheld, ReportResolution::Hidden, (string) Str::ulid());
 
-    expect($closed)->toBe(3)
+    expect($closed['closed'])->toBe(3)
         ->and($comment->refresh()->state)->toBe(CommentState::Hidden)
         ->and($comment->report_count)->toBe(0)
         ->and(DB::table('interaction_reports')->where('state', 'upheld')->where('resolution', 'hidden')->count())->toBe(3)
-        ->and(app(ResolveReport::class)->handle((string) $brand->getKey(), 'platform', 'comment', $comment->id, ReportState::Dismissed, ReportResolution::None, (string) Str::ulid()))->toBe(0);
+        ->and(app(ResolveReport::class)->handle((string) $brand->getKey(), 'platform', 'comment', $comment->id, ReportState::Dismissed, ReportResolution::None, (string) Str::ulid())['closed'])->toBe(0);
     Event::assertDispatchedTimes(ReportResolved::class, 1);
 });
 
@@ -75,7 +76,7 @@ it('removes the subject through its type when a report on it is upheld that way'
     $type = interactionsFakeSubjectType([$id], [$id]);
     app(SubjectTypeRegistry::class)->register($type);
     $subject = app(Subjects::class)->resolve('fixture', 'thing', $id, null);
-    app(Report::class)->onSubject($subject, User::factory()->create(), ReportReason::Illegal, null);
+    app(ReportSubject::class)->handle($subject, User::factory()->create(), ReportReason::Illegal, null);
 
     app(ResolveReport::class)->handle((string) $brand->getKey(), 'fixture', 'thing', $id, ReportState::Upheld, ReportResolution::SubjectRemoved, (string) Str::ulid(), 'Illegal');
 
@@ -90,7 +91,7 @@ it('closes the reports before the module removes the subject and leaves no count
     $fake = interactionsFakeSubjectType([$id], [$id]);
     app(SubjectTypeRegistry::class)->register($fake);
     $subject = app(Subjects::class)->resolve('fixture', 'thing', $id, null);
-    app(Report::class)->onSubject($subject, User::factory()->create(), ReportReason::Illegal, null);
+    app(ReportSubject::class)->handle($subject, User::factory()->create(), ReportReason::Illegal, null);
 
     $seen = [];
     $purging = Mockery::mock($fake);
@@ -110,7 +111,7 @@ it('closes the reports before the module removes the subject and leaves no count
 
     $closed = app(ResolveReport::class)->handle((string) $brand->getKey(), 'fixture', 'thing', $id, ReportState::Upheld, ReportResolution::SubjectRemoved, (string) Str::ulid());
 
-    expect($closed)->toBe(1)
+    expect($closed['closed'])->toBe(1)
         ->and($seen)->toBe(['open' => 0, 'closed' => 1])
         ->and(DB::table('interaction_subject_counters')->where('subject_id', $id)->count())->toBe(0);
 });

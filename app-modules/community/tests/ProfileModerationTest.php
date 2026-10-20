@@ -20,7 +20,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\InboxNotification;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportSubject;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
@@ -61,7 +61,7 @@ function profileModerationReported(object $test, string $brandId, string $userna
     $owner = communityModeratedAccount($brandId, $username);
     $reporter = communityWallMakeAccount($brandId, 'wallreporter');
 
-    app(Report::class)->onSubject(
+    app(ReportSubject::class)->handle(
         app(Subjects::class)->resolve('community', 'profile', (string) $owner->getKey(), $reporter),
         $reporter,
         ReportReason::Abuse,

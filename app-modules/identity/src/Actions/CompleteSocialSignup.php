@@ -12,6 +12,9 @@ use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Mail\AuthMailer;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Social\SocialIdentityData;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Legal\SignupLegalTexts;
 
@@ -31,7 +34,7 @@ use Konventix\Platform\Legal\SignupLegalTexts;
  * signup that skipped either would produce an account the rest of the system
  * had never heard of. Both are fired here, not by `SocialAuthController`,
  * because this Action is the only thing that knows whether a real account
- * exists to fire them about — `Konventix\Identity\Actions\CreateNewUser`
+ * exists to fire them about — `Konventix\Identity\Fortify\CreateNewUser`
  * leaves them to `AccountRegistrationController` instead only because that
  * one path has to answer through Fortify's shared `RegisterResponse`
  * contract; this one does not.
@@ -57,9 +60,13 @@ use Konventix\Platform\Legal\SignupLegalTexts;
  * `SignupLegalTexts::recordAgreement()` in the same transaction as the user
  * row and the identity link. The duplicate branch records nothing, as in
  * `CreateNewUser`.
+ *
+ * Step 5 (R7/R53): system-only, dispatched as `identity:social-signup`.
  */
-final class CompleteSocialSignup
+final class CompleteSocialSignup implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     private const int TIMEBOX_MICROSECONDS = 200_000;
 
     public function __construct(private readonly LinkSocialIdentity $link) {}

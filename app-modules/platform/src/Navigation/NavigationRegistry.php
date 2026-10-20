@@ -6,6 +6,7 @@ namespace Konventix\Platform\Navigation;
 
 use Illuminate\Support\Collection;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
@@ -77,10 +78,10 @@ class NavigationRegistry
             // check below reads brands and Pennant per scoped brand. An entry
             // that names the Query of its page is shown by that Query's
             // capability (ADR-0015); one that does not keeps its `permission`
-            // until 0.31.0.
+            // until 5b removes the field.
             ->filter(fn (NavigationItem $item): bool => $item->query !== null
                 ? app(ActionDispatcher::class)->canQuery($item->query)
-                : $item->permission === null || auth()->user()?->can($item->permission) === true)
+                : $item->permission === null || (($principal = auth()->user()) !== null && Actor::fromPrincipal($principal)->can($item->permission)))
             ->filter(fn (NavigationItem $item): bool => $area === NavigationItem::AREA_ADMIN
                 ? $item->operatorLevel || app(ConsoleModuleActivation::class)->isActive($item->module)
                 : $flags['module:'.$item->module] ?? $this->gate->isActive($item->module))

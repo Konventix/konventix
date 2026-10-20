@@ -7,6 +7,9 @@ namespace Konventix\Platform\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
@@ -26,13 +29,22 @@ use Konventix\Platform\Models\Operator;
  * static page uses, restricted to the block types that make sense in a
  * footer.
  */
-final class UpdateFooterColumns implements AuthorizingAction
+final class UpdateFooterColumns implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
     use ValidatesBlockComposition;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageFooterLinks;
+    }
+
+    /** Step 5 (R64): a brand's footer in scope; the operator's own (null) for operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $data = $arguments[1] ?? null;
+
+        return is_object($data) && property_exists($data, 'brandId') && $this->mayWriteScopeRow($actor, $data->brandId);
     }
 
     private const array FOOTER_BLOCKS = ['text', 'social-links'];

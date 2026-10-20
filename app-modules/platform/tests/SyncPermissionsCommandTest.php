@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Konventix\Platform\Actions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeOperatorAdminRole;
 use Konventix\Platform\Permissions\PermissionCatalog;
 
 /**

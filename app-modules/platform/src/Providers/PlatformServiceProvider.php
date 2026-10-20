@@ -14,7 +14,6 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Events\ParticipantAdmissionReplaced;
 use Konventix\Admission\Events\ParticipantAdmitted;
@@ -25,6 +24,7 @@ use Konventix\Event\Events\EventHubLayoutChanged;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
@@ -116,6 +116,17 @@ use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoCouponQuote;
 use Konventix\Platform\Pricing\NoEndPrices;
+use Konventix\Platform\Queries\BrandMenuQuery;
+use Konventix\Platform\Queries\BrandsQuery;
+use Konventix\Platform\Queries\CatalogueThemesQuery;
+use Konventix\Platform\Queries\FooterLinksQuery;
+use Konventix\Platform\Queries\MediaItemsQuery;
+use Konventix\Platform\Queries\ModerationCommentsQuery;
+use Konventix\Platform\Queries\OperatorQuery;
+use Konventix\Platform\Queries\RolesQuery;
+use Konventix\Platform\Queries\StaticPagesAdminQuery;
+use Konventix\Platform\Queries\StorageBrandsQuery;
+use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Rooms\NoRoomActivity;
@@ -629,7 +640,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/brands',
                 icon: 'store',
                 order: 10,
-                permission: Permission::ViewBrands->value,
+                query: BrandsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -638,7 +649,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/pages',
                 icon: 'file-text',
                 order: 11,
-                permission: Permission::ViewStaticPages->value,
+                query: StaticPagesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'content',
             ),
@@ -648,7 +659,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/menu',
                 icon: 'menu',
                 order: 11,
-                permission: Permission::ManageBrandMenu->value,
+                query: BrandMenuQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'content',
             ),
@@ -658,7 +669,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/media',
                 icon: 'image',
                 order: 12,
-                permission: Permission::ViewMedia->value,
+                query: MediaItemsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -667,7 +678,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/storage-settings',
                 icon: 'hard-drive',
                 order: 13,
-                permission: Permission::ManageStorageSettings->value,
+                query: StorageBrandsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -676,7 +687,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/moderation',
                 icon: 'shield-alert',
                 order: 22,
-                permission: Permission::ModerateInteractions->value,
+                query: ModerationCommentsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -685,7 +696,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/settings/operator',
                 icon: 'building',
                 order: 15,
-                permission: Permission::ManageOperator->value,
+                query: OperatorQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -694,7 +705,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/settings/footer',
                 icon: 'panel-bottom',
                 order: 16,
-                permission: Permission::ManageFooterLinks->value,
+                query: FooterLinksQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'content',
             ),
@@ -704,7 +715,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/theme-catalogue',
                 icon: 'palette',
                 order: 17,
-                permission: Permission::ManageThemeCatalogue->value,
+                query: CatalogueThemesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'theming',
             ),
@@ -714,7 +725,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/theme-fonts',
                 icon: 'type',
                 order: 18,
-                permission: Permission::ManageThemeCatalogue->value,
+                query: ThemeFontsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'theming',
             ),
@@ -739,7 +750,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/'.config('pulse.path'),
                 icon: 'activity',
                 order: 90,
-                permission: Permission::ViewDiagnostics->value,
+                visible: static fn (): bool => self::viewsDiagnostics(),
                 area: NavigationItem::AREA_ADMIN,
                 external: true,
             ),
@@ -749,7 +760,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/'.config('horizon.path'),
                 icon: 'list-checks',
                 order: 91,
-                permission: Permission::ViewDiagnostics->value,
+                visible: static fn (): bool => self::viewsDiagnostics(),
                 area: NavigationItem::AREA_ADMIN,
                 external: true,
             ),
@@ -759,7 +770,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/health',
                 icon: 'heart-pulse',
                 order: 92,
-                permission: Permission::ViewDiagnostics->value,
+                visible: static fn (): bool => self::viewsDiagnostics(),
                 area: NavigationItem::AREA_ADMIN,
                 external: true,
             ),
@@ -769,7 +780,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/roles',
                 icon: 'shield',
                 order: 14,
-                permission: Permission::ManageRoles->value,
+                query: RolesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'identity',
             ),
@@ -799,6 +810,18 @@ class PlatformServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * The external diagnostics entries (Pulse, Horizon, Health) have no page
+     * Query — they are the packages' own pages (umbrella §4.3): shown to
+     * holders of `platform.view-diagnostics`, asked of the actor.
+     */
+    private static function viewsDiagnostics(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && Actor::fromPrincipal($user)->can(Permission::ViewDiagnostics);
+    }
+
+    /**
      * The packages' own dashboards, each behind the capability it needs.
      * Telescope is held apart on purpose (Permission::ViewRequestLog): it
      * records request bodies, so linking it is the power to read other
@@ -813,10 +836,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
             return [];
         }
 
-        $gate = Gate::forUser($user);
+        $actor = Actor::fromPrincipal($user);
         $links = [];
 
-        if ($gate->allows(Permission::ViewDiagnostics->value)) {
+        if ($actor->can(Permission::ViewDiagnostics)) {
             $links[] = [
                 'label' => 'Pulse',
                 'url' => '/'.config('pulse.path'),
@@ -834,7 +857,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
             ];
         }
 
-        if ($gate->allows(Permission::ViewRequestLog->value)
+        if ($actor->can(Permission::ViewRequestLog)
             && class_exists(Telescope::class)
             && ! app()->isProduction()) {
             $links[] = [

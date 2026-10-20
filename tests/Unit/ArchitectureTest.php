@@ -300,13 +300,13 @@ it('never lets a module depend on the host application layer', function (): void
 it('keeps console controllers off Brand::query() — the console scope decides which brands exist', function (): void {
     // #163: a brand picker or name map built from every brand leaks the
     // operator's other brands to a brand user. `ConsoleScope` is the one
-    // source; the brands list page is the single allowed exception. Any
-    // static `Brand::` call counts (Task 6c), not just the query starters.
-    $allowed = ['app-modules/platform/src/Http/Controllers/Admin/BrandAdminController.php'];
+    // source; the brands list reads through `BrandsQuery` since step 5, so
+    // there is no exception. Any static `Brand::` call counts (Task 6c), not
+    // just the query starters.
     $offenders = [];
 
     foreach (phpSources('app-modules') as $path => $contents) {
-        if (! str_contains($path, '/Http/Controllers/Admin/') || in_array($path, $allowed, true)) {
+        if (! str_contains($path, '/Http/Controllers/Admin/')) {
             continue;
         }
 
@@ -478,7 +478,7 @@ function authorizationConvertedModules(): array
 {
     return [
         'agenda', 'commerce', 'community', 'content', 'gallery', 'game-ops', 'sponsoring', 'messaging', 'support', 'staffing',
-        'faq', 'extensibility', 'registration', 'admission', 'resources', 'event', 'competition',
+        'faq', 'extensibility', 'registration', 'admission', 'resources', 'event', 'competition', 'identity', 'compliance', 'platform',
     ];
 }
 

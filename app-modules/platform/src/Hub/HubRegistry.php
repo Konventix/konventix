@@ -6,7 +6,7 @@ namespace Konventix\Platform\Hub;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Gate;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 
 /**
@@ -27,7 +27,7 @@ use Konventix\Platform\Modules\ModuleGate;
  * The viewer is passed in rather than read from `auth()`: the hub is
  * rendered for exactly one signed-in member, and typing the parameter as
  * `Authenticatable` keeps Platform from importing Identity's model
- * (ADR-0004) — the capability check goes through `Gate::forUser()`.
+ * (ADR-0004) — the capability check goes through `Actor::can()`.
  */
 final class HubRegistry
 {
@@ -82,7 +82,7 @@ final class HubRegistry
         return Collection::make($this->items)
             ->filter(fn (HubCard|HubLink $item): bool => $this->gate->isActive($item->module))
             ->filter(fn (HubCard|HubLink $item): bool => $item->permission === null
-                || Gate::forUser($user)->allows($item->permission))
+                || Actor::fromPrincipal($user)->can($item->permission))
             // Equal-`order` entries tie-break on the registration key, not
             // the label (#338): the label is a translation key a copy edit
             // can reword, and two entries whose keys sort the other way

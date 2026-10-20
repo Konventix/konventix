@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Actions\SaveRole;
+use Konventix\Platform\Actions\CreateRole;
+use Konventix\Platform\Actions\UpdateRole;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Permissions\PermissionCatalog;
@@ -30,23 +31,23 @@ it('marks the operator-only cases across modules', function (): void {
 it('refuses an operator-only capability on a brand role', function (): void {
     $brand = Brand::factory()->create(['slug' => 'oo-brand']);
 
-    expect(fn () => app(SaveRole::class)->create($brand->getKey(), 'Sneaky', ['platform.manage-operator']))
+    expect(fn () => app(CreateRole::class)->handle($brand->getKey(), 'Sneaky', ['platform.manage-operator']))
         ->toThrow(ValidationException::class);
 });
 
 it('allows an operator-only capability on an operator role', function (): void {
     $operator = Operator::factory()->create();
 
-    $role = app(SaveRole::class)->create($operator->getKey(), 'Ops', ['platform.manage-operator']);
+    $role = app(CreateRole::class)->handle($operator->getKey(), 'Ops', ['platform.manage-operator']);
 
     expect($role->hasPermissionTo('platform.manage-operator'))->toBeTrue();
 });
 
 it('refuses an operator-only capability when updating a brand role', function (): void {
     $brand = Brand::factory()->create(['slug' => 'oo-update']);
-    $role = app(SaveRole::class)->create($brand->getKey(), 'Crew', ['platform.access-admin']);
+    $role = app(CreateRole::class)->handle($brand->getKey(), 'Crew', ['platform.access-admin']);
 
-    expect(fn () => app(SaveRole::class)->update($role, 'Crew', ['platform.access-admin', 'platform.manage-operator']))
+    expect(fn () => app(UpdateRole::class)->handle($role, 'Crew', ['platform.access-admin', 'platform.manage-operator']))
         ->toThrow(ValidationException::class);
 
     expect($role->refresh()->permissions()->pluck('name')->all())->toBe(['platform.access-admin']);

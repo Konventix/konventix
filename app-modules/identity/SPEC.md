@@ -89,7 +89,7 @@ keeps as its own read model.
 - **Sessions**: the list of a user's active sessions and their revocation,
   read through `Sessions\SessionRepository` so the page does not care which
   driver stores them (D-IDP-17). On `database` that is the `sessions` table
-  (`Queries\ActiveSessionsQuery` and two deletes); on `redis` it is a
+  (`Sessions\ActiveSessions` and two deletes); on `redis` it is a
   per-user index that `Sessions\IndexedRedisSessionHandler` — bound over
   the stock `createRedisDriver()` — writes beside each payload: a meta hash
   per session id (`ip_address`, `user_agent`, `user_id`, `last_activity`)

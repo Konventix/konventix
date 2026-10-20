@@ -7,7 +7,7 @@ use Konventix\Identity\Models\User;
 
 /**
  * The locked-state login gate (task scope item 6): `Fortify::authenticateUsing`
- * (wired in `IdentityServiceProvider`) delegates to `Actions\AuthenticateUser`,
+ * (wired in `IdentityServiceProvider`) delegates to `Fortify\AuthenticateUser`,
  * which is the single place both the plain and two-factor-redirect login
  * paths validate credentials — see that class's docblock for why.
  */

@@ -12,8 +12,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * A Query is the only line of defence of a read (`query()` has no brand
  * guard), so Competition's console Queries narrow the brand ids a caller
  * passes to the resolved console scope themselves — Resources' concern of
- * the same name, not an import (ADR-0004). A system actor, and a request
- * whose scope is not resolved, read what they ask for. An empty list reads
+ * the same name, not an import (ADR-0004). A system actor reads what it asks for; a person whose scope is not resolved reads nothing (fail closed). An empty list reads
  * nothing.
  */
 trait NarrowsToConsoleScope
@@ -26,8 +25,13 @@ trait NarrowsToConsoleScope
     {
         $scope = app(ConsoleScope::class);
 
-        if ($actor->type === ActorType::System || ! $scope->isResolved()) {
+        if ($actor->type === ActorType::System) {
             return $brandIds;
+        }
+
+        // Fail closed: a person whose scope is not resolved reads nothing.
+        if (! $scope->isResolved()) {
+            return [];
         }
 
         return array_values(array_filter($brandIds, fn (string $brandId): bool => $scope->allows($brandId)));

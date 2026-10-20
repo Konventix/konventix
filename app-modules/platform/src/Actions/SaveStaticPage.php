@@ -7,6 +7,9 @@ namespace Konventix\Platform\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
@@ -32,13 +35,20 @@ use Konventix\Platform\Models\StaticPage;
  * sure it has none, `null` leaves the menu alone. Both are idempotent, so
  * saving twice never doubles an entry.
  */
-final class SaveStaticPage implements AuthorizingAction
+final class SaveStaticPage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
     use ValidatesBlockComposition;
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageStaticPages;
+    }
+
+    /** Step 5 (R64): the page's brand (a new page's brand) is in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function __construct(

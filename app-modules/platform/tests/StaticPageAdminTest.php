@@ -56,11 +56,11 @@ function pageOf(Brand $brand, array $attributes = []): StaticPage
 }
 
 it('lists the selected brand\'s pages and searches them', function (): void {
-    [, $admin] = pagesOperator();
-    $brand = Brand::factory()->create(['slug' => 'pg-list']);
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-list']);
     pageOf($brand, ['title' => 'Imprint', 'slug' => 'imprint']);
     pageOf($brand, ['title' => 'About us', 'slug' => 'about']);
-    pageOf(Brand::factory()->create(['slug' => 'pg-other']), ['title' => 'Elsewhere', 'slug' => 'elsewhere']);
+    pageOf(Brand::factory()->for($operator)->create(['slug' => 'pg-other']), ['title' => 'Elsewhere', 'slug' => 'elsewhere']);
 
     $this->actingAs($admin)
         ->get('http://admin.pages.test/admin/pages?brand='.$brand->getKey().'&search=imp')
@@ -280,8 +280,8 @@ it('deletes a page and releases what it referenced', function (): void {
 });
 
 it('requires view-static-pages to read and manage-static-pages to write', function (): void {
-    [, $reader] = pagesOperator(['platform.access-admin', 'platform.view-static-pages']);
-    $brand = Brand::factory()->create(['slug' => 'pg-perm']);
+    [$operator, $reader] = pagesOperator(['platform.access-admin', 'platform.view-static-pages']);
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-perm']);
     $page = pageOf($brand);
 
     $this->actingAs($reader)->get('http://admin.pages.test/admin/pages')->assertOk();

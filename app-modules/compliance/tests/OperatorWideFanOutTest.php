@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Konventix\Admission\Models\AdmissionClaimLink;
-use Konventix\Compliance\Actions\RecordModuleResponse;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
@@ -14,6 +13,7 @@ use Konventix\Compliance\Jobs\RunSubjectDeletion;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Models\Registrant;
 
@@ -42,7 +42,7 @@ it('exports one archive covering every brand the person belongs to', function ()
     ]);
 
     (new AssembleSubjectExport($request->getKey()))
-        ->handle(app(GdprHandlerRegistry::class), app(RecordModuleResponse::class));
+        ->handle(app(GdprHandlerRegistry::class), app(ActionDispatcher::class));
 
     $archive = json_decode(Storage::disk('exports')->get("subject-exports/{$request->getKey()}.json"), true);
 
@@ -79,7 +79,7 @@ it('includes the admission claim link and the registrant row in an email-only ar
     ]);
 
     (new AssembleSubjectExport($request->getKey()))
-        ->handle(app(GdprHandlerRegistry::class), app(RecordModuleResponse::class));
+        ->handle(app(GdprHandlerRegistry::class), app(ActionDispatcher::class));
 
     $archive = json_decode(Storage::disk('exports')->get("subject-exports/{$request->getKey()}.json"), true);
 
@@ -109,7 +109,7 @@ it('scrubs both the admission claim link and the registrant row on an email-only
     ]);
 
     (new RunSubjectDeletion($request->getKey()))
-        ->handle(app(GdprHandlerRegistry::class), app(RecordModuleResponse::class));
+        ->handle(app(GdprHandlerRegistry::class), app(ActionDispatcher::class));
 
     expect($claimLink->refresh()->intended_email)->toBeNull()
         ->and($registrant->refresh()->email)->not->toBe('nobody@example.de');

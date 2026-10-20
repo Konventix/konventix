@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions\Interactions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Enums\ReportResolution;
 use Konventix\Platform\Enums\ReportState;
 use Konventix\Platform\Events\ReportResolved;
@@ -36,16 +42,19 @@ use Konventix\Platform\Models\InteractionReport;
  * the record of a removal by moderation. A field reset, like a removal, runs
  * last, and the audit row names the fields.
  */
-final class ResolveReport
+final class ResolveReport implements AuthorizesRows, AuthorizingAction
 {
-    /**
-     * Labels of the fields the last `handle()` could not reset (the person is
-     * out of the moderator's reach for them); the controller tells the
-     * moderator. The action is resolved per call, so this is not shared state.
-     *
-     * @var list<string>
-     */
-    public array $skippedFields = [];
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ModerateInteractions;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, is_string($arguments[0] ?? null) ? $arguments[0] : null);
+    }
 
     public function __construct(
         private readonly Counters $counters,
@@ -56,8 +65,9 @@ final class ResolveReport
 
     /**
      * @param  list<string>  $fields  keys of the subject's `describe()->resettable`; only with `FieldsReset`
+     * @return array{closed: int, skippedFields: list<string>}
      */
-    public function handle(string $brandId, string $module, string $type, string $id, ReportState $decision, ReportResolution $resolution, string $moderatorUserId, ?string $reason = null, array $fields = []): int
+    public function handle(string $brandId, string $module, string $type, string $id, ReportState $decision, ReportResolution $resolution, string $moderatorUserId, ?string $reason = null, array $fields = []): array
     {
         $isComment = $module === InteractionComment::PLATFORM_MODULE && $type === InteractionComment::COMMENT_TYPE;
         $fields = array_values(array_unique($fields));
@@ -81,7 +91,9 @@ final class ResolveReport
             throw new InvalidArgumentException("Resolution [{$resolution->value}] does not fit a [{$decision->value}] decision on [{$module}/{$type}].");
         }
 
-        return DB::transaction(function () use ($brandId, $module, $type, $id, $decision, $resolution, $moderatorUserId, $reason, $isComment, $fields, $resettable): int {
+        /** @var list<string> $skippedFields Labels the subject could not reset (out of the moderator's reach); the controller tells the moderator. */
+        $skippedFields = [];
+        $closed = DB::transaction(function () use (&$skippedFields, $brandId, $module, $type, $id, $decision, $resolution, $moderatorUserId, $reason, $isComment, $fields, $resettable): int {
             $open = InteractionReport::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->forTarget($module, $type, $id)
@@ -124,10 +136,12 @@ final class ResolveReport
             }
 
             if ($resolution === ReportResolution::FieldsReset) {
-                $this->skippedFields = $resettable?->resetFields($fields, $reason ?? __('Changed after a report.'), $moderatorUserId) ?? [];
+                $skippedFields = $resettable?->resetFields($fields, $reason ?? __('Changed after a report.'), $moderatorUserId) ?? [];
             }
 
             return $open->count();
         });
+
+        return ['closed' => $closed, 'skippedFields' => $skippedFields];
     }
 }

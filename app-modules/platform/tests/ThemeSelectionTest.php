@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 use Konventix\Platform\Theming\ThemeSelectionResolver;
 
 /**

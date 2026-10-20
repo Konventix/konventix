@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Platform\Modules;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
-use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Actions\UpdateBrandModules;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
@@ -68,7 +68,10 @@ final class ModuleInactiveInConsole extends NotFoundHttpException
      */
     private function settingsUrl(): ?string
     {
-        if (! Gate::allows(Permission::ManageModuleActivation->value)) {
+        $user = auth()->user();
+
+        // R3/R66: no row the notice is about — the operation's capability.
+        if ($user === null || ! Actor::fromPrincipal($user)->can(UpdateBrandModules::capability())) {
             return null;
         }
 

@@ -12,13 +12,13 @@ use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission as GameOpsPermission;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
-use Konventix\Platform\Actions\SaveRole;
+use Konventix\Platform\Actions\CreateRole;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Konventix\Platform\Permissions\PermissionCatalog;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -240,7 +240,7 @@ it('answers 403 to a Brand Admin and a GameOps Operator on the connections page,
 it('refuses the capability on a brand role in the role editor', function (): void {
     $brand = $this->withBrand();
 
-    expect(fn () => app(SaveRole::class)->create(
+    expect(fn () => app(CreateRole::class)->handle(
         (string) $brand->getKey(),
         'Connection keeper',
         ['platform.access-admin', 'game-ops.manage-connections'],

@@ -4,21 +4,41 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Identity\Actions\Concerns\ActsOnOwnAccount;
 use Konventix\Identity\ConsoleSso\OidcIdentity;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Detach a provider identity from an account.
  *
  * The whole reason this is an Action and not a `delete()` call in a controller
  * is the lockout guard below.
+ *
+ * Step 5 (R52): the account holder unlinks for themselves.
  */
-final class UnlinkSocialIdentity
+final class UnlinkSocialIdentity implements AuthorizesRows, AuthorizingAction
 {
+    use ActsOnOwnAccount;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->isOwnAccount($actor, $arguments);
+    }
+
     /**
      * @throws ValidationException when unlinking would leave no way into the account
      */

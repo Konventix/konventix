@@ -6,11 +6,14 @@ namespace Konventix\Compliance\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Events\PolicyBound;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -34,11 +37,19 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * target does not exist, or stops existing, simply never matches, and the
  * console warns about it (spec §9.2).
  */
-final class BindPolicy implements AuthorizingAction, DryRunSafe
+final class BindPolicy implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksComplianceScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePolicyBindings;
+    }
+
+    /** Step 5 (R60): operator-wide rows are written by operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayWriteRows($actor, ...$arguments);
     }
 
     public function __invoke(

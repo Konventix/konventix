@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
@@ -13,6 +14,11 @@ use Konventix\Compliance\Events\ConsentWithdrawn;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Models\Scopes\BrandScope;
 
 /**
@@ -27,8 +33,22 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * record that consent was once granted, and when it stopped being valid, is
  * itself the audit-relevant fact.
  */
-final class WithdrawConsent
+final class WithdrawConsent implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /** Step 5 (R62): only the person who agreed withdraws through this path. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $consent = $arguments[0] ?? null;
+
+        return $actor->type === ActorType::System
+            || ($actor->type === ActorType::User && $consent instanceof Consent && (string) $consent->subject_id === $actor->id);
+    }
+
     public function __construct(private readonly OpenSubjectRequest $openSubjectRequest) {}
 
     public function __invoke(Consent $consent, ?CarbonInterface $withdrawnAt = null): Consent|DataSubjectRequest

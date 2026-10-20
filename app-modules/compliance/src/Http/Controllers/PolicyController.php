@@ -10,10 +10,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
-use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Queries\PublicPolicyVersionsQuery;
 use Konventix\Compliance\Support\OutstandingConsents;
+use Konventix\Compliance\Support\PolicyLookup;
 use Konventix\Compliance\Support\PolicyMarkdown;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Cookies\CookieRegistry;
 
@@ -41,20 +44,22 @@ use Konventix\Platform\Cookies\CookieRegistry;
  */
 final class PolicyController
 {
-    public function show(string $slug, PolicyMarkdown $markdown, BrandContext $brandContext, CookieRegistry $cookies): Response
+    public function show(string $slug, PolicyMarkdown $markdown, BrandContext $brandContext, CookieRegistry $cookies, PolicyLookup $policies, ActionDispatcher $dispatcher): Response
     {
         $brandId = $brandContext->id();
 
         abort_if($brandId === null, 404);
 
         // The brand's own text where it published one, the operator's
-        // otherwise (GitLab #76) — `Policy::resolveFor()` is the single place
+        // otherwise (GitLab #76) — `PolicyLookup` (`Policy::resolveFor()`) is the single place
         // that decides, and the only one that escapes BrandScope for it.
-        $policy = Policy::resolveFor($brandId, $slug);
+        $policy = $policies->resolveFor($brandId, $slug);
 
         abort_if($policy === null, 404);
 
-        $version = $policy->currentVersion();
+        $version = $dispatcher->as(Actor::system('compliance:public'))
+            ->query(PublicPolicyVersionsQuery::class, $policy)
+            ->first();
 
         abort_if($version === null, 404);
 

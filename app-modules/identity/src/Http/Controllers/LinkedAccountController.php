@@ -17,6 +17,7 @@ use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SocialProviderSettings;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 
 /**
@@ -74,14 +75,14 @@ class LinkedAccountController
         ]);
     }
 
-    public function destroy(Request $request, string $provider, UnlinkSocialIdentity $unlink): RedirectResponse
+    public function destroy(Request $request, string $provider, ActionDispatcher $dispatcher): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
 
         // Throws ValidationException when this is the last way in; the guard
         // lives in the Action so it holds for every caller, not just this one.
-        $unlink->handle($user, $provider);
+        $dispatcher->dispatch(UnlinkSocialIdentity::class, $user, $provider);
 
         return back()->with('status', __('Account unlinked.'));
     }

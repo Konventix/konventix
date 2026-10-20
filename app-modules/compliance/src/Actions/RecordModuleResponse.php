@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Enums\ModuleResponseState;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * Records one module's response to a DataSubjectRequest's fan-out.
@@ -18,8 +21,10 @@ use Konventix\Compliance\Models\DataSubjectRequestResponse;
  * RedispatchSubjectRequest re-fires the event — updates the same row instead
  * of creating a duplicate.
  */
-final class RecordModuleResponse
+final class RecordModuleResponse implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     public function __invoke(DataSubjectRequest $request, string $module, ModuleResponseState $state): DataSubjectRequestResponse
     {
         return DB::transaction(fn (): DataSubjectRequestResponse => DataSubjectRequestResponse::query()->updateOrCreate(

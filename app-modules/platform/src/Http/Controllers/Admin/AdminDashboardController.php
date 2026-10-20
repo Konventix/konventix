@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Brands\BrandConsoleReader;
 use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\DashboardPeriod;
@@ -15,7 +16,6 @@ use Konventix\Platform\Dashboard\DashboardSelection;
 use Konventix\Platform\Data\AttentionItemData;
 use Konventix\Platform\Data\DashboardCardData;
 use Konventix\Platform\Data\DashboardPeriodData;
-use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -71,7 +71,7 @@ class AdminDashboardController
             // user's dashboard is the slots alone (#163).
             'counts' => $scope->isOperatorUser() ? [
                 'brands' => count($scope->brandIds()),
-                'pages' => StaticPage::withoutBrandScope()->whereIn('brand_id', $scope->brandIds())->count(),
+                'pages' => app(BrandConsoleReader::class)->pageCount($scope->brandIds()),
             ] : null,
             'slots' => $this->slots->for('admin.dashboard', ['user' => $user])
                 ->map(fn (array $entry): array => [

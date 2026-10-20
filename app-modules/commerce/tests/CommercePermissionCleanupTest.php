@@ -17,13 +17,13 @@ use Konventix\Commerce\Providers\CommerceServiceProvider;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
 use Konventix\Commerce\Queries\CreditNotesQuery;
 use Konventix\Commerce\Queries\WaitingRoomSettingsQuery;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Spatie\Permission\PermissionRegistrar;
 
 /**

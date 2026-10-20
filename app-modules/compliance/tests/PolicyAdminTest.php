@@ -488,17 +488,17 @@ it('publishes with the date stored on the draft when the request carries none', 
 });
 
 it('refuses a brand user creating a policy under a sibling brand or operator-wide', function (): void {
-    // #163: a sibling brand fails validation; "no brand" is the operator's
-    // copy every brand inherits, which only an operator user may write.
+    // #163: a sibling brand is refused (403 since the row rule runs before
+    // validation, final review 0.32.0); "no brand" is the operator's copy
+    // every brand inherits, which only an operator user may write.
     [$operator, $admin] = complianceOperator();
     $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-a']);
     $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'vb-b']);
     $user = brandConsoleUser($a, ['platform.access-admin', 'compliance.view-policies', 'compliance.manage-policies']);
 
     $this->actingAs($user)
-        ->from('http://admin.compliance.test/admin/policies')
         ->post('http://admin.compliance.test/admin/policies', ['brand_id' => $b->getKey(), 'slug' => 'leak', 'title' => 'Leak'])
-        ->assertSessionHasErrors('brand_id');
+        ->assertForbidden();
 
     $this->actingAs($user)
         ->post('http://admin.compliance.test/admin/policies', ['brand_id' => null, 'slug' => 'imprint', 'title' => 'Imprint'])

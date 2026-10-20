@@ -12,8 +12,7 @@ use Konventix\Platform\Operators\ConsoleScope;
  * A Query is the only line of defence of a read (`query()` has no brand
  * guard), so it narrows the brand ids a caller passes to the resolved
  * console scope itself, the way Staffing's console Queries do (addendum
- * §2.3). A system actor, and a request whose scope is not resolved, read
- * what they ask for.
+ * §2.3). A system actor reads what it asks for; a person whose scope is not resolved reads nothing (fail closed).
  */
 trait NarrowsToConsoleScope
 {
@@ -25,8 +24,13 @@ trait NarrowsToConsoleScope
     {
         $scope = app(ConsoleScope::class);
 
-        if ($actor->type === ActorType::System || ! $scope->isResolved()) {
+        if ($actor->type === ActorType::System) {
             return $brandIds;
+        }
+
+        // Fail closed: a person whose scope is not resolved reads nothing.
+        if (! $scope->isResolved()) {
+            return [];
         }
 
         return array_values(array_filter($brandIds, fn (string $brandId): bool => $scope->allows($brandId)));
