@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Inertia\Testing\AssertableInertia;
+use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Http\Controllers\Admin\RevenueCardController;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
@@ -15,7 +19,9 @@ use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Commerce's revenue card (step-5 §6, R71): paid and refunded per bucket and
@@ -57,13 +63,14 @@ function revenuePaid(Brand $brand, string $amount, string $currency, string $at)
     return revenuePayment($brand, $amount, $currency, PaymentStatus::Succeeded, $at);
 }
 
-function revenueRefund(Brand $brand, string $gross, string $currency, string $at): CreditNote
+function revenueRefund(Brand $brand, string $gross, string $currency, string $at, string $reason = IssueCreditNote::REASON_REFUND): CreditNote
 {
     $note = CreditNote::factory()->make([
         'order_id' => revenueOrder($brand, currency: $currency)->getKey(),
         'total_gross' => $gross,
         'currency' => $currency,
         'issued_on' => CarbonImmutable::parse($at, 'UTC'),
+        'reason_code' => $reason,
     ]);
     $note->brand_id = $brand->getKey();
     $note->save();
@@ -128,6 +135,12 @@ it('offers the card only with view-invoices and refuses the figures without it',
     Log::spy();
     [, $other] = dashboardConsoleOperator(['commerce.view-orders'], 'admin.dash-revenue.test');
 
+    $this->actingAs($other)->get('http://admin.dash-revenue.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('cards', fn ($cards): bool => ! collect($cards)->contains('key', 'commerce.revenue')));
+    app()->forgetScopedInstances();
+
     dashboardCardResponse($other, revenueCardUrl())->assertForbidden();
     assertAuthorizationDeniedLogged(RevenueQuery::class);
 });
@@ -153,4 +166,42 @@ it('reads nothing for a person whose console scope is not resolved', function ()
 
     expect((new RevenueQuery)->for(Actor::fromPrincipal($user), [$brand->getKey()])->count())->toBe(0)
         ->and((new RevenueQuery)->for(Actor::system('test:revenue'), [$brand->getKey()])->count())->toBe(1);
+});
+
+it('counts only refunds as refunded money, not cancellation or transfer credit notes', function (): void {
+    [$operator, $reader] = dashboardConsoleOperator(['commerce.view-invoices'], 'admin.dash-revenue.test');
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'currency' => 'EUR']);
+    revenueRefund($brand, '7.00', 'EUR', '2026-10-15 10:00:00');
+    revenueRefund($brand, '30.00', 'EUR', '2026-10-15 11:00:00', IssueCreditNote::REASON_CANCELLATION);
+    revenueRefund($brand, '11.00', 'EUR', '2026-10-15 12:00:00', IssueCreditNote::REASON_TRANSFER);
+
+    $eur = collect(dashboardCardResponse($reader, revenueCardUrl())->assertOk()->json('currencies'))->firstWhere('currency', 'EUR');
+
+    expect($eur['totalRefunded'])->toBe('7.00');
+});
+
+it('reads and caches nothing when the endpoint runs on a guest console scope', function (): void {
+    [$operator, $reader] = dashboardConsoleOperator(['commerce.view-invoices'], 'admin.dash-revenue.test');
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'currency' => 'EUR']);
+    revenuePaid($brand, '10.00', 'EUR', '2026-10-16 10:00:00');
+    revenueRefund($brand, '4.00', 'EUR', '2026-10-16 10:00:00');
+    revenuePayment($brand, '9.00', 'EUR', PaymentStatus::Pending, null, SettlementAccount::PROVIDER_BANK_TRANSFER, revenueOrder($brand, OrderStatus::Pending));
+
+    // A guest scope reaches every brand of the operator (ConsoleScope::brandIds()).
+    app(ConsoleScope::class)->resolve($operator, null);
+    $this->actingAs($reader);
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
+    $request = Request::create(revenueCardUrl(), 'GET');
+    $request->setUserResolver(fn () => $reader);
+    $guestAnswer = app()->call([app(RevenueCardController::class), '__invoke'], ['request' => $request])->getData(true);
+    app()->forgetScopedInstances();
+
+    expect($guestAnswer['currencies'])->toBe([]);
+
+    // Nothing was cached for the brand: the real viewer sees the real figures.
+    $eur = collect(dashboardCardResponse($reader, revenueCardUrl())->assertOk()->json('currencies'))->firstWhere('currency', 'EUR');
+
+    expect($eur['totalPaid'])->toBe('10.00')
+        ->and($eur['totalRefunded'])->toBe('4.00')
+        ->and($eur['open'])->toBe('9.00');
 });

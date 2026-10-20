@@ -72,7 +72,7 @@ function nothingToShow(data: Revenue): boolean {
                     class="flex flex-col gap-3"
                     data-test="revenue-currency"
                 >
-                    <dl class="grid grid-cols-3 gap-2 text-sm">
+                    <dl class="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
                         <div>
                             <dt class="text-text-muted">{{ $t('Paid') }}</dt>
                             <dd

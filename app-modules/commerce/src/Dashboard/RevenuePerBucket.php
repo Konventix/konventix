@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Dashboard;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\CreditNote;
@@ -45,6 +46,9 @@ final class RevenuePerBucket
 
         $refunded = CreditNote::withoutBrandScope()
             ->where('brand_id', $brandId)
+            // Only real refunds: a cancellation credit note voids a never-paid
+            // Rechnung and a transfer one re-bills, so no money went back.
+            ->where('reason_code', IssueCreditNote::REASON_REFUND)
             ->where('issued_on', '>=', $period->start->utc())
             ->where('issued_on', '<', $period->end->utc())
             ->toBase()

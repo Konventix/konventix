@@ -36,6 +36,8 @@ const props = defineProps<{
     operator: { name: string | null };
     // The active brand's name for a brand user (#163), null for an operator user.
     brandName: string | null;
+    // An operator user, whatever cards they may read: the system links are theirs.
+    operatorUser: boolean;
     slots: SlotContribution[];
     period: Konventix.Platform.Data.DashboardPeriodData;
     cards: Card[];
@@ -57,7 +59,9 @@ const showsPeriod = computed(() =>
         (card) => card.zone === 'trends' || card.zone === 'community',
     ),
 );
-const showsOperatorZone = computed(() => cardsIn('operator').length > 0);
+const showsOperatorZone = computed(
+    () => props.operatorUser || cardsIn('operator').length > 0,
+);
 
 function changePeriod(query: DashboardPeriodQuery): void {
     router.get(dashboard({ query }).url, {}, { preserveScroll: true });

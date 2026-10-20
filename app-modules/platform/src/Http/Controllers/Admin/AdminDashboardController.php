@@ -64,6 +64,9 @@ class AdminDashboardController
             // A brand user's console is their one active brand, not the
             // operator's whole estate: the page says so (#370).
             'brandName' => $scope->isOperatorUser() ? null : array_values($scope->brandNames())[0] ?? null,
+            // The operator zone (and its system links) is an operator user's,
+            // with or without an operator card they may read.
+            'operatorUser' => $scope->isOperatorUser(),
             'slots' => $this->slots->for('admin.dashboard', ['user' => $user])
                 ->map(fn (array $entry): array => [
                     'module' => $entry['module'],

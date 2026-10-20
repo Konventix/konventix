@@ -31,6 +31,14 @@ final class DashboardSelection
     public function brandIds(): array
     {
         $scope = app(ConsoleScope::class);
+
+        // Fail closed here, once for every card and the cache loop: a guest
+        // scope reaches ALL brands (`ConsoleScope::brandIds()`), and an
+        // unresolved one nothing a card may read or cache.
+        if (! $scope->isResolved()) {
+            return [];
+        }
+
         $picked = app(ConsoleSelection::class)->brandId();
 
         return $picked !== null && $scope->allows($picked) ? [$picked] : $scope->brandIds();

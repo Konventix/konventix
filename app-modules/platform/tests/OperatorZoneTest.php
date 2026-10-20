@@ -18,6 +18,7 @@ it('offers operator-zone cards to an operator user and to no brand user', functi
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->missing('counts')
+            ->where('operatorUser', true)
             ->where('cards', fn ($cards): bool => collect($cards)->contains('key', 'messaging.mail-quota')
                 && collect($cards)->contains('key', 'compliance.subject-requests')));
     app()->forgetScopedInstances();
@@ -25,5 +26,16 @@ it('offers operator-zone cards to an operator user and to no brand user', functi
     $this->actingAs($brandUser)->get('http://admin.opzone.test/admin')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('operatorUser', false)
+            ->where('cards', fn ($cards): bool => ! collect($cards)->contains('zone', 'operator')));
+});
+
+it('keeps the system-links flag for an operator user who may read no operator card', function (): void {
+    [, $opsOnly] = dashboardConsoleOperator(['platform.view-diagnostics'], 'admin.opzone-ops.test');
+
+    $this->actingAs($opsOnly)->get('http://admin.opzone-ops.test/admin')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('operatorUser', true)
             ->where('cards', fn ($cards): bool => ! collect($cards)->contains('zone', 'operator')));
 });
