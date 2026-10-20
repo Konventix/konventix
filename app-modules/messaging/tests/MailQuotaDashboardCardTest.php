@@ -71,3 +71,16 @@ it('refuses the figures without the capability', function (): void {
     dashboardCardResponse($other, mailQuotaCardUrl())->assertForbidden();
     assertAuthorizationDeniedLogged(MailSettingsQuery::class);
 });
+
+it('gives a brand user holding the capability only their own brand\'s budget', function (): void {
+    [$operator] = dashboardConsoleOperator([], 'admin.dash-quota.test');
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Quota Mine']);
+    $sibling = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Quota Sibling']);
+    BrandMailSettings::factory()->withTransport(['transport' => 'array'])->create(['brand_id' => $sibling->getKey()]);
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'messaging.manage-sender-identity']);
+
+    $budgets = collect(dashboardCardResponse($user, mailQuotaCardUrl())->assertOk()->json('budgets'));
+
+    expect($budgets->flatMap(fn (array $budget): array => $budget['brandNames'])->all())->toBe(['Quota Mine'])
+        ->and($budgets->pluck('key')->all())->not->toContain($sibling->getKey());
+});

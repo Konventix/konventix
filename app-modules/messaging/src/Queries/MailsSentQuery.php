@@ -12,14 +12,14 @@ use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
-use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Concerns\NarrowsToConsoleScope;
 
 /**
  * The mail that left the transport, for the console dashboard's "Mails
  * versendet" card (#504): delivery-log rows on the mail channel with
  * status `sent` (a `sent_at` is written exactly then), for the brands in
  * argument `[0]` — never beyond the console scope, whatever a caller
- * passes. Whoever reads the message log may read how much was sent.
+ * passes (fail-closed: a person whose scope is not resolved reads nothing). Whoever reads the message log may read how much was sent.
  *
  * Escapes `BrandScope`: the admin host resolves no brand (ADR-0029).
  *
@@ -27,6 +27,8 @@ use Konventix\Platform\Operators\ConsoleScope;
  */
 final class MailsSentQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ViewMessageLog;
@@ -36,11 +38,7 @@ final class MailsSentQuery implements Query
     {
         /** @var list<string> $brandIds */
         $brandIds = $arguments[0] ?? [];
-        $scope = app(ConsoleScope::class);
-
-        if ($scope->isResolved()) {
-            $brandIds = array_values(array_filter($brandIds, fn (string $brandId): bool => $scope->allows($brandId)));
-        }
+        $brandIds = $this->withinScope($actor, $brandIds);
 
         return MessageRecord::withoutBrandScope()
             ->whereIn('brand_id', $brandIds)

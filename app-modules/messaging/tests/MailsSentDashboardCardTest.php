@@ -6,12 +6,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Queries\MailsSentQuery;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleSelection;
 
@@ -218,4 +220,12 @@ it('shows each sending budget once, the shared one labelled as shared', function
 
 it('indexes the delivery log by brand, channel and send time', function (): void {
     expect(Schema::hasIndex('messaging_messages', ['brand_id', 'channel', 'sent_at']))->toBeTrue();
+});
+
+it('reads nothing for a person whose console scope is not resolved, and everything for the system actor', function (): void {
+    mailsSentCardMail($this->a, '2026-10-16 10:00:00');
+    $user = User::factory()->create();
+
+    expect((new MailsSentQuery)->for(Actor::fromPrincipal($user), [$this->a->getKey()])->count())->toBe(0)
+        ->and((new MailsSentQuery)->for(Actor::system('test:mails-sent'), [$this->a->getKey()])->count())->toBe(1);
 });
