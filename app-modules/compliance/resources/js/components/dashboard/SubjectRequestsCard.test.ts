@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatCalendarDate } from '@/lib/datetime';
 import SubjectRequestsCard from './SubjectRequestsCard.vue';
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -60,9 +61,11 @@ describe('SubjectRequestsCard', () => {
         expect(
             wrapper.find('[data-test="subject-requests-overdue"]').text(),
         ).toContain('1');
-        expect(
-            wrapper.find('[data-test="subject-requests-nearest"]').exists(),
-        ).toBe(true);
+        const nearest = wrapper.find('[data-test="subject-requests-nearest"]');
+        const date = formatCalendarDate('2026-10-30', { dateStyle: 'medium' });
+
+        expect(date).toContain('30');
+        expect(nearest.text()).toBe(`Next deadline: ${date}`);
         expect(wrapper.find('a').attributes('href')).toBe(
             '/admin/subject-requests',
         );
