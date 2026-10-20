@@ -3324,6 +3324,25 @@ declare namespace Konventix {
                 readonly url: string;
                 readonly live: boolean;
             };
+            export type DashboardCountBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly count: number;
+                readonly extra: number | null;
+            };
+            export type DashboardCountSeriesData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly values: number[];
+            };
+            export type DashboardCountsCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly total: number;
+                readonly series: Konventix.Platform.Data.DashboardCountSeriesData[];
+                readonly breakdown: Konventix.Platform.Data.DashboardCountBrandData[];
+            };
             export type DashboardPeriodData = {
                 readonly key: string;
                 readonly preset: string;
