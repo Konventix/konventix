@@ -23,9 +23,6 @@ use Inertia\Inertia;
 use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectResolver;
-use Konventix\Identity\Actions\AuthenticateUser;
-use Konventix\Identity\Actions\CreateNewUser;
-use Konventix\Identity\Actions\ResetUserPassword;
 use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
@@ -38,8 +35,10 @@ use Konventix\Identity\Data\BrandSocialProviderCardData;
 use Konventix\Identity\Data\ProviderOfferData;
 use Konventix\Identity\Directory\MembershipUserDirectory;
 use Konventix\Identity\Enums\AccountState;
-use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Fortify\AuthenticateUser;
+use Konventix\Identity\Fortify\CreateNewUser;
+use Konventix\Identity\Fortify\ResetUserPassword;
 use Konventix\Identity\Gdpr\IdentityGdprHandler;
 use Konventix\Identity\Gdpr\IdentitySubjectResolver;
 use Konventix\Identity\Http\Controllers\AccountRegistrationController;
@@ -71,6 +70,7 @@ use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Profile\MaskedEmail;
 use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Queries\SocialProviderSettingsQuery;
+use Konventix\Identity\Queries\UsersAdminQuery;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -399,7 +399,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 url: '/admin/users',
                 icon: 'users',
                 order: 20,
-                permission: Permission::ViewUsers->value,
+                query: UsersAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -514,7 +514,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
      * package cannot know: which accounts may not sign in at all.
      *
      * The authorisation callback is the passkey arm of
-     * `Actions\AuthenticateUser` — the package has already proven the
+     * `Fortify\AuthenticateUser` — the package has already proven the
      * assertion when it runs, so what is left is the account-state check
      * that action makes after the password matches, with the same wording
      * for a locked account and the same silent refusal for a tombstone
@@ -967,7 +967,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // ADR-0016/#18: sent to the *existing* account, never to whoever
         // submitted the form — the requester sees the same response a fresh
         // registration gets (`AccountRegistrationController`,
-        // `Actions\CreateNewUser`, `Actions\CompleteSocialSignup`). No
+        // `Fortify\CreateNewUser`, `Actions\CompleteSocialSignup`). No
         // topic, like the two above: security-relevant, not something a
         // preference can turn off.
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(

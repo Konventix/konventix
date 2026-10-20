@@ -5,12 +5,12 @@ declare(strict_types=1);
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
-use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Jobs\PurgeBrandMedia;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 use Konventix\Platform\Theming\ThemeStylesheet;
 
 /**

@@ -238,3 +238,39 @@ it('fails the denial-log helper when no record was written', function (): void {
 
     expect(fn () => assertAuthorizationDeniedLogged(QueryFixture::class))->toThrow(InvalidCountException::class);
 });
+
+it('lets an operator user reach an operator-team row and answers 404 to a brand user (step-5 R50)', function (): void {
+    $operator = instanceOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $operatorRole = Role::query()->create([
+        'name' => 'Operator team '.uniqid(),
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+
+    $operatorUser = platformDispatcherUser(['platform.manage-roles']);
+    $this->actingAs($operatorUser);
+    app(ConsoleScope::class)->resolve($operator, $operatorUser);
+
+    expect(app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(ModelsFixture::class, $operatorRole))->toBe(1);
+
+    app()->forgetScopedInstances();
+    $brandUser = platformDispatcherUser(['platform.manage-roles'], $brand->getKey());
+    $this->actingAs($brandUser);
+    app(ConsoleScope::class)->resolve($operator, $brandUser);
+    app(ConsoleScope::class)->activate($brand->getKey());
+
+    expect(fn () => app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(ModelsFixture::class, $operatorRole))
+        ->toThrow(ModelNotFoundException::class);
+});
+
+it('still lets a row without a brand pass the guard for a brand user', function (): void {
+    $operator = instanceOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $brandUser = platformDispatcherUser(['platform.manage-roles'], $brand->getKey());
+    $this->actingAs($brandUser);
+    app(ConsoleScope::class)->resolve($operator, $brandUser);
+    app(ConsoleScope::class)->activate($brand->getKey());
+
+    expect(app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(ModelsFixture::class, $brandUser))->toBe(1);
+});

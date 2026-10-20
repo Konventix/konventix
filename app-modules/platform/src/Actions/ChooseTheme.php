@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
@@ -20,8 +26,20 @@ use Konventix\Platform\Theming\ThemeSelectionResolver;
  * shared lock on the brand row, so a reset running at the same moment
  * (which holds an exclusive lock) is either fully before or fully after.
  */
-final class ChooseTheme
+final class ChooseTheme implements AuthorizesRows, AuthorizingAction
 {
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    /** Step 5 (R52): a member picks their own theme. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $actor->type === ActorType::System
+            || ($actor->type === ActorType::User && ($arguments[1] ?? null) === $actor->id);
+    }
+
     public function __construct(private readonly ThemeSelectionResolver $selection) {}
 
     public function handle(Brand $brand, string $userId, ?string $themeId): void

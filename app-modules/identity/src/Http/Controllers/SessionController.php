@@ -7,7 +7,9 @@ namespace Konventix\Identity\Http\Controllers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Konventix\Identity\Sessions\SessionRepository;
+use Konventix\Identity\Actions\RevokeOtherSessions;
+use Konventix\Identity\Actions\RevokeSession;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * Revocation for the session list on the Security settings page (SPEC.md
@@ -25,17 +27,15 @@ use Konventix\Identity\Sessions\SessionRepository;
  */
 final class SessionController
 {
-    public function __construct(private readonly SessionRepository $sessions) {}
-
     /**
      * Revoke a single session. Gated by the `password.confirm` middleware on
      * the route (routes/web/identity.php) rather than an inline password
      * field, unlike `ProfileController::destroy()` — kept simple per the
      * task brief rather than matching that pattern.
      */
-    public function destroy(Request $request, string $session): RedirectResponse
+    public function destroy(Request $request, string $session, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $this->sessions->revoke($request->user(), $session);
+        $dispatcher->dispatch(RevokeSession::class, $request->user(), $session);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Session revoked.')]);
 
@@ -50,9 +50,9 @@ final class SessionController
      * the password instead of touching what this page lists, so it would
      * leave the list showing sessions that no longer work.
      */
-    public function destroyOthers(Request $request): RedirectResponse
+    public function destroyOthers(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $this->sessions->revokeOthers($request->user(), $request->session()->getId());
+        $dispatcher->dispatch(RevokeOtherSessions::class, $request->user(), $request->session()->getId());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Other sessions revoked.')]);
 

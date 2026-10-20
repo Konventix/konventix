@@ -136,6 +136,6 @@ final class ConsoleSsoSettingsController
             return;
         }
 
-        $dispatcher->authorize($write);
+        $dispatcher->assertAllowed($write);
     }
 }

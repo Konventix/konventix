@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Konventix\Platform\Actions\EnsureBrandTheme;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 
 /*
  * A brand's theme travels the real path (ADR-0074): brand row → brand theme

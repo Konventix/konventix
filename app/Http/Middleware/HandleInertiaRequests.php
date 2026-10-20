@@ -12,6 +12,8 @@ use Konventix\Commerce\Cart\CartSummary;
 use Konventix\Compliance\Support\PrivacyPolicyLink;
 use Konventix\Identity\Profile\AvatarUrlResolver;
 use Konventix\Messaging\Support\SupportAddress;
+use Konventix\Platform\Actions\UploadMediaItem;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Brands\BrandContext;
@@ -21,7 +23,6 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Data\BrandIdentityData;
 use Konventix\Platform\Data\BrandMenuEntryData;
 use Konventix\Platform\Data\FooterLinkData;
-use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -208,7 +209,8 @@ class HandleInertiaRequests extends Middleware
                 // Whether the media picker may offer its own upload (#292).
                 // The route checks the capability again; this only decides
                 // whether the button is drawn.
-                'canManageMedia' => $request->user()?->can(PlatformPermission::ManageMedia->value) ?? false,
+                // R3/R66: the upload's capability, asked of the actor.
+                'canManageMedia' => $request->user() !== null && Actor::fromPrincipal($request->user())->can(UploadMediaItem::capability()),
             ] : null,
             // The operator's footer, rendered by the brand shell on every
             // page (the operator console has its own chrome and renders

@@ -8,10 +8,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
-use Konventix\Platform\Actions\EnsureBrandTheme;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Theming\EnsureBrandTheme;
 
 /**
  * #399: the nonce-based, enforced Content-Security-Policy.

@@ -7,13 +7,13 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\AssignRoleToUser;
+use Konventix\Platform\Actions\CreateRole;
 use Konventix\Platform\Actions\RevokeRoleFromUser;
-use Konventix\Platform\Actions\SaveRole;
+use Konventix\Platform\Actions\UpdateRole;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -22,6 +22,8 @@ use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Permissions\PermissionCatalog;
+use Konventix\Platform\Permissions\RoleConsoleReader;
+use Konventix\Platform\Queries\RolesQuery;
 use Konventix\Platform\Users\UserDirectory;
 
 /**
@@ -38,9 +40,9 @@ class RoleAssignmentController
 
     private const SEARCH_LIMIT = 10;
 
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, OperatorContext $operators, UserDirectory $directory): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, OperatorContext $operators, UserDirectory $directory, ActionDispatcher $dispatcher, RoleConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ManageRoles->value);
+        $dispatcher->query(RolesQuery::class);
 
         // Only the brands this user may see (#163); an operator user also
         // gets the operator scope itself, whose roles are edited here too.
@@ -58,37 +60,27 @@ class RoleAssignmentController
         // not a filter — there is no "all brands" role list to fall back to.
         // A requested scope outside the user's reach falls back silently.
         $requested = $request->string('brand')->toString();
-        $brandId = $requested !== '' && $this->scopeAllows($scope, $requested)
+        $brandId = $requested !== '' && in_array($requested, $reader->reachableTeamIds($scope), true)
             ? $requested
             : ($selection->brandId() ?? ($brands[0]['id'] ?? null));
 
-        $teamKey = (string) config('permission.column_names.team_foreign_key');
-
         $memberIds = [];
 
-        $roles = $brandId === null ? collect() : Role::query()
-            ->where($teamKey, $brandId)
+        $roles = $brandId === null ? collect() : $dispatcher->query(RolesQuery::class, $brandId)
             ->with('permissions')
             ->orderBy('name')
             ->get()
-            ->map(function (Role $role) use ($teamKey, &$memberIds): array {
-                $members = DB::table(config('permission.table_names.model_has_roles'))
-                    ->where('role_id', $role->getKey())
-                    ->where($teamKey, $role->getAttribute($teamKey))
-                    // API tokens hold roles in the same pivot (ADR-0073); the
-                    // member list is people only.
-                    ->where('model_type', (string) config('auth.providers.users.model'))
-                    ->pluck('model_id')
-                    ->map(strval(...));
+            ->map(function (Role $role) use ($reader, &$memberIds): array {
+                $members = $reader->memberIds($role);
 
-                array_push($memberIds, ...$members->all());
+                array_push($memberIds, ...$members);
 
                 return [
                     'id' => $role->getKey(),
                     'name' => $role->name,
                     'displayName' => $role->displayName(),
                     'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
-                    'members' => $members->all(),
+                    'members' => $members,
                     'defaultKey' => $role->default_key,
                     'customized' => $role->customized_at !== null,
                 ];
@@ -120,9 +112,9 @@ class RoleAssignmentController
      * only accounts in the searcher's reach — every account for an operator
      * user, the active brand's members for a brand user.
      */
-    public function searchUsers(Request $request, ConsoleScope $scope, UserDirectory $directory): JsonResponse
+    public function searchUsers(Request $request, ConsoleScope $scope, UserDirectory $directory, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ManageRoles->value);
+        $dispatcher->query(RolesQuery::class);
 
         // `?q[]=x` is a validation error, not a 500.
         $request->validate(['q' => ['nullable', 'string', 'max:100']]);
@@ -140,9 +132,9 @@ class RoleAssignmentController
         )]);
     }
 
-    public function store(Request $request, SaveRole $saveRole, ConsoleScope $scope): RedirectResponse
+    public function store(Request $request, ConsoleScope $scope, ActionDispatcher $dispatcher, RoleConsoleReader $reader): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRoles->value);
+        $dispatcher->query(RolesQuery::class);
 
         $validated = $request->validate([
             // A brand or, for an operator user, the operator itself: the
@@ -152,11 +144,14 @@ class RoleAssignmentController
             'name' => ['required', 'string', 'max:255'],
         ]);
 
-        abort_unless($this->scopeAllows($scope, $validated['brand_id']), 404);
+        // A team out of reach does not exist for this console (404, as
+        // before); `CreateRole`'s row rule refuses it on a direct dispatch.
+        abort_unless(in_array($validated['brand_id'], $reader->reachableTeamIds($scope), true), 404);
 
         // A brand role starts with console entry, or its holders could never
         // reach the capabilities granted next; operator-scope roles start empty.
-        $role = $saveRole->create(
+        $role = $dispatcher->dispatch(
+            CreateRole::class,
             $validated['brand_id'],
             $validated['name'],
             $validated['brand_id'] === $scope->operatorId() ? [] : [Permission::AccessAdmin->value],
@@ -167,10 +162,9 @@ class RoleAssignmentController
         return to_route('admin.roles.edit', $role);
     }
 
-    public function edit(Role $role, PermissionCatalog $catalog, ConsoleScope $scope): Response
+    public function edit(Role $role, PermissionCatalog $catalog, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageRoles->value);
-        $this->reachable($role, $scope);
+        $role = $this->role($dispatcher, (string) $role->getKey());
 
         $brandId = (string) $role->getAttribute('brand_id');
         $operatorScope = $brandId === $scope->operatorId();
@@ -198,10 +192,9 @@ class RoleAssignmentController
         ]);
     }
 
-    public function update(Role $role, Request $request, SaveRole $saveRole, ConsoleScope $scope): RedirectResponse
+    public function update(Role $role, Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRoles->value);
-        $this->reachable($role, $scope);
+        $role = $this->role($dispatcher, (string) $role->getKey());
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -209,67 +202,48 @@ class RoleAssignmentController
             'permissions.*' => ['string'],
         ]);
 
-        $saveRole->update($role, $validated['name'], array_values($validated['permissions'] ?? []));
+        $dispatcher->dispatch(UpdateRole::class, $role, $validated['name'], array_values($validated['permissions'] ?? []));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Role saved.')]);
 
         return to_route('admin.roles.edit', $role);
     }
 
-    public function assign(Request $request, AssignRoleToUser $assignRoleToUser, ConsoleScope $scope): RedirectResponse
+    public function assign(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRoles->value);
+        $dispatcher->query(RolesQuery::class);
 
         $validated = $request->validate([
             'role_id' => ['required', 'ulid', 'exists:roles,id'],
             'user_id' => ['required', 'ulid', 'exists:users,id'],
         ]);
 
-        /** @var Role $role */
-        $role = Role::query()->findOrFail($validated['role_id']);
-        $this->reachable($role, $scope);
-
-        $assignRoleToUser->handle($role, $validated['user_id']);
+        $dispatcher->dispatch(AssignRoleToUser::class, $this->role($dispatcher, $validated['role_id']), $validated['user_id']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Role assigned.')]);
 
         return back();
     }
 
-    public function revoke(Request $request, RevokeRoleFromUser $revokeRoleFromUser, ConsoleScope $scope): RedirectResponse
+    public function revoke(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageRoles->value);
+        $dispatcher->query(RolesQuery::class);
 
         $validated = $request->validate([
             'role_id' => ['required', 'ulid', 'exists:roles,id'],
             'user_id' => ['required', 'ulid'],
         ]);
 
-        /** @var Role $role */
-        $role = Role::query()->findOrFail($validated['role_id']);
-        $this->reachable($role, $scope);
-
-        $revokeRoleFromUser->handle($role, $validated['user_id']);
+        $dispatcher->dispatch(RevokeRoleFromUser::class, $this->role($dispatcher, $validated['role_id']), $validated['user_id']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Role revoked.')]);
 
         return back();
     }
 
-    /**
-     * Whether this console user may manage roles of the given scope: one of
-     * their visible brands, or — for an operator user — the operator itself.
-     */
-    private function scopeAllows(ConsoleScope $scope, string $scopeId): bool
+    /** A role of a team in reach, else 404 (step-5 R50). */
+    private function role(ActionDispatcher $dispatcher, string $roleId): Role
     {
-        return $scope->allows($scopeId) || ($scope->isOperatorUser() && $scopeId === $scope->operatorId());
-    }
-
-    /**
-     * A role outside the user's scope does not exist for them (404, not 403).
-     */
-    private function reachable(Role $role, ConsoleScope $scope): void
-    {
-        abort_unless($this->scopeAllows($scope, (string) $role->getAttribute('brand_id')), 404);
+        return $dispatcher->query(RolesQuery::class)->whereKey($roleId)->firstOrFail();
     }
 }

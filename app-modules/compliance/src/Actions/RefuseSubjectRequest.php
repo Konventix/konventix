@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Compliance\Actions\Concerns\ActsForTheOperator;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Events\SubjectRequestRefused;
 use Konventix\Compliance\Models\DataSubjectRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Refuses a subject request on a stated legal ground.
@@ -21,8 +27,20 @@ use Konventix\Compliance\Models\DataSubjectRequest;
  * handed over or already gone, so the refusal would describe something that
  * did not happen.
  */
-final class RefuseSubjectRequest
+final class RefuseSubjectRequest implements AuthorizesRows, AuthorizingAction
 {
+    use ActsForTheOperator;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::HandleSubjectRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActForTheOperator($actor);
+    }
+
     public function __invoke(DataSubjectRequest $request, string $reasonCode): DataSubjectRequest
     {
         if (trim($reasonCode) === '') {

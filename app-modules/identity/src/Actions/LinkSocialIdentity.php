@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Identity\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Identity\Actions\Concerns\ActsOnOwnAccount;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Social\SocialIdentityAlreadyLinked;
 use Konventix\Identity\Social\SocialIdentityData;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 
 /**
  * Attach a verified provider identity to an account.
@@ -23,9 +29,24 @@ use Konventix\Identity\Social\SocialIdentityData;
  * the insert so neither can reach a unique index: the identity belongs to
  * another account (named by username — that class's docblock says why), or
  * this account already holds a different identity at the same provider.
+ *
+ * Step 5 (R52): the account holder links for themselves; inner of `CompleteSocialSignup` and
+ * `Imports\LinkImportedSocialIdentity`, which authorize on their own.
  */
-final class LinkSocialIdentity
+final class LinkSocialIdentity implements AuthorizesRows, AuthorizingAction
 {
+    use ActsOnOwnAccount;
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->isOwnAccount($actor, $arguments);
+    }
+
     /**
      * @throws SocialIdentityAlreadyLinked when the identity belongs to somebody else, or this account already holds one at that provider
      */

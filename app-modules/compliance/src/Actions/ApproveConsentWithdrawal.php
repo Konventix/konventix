@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Compliance\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Konventix\Compliance\Actions\Concerns\ActsForTheOperator;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
+use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\DataSubjectRequest;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * The operator's acceptance of a ConsentWithdrawal request (ADR-0050 §7/§8,
@@ -23,8 +29,20 @@ use Konventix\Compliance\Models\DataSubjectRequest;
  * operator admin host, where BrandScope hardens to zero rows (ADR-0029,
  * .ai/rules/app-modules-src.md).
  */
-final class ApproveConsentWithdrawal
+final class ApproveConsentWithdrawal implements AuthorizesRows, AuthorizingAction
 {
+    use ActsForTheOperator;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::HandleSubjectRequests;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActForTheOperator($actor);
+    }
+
     public function __construct(private readonly WithdrawConsent $withdrawConsent) {}
 
     public function __invoke(DataSubjectRequest $request): DataSubjectRequest

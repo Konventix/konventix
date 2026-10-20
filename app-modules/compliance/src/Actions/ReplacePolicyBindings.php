@@ -6,12 +6,15 @@ namespace Konventix\Compliance\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -35,11 +38,19 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * Only DB writes and in-transaction audited events: a dry run rolls back
  * cleanly.
  */
-final class ReplacePolicyBindings implements AuthorizingAction, DryRunSafe
+final class ReplacePolicyBindings implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksComplianceScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePolicyBindings;
+    }
+
+    /** Step 5 (R60): operator-wide rows are written by operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayWriteRows($actor, ...$arguments);
     }
 
     /**

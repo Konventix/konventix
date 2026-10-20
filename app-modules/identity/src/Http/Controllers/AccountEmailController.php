@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Identity\Actions\SetAccountEmail;
 use Konventix\Identity\Data\SetAccountEmailData;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
  * The POST behind the "set your email address" form that the verification
@@ -20,7 +21,7 @@ use Konventix\Identity\Models\User;
  */
 final class AccountEmailController
 {
-    public function store(Request $request, SetAccountEmail $setAccountEmail): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -34,7 +35,7 @@ final class AccountEmailController
 
         $data = SetAccountEmailData::validateAndCreate($request->all());
 
-        $setAccountEmail->handle($user, $data->email);
+        $dispatcher->dispatch(SetAccountEmail::class, $user, $data->email);
 
         return redirect()->route('verification.notice')->with('status', 'verification-link-sent');
     }

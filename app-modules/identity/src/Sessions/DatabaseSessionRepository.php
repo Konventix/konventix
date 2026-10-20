@@ -6,17 +6,16 @@ namespace Konventix\Identity\Sessions;
 
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
-use Konventix\Identity\Queries\ActiveSessionsQuery;
 
 /**
  * The `sessions` table behind the `SessionRepository` contract — the driver
- * the page was built on, unchanged in behaviour: `ActiveSessionsQuery` for
+ * the page was built on, unchanged in behaviour: `ActiveSessions` for
  * the read (including its "only what the handler still honours" filter) and
  * the two deletes that used to sit inline in `SessionController`.
  */
 final class DatabaseSessionRepository implements SessionRepository
 {
-    public function __construct(private readonly ActiveSessionsQuery $sessions) {}
+    public function __construct(private readonly ActiveSessions $sessions) {}
 
     public function available(): bool
     {

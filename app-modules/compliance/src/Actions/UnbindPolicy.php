@@ -6,9 +6,12 @@ namespace Konventix\Compliance\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Events\PolicyBindingRemoved;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -26,11 +29,19 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * obvious consequence in this feature; the console says it out loud on the
  * empty state, and `PolicyBindingRemoved` records it.
  */
-final class UnbindPolicy implements AuthorizingAction, DryRunSafe
+final class UnbindPolicy implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksComplianceScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePolicyBindings;
+    }
+
+    /** Step 5 (R60): operator-wide rows are written by operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayWriteRows($actor, ...$arguments);
     }
 
     public function __invoke(PolicyBinding $binding, ?string $changedByUserId = null): void

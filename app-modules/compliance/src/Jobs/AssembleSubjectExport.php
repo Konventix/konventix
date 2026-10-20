@@ -16,6 +16,8 @@ use Konventix\Compliance\Events\DataExportCompleted;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Models\DataSubjectRequest;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Throwable;
 
 /**
@@ -51,8 +53,14 @@ final class AssembleSubjectExport implements ShouldQueue
         public readonly string $requestId,
     ) {}
 
-    public function handle(GdprHandlerRegistry $registry, RecordModuleResponse $recordModuleResponse): void
+    public function handle(GdprHandlerRegistry $registry, ActionDispatcher $dispatcher): void
     {
+        // The module answers are recorded by this job's named actor
+        // (step-5 R62); the calls below keep their shape.
+        $recordModuleResponse = fn (DataSubjectRequest $request, string $module, ModuleResponseState $state): mixed => $dispatcher
+            ->as(Actor::system('compliance:subject-export'))
+            ->dispatch(RecordModuleResponse::class, $request, $module, $state);
+
         /** @var DataSubjectRequest|null $request */
         $request = DataSubjectRequest::query()->find($this->requestId);
 

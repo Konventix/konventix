@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
-use Konventix\Identity\Queries\ActiveSessionsQuery;
+use Konventix\Identity\Sessions\ActiveSessions;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\NullSessionRepository;
@@ -28,7 +28,7 @@ use Konventix\Identity\Sessions\SessionRepository;
 function identitySessionContractRepository(string $store): SessionRepository
 {
     return $store === 'database'
-        ? new DatabaseSessionRepository(new ActiveSessionsQuery)
+        ? new DatabaseSessionRepository(new ActiveSessions)
         : new RedisSessionIndexRepository(app(CacheSessionIndex::class));
 }
 

@@ -5,10 +5,10 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeStylesheet;
 
 /**

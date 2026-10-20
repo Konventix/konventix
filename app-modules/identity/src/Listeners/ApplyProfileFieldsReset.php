@@ -7,6 +7,8 @@ namespace Konventix\Identity\Listeners;
 use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Identity\Actions\ResetProfileFields;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Community's moderators ask, Identity — the owner of the columns and the
@@ -25,6 +27,7 @@ final class ApplyProfileFieldsReset
             return;
         }
 
-        app(ResetProfileFields::class)->handle($user, $event->fields, $event->brandId);
+        app(ActionDispatcher::class)->as(Actor::system('identity:profile-fields-reset'))
+            ->dispatch(ResetProfileFields::class, $user, $event->fields, $event->brandId);
     }
 }

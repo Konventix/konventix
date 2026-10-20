@@ -8,6 +8,7 @@ use BackedEnum;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Events\PolicyPublished;
@@ -15,6 +16,8 @@ use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
 use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -35,11 +38,19 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * published versions of the same policy standing, and a scoped relation load
  * would read a null policy (.ai/rules).
  */
-final class PublishPolicyVersion implements AuthorizingAction, DryRunSafe
+final class PublishPolicyVersion implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksComplianceScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::PublishPolicy;
+    }
+
+    /** Step 5 (R60): operator-wide rows are written by operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayWriteRows($actor, ...$arguments);
     }
 
     public function __invoke(PolicyVersion $version, ?CarbonInterface $effectiveAt = null): PolicyVersion

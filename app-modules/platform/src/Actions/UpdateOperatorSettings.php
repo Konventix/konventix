@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\OperatorSettingsData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\OperatorApiSwitched;
 use Konventix\Platform\Models\Operator;
 
@@ -24,8 +30,20 @@ use Konventix\Platform\Models\Operator;
  * Capability `platform.manage-operator` is checked at the controller, matching
  * UpdateBrandTheme's precedent until the ADR-0015 dispatcher exists.
  */
-final class UpdateOperatorSettings
+final class UpdateOperatorSettings implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageOperator;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsOperator($actor);
+    }
+
     public function handle(Operator $operator, OperatorSettingsData $data): Operator
     {
         return DB::transaction(function () use ($operator, $data): Operator {

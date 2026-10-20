@@ -104,7 +104,7 @@ class UserFactory extends Factory
     }
 
     /**
-     * Indicate that the account is locked (`Actions\AuthenticateUser` refuses
+     * Indicate that the account is locked (`Fortify\AuthenticateUser` refuses
      * login regardless of password).
      */
     public function locked(): static

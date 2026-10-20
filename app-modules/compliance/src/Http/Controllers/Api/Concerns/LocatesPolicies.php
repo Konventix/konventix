@@ -10,9 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Models\Policy;
-use Konventix\Platform\Models\Brand;
+use Konventix\Compliance\Support\OperatorBrandSlugs;
 use Konventix\Platform\Operators\ConsoleScope;
-use Konventix\Platform\Operators\OperatorContext;
 
 /**
  * The operator-level addressing the policy endpoints share (no `{brand}` in
@@ -33,46 +32,33 @@ use Konventix\Platform\Operators\OperatorContext;
  */
 trait LocatesPolicies
 {
-    private function policy(Request $request, string $policy): Policy
+    /** @param  Builder<Policy>  $visible  the route's finder Query (step-5 Task 6 ruling 2) */
+    private function policy(Request $request, string $policy, Builder $visible): Policy
     {
-        $query = $this->visiblePolicies();
-
         if (Str::isUlid($policy)) {
-            $query->whereKey($policy);
+            $visible->whereKey($policy);
         } elseif (str_starts_with($policy, 'slug:') && strlen($policy) > 5) {
             $brand = $request->query('brand');
             $brandId = is_string($brand) && $brand !== '' ? $this->brandId($brand) : null;
-            $query->where('slug', substr($policy, 5))
+            $visible->where('slug', substr($policy, 5))
                 ->when($brandId === null, fn ($q) => $q->whereNull('brand_id'), fn ($q) => $q->where('brand_id', $brandId));
         } else {
             abort(404);
         }
 
-        return $query->firstOrFail();
-    }
-
-    /** @return Builder<Policy> */
-    private function visiblePolicies(): Builder
-    {
-        return Policy::withoutBrandScope()->where(function ($query): void {
-            $query->whereIn('brand_id', app(ConsoleScope::class)->brandIds());
-
-            if (app(ConsoleScope::class)->allBrandsAllowed()) {
-                $query->orWhereNull('brand_id');
-            }
-        });
+        return $visible->firstOrFail();
     }
 
     /** A brand slug of this operator inside the token's scope, else 404 (a brand it may not see does not exist for it). */
     private function brandId(string $slug): string
     {
-        $brand = Brand::query()->where('operator_id', app(OperatorContext::class)->current()?->getKey())->where('slug', $slug)->first();
+        $brandId = app(OperatorBrandSlugs::class)->idFor($slug);
 
-        if ($brand === null || ! app(ConsoleScope::class)->allows((string) $brand->getKey())) {
+        if ($brandId === null || ! app(ConsoleScope::class)->allows($brandId)) {
             abort(404, 'No such brand.');
         }
 
-        return (string) $brand->getKey();
+        return $brandId;
     }
 
     /**
@@ -90,12 +76,12 @@ trait LocatesPolicies
             return null;
         }
 
-        $brand = Brand::query()->where('operator_id', app(OperatorContext::class)->current()?->getKey())->where('slug', $slug)->first();
+        $brandId = app(OperatorBrandSlugs::class)->idFor($slug);
 
-        if ($brand === null || ! app(ConsoleScope::class)->allows((string) $brand->getKey())) {
+        if ($brandId === null || ! app(ConsoleScope::class)->allows($brandId)) {
             throw ValidationException::withMessages([$field => "No brand with the slug [{$slug}]."]);
         }
 
-        return (string) $brand->getKey();
+        return $brandId;
     }
 }

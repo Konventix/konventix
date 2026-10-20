@@ -30,6 +30,7 @@ final class RecordConsentDeclaration
     public function handle(RegistrationConsentGiven $event): void
     {
         $this->recordResolvedConsents(
+            'compliance:consent-declaration',
             $event->brandId,
             $event->subjectId,
             $event->captureContext,

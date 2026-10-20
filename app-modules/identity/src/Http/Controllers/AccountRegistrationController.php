@@ -7,7 +7,7 @@ namespace Konventix\Identity\Http\Controllers;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Http\Request;
-use Konventix\Identity\Actions\CreateNewUser;
+use Konventix\Identity\Fortify\CreateNewUser;
 use Laravel\Fortify\Contracts\RegisterResponse;
 use Laravel\Fortify\Fortify;
 

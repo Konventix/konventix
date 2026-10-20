@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Konventix\Platform\Actions\CompileThemeStylesheet;
 use Konventix\Platform\Actions\DeleteThemeFont;
 use Konventix\Platform\Actions\StoreThemeFont;
 use Konventix\Platform\Actions\UpdateThemeFont;
@@ -16,6 +15,7 @@ use Konventix\Platform\Data\ThemeFontUpdateData;
 use Konventix\Platform\Data\ThemeFontUploadData;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeUsage;
 
 /**

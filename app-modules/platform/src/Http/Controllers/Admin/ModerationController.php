@@ -7,7 +7,6 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -18,9 +17,9 @@ use Konventix\Platform\Actions\Interactions\ApproveComment;
 use Konventix\Platform\Actions\Interactions\HideComment;
 use Konventix\Platform\Actions\Interactions\RemoveComment;
 use Konventix\Platform\Actions\Interactions\ResolveReport;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Data\Interactions\ModerationRowData;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Enums\ReportResolution;
 use Konventix\Platform\Enums\ReportState;
@@ -33,6 +32,7 @@ use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\ModerationCommentsQuery;
 
 /**
  * Operator console: the one moderation queue across every module's subjects
@@ -45,9 +45,9 @@ final class ModerationController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ModerationQueue $queue, Subjects $subjects, BrandUrl $brandUrl): Response
+    public function index(Request $request, ModerationQueue $queue, Subjects $subjects, BrandUrl $brandUrl, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ModerateInteractions->value);
+        $dispatcher->query(ModerationCommentsQuery::class);
 
         $scope = app(ConsoleScope::class);
         $brandIds = $scope->brandIds();
@@ -77,20 +77,18 @@ final class ModerationController
         ]);
     }
 
-    public function moderate(Request $request, string $comment, string $verb, ApproveComment $approve, HideComment $hide, RemoveComment $remove): RedirectResponse
+    public function moderate(Request $request, string $comment, string $verb, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateInteractions->value);
-
-        $model = InteractionComment::withoutBrandScope()->find($comment);
-        abort_if($model === null || ! $this->inScope($model->brand_id), 404);
+        $model = $dispatcher->query(ModerationCommentsQuery::class)->find($comment);
+        abort_if($model === null, 404);
 
         $moderator = (string) $request->user()?->getKey();
 
         try {
             match ($verb) {
-                'approve' => $approve->handle($model, $moderator),
-                'hide' => $hide->handle($model, $moderator),
-                'remove' => $remove->handle($model, $moderator),
+                'approve' => $dispatcher->dispatch(ApproveComment::class, $model, $moderator),
+                'hide' => $dispatcher->dispatch(HideComment::class, $model, $moderator),
+                'remove' => $dispatcher->dispatch(RemoveComment::class, $model, $moderator),
                 default => abort(404),
             };
         } catch (InteractionRefused $refused) {
@@ -108,9 +106,9 @@ final class ModerationController
         return back();
     }
 
-    public function resolve(Request $request, string $module, string $type, string $id, ResolveReport $resolveReport): RedirectResponse
+    public function resolve(Request $request, string $module, string $type, string $id, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ModerateInteractions->value);
+        $dispatcher->query(ModerationCommentsQuery::class);
 
         $brandId = $request->input('brand_id');
         abort_unless(is_string($brandId) && $this->inScope($brandId), 404);
@@ -131,7 +129,8 @@ final class ModerationController
         }
 
         try {
-            $resolveReport->handle(
+            $result = $dispatcher->dispatch(
+                ResolveReport::class,
                 $brandId,
                 $module,
                 $type,
@@ -146,9 +145,9 @@ final class ModerationController
             throw ValidationException::withMessages(['resolution' => __('That decision does not fit this report.')]);
         }
 
-        Inertia::flash('toast', $resolveReport->skippedFields === []
+        Inertia::flash('toast', $result['skippedFields'] === []
             ? ['type' => 'success', 'message' => __('Reports closed.')]
-            : ['type' => 'warning', 'message' => __('Reports closed. Not reset, because they are outside your reach for this person: :fields.', ['fields' => implode(', ', $resolveReport->skippedFields)])]);
+            : ['type' => 'warning', 'message' => __('Reports closed. Not reset, because they are outside your reach for this person: :fields.', ['fields' => implode(', ', $result['skippedFields'])])]);
 
         return back();
     }
@@ -174,8 +173,8 @@ final class ModerationController
             $names[$comment->brand_id] ?? '—',
             $bases[$comment->brand_id] ?? null,
             $comment,
-            InteractionComment::PLATFORM_MODULE,
-            InteractionComment::COMMENT_TYPE,
+            ModerationQueue::COMMENT_MODULE,
+            ModerationQueue::COMMENT_TYPE,
             $comment->id,
             [],
             $comment->report_count,
@@ -201,7 +200,7 @@ final class ModerationController
             }
         }
 
-        $comments = InteractionComment::withoutBrandScope()->whereKey($commentIds)->get()->keyBy('id');
+        $comments = app(ActionDispatcher::class)->query(ModerationCommentsQuery::class)->whereKey($commentIds)->get()->keyBy('id');
 
         return array_map(function (object $target) use ($subjects, $bases, $names, $comments): ModerationRowData {
             $isComment = $this->isCommentTarget($target->module, $target->subject_type);
@@ -231,7 +230,7 @@ final class ModerationController
 
     private function isCommentTarget(string $module, string $type): bool
     {
-        return $module === InteractionComment::PLATFORM_MODULE && $type === InteractionComment::COMMENT_TYPE;
+        return ModerationQueue::isCommentTarget($module, $type);
     }
 
     /**

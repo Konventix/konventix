@@ -6,15 +6,14 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
 use Konventix\Platform\Actions\DeleteCatalogueTheme;
 use Konventix\Platform\Actions\DuplicateTheme;
-use Konventix\Platform\Actions\ExportTheme;
 use Konventix\Platform\Actions\UpdateCatalogueTheme;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Data\CatalogueThemeRowData;
 use Konventix\Platform\Data\ImportBrandThemeData;
@@ -23,11 +22,12 @@ use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Data\ThemeFontData;
 use Konventix\Platform\Data\ThemeSummaryData;
 use Konventix\Platform\Data\ThemeUsageData;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\ReadsThemeFile;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\CatalogueThemesQuery;
+use Konventix\Platform\Theming\ExportTheme;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -43,38 +43,32 @@ final class ThemeCatalogueAdminController
 {
     use ReadsThemeFile;
 
-    public function index(ThemeUsage $usage): Response
+    public function index(ThemeUsage $usage, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
         return Inertia::render('admin/theme-catalogue/Index', [
-            'themes' => CatalogueThemeRowData::ofThemes(Theme::query()->catalogue()->orderBy('name')->get(), $usage),
+            'themes' => CatalogueThemeRowData::ofThemes($dispatcher->query(CatalogueThemesQuery::class)->orderBy('name')->get(), $usage),
         ]);
     }
 
-    public function create(ThemeUsage $usage): Response
+    public function create(ThemeUsage $usage, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
+        $dispatcher->query(CatalogueThemesQuery::class);
 
         return $this->editor(null, ThemeDocumentData::defaults(), null, $usage);
     }
 
-    public function store(Request $request, CatalogueThemeData $data, CreateCatalogueTheme $createCatalogueTheme): RedirectResponse
+    public function store(Request $request, CatalogueThemeData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $theme = $createCatalogueTheme->handle($data, $this->userId($request));
+        $theme = $dispatcher->dispatch(CreateCatalogueTheme::class, $data, $this->userId($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme created.')]);
 
         return to_route('admin.theme-catalogue.edit', $theme->getKey());
     }
 
-    public function edit(string $theme, ThemeUsage $usage): Response
+    public function edit(string $theme, ThemeUsage $usage, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $row = $this->catalogueTheme($theme);
+        $row = $this->catalogueTheme($dispatcher, $theme);
         $id = (string) $row->getKey();
 
         return $this->editor(
@@ -85,45 +79,37 @@ final class ThemeCatalogueAdminController
         );
     }
 
-    public function update(string $theme, CatalogueThemeData $data, UpdateCatalogueTheme $updateCatalogueTheme): RedirectResponse
+    public function update(string $theme, CatalogueThemeData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $row = $updateCatalogueTheme->handle($this->catalogueTheme($theme), $data);
+        $row = $dispatcher->dispatch(UpdateCatalogueTheme::class, $this->catalogueTheme($dispatcher, $theme), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme updated.')]);
 
         return to_route('admin.theme-catalogue.edit', $row->getKey());
     }
 
-    public function duplicate(Request $request, string $theme, DuplicateTheme $duplicateTheme): RedirectResponse
+    public function duplicate(Request $request, string $theme, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $copy = $duplicateTheme->handle($this->catalogueTheme($theme), $this->userId($request));
+        $copy = $dispatcher->dispatch(DuplicateTheme::class, $this->catalogueTheme($dispatcher, $theme), $this->userId($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme duplicated.')]);
 
         return to_route('admin.theme-catalogue.edit', $copy->getKey());
     }
 
-    public function destroy(string $theme, DeleteCatalogueTheme $deleteCatalogueTheme): RedirectResponse
+    public function destroy(string $theme, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $deleteCatalogueTheme->handle($this->catalogueTheme($theme));
+        $dispatcher->dispatch(DeleteCatalogueTheme::class, $this->catalogueTheme($dispatcher, $theme));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme deleted.')]);
 
         return to_route('admin.theme-catalogue.index');
     }
 
-    public function export(string $theme, ExportTheme $exportTheme): StreamedResponse
+    public function export(string $theme, ExportTheme $exportTheme, ActionDispatcher $dispatcher): StreamedResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $row = $this->catalogueTheme($theme);
-        $json = $exportTheme->handle($row);
+        $row = $this->catalogueTheme($dispatcher, $theme);
+        $json = $exportTheme->export($row);
 
         return response()->streamDownload(
             function () use ($json): void {
@@ -139,14 +125,14 @@ final class ThemeCatalogueAdminController
      * `name` or "Imported theme". v3, v2 and v1 files are accepted and
      * checked like a save (`ImportBrandThemeData`, `CreateCatalogueTheme`).
      */
-    public function import(Request $request, CreateCatalogueTheme $createCatalogueTheme): RedirectResponse
+    public function import(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
+        $dispatcher->query(CatalogueThemesQuery::class);
 
         $document = $this->readThemeFile($request);
 
         $data = ImportBrandThemeData::validateAndCreate($document)->toCatalogueThemeData(__('Imported theme'));
-        $theme = $createCatalogueTheme->handle($data, $this->userId($request));
+        $theme = $dispatcher->dispatch(CreateCatalogueTheme::class, $data, $this->userId($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme imported.')]);
 
@@ -164,9 +150,9 @@ final class ThemeCatalogueAdminController
         ]);
     }
 
-    private function catalogueTheme(string $id): Theme
+    private function catalogueTheme(ActionDispatcher $dispatcher, string $id): Theme
     {
-        return Theme::query()->catalogue()->findOrFail($id);
+        return $dispatcher->query(CatalogueThemesQuery::class)->findOrFail($id);
     }
 
     private function userId(Request $request): ?string

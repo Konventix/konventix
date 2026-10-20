@@ -307,9 +307,10 @@ it('lets a subject download their own archive and nobody else theirs', function 
         ->get("http://localhost/data-requests/{$request->id}/download")
         ->assertOk();
 
+    // Step 5 (R4): another person's request does not exist for them.
     $this->actingAs($other)
         ->get("http://localhost/data-requests/{$request->id}/download")
-        ->assertForbidden();
+        ->assertNotFound();
 });
 
 it('shows a subject their own requests on the privacy page', function (): void {

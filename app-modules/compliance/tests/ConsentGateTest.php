@@ -189,9 +189,10 @@ it('withdraws own consent and refuses to withdraw another subject\'s', function 
         ->delete("http://localhost/consents/{$own->id}")
         ->assertRedirect();
 
+    // Step 5 (R4): another person's consent does not exist for them.
     $this->actingAs($user)
         ->delete("http://localhost/consents/{$other->id}")
-        ->assertForbidden();
+        ->assertNotFound();
 
     expect($own->refresh()->isWithdrawn())->toBeTrue()
         ->and($other->refresh()->isWithdrawn())->toBeFalse();

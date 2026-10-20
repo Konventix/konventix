@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 
 /**
  * The Einlass page's front door (entrance PWA design §4 intro, §5.8): one

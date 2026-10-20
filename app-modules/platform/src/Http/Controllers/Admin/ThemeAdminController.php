@@ -6,25 +6,23 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Platform\Actions\ExportBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandTheme;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\BrandSummaryData;
 use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\BrandThemeSettingsViewData;
 use Konventix\Platform\Data\ImportBrandThemeData;
 use Konventix\Platform\Data\ThemeCatalogData;
-use Konventix\Platform\Data\ThemeDocumentData;
 use Konventix\Platform\Data\ThemeFontData;
-use Konventix\Platform\Enums\Permission;
-use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Http\Controllers\Admin\Concerns\ReadsThemeFile;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\ThemedBrandQuery;
+use Konventix\Platform\Theming\BrandThemeReader;
+use Konventix\Platform\Theming\ExportBrandTheme;
 use Konventix\Platform\Theming\ThemeUsage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -36,30 +34,26 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class ThemeAdminController
 {
-    use EnsuresBrandVisible;
     use ReadsThemeFile;
 
-    public function edit(Brand $brand, ThemeUsage $usage): Response
+    public function edit(Brand $brand, ThemeUsage $usage, ActionDispatcher $dispatcher, BrandThemeReader $themes): Response
     {
-        Gate::authorize(Permission::ManageBrandTheme->value);
-        $this->ensureBrandVisible($brand);
+        $brand = $this->brand($dispatcher, $brand);
 
         return Inertia::render('admin/themes/Edit', [
             'brand' => BrandSummaryData::fromModel($brand),
-            'document' => Theme::query()->brandThemeOf((string) $brand->getKey())->first()->document
-                ?? ThemeDocumentData::ofLegacyColumns($brand->themeTokens(), $brand->darkThemeTokens()),
+            'document' => $themes->documentFor($brand),
             'catalog' => ThemeCatalogData::fromCatalog(),
             'fonts' => ThemeFontData::library($usage),
             'settings' => BrandThemeSettingsViewData::ofBrand($brand),
         ]);
     }
 
-    public function update(Brand $brand, BrandThemeData $data, UpdateBrandTheme $updateBrandTheme): RedirectResponse
+    public function update(Brand $brand, BrandThemeData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageBrandTheme->value);
-        $this->ensureBrandVisible($brand);
+        $brand = $this->brand($dispatcher, $brand);
 
-        $updateBrandTheme->handle($brand, $data);
+        $dispatcher->dispatch(UpdateBrandTheme::class, $brand, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme updated.')]);
 
@@ -73,12 +67,10 @@ class ThemeAdminController
      * reference an author needs, so it is a starting point for a new theme
      * and not only a copy of this brand's.
      */
-    public function export(Brand $brand, ExportBrandTheme $exportBrandTheme): StreamedResponse
+    public function export(Brand $brand, ExportBrandTheme $exportBrandTheme, ActionDispatcher $dispatcher): StreamedResponse
     {
-        Gate::authorize(Permission::ManageBrandTheme->value);
-        $this->ensureBrandVisible($brand);
-
-        $json = $exportBrandTheme->handle($brand);
+        $brand = $this->brand($dispatcher, $brand);
+        $json = $exportBrandTheme->export($brand);
 
         return response()->streamDownload(
             function () use ($json): void {
@@ -98,19 +90,24 @@ class ThemeAdminController
      * refused with the same 422 a save gets, and the stored theme stays as it
      * was.
      */
-    public function import(Request $request, Brand $brand, UpdateBrandTheme $updateBrandTheme): RedirectResponse
+    public function import(Request $request, Brand $brand, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageBrandTheme->value);
-        $this->ensureBrandVisible($brand);
+        $brand = $this->brand($dispatcher, $brand);
 
         $document = $this->readThemeFile($request);
 
         $theme = ImportBrandThemeData::validateAndCreate($document)->toThemeData();
 
-        $updateBrandTheme->handle($brand, $theme);
+        $dispatcher->dispatch(UpdateBrandTheme::class, $brand, $theme);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Theme imported.')]);
 
         return to_route('admin.brands.theme.edit', $brand);
+    }
+
+    /** The route-bound brand re-found through the console scope (404 out of reach). */
+    private function brand(ActionDispatcher $dispatcher, Brand $brand): Brand
+    {
+        return $dispatcher->query(ThemedBrandQuery::class)->whereKey($brand->getKey())->firstOrFail();
     }
 }

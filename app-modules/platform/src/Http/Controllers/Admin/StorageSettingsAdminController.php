@@ -5,21 +5,18 @@ declare(strict_types=1);
 namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\UpdateBrandStorageSettings;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\BrandStorageSettingsData;
-use Konventix\Platform\Enums\Permission;
-use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\BrandStorageSetting;
-use Konventix\Platform\Models\MediaItem;
-use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\StorageBrandsQuery;
 use Konventix\Platform\Storage\DiskResolver;
+use Konventix\Platform\Storage\StorageSettingsReader;
 
 /**
  * Operator console: which brands keep their media in their own bucket
@@ -34,22 +31,18 @@ use Konventix\Platform\Storage\DiskResolver;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class StorageSettingsAdminController
 {
-    use EnsuresBrandVisible;
-
-    public function index(DiskResolver $disks, ConsoleScope $scope, ConsoleSelection $selection): Response
+    public function index(DiskResolver $disks, ConsoleSelection $selection, ActionDispatcher $dispatcher, StorageSettingsReader $reader): Response
     {
-        Gate::authorize(Permission::ManageStorageSettings->value);
-
-        $settings = BrandStorageSetting::withoutBrandScope()->get()->keyBy('brand_id');
+        $brands = $dispatcher->query(StorageBrandsQuery::class)->get();
+        $settings = $reader->settingsByBrand();
 
         return Inertia::render('admin/storage-settings/Index', [
             'deploymentDisk' => (string) config('filesystems.media_disk', 'media'),
             // D-SEL-01: one record per brand, so the selection preselects (the
             // selected brand's row comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
-            'brands' => $selection->selectedFirst($scope->brands())
-                ->map(function (Brand $brand) use ($settings, $disks): array {
-                    /** @var BrandStorageSetting|null $row */
+            'brands' => $selection->selectedFirst($brands)
+                ->map(function (Brand $brand) use ($settings, $disks, $reader): array {
                     $row = $settings->get((string) $brand->getKey());
 
                     return [
@@ -61,7 +54,7 @@ class StorageSettingsAdminController
                         // is not the same question as where new ones go: a
                         // migration in progress shows both.
                         'diskForNewUploads' => $disks->mediaDiskNameFor((string) $brand->getKey()),
-                        'itemsInOwnBucket' => $this->itemsOnOwnBucket((string) $brand->getKey()),
+                        'itemsInOwnBucket' => $reader->itemsOnOwnBucket((string) $brand->getKey()),
                     ];
                 })
                 ->values()
@@ -69,19 +62,14 @@ class StorageSettingsAdminController
         ]);
     }
 
-    public function edit(Brand $brand): Response
+    public function edit(Brand $brand, ActionDispatcher $dispatcher, StorageSettingsReader $reader): Response
     {
-        Gate::authorize(Permission::ManageStorageSettings->value);
-        $this->ensureBrandVisible($brand);
-
-        /** @var BrandStorageSetting|null $settings */
-        $settings = BrandStorageSetting::withoutBrandScope()
-            ->where('brand_id', $brand->getKey())
-            ->first();
+        $brand = $this->brand($dispatcher, $brand);
+        $settings = $reader->settingFor((string) $brand->getKey());
 
         return Inertia::render('admin/storage-settings/Edit', [
             'brand' => ['id' => (string) $brand->getKey(), 'name' => $brand->name],
-            'itemsInOwnBucket' => $this->itemsOnOwnBucket((string) $brand->getKey()),
+            'itemsInOwnBucket' => $reader->itemsOnOwnBucket((string) $brand->getKey()),
             'settings' => [
                 'useOwnStorage' => $settings !== null,
                 'bucket' => $settings?->bucket,
@@ -98,27 +86,19 @@ class StorageSettingsAdminController
         ]);
     }
 
-    public function update(Brand $brand, BrandStorageSettingsData $data, UpdateBrandStorageSettings $action): RedirectResponse
+    public function update(Brand $brand, BrandStorageSettingsData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageStorageSettings->value);
-        $this->ensureBrandVisible($brand);
+        $brand = $this->brand($dispatcher, $brand);
 
-        $action->handle((string) $brand->getKey(), $data);
+        $dispatcher->dispatch(UpdateBrandStorageSettings::class, (string) $brand->getKey(), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Storage settings saved.')]);
 
         return to_route('admin.storage-settings.edit', $brand);
     }
 
-    /**
-     * How many of the brand's files already live in its own bucket — the
-     * number that decides whether switching storage off is safe.
-     */
-    private function itemsOnOwnBucket(string $brandId): int
+    private function brand(ActionDispatcher $dispatcher, Brand $brand): Brand
     {
-        return MediaItem::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->where('disk', 'media:'.$brandId)
-            ->count();
+        return $dispatcher->query(StorageBrandsQuery::class)->whereKey($brand->getKey())->firstOrFail();
     }
 }

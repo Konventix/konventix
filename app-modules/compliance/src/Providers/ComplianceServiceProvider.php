@@ -17,7 +17,6 @@ use Konventix\Compliance\Console\SweepUnverifiedRequestsCommand;
 use Konventix\Compliance\Console\WatchSubjectRequestDeadlinesCommand;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
 use Konventix\Compliance\Data\CheckoutLegalTextRoleData;
-use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Events\ConsentGranted;
 use Konventix\Compliance\Events\ConsentPromptRaised;
 use Konventix\Compliance\Events\ConsentWithdrawn;
@@ -51,6 +50,10 @@ use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyBinding;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Queries\AuditLogQuery;
+use Konventix\Compliance\Queries\PoliciesAdminQuery;
+use Konventix\Compliance\Queries\RetentionRulesQuery;
+use Konventix\Compliance\Queries\SubjectRequestsQuery;
 use Konventix\Compliance\Support\BrandPolicies;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Compliance\Support\ConsentContribution;
@@ -675,7 +678,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 url: '/admin/policies',
                 icon: 'scale',
                 order: 30,
-                permission: Permission::ViewPolicies->value,
+                query: PoliciesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -684,7 +687,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 url: '/admin/subject-requests',
                 icon: 'file-search',
                 order: 31,
-                permission: Permission::ViewSubjectRequests->value,
+                query: SubjectRequestsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -693,7 +696,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 url: '/admin/audit',
                 icon: 'scroll-text',
                 order: 32,
-                permission: Permission::ViewAuditLog->value,
+                query: AuditLogQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -702,7 +705,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 url: '/admin/retention',
                 icon: 'timer',
                 order: 33,
-                permission: Permission::ManageRetentionRules->value,
+                query: RetentionRulesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\UpdateBrandData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
@@ -19,8 +25,20 @@ use Konventix\Platform\Models\MediaItem;
  * establishes. Hosts removed here stop being approved for on-demand TLS the
  * moment their rows are gone (ADR-0001).
  */
-final class UpdateBrand
+final class UpdateBrand implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrands;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function __construct(
         private readonly MediaLibrary $media,
         private readonly InvalidateBrandCache $invalidation,

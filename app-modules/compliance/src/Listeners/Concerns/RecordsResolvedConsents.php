@@ -9,6 +9,8 @@ use Konventix\Compliance\Actions\GrantConsent;
 use Konventix\Compliance\Bindings\BindingContext;
 use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * Turning one declaration into Consent rows — shared by the checkout's
@@ -34,9 +36,11 @@ use Konventix\Compliance\Models\PolicyVersion;
 trait RecordsResolvedConsents
 {
     /**
+     * @param  string  $actor  the listener's named system actor (step-5 R62)
      * @param  array<string, mixed>  $bag  the binding context as the event carried it
      */
     private function recordResolvedConsents(
+        string $actor,
         string $brandId,
         string $subjectId,
         string $captureContext,
@@ -54,7 +58,7 @@ trait RecordsResolvedConsents
             return;
         }
 
-        $grantConsent = app(GrantConsent::class);
+        $dispatcher = app(ActionDispatcher::class)->as(Actor::system($actor));
         $snapshot = $context->toArray();
         $grantedAt = Carbon::parse($acceptedAt);
 
@@ -67,7 +71,8 @@ trait RecordsResolvedConsents
                 continue;
             }
 
-            $grantConsent(
+            $dispatcher->dispatch(
+                GrantConsent::class,
                 $subjectId,
                 $version,
                 $captureContext,

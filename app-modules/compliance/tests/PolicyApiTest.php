@@ -362,3 +362,12 @@ it('audits token-driven binding changes as the token, on behalf of its issuer', 
             ->and($row->on_behalf_of_user_id)->toBe($token->issued_by_user_id);
     }
 });
+
+it('answers 403 before 404 for a token without the route\'s capability (step 5, §7 #4)', function (): void {
+    [, , $secret] = apiTokenFor(['compliance.view-policies']);
+    $unknown = '01JZZZZZZZZZZZZZZZZZZZZZZZ';
+
+    $this->postJson(apiUrl("policies/{$unknown}/versions"), policyApiVersionBody('v1'), apiHeaders($secret))->assertStatus(403);
+    $this->postJson(apiUrl("policies/{$unknown}/versions/{$unknown}:publish"), ['effectiveAt' => '2026-01-01'], apiHeaders($secret))->assertStatus(403);
+    $this->putJson(apiUrl("policies/{$unknown}/bindings"), ['bindings' => []], apiHeaders($secret))->assertStatus(403);
+});

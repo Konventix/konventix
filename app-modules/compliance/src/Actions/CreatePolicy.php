@@ -6,9 +6,12 @@ namespace Konventix\Compliance\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyData;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\Policy;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 
@@ -30,11 +33,21 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * creating an empty draft as a side effect would put a blank legal document
  * one publish-click away.
  */
-final class CreatePolicy implements AuthorizingAction, DryRunSafe
+final class CreatePolicy implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use ChecksComplianceScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManagePolicies;
+    }
+
+    /** Step 5 (R60): a brand's text in the console scope; an operator-wide one (null) by an operator user only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $brandId = $arguments['brandId'] ?? $arguments[0] ?? null;
+
+        return $this->mayWriteRow($actor, is_string($brandId) ? $brandId : null);
     }
 
     public function __invoke(?string $brandId, PolicyData $data): Policy

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Http\Controllers;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\RendersGuestForm;
 use Konventix\Platform\Blocks\StaticPageRenderer;
 use Konventix\Platform\Caching\GuestPageCache;
@@ -15,6 +18,7 @@ use Konventix\Platform\Hub\HubPage;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Pages\PageAccess;
+use Konventix\Platform\Queries\PublicStaticPagesQuery;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -50,7 +54,7 @@ class StaticPageController
     public function show(Request $request, string $slug): SymfonyResponse
     {
         /** @var StaticPage $page */
-        $page = StaticPage::query()
+        $page = $this->pages()
             ->where('slug', $slug)
             ->published()
             ->firstOrFail();
@@ -104,7 +108,7 @@ class StaticPageController
 
     private function brandHome(Request $request): SymfonyResponse|Response
     {
-        $home = StaticPage::query()
+        $home = $this->pages()
             ->where('slug', 'home')
             ->published()
             ->first();
@@ -130,6 +134,12 @@ class StaticPageController
             'title' => $page->title,
             'blocks' => $this->renderer->render($page),
         ])->toResponse($request);
+    }
+
+    /** @return Builder<StaticPage> the public read, as the named public actor (step-5 R53) */
+    private function pages(): Builder
+    {
+        return app(ActionDispatcher::class)->as(Actor::system('platform:public'))->query(PublicStaticPagesQuery::class);
     }
 
     private function viewerId(Request $request): ?string

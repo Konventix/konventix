@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\MembershipImages;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Models\Brand;
@@ -16,14 +20,18 @@ use Konventix\Platform\Models\Brand;
  * Resets parts of an account's public profile on a moderator's request (#110).
  * `tagline`, `status_emoji` and `social_links` are operator-wide columns on
  * `users`; `avatar` and `banner` belong to the membership on `$brandId` and
- * go through {@see UpdateMembershipImage::remove()}, which releases the media
+ * go through {@see MembershipImages::clear()}, which releases the media
  * usage and announces `BrandMembershipProfileUpdated`. A changed column is
  * announced with `UserProfileUpdated` so every projection converges — the
  * same event a self-service save emits. Username and display name are never
  * reset here (unique, NOT NULL; renaming someone is a support case).
+ *
+ * Step 5 (R7/R53): system-only, dispatched as `identity:profile-fields-reset` by `ApplyProfileFieldsReset`.
  */
-final class ResetProfileFields
+final class ResetProfileFields implements AuthorizesRows, AuthorizingAction
 {
+    use SystemOnly;
+
     /** @var list<string> */
     private const array COLUMNS = ['tagline', 'status_emoji', 'social_links'];
 
@@ -78,7 +86,7 @@ final class ResetProfileFields
             }
 
             foreach ($kinds as $kind) {
-                app(UpdateMembershipImage::class)->remove($user, $kind);
+                app(MembershipImages::class)->clear($user, $kind);
             }
         });
     }

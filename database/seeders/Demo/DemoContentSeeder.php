@@ -18,7 +18,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\Interactions\PostComment;
 use Konventix\Platform\Actions\Interactions\RemoveComment;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportComment;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Enums\ReportReason;
@@ -47,7 +47,7 @@ final class DemoContentSeeder
         private readonly ActionDispatcher $dispatcher,
         private readonly PostComment $postComment,
         private readonly RemoveComment $removeComment,
-        private readonly Report $report,
+        private readonly ReportComment $reportComment,
         private readonly Subjects $subjects,
     ) {}
 
@@ -204,7 +204,7 @@ final class DemoContentSeeder
                 $reporter = $members->first(fn (User $member): bool => $member->getKey() !== $user->getKey());
 
                 if ($reporter !== null) {
-                    $this->report->onComment($comment, $subject, $reporter, ReportReason::Spam, null);
+                    $this->reportComment->handle($comment, $subject, $reporter, ReportReason::Spam, null);
                 }
             }
         });

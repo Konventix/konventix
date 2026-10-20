@@ -7,15 +7,14 @@ namespace Konventix\Identity\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\ClearEmailUndeliverable;
 use Konventix\Identity\Actions\LockUserAccount;
 use Konventix\Identity\Actions\MarkEmailUndeliverable;
 use Konventix\Identity\Actions\MergeUserAccounts;
+use Konventix\Identity\Actions\PreviewAccountMerge;
+use Konventix\Identity\Actions\UnlinkConsoleOidcIdentity;
 use Konventix\Identity\Actions\UnlockUserAccount;
 use Konventix\Identity\Actions\UpdateUserAccount;
 use Konventix\Identity\ConsoleSso\OidcIdentity;
@@ -23,13 +22,16 @@ use Konventix\Identity\Data\AccountMergeReportData;
 use Konventix\Identity\Data\AdminUpdateUserData;
 use Konventix\Identity\Data\ConsoleOidcIdentityData;
 use Konventix\Identity\Data\MergeUserAccountData;
-use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UndeliverableReason;
+use Konventix\Identity\Queries\AccountsInScopeQuery;
+use Konventix\Identity\Queries\MergeCandidatesQuery;
+use Konventix\Identity\Queries\UsersAdminQuery;
+use Konventix\Identity\Support\UserConsoleReader;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -38,9 +40,8 @@ use Konventix\Platform\Users\UserDirectory;
 
 /**
  * Operator console: user administration (ADR-0029). Accounts are
- * operator-global (ADR-0016), so this list legitimately spans brands — the
- * membership lookup states that with the explicit withoutBrandScope() escape
- * hatch (ADR-0010).
+ * operator-global (ADR-0016), so the list legitimately spans brands; every
+ * read goes through a Query, every write through the dispatcher (step-5).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class UserAdminController
@@ -56,9 +57,11 @@ class UserAdminController
      * same gate as the merge, and only accounts in the searcher's reach.
      * It matches e-mail too, so a closed account is still findable.
      */
-    public function search(Request $request, ConsoleScope $scope, UserDirectory $directory): JsonResponse
+    public function search(Request $request, ConsoleScope $scope, UserDirectory $directory, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ManageUsers->value);
+        // The capability first, as the gate was: a 403 before validation and
+        // before the short-term shortcut. Built, never run.
+        $dispatcher->query(MergeCandidatesQuery::class, []);
 
         // `?q[]=x` is a validation error, not a 500.
         $request->validate(['q' => ['nullable', 'string', 'max:100']]);
@@ -77,13 +80,10 @@ class UserAdminController
 
         // For an operator user the directory's reach is "everyone", but an
         // account known only to another operator's brands does not exist for
-        // them (#370): the hits are the answer here, so they pass the same
-        // check as the merge they feed.
-        $inScope = User::query()
-            ->whereIn('id', array_column($hits, 'id'))
-            ->get()
-            ->filter(fn (User $user): bool => $this->accountInScope($user, $scope))
-            ->map(fn (User $user): string => (string) $user->getKey())
+        // them (#370): the hits pass the same tie test as the merge they feed.
+        $inScope = $dispatcher->query(MergeCandidatesQuery::class, array_column($hits, 'id'))
+            ->pluck('id')
+            ->map(fn (mixed $id): string => (string) $id)
             ->all();
 
         return response()->json(['users' => array_values(array_filter(
@@ -92,10 +92,8 @@ class UserAdminController
         ))]);
     }
 
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleSelection $selection, ActionDispatcher $dispatcher, UserConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ViewUsers->value);
-
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['name', 'email', 'created_at'], default: 'name');
 
@@ -107,37 +105,19 @@ class UserAdminController
         // #529: accounts whose address no longer receives mail.
         $filters = $this->resolveFilters($request, ['undeliverable' => ['1']]);
 
-        // A brand user never sees the unscoped account list (#163): the
-        // membership filter always applies, and the hatch keeps it on the
-        // brand they work in even if no filter value came through.
-        $users = User::query()
-            ->when($brand !== null || ! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn(
-                'id',
-                BrandMembership::withoutBrandScope()
-                    ->when($brand !== null, fn ($memberships) => $memberships->forBrand((string) $brand))
-                    ->select('user_id'),
-            ))
-            ->when($filters['undeliverable'] === '1', fn ($query) => $query->whereNotNull('email_undeliverable_at'))
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $search = $request->string('search')->trim();
-                $term = '%'.$search.'%';
-                $usernameTerm = '%'.ltrim((string) $search, '@').'%';
-
-                $query->where(function ($inner) use ($term, $usernameTerm): void {
-                    $inner->where('name', 'ilike', $term)
-                        ->orWhere('email', 'ilike', $term)
-                        ->orWhere('username', 'ilike', $usernameTerm);
-                });
-            })
+        $users = $dispatcher->query(
+            UsersAdminQuery::class,
+            $brand,
+            $filters['undeliverable'] === '1',
+            $request->filled('search') ? $request->string('search')->trim()->toString() : null,
+        )
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
 
-        $membershipCounts = BrandMembership::withoutBrandScope()
-            ->whereIn('user_id', $users->getCollection()->pluck('id'))
-            ->selectRaw('user_id, count(*) as brand_count')
-            ->groupBy('user_id')
-            ->pluck('brand_count', 'user_id');
+        $membershipCounts = $reader->membershipCounts(
+            $users->getCollection()->pluck('id')->map(fn (mixed $id): string => (string) $id)->all(),
+        );
 
         return Inertia::render('admin/users/Index', [
             'users' => $users->through(fn (User $user): array => [
@@ -147,77 +127,40 @@ class UserAdminController
                 'state' => $user->state->value,
                 'verified' => $user->hasVerifiedEmail(),
                 'undeliverable' => $user->isEmailUndeliverable(),
-                'brandCount' => (int) ($membershipCounts[$user->getKey()] ?? 0),
+                'brandCount' => $membershipCounts[(string) $user->getKey()] ?? 0,
             ]),
             'brands' => $this->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'undeliverable' => $filters['undeliverable']]),
         ]);
     }
 
-    public function edit(User $user, ConsoleScope $scope, Request $request): Response
+    public function edit(User $user, ConsoleScope $scope, Request $request, ActionDispatcher $dispatcher, UserConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ViewUsers->value);
-        $this->ensureAccountInScope($user, $scope);
+        $account = $this->account($dispatcher, $user);
 
-        // For a brand user the hatch narrows this to the brand they work in
-        // (#163); an operator user sees every membership.
-        $memberships = BrandMembership::withoutBrandScope()
-            ->where('user_id', $user->getKey())
-            ->get();
-
-        // The console scope's brands (#163): an operator user sees every
-        // brand's name; a brand user only the active brand's.
         $brandNames = $scope->brandNames();
-
-        // Role names across all brands, read directly off the pivot: the
-        // spatie relation is scoped to one team at a time, and this page
-        // deliberately shows the whole account (ADR-0016) — to an operator
-        // user. A brand user sees the roles on their active brand only.
-        $roles = DB::table('model_has_roles')
-            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-            ->where('model_has_roles.model_id', $user->getKey())
-            ->where('model_has_roles.model_type', $user->getMorphClass())
-            ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn('model_has_roles.brand_id', $scope->brandIds()))
-            ->get(['roles.name', 'roles.brand_id', 'roles.default_key', 'roles.customized_at']);
-
-        // An account with no tie to the brand a brand user works in does
-        // not exist for them (404, not 403).
-        abort_if(! $scope->allBrandsAllowed() && $memberships->isEmpty() && $roles->isEmpty(), 404);
-
-        // #81: the two merge-adjacent facts the edit page needs — whether
-        // this account was itself closed into another one, and which
-        // accounts this one has absorbed. Both are plain queries against
-        // Identity's own table, not a relation on `User` (its class docblock
-        // asks that every such addition be justified, and a one-off lookup
-        // used in exactly one place does not earn a permanent method).
-        $mergedInto = $user->merged_into_user_id === null
-            ? null
-            : User::query()->find($user->merged_into_user_id, ['id', 'email']);
-
-        $mergedAccounts = User::query()
-            ->where('merged_into_user_id', $user->getKey())
-            ->orderByDesc('updated_at')
-            ->get(['id', 'email', 'updated_at']);
+        $mergedInto = $reader->mergedInto($account);
+        $actor = Actor::fromPrincipal($request->user());
 
         return Inertia::render('admin/users/Edit', [
             'user' => [
-                'id' => $user->getKey(),
-                'name' => $user->name,
-                'email' => $user->email,
-                'locale' => $user->locale,
-                'timezone' => $user->timezone,
-                'state' => $user->state->value,
-                'verified' => $user->hasVerifiedEmail(),
-                'emailUndeliverableAt' => $user->email_undeliverable_at?->toIso8601String(),
-                'emailUndeliverableReason' => $user->email_undeliverable_reason,
-                'twoFactor' => $user->two_factor_confirmed_at !== null,
-                'createdAt' => $user->created_at?->toDateString(),
+                'id' => $account->getKey(),
+                'name' => $account->name,
+                'email' => $account->email,
+                'locale' => $account->locale,
+                'timezone' => $account->timezone,
+                'state' => $account->state->value,
+                'verified' => $account->hasVerifiedEmail(),
+                'emailUndeliverableAt' => $account->email_undeliverable_at?->toIso8601String(),
+                'emailUndeliverableReason' => $account->email_undeliverable_reason,
+                'twoFactor' => $account->two_factor_confirmed_at !== null,
+                'createdAt' => $account->created_at?->toDateString(),
                 'mergedInto' => $mergedInto === null ? null : [
                     'id' => $mergedInto->getKey(),
                     'email' => $mergedInto->email,
                 ],
             ],
-            'mergedAccounts' => $mergedAccounts
+            'mergedAccounts' => $reader->mergedAccounts($account)
                 ->map(fn (User $merged): array => [
                     'id' => $merged->getKey(),
                     'email' => $merged->email,
@@ -227,73 +170,67 @@ class UserAdminController
                 ])
                 ->values()
                 ->all(),
-            'memberships' => $memberships
+            'memberships' => $reader->memberships($account)
                 ->map(fn (BrandMembership $membership): array => [
                     'brand' => $brandNames[$membership->brand_id] ?? $membership->brand_id,
                     'firstSeenAt' => $membership->first_seen_at->toDateString(),
                 ])
                 ->values()
                 ->all(),
-            'roles' => $roles
-                ->map(fn (object $role): array => [
-                    'name' => Role::displayNameOf($role->name, $role->default_key, $role->customized_at),
-                    'brand' => $brandNames[$role->brand_id] ?? $role->brand_id,
-                ])
-                ->values()
-                ->all(),
+            'roles' => array_map(fn (array $role): array => [
+                'name' => $role['name'],
+                'brand' => $brandNames[$role['brandId']] ?? $role['brandId'],
+            ], $reader->roles($account, $scope)),
             // #285: the preview the operator asked for, and after a merge
             // what moved — one request each, read from the session flash.
-            'canMerge' => Gate::allows(Permission::ManageUsers->value),
-            'canManage' => Gate::allows(Permission::ManageUsers->value),
+            'canMerge' => $actor->can(MergeUserAccounts::capability()),
+            'canManage' => $dispatcher->can(UpdateUserAccount::class, $account),
             // #534: the console's single sign-on identity, read-only, and
             // whether this operator may remove it (operator-only capability).
             'consoleOidc' => ConsoleOidcIdentityData::ofIdentity(
-                $user->socialIdentities()->where('provider', OidcIdentity::PROVIDER)->first(),
+                $account->socialIdentities()->where('provider', OidcIdentity::PROVIDER)->first(),
             ),
-            'canManageConsoleSso' => Gate::allows(Permission::ManageConsoleSso->value),
+            'canManageConsoleSso' => $actor->can(UnlinkConsoleOidcIdentity::capability()),
             'mergePreview' => $request->session()->get('accountMergePreview'),
             'mergeResult' => $request->session()->get('accountMergeResult'),
         ]);
     }
 
-    public function update(User $user, AdminUpdateUserData $data, UpdateUserAccount $action, ConsoleScope $scope): RedirectResponse
+    public function update(User $user, AdminUpdateUserData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageUsers->value);
-        $this->ensureAccountInScope($user, $scope);
+        $account = $this->account($dispatcher, $user);
 
-        $action->handle($user, $data);
+        $dispatcher->dispatch(UpdateUserAccount::class, $account, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Account saved.')]);
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
-    public function lock(User $user, Request $request, LockUserAccount $action, ConsoleScope $scope): RedirectResponse
+    public function lock(User $user, Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::LockUser->value);
-        $this->ensureAccountInScope($user, $scope);
+        $account = $this->account($dispatcher, $user);
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
         ]);
 
-        $action->handle($user, $data['reason']);
+        $dispatcher->dispatch(LockUserAccount::class, $account, $data['reason']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Account locked.')]);
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
-    public function unlock(User $user, UnlockUserAccount $action, ConsoleScope $scope): RedirectResponse
+    public function unlock(User $user, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::UnlockUser->value);
-        $this->ensureAccountInScope($user, $scope);
+        $account = $this->account($dispatcher, $user);
 
-        $action->handle($user);
+        $dispatcher->dispatch(UnlockUserAccount::class, $account);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Account unlocked.')]);
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
     /**
@@ -302,136 +239,78 @@ class UserAdminController
      * `operator`, so a lifted bounce suppression never clears it); the audit
      * row comes from `MarkEmailUndeliverable`'s event.
      */
-    public function markUndeliverable(User $user, Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    public function markUndeliverable(User $user, Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageUsers->value);
-        $this->ensureAccountInScope($user, $scope);
+        $account = $this->account($dispatcher, $user);
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
         ]);
 
-        $dispatcher->dispatch(MarkEmailUndeliverable::class, $user, UndeliverableReason::Operator->value, $data['reason']);
+        $dispatcher->dispatch(MarkEmailUndeliverable::class, $account, UndeliverableReason::Operator->value, $data['reason']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Address marked as undeliverable.')]);
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
-    public function clearUndeliverable(User $user, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    public function clearUndeliverable(User $user, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageUsers->value);
-        $this->ensureAccountInScope($user, $scope);
+        $account = $this->account($dispatcher, $user);
 
-        $dispatcher->dispatch(ClearEmailUndeliverable::class, $user);
+        $dispatcher->dispatch(ClearEmailUndeliverable::class, $account);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Mark cleared.')]);
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
     /**
      * #285: what merging `$data->email` into `$user` would move and where it
-     * would collide — the same transaction, rolled back. `ManageUsers`, like
+     * would collide - the same transaction, rolled back. `ManageUsers`, like
      * the merge itself: a preview reads across every module's rows.
      */
-    public function previewMerge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request, ConsoleScope $scope): RedirectResponse
+    public function previewMerge(User $user, MergeUserAccountData $data, Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageUsers->value);
-        $this->ensureAccountInScope($user, $scope);
-        $this->ensureClosedAccountInScope($data->email, $scope);
+        $account = $this->account($dispatcher, $user);
 
         /** @var User $operator */
         $operator = $request->user();
 
-        $report = $action->preview($user, $data->email, $operator);
+        $report = $dispatcher->dispatch(PreviewAccountMerge::class, $account, $data->email, $operator);
 
         $request->session()->flash('accountMergePreview', AccountMergeReportData::ofReport($data->email, $report)->toArray());
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
     /**
-     * #81: `$user` is the account that survives — see `MergeUserAccounts`'s
+     * #81: `$user` is the account that survives - see `MergeUserAccounts`'s
      * docblock for why the direction is "whichever account this page is
-     * open on" rather than something this method infers. `ManageUsers` is
-     * the same capability `update()`/`lock()` already gate; merging two
-     * accounts is account administration, not a new capability of its own.
+     * open on" rather than something this method infers.
      */
-    public function merge(User $user, MergeUserAccountData $data, MergeUserAccounts $action, Request $request, ConsoleScope $scope): RedirectResponse
+    public function merge(User $user, MergeUserAccountData $data, Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageUsers->value);
-        $this->ensureAccountInScope($user, $scope);
-        $this->ensureClosedAccountInScope($data->email, $scope);
+        $account = $this->account($dispatcher, $user);
 
         /** @var User $operator */
         $operator = $request->user();
 
-        $report = $action->handle($user, $data->email, $operator);
+        $report = $dispatcher->dispatch(MergeUserAccounts::class, $account, $data->email, $operator);
 
         $request->session()->flash('accountMergeResult', AccountMergeReportData::ofReport($data->email, $report)->toArray());
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Accounts merged.')]);
 
-        return to_route('admin.users.edit', $user);
+        return to_route('admin.users.edit', $account);
     }
 
     /**
-     * An account with no tie to the brand a brand user works in does not
-     * exist for them (404, not 403) — the same guard `edit()` applies, so a
-     * write cannot reach what the page could not show (#370). An operator
-     * user reaches every account.
+     * The route-bound account, re-found through the console's reach (#370,
+     * step-5 R54): an account with no tie the console may see does not exist
+     * for it (404, not 403). The view capability is checked first.
      */
-    private function ensureAccountInScope(User $user, ConsoleScope $scope): void
+    private function account(ActionDispatcher $dispatcher, User $user): User
     {
-        abort_unless($this->accountInScope($user, $scope), 404);
-    }
-
-    /**
-     * The account a merge would close is named by address, so it needs the
-     * same tie test as the surviving one — otherwise a brand user could
-     * absorb (or preview absorbing) an account outside their console reach.
-     * Out of reach answers like an unknown address, so the form is no oracle
-     * for accounts of other brands.
-     */
-    private function ensureClosedAccountInScope(string $email, ConsoleScope $scope): void
-    {
-        $closed = User::query()->where('email', $email)->first();
-
-        if ($closed !== null && ! $this->accountInScope($closed, $scope)) {
-            throw ValidationException::withMessages([
-                'email' => [__('No account was found with that address.')],
-            ]);
-        }
-    }
-
-    /**
-     * Whether the account is one this console may touch (#370). A brand user
-     * needs a tie to the brand they work in. An operator user needs a tie to a
-     * brand of their own operator (membership or role, or a role on the
-     * operator itself); an account known only to another operator's brands
-     * does not exist for them. An account with no tie anywhere yet (just
-     * registered, not yet a member of any brand) is nobody's and stays
-     * reachable.
-     */
-    private function accountInScope(User $user, ConsoleScope $scope): bool
-    {
-        $roles = fn () => DB::table('model_has_roles')
-            ->where('model_id', $user->getKey())
-            ->where('model_type', $user->getMorphClass());
-
-        if ($scope->allBrandsAllowed()) {
-            $own = [...$scope->brandIds(), (string) $scope->operatorId()];
-
-            if (BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->whereIn('brand_id', $scope->brandIds())->exists()
-                || $roles()->whereIn('brand_id', $own)->exists()) {
-                return true;
-            }
-
-            return ! BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
-                && ! $roles()->exists();
-        }
-
-        return BrandMembership::withoutBrandScope()->where('user_id', $user->getKey())->exists()
-            || $roles()->whereIn('brand_id', $scope->brandIds())->exists();
+        return $dispatcher->query(AccountsInScopeQuery::class)->whereKey($user->getKey())->firstOrFail();
     }
 }

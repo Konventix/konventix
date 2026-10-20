@@ -8,10 +8,10 @@ use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Permission as PermissionRow;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 
 /**
  * The shop's first data (ADR-0047, roadmap slice 24): `Product`/

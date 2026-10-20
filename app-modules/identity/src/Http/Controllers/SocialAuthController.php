@@ -18,6 +18,7 @@ use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Enums\SocialAction;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Queries\KnownSocialIdentityQuery;
 use Konventix\Identity\Social\SocialAuthenticationFailed;
 use Konventix\Identity\Social\SocialIdentityAlreadyLinked;
 use Konventix\Identity\Social\SocialIdentityData;
@@ -25,6 +26,8 @@ use Konventix\Identity\Social\SocialProvider;
 use Konventix\Identity\Social\SocialProviderRegistry;
 use Konventix\Identity\Social\SocialProviderSettings;
 use Konventix\Identity\Social\UnknownSocialProvider;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Operators\OperatorPresence;
@@ -79,7 +82,7 @@ final class SocialAuthController
         return $driver->redirect();
     }
 
-    public function callback(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings, LinkSocialIdentity $link): RedirectResponse
+    public function callback(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings, ActionDispatcher $dispatcher): RedirectResponse
     {
         $driver = $this->provider($provider, $registry);
         $brandId = $this->brandId();
@@ -109,7 +112,7 @@ final class SocialAuthController
                 : redirect()->route('login')->withErrors(['email' => $message]);
         }
 
-        $existing = $this->findIdentity($identity);
+        $existing = $this->findIdentity($identity, $dispatcher);
 
         // Signed-in first, deliberately. Deciding "identity known" first would
         // mean a signed-in person who connects a Steam account belonging to a
@@ -122,7 +125,7 @@ final class SocialAuthController
             $user = Auth::user();
 
             try {
-                $link->handle($user, $identity);
+                $dispatcher->dispatch(LinkSocialIdentity::class, $user, $identity);
             } catch (SocialIdentityAlreadyLinked $exception) {
                 return redirect()->route('linked-accounts.edit')
                     ->withErrors(['provider' => $exception->getMessage()]);
@@ -200,7 +203,7 @@ final class SocialAuthController
         ]);
     }
 
-    public function store(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings, CompleteSocialSignup $complete): RedirectResponse
+    public function store(Request $request, string $provider, SocialProviderRegistry $registry, SocialProviderSettings $settings, ActionDispatcher $dispatcher): RedirectResponse
     {
         $driver = $this->provider($provider, $registry);
         $pending = $this->pendingIdentity($request, $driver->key());
@@ -232,7 +235,10 @@ final class SocialAuthController
         // inside the Action).
         $data = CompleteSocialSignupData::validateAndCreate($request->all());
 
-        $user = $complete->handle($data, $pending);
+        // The person is a guest here: the account is created by the named
+        // system actor of this path (step-5 R53), not by nobody.
+        $user = $dispatcher->as(Actor::system('identity:social-signup'))
+            ->dispatch(CompleteSocialSignup::class, $data, $pending);
 
         $request->session()->forget(self::PENDING_SESSION_KEY);
 
@@ -390,13 +396,15 @@ final class SocialAuthController
         return app(BrandContext::class)->id();
     }
 
-    private function findIdentity(SocialIdentityData $identity): ?SocialIdentity
+    private function findIdentity(SocialIdentityData $identity, ActionDispatcher $dispatcher): ?SocialIdentity
     {
+        // A guest about to log in: the lookup runs as this path's named actor
+        // (step-5 R53). Eager, not lazy: `Model::shouldBeStrict()` refuses a
+        // lazy `->user` on a row a query returned.
         /** @var SocialIdentity|null */
-        return SocialIdentity::query()
+        return $dispatcher->as(Actor::system('identity:social-sign-in'))
+            ->query(KnownSocialIdentityQuery::class, $identity->provider, $identity->providerUserId)
             ->with('user')
-            ->where('provider', $identity->provider)
-            ->where('provider_user_id', $identity->providerUserId)
             ->first();
     }
 

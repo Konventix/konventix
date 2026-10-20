@@ -8,7 +8,6 @@ use Illuminate\Support\Collection;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Actions\CreateCatalogueTheme;
-use Konventix\Platform\Actions\MaterializeDefaultRoles;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Actions\UpdateBrandTheme;
 use Konventix\Platform\Actions\UpdateBrandThemeSettings;
@@ -25,6 +24,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Konventix\Platform\Theming\TokenCatalog;
 
 /**

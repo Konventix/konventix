@@ -6,23 +6,24 @@ namespace Konventix\Compliance\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
 use Konventix\Compliance\Actions\ApproveConsentWithdrawal;
+use Konventix\Compliance\Actions\DownloadSubjectExport;
 use Konventix\Compliance\Actions\RedispatchSubjectRequest;
 use Konventix\Compliance\Actions\RefuseSubjectRequest;
-use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
-use Konventix\Compliance\Enums\ModuleResponseState;
-use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestResponse;
+use Konventix\Compliance\Queries\SubjectRequestsQuery;
+use Konventix\Compliance\Support\SubjectRequestConsoleReader;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -50,10 +51,8 @@ class SubjectRequestController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope, UserDirectory $users): Response
+    public function index(Request $request, ConsoleScope $scope, UserDirectory $users, ActionDispatcher $dispatcher, SubjectRequestConsoleReader $reader): Response
     {
-        Gate::authorize(Permission::ViewSubjectRequests->value);
-
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
@@ -70,23 +69,10 @@ class SubjectRequestController
 
         $reach = $scope->allBrandsAllowed() ? null : $scope->brandIds();
 
-        $requests = DataSubjectRequest::query()
-            ->when($brand !== null, fn ($query) => $query->where('filed_on_brand_id', $brand))
-            ->when($request->filled('search'), function ($query) use ($request, $users, $reach): void {
-                $search = $request->string('search')->trim()->toString();
-                $term = '%'.$search.'%';
-                $personIds = array_column($users->search($search, $reach, 50), 'id');
+        $search = $request->filled('search') ? $request->string('search')->trim()->toString() : null;
+        $personIds = $search === null ? [] : array_column($users->search($search, $reach, 50), 'id');
 
-                // Wrapped so the OR does not swallow the state/type filters
-                // below into its own boolean group.
-                $query->where(function ($inner) use ($term, $personIds): void {
-                    $inner->where('subject_id', 'ilike', $term)
-                        ->orWhere('subject_email', 'ilike', $term)
-                        ->when($personIds !== [], fn ($people) => $people->orWhereIn('subject_id', $personIds));
-                });
-            })
-            ->when($state !== null, fn ($query) => $query->where('state', $state))
-            ->when($type !== null, fn ($query) => $query->where('type', $type))
+        $requests = $dispatcher->query(SubjectRequestsQuery::class, $brand, $state, $type, $search, $personIds)
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
@@ -98,12 +84,7 @@ class SubjectRequestController
             $reach,
         );
 
-        $pending = DataSubjectRequestResponse::query()
-            ->whereIn('data_subject_request_id', $requests->getCollection()->pluck('id'))
-            ->where('state', '!=', ModuleResponseState::Completed)
-            ->selectRaw('data_subject_request_id, count(*) as aggregate')
-            ->groupBy('data_subject_request_id')
-            ->pluck('aggregate', 'data_subject_request_id');
+        $pending = $reader->openModuleCounts(array_values(array_map(strval(...), $requests->getCollection()->pluck('id')->all())));
 
         return Inertia::render('admin/subject-requests/Index', [
             'requests' => $requests->through(fn (DataSubjectRequest $subjectRequest): array => [
@@ -133,20 +114,15 @@ class SubjectRequestController
         ]);
     }
 
-    public function show(string $subjectRequest, GdprHandlerRegistry $registry, ConsoleScope $scope, UserDirectory $users): Response
+    public function show(Request $request, string $subjectRequest, GdprHandlerRegistry $registry, ConsoleScope $scope, UserDirectory $users, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ViewSubjectRequests->value);
-
-        $model = $this->find($subjectRequest);
+        $model = $this->find($dispatcher, $subjectRequest);
 
         $person = $model->subject_id === null
             ? null
             : $users->namesFor([$model->subject_id], $scope->allBrandsAllowed() ? null : $scope->brandIds())[$model->subject_id] ?? null;
 
-        $responses = DataSubjectRequestResponse::query()
-            ->where('data_subject_request_id', $model->getKey())
-            ->orderBy('module')
-            ->get();
+        $responses = $model->responses()->orderBy('module')->get();
 
         // Modules that registered a handler *after* this request opened have
         // no row of their own. Showing them as missing is the honest answer:
@@ -162,6 +138,8 @@ class SubjectRequestController
                 $registry->moduleNames(),
                 $responses->pluck('module')->all(),
             ));
+
+        $actor = Actor::fromPrincipal($request->user());
 
         return Inertia::render('admin/subject-requests/Show', [
             'request' => [
@@ -195,8 +173,8 @@ class SubjectRequestController
                 'respondedAt' => $response->responded_at?->toIso8601String(),
             ])->all(),
             'missingModules' => $missing,
-            'canHandle' => Gate::allows(Permission::HandleSubjectRequests->value),
-            'canDownload' => Gate::allows(Permission::DownloadSubjectExport->value),
+            'canHandle' => $actor->can(RefuseSubjectRequest::capability()),
+            'canDownload' => $actor->can(DownloadSubjectExport::capability()),
         ]);
     }
 
@@ -205,26 +183,26 @@ class SubjectRequestController
      * modules that failed: Compliance cannot know which of a module's rows a
      * handler already touched, which is why handlers must be idempotent.
      */
-    public function redispatch(string $subjectRequest, RedispatchSubjectRequest $redispatch): RedirectResponse
+    public function redispatch(string $subjectRequest, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::HandleSubjectRequests->value);
-
-        $model = $this->find($subjectRequest);
-
-        $redispatch($model);
+        $dispatcher->dispatch(RedispatchSubjectRequest::class, $this->find($dispatcher, $subjectRequest));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Fan-out re-dispatched.')]);
 
         return back();
     }
 
-    public function refuse(Request $request, string $subjectRequest, RefuseSubjectRequest $refuse): RedirectResponse
+    public function refuse(Request $request, string $subjectRequest, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::HandleSubjectRequests->value);
+        $model = $this->find($dispatcher, $subjectRequest);
+
+        // The capability before the body, as the gate was: a person without
+        // it gets 403, not a validation redirect.
+        $dispatcher->assertAllowed(RefuseSubjectRequest::class, $model);
 
         $validated = $request->validate(['reasonCode' => ['required', 'string', 'max:100']]);
 
-        $refuse($this->find($subjectRequest), $validated['reasonCode']);
+        $dispatcher->dispatch(RefuseSubjectRequest::class, $model, $validated['reasonCode']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Request refused.')]);
 
@@ -238,12 +216,12 @@ class SubjectRequestController
      * §7/§8, controller rulings 1-2). Same capability as refuse — accepting
      * and refusing are the two ways a handler resolves a request.
      */
-    public function acceptConsentWithdrawal(string $subjectRequest, ApproveConsentWithdrawal $approve): RedirectResponse
+    public function acceptConsentWithdrawal(string $subjectRequest, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::HandleSubjectRequests->value);
+        $model = $this->find($dispatcher, $subjectRequest);
 
         try {
-            $approve($this->find($subjectRequest));
+            $dispatcher->dispatch(ApproveConsentWithdrawal::class, $model);
         } catch (InvalidArgumentException $exception) {
             // Wrong type or wrong state (a refused or non-ConsentWithdrawal
             // request) is a validation problem the operator can see and act
@@ -257,33 +235,25 @@ class SubjectRequestController
         return back();
     }
 
-    public function download(string $subjectRequest, AuditRecorder $auditRecorder): StreamedResponse
+    public function download(string $subjectRequest, ActionDispatcher $dispatcher): StreamedResponse
     {
-        Gate::authorize(Permission::DownloadSubjectExport->value);
-
-        $model = $this->find($subjectRequest);
+        $model = $this->find($dispatcher, $subjectRequest);
 
         abort_unless($model->hasDownloadableArchive(), 404);
 
-        // An operator reading one person's entire record across every module
-        // is the most privileged read in the application, and it emits no
-        // domain event — the explicit recorder is what the hybrid trail has
-        // this half for (Round 6 D-BATCH).
-        $auditRecorder->record(
-            action: 'compliance.subject-export.downloaded',
-            subjectId: $model->subject_id,
-            brandId: $model->filed_on_brand_id,
-            context: ['request_id' => $model->getKey()],
-        );
+        // The Action records the download (the most privileged read in the
+        // application emits no domain event) and returns the request it
+        // audited; the controller streams its archive.
+        $model = $dispatcher->dispatch(DownloadSubjectExport::class, $model);
 
         return Storage::disk((string) $model->archive_disk)
             ->download((string) $model->archive_path, "subject-export-{$model->getKey()}.json");
     }
 
-    private function find(string $subjectRequest): DataSubjectRequest
+    private function find(ActionDispatcher $dispatcher, string $subjectRequest): DataSubjectRequest
     {
         /** @var DataSubjectRequest */
-        return DataSubjectRequest::query()->findOrFail($subjectRequest);
+        return $dispatcher->query(SubjectRequestsQuery::class)->whereKey($subjectRequest)->firstOrFail();
     }
 
     /**

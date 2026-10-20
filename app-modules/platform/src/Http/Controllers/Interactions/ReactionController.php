@@ -6,8 +6,11 @@ namespace Konventix\Platform\Http\Controllers\Interactions;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Konventix\Platform\Actions\Interactions\React;
-use Konventix\Platform\Actions\Interactions\Unreact;
+use Konventix\Platform\Actions\Interactions\ReactToComment;
+use Konventix\Platform\Actions\Interactions\ReactToSubject;
+use Konventix\Platform\Actions\Interactions\UnreactToComment;
+use Konventix\Platform\Actions\Interactions\UnreactToSubject;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\Interactions\ReactionStateData;
 use Konventix\Platform\Http\Controllers\Interactions\Concerns\ResolvesComment;
 use Konventix\Platform\Interactions\InteractionRefused;
@@ -22,32 +25,32 @@ final class ReactionController
 {
     use ResolvesComment;
 
-    public function storeSubject(Request $request, string $module, string $type, string $id, Subjects $subjects, React $react): JsonResponse
+    public function storeSubject(Request $request, string $module, string $type, string $id, Subjects $subjects, ActionDispatcher $dispatcher): JsonResponse
     {
         $subject = $subjects->resolve($module, $type, $id, $request->user());
 
-        return $this->answer(fn (): int => $react->onSubject($subject, $request->user()), true, 'reaction');
+        return $this->answer(fn (): int => $dispatcher->dispatch(ReactToSubject::class, $subject, $request->user()), true, 'reaction');
     }
 
-    public function destroySubject(Request $request, string $module, string $type, string $id, Subjects $subjects, Unreact $unreact): JsonResponse
+    public function destroySubject(Request $request, string $module, string $type, string $id, Subjects $subjects, ActionDispatcher $dispatcher): JsonResponse
     {
         $subject = $subjects->resolve($module, $type, $id, $request->user());
 
-        return $this->answer(fn (): int => $unreact->onSubject($subject, $request->user()), false, 'reaction');
+        return $this->answer(fn (): int => $dispatcher->dispatch(UnreactToSubject::class, $subject, $request->user()), false, 'reaction');
     }
 
-    public function storeComment(Request $request, string $comment, React $react): JsonResponse
+    public function storeComment(Request $request, string $comment, ActionDispatcher $dispatcher): JsonResponse
     {
         [$model, $subject] = $this->resolveComment($request, $comment);
 
-        return $this->answer(fn (): int => $react->onComment($model, $subject, $request->user()), true, 'comment');
+        return $this->answer(fn (): int => $dispatcher->dispatch(ReactToComment::class, $model, $subject, $request->user()), true, 'comment');
     }
 
-    public function destroyComment(Request $request, string $comment, Unreact $unreact): JsonResponse
+    public function destroyComment(Request $request, string $comment, ActionDispatcher $dispatcher): JsonResponse
     {
         [$model, $subject] = $this->resolveComment($request, $comment);
 
-        return $this->answer(fn (): int => $unreact->onComment($model, $subject, $request->user()), false, 'comment');
+        return $this->answer(fn (): int => $dispatcher->dispatch(UnreactToComment::class, $model, $subject, $request->user()), false, 'comment');
     }
 
     /**

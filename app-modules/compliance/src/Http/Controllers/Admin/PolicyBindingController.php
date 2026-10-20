@@ -6,15 +6,13 @@ namespace Konventix\Compliance\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Konventix\Compliance\Actions\BindPolicy;
 use Konventix\Compliance\Actions\UnbindPolicy;
-use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyBindingKind;
-use Konventix\Compliance\Models\Policy;
-use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Compliance\Queries\EditablePoliciesQuery;
+use Konventix\Compliance\Queries\PolicyBindingsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
@@ -40,10 +38,9 @@ class PolicyBindingController
 {
     public function store(Request $request, string $policy, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePolicyBindings->value);
-
-        /** @var Policy $model */
-        $model = Policy::withoutBrandScope()->findOrFail($policy);
+        $model = $dispatcher->query(EditablePoliciesQuery::class)->whereKey($policy)->firstOrFail();
+        // 403 before validation, as the capability gate answered.
+        $dispatcher->assertAllowed(BindPolicy::class, $model);
 
         $validated = $request->validate([
             'kind' => ['required', Rule::enum(PolicyBindingKind::class)],
@@ -81,10 +78,7 @@ class PolicyBindingController
 
     public function destroy(Request $request, string $binding, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePolicyBindings->value);
-
-        /** @var PolicyBinding $model */
-        $model = PolicyBinding::withoutBrandScope()->findOrFail($binding);
+        $model = $dispatcher->query(PolicyBindingsQuery::class)->whereKey($binding)->firstOrFail();
         $policyId = (string) $model->policy_id;
 
         $dispatcher->dispatch(UnbindPolicy::class, $model, (string) $request->user()->getAuthIdentifier());

@@ -6,19 +6,18 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\DeleteThemeFont;
 use Konventix\Platform\Actions\StoreThemeFont;
 use Konventix\Platform\Actions\UpdateThemeFont;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\ThemeFontData;
 use Konventix\Platform\Data\ThemeFontUpdateData;
 use Konventix\Platform\Data\ThemeFontUploadData;
-use Konventix\Platform\Enums\Permission;
-use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Theming\ThemeUsage;
 
 /**
@@ -30,42 +29,36 @@ use Konventix\Platform\Theming\ThemeUsage;
 #[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 final class ThemeFontAdminController
 {
-    public function index(ThemeUsage $usage): Response
+    public function index(ThemeUsage $usage, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
+        $dispatcher->query(ThemeFontsQuery::class);
 
         return Inertia::render('admin/theme-fonts/Index', [
             'fonts' => ThemeFontData::library($usage),
         ]);
     }
 
-    public function store(Request $request, ThemeFontUploadData $data, StoreThemeFont $storeThemeFont): RedirectResponse
+    public function store(Request $request, ThemeFontUploadData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $storeThemeFont->handle($data, $request->user() === null ? null : (string) $request->user()->getAuthIdentifier());
+        $dispatcher->dispatch(StoreThemeFont::class, $data, $request->user() === null ? null : (string) $request->user()->getAuthIdentifier());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Font uploaded.')]);
 
         return to_route('admin.theme-fonts.index');
     }
 
-    public function update(string $font, ThemeFontUpdateData $data, UpdateThemeFont $updateThemeFont): RedirectResponse
+    public function update(string $font, ThemeFontUpdateData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $updateThemeFont->handle(ThemeFont::query()->findOrFail($font), $data);
+        $dispatcher->dispatch(UpdateThemeFont::class, $dispatcher->query(ThemeFontsQuery::class)->findOrFail($font), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Font saved.')]);
 
         return to_route('admin.theme-fonts.index');
     }
 
-    public function destroy(string $font, DeleteThemeFont $deleteThemeFont): RedirectResponse
+    public function destroy(string $font, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageThemeCatalogue->value);
-
-        $deleteThemeFont->handle(ThemeFont::query()->findOrFail($font));
+        $dispatcher->dispatch(DeleteThemeFont::class, $dispatcher->query(ThemeFontsQuery::class)->findOrFail($font));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Font deleted.')]);
 

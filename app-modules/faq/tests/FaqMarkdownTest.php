@@ -13,7 +13,7 @@ use Konventix\Faq\Actions\DeleteFaqEntry;
 use Konventix\Faq\Actions\UpdateFaqEntry;
 use Konventix\Faq\Support\FaqMarkdown;
 use Konventix\Platform\Actions\DeleteMediaItem;
-use Konventix\Platform\Actions\StoreMediaUpload;
+use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 

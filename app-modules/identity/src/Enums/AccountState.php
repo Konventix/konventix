@@ -11,7 +11,7 @@ namespace Konventix\Identity\Enums;
  * `emailVerification` feature, and a second representation of the same fact
  * would be one to keep in sync.
  *
- * `Locked` is enforced at login by `Actions\AuthenticateUser`
+ * `Locked` is enforced at login by `Fortify\AuthenticateUser`
  * (`Fortify::authenticateUsing`) — a locked account fails authentication even
  * with the correct password. `Anonymized` is a terminal state written by
  * `Gdpr\IdentityGdprHandler`: the row survives so foreign ULID references

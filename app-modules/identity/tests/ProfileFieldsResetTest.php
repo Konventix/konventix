@@ -6,7 +6,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Community\Events\ProfileFieldsResetRequested;
-use Konventix\Identity\Actions\UpdateMembershipImage;
+use Konventix\Identity\Actions\SetMembershipImage;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\BrandMembership;
@@ -47,7 +47,7 @@ it('removes the avatar and releases its media usage for that brand', function ()
     $membership = BrandMembership::factory()->create(['user_id' => $user->getKey()]);
     Storage::fake('media');
     $this->actingAs($user);
-    app(UpdateMembershipImage::class)->set($user, 'avatar', UploadedFile::fake()->image('face.png', 400, 400));
+    app(SetMembershipImage::class)->handle($user, 'avatar', UploadedFile::fake()->image('face.png', 400, 400));
     $mediaId = $membership->refresh()->avatar_media_id;
     expect($mediaId)->not->toBeNull();
     Event::fake([BrandMembershipProfileUpdated::class]);
@@ -77,7 +77,7 @@ it('removes the banner and releases its media usage for that brand', function ()
     $membership = BrandMembership::factory()->create(['user_id' => $user->getKey()]);
     Storage::fake('media');
     $this->actingAs($user);
-    app(UpdateMembershipImage::class)->set($user, 'banner', UploadedFile::fake()->image('wide.png', 1200, 300));
+    app(SetMembershipImage::class)->handle($user, 'banner', UploadedFile::fake()->image('wide.png', 1200, 300));
     $mediaId = $membership->refresh()->banner_media_id;
     expect($mediaId)->not->toBeNull()
         ->and(MediaUsage::withoutBrandScope()->where('media_item_id', $mediaId)->where('entity_id', $membership->getKey())->exists())->toBeTrue();
@@ -94,7 +94,7 @@ it('is idempotent when the same reset request is delivered twice', function (): 
     $membership = BrandMembership::factory()->create(['user_id' => $user->getKey()]);
     Storage::fake('media');
     $this->actingAs($user);
-    app(UpdateMembershipImage::class)->set($user, 'avatar', UploadedFile::fake()->image('face.png', 400, 400));
+    app(SetMembershipImage::class)->handle($user, 'avatar', UploadedFile::fake()->image('face.png', 400, 400));
     $request = profileResetRequest($user, (string) $brand->getKey(), ['tagline', 'avatar']);
 
     event($request);
