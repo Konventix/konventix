@@ -21,6 +21,7 @@ use Konventix\Messaging\Channels\PushChannel;
 use Konventix\Messaging\Channels\WebPushSender;
 use Konventix\Messaging\Console\FlushHeldMessagesCommand;
 use Konventix\Messaging\Console\GenerateVapidKeysCommand;
+use Konventix\Messaging\Console\IngestBounceCommand;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Enums\Channel;
@@ -529,7 +530,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class]);
+            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class, IngestBounceCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

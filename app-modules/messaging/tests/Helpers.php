@@ -185,3 +185,17 @@ function messagingBounceValues(string $messageId, string $address, string $fromA
         'ULID' => strtolower($messageId),
     ];
 }
+
+/**
+ * #562: a mail delivery that left the transport (`sent`), planted on a brand
+ * the way the admin host needs (no ambient brand). Shared by the processor,
+ * ingest, collector and end-to-end tests.
+ */
+function messagingSentDelivery(Brand $brand, string $address = 'erika@example.test'): MessageRecord
+{
+    $record = MessageRecord::factory()->sent()->make(['recipient_email' => $address]);
+    $record->brand_id = $brand->getKey();
+    $record->save();
+
+    return $record;
+}
