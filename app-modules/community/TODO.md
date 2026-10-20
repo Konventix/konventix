@@ -70,8 +70,9 @@ starting point for that phase.
       (`UnhideProfile`) — `community_members.hidden_*` (0.21.0 Task 9.2, #110).
 
 - [x] Community converted to ADR-0015 (0.21.0 Task 1.2): Actions, Queries
-      (room lines, moderation desk, profile page), `RoomAccess`,
-      `tests/AuthorizationArchitectureTest.php`.
+      (room lines, moderation desk, profile page), `RoomAccess`. Its
+      per-module architecture test was folded into the app-wide guard in
+      0.32.0, which keeps the `community:` actor-name pin (#427).
 - [x] Profile walls and shoutbox reports moved onto Platform's interactions
       service (ADR-0076, #409): `ProfileController` embeds the first comment
       page and `Profile.vue` hosts `CommentThread`; reports are filed through

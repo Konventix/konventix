@@ -190,3 +190,23 @@ data-protection purposes.
   authorization denials and keep their own exceptions and messages.
 - Community is converted in 0.21.0; Agenda, Sponsoring, Content and Gallery
   follow in the same release.
+
+## Amendment (2026-10-19, 0.32.0, step 5)
+
+- A model whose team column holds the operator id is an operator-level row for
+  the dispatcher's brand guard: only operator users pass (R50, operator-team
+  roles).
+- Operator-wide rows of a module (null brand: compliance texts, retention
+  rules) are written by operator users only, as a row rule in the Action
+  (R60), not just through the shape of the finders.
+- Services, readers and provisioning steps live outside `src/Actions`
+  (`Media\`, `Theming\`, `Permissions\`, `Sending\`); a dry run of an
+  operation (`PreviewAccountMerge`) stays an Action, because it reads on
+  behalf of an actor.
+- The architecture guard covers every module under `app-modules/` and `app/`
+  with no list; the per-module copies are folded in. Naming a model as a type
+  in a controller is allowed; only static model access, `Gate::`,
+  `->authorize(` and `->handle(` are not (#507). Navigation and hub entries
+  carry no `permission` string; they name the Query of their page (0.32.1).
+- Console-scope narrowing is fail-closed: a non-system actor whose
+  `ConsoleScope` is unresolved reads nothing.

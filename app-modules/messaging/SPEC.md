@@ -362,6 +362,10 @@ maintains from them.
 All projections here must be idempotent and replayable: a read model rebuilt
 from scratch has to produce the same rendering context (ADR-0004).
 
+## Dashboard
+
+`messaging.mails-sent` (community zone) shows mails sent per bucket. `messaging.mail-quota` (operator zone, operator users only; capability `messaging.manage-sender-identity` through `MailSettingsQuery`) shows the sending budgets of every brand in the console scope whatever brand is picked: one operator-wide figure, plus one dataset per brand that has its own mail transport (`MailQuota::scopeFor`).
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
@@ -372,7 +376,7 @@ Proposed catalogue: `ViewMessageLog`, `ViewMessageContent`, `ResendMessage`,
 `ManageSuppressionList`. Seeing that a message was sent and reading its rendered
 body are separate capabilities, since the body usually contains personal data.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The send API moved out of `Actions` into `Konventix\Messaging\Sending` in 0.27.0, because it is a service every module calls, not an operation for an actor. The held-mail sweep dispatches `FlushHeldMessages` as the system actor `messaging:flush-held`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The send API moved out of `Actions` into `Konventix\Messaging\Sending` in 0.27.0, because it is a service every module calls, not an operation for an actor. The held-mail sweep dispatches `FlushHeldMessages` as the system actor `messaging:flush-held`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Mail
 

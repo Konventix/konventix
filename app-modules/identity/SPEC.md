@@ -363,6 +363,12 @@ policy question, not a capability.
 
 `ManageSocialProviders` (operator-only) gates `SaveSocialProviderSettings` and `SaveBrandSocialProviderOverrides` and the read `SocialProviderSettingsQuery` (#533) — written in the ADR-0015 standard ahead of Identity's conversion.
 
+## Authorization
+
+Every write is an authorizing Action (ADR-0015, step 5, 0.32.0): the person's own settings through Actions only the account holder may run (`UpdateOwnProfile`, `UpdateOwnPassword`, `DeleteOwnAccount`, the session, passkey, address, image and provider Actions); the console's account operations through `ActsOnAccounts`, whose reach test (#370) is one SQL constraint (`Concerns\ScopesAccounts`) the list and the finders share; the merge preview is `PreviewAccountMerge`. Guest paths run as `identity:social-sign-in` and `identity:social-signup`; the moderation reset as `identity:profile-fields-reset`. Fortify's contract classes live in `Fortify\`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+
+Dashboard: `identity.new-members` (community zone; `NewMembersQuery`, capability `identity.view-users`), a count-trend card of new brand members per bucket on Platform's shared `CountsTrendCard`.
+
 ## Mail
 
 ADR-0048 point 5: `User::sendEmailVerificationNotification()` and

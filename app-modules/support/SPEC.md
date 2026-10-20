@@ -105,7 +105,7 @@ Default role (ADR-0045): `support.desk` "Support Desk" with all three.
 Filing a report needs no capability: `OpenSupportRequest` is the module's
 one public write, open to guests, guarded by throttles and the honeypot.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`, and the pickers and notice recipients live in `Lookups/`. Background and guest work runs as named system actors: `support:escalate` (`EscalateSupportRequestsCommand`), `support:escalate-on-open` (`EscalateOnRequestOpened`), `support:purge-requests` (`PurgeSupportRequestsCommand`), and on the guest surface `support:guest-open`, `support:guest`, `support:guest-reply` and `support:guest-link`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`, and the pickers and notice recipients live in `Lookups/`. Background and guest work runs as named system actors: `support:escalate` (`EscalateSupportRequestsCommand`), `support:escalate-on-open` (`EscalateOnRequestOpened`), `support:purge-requests` (`PurgeSupportRequestsCommand`), and on the guest surface `support:guest-open`, `support:guest`, `support:guest-reply` and `support:guest-link`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## The report channel
 

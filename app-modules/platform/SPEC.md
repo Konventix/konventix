@@ -314,6 +314,12 @@ the font list), `ManageRoles`, `ViewOperator`,
 `ManageOperator`, and the operator-level `UseCrossBrandScope` that unlocks
 `withoutBrandScope()` (ADR-0010).
 
+## Authorization
+
+Every write is an authorizing Action (ADR-0015, step 5) with Platform's row rules (`Actions/Concerns/ChecksConsoleScope`): brand rows in the console scope, operator-level settings and operator-wide rows for operator users; operator-team roles pass the dispatcher's brand guard for operator users only (R50). The media upload, theme compile/provisioning/export and default-role provisioning are services (`Media\`, `Theming\`, `Permissions\`), not Actions. Public reads run as `platform:public` (`platform:caddy-ask` for the TLS probe). Navigation and hub entries carry no permission string: an entry names the Query of its page, or a `visible` rule for an external tool. Console-scope narrowing is fail-closed app-wide: `NarrowsToConsoleScope` (and any Query) returns nothing for a non-system actor whose `ConsoleScope` is unresolved. The app-wide guard walks every module; there is no module list.
+
+Dashboard: the operator zone (operator users only; its cards come from other modules, the system links from the `admin.dashboard` slot) and the shared count-trend card (`Dashboard\CountsPerBucket`, `Data\DashboardCountsCardData`, `CountsTrendCard.vue`) that Identity, Community and Gallery use. Cards register through `DashboardCards`; "needs attention" items through `AttentionRegistry`.
+
 ## Activation
 
 Kernel module. Always active for every brand and not gateable: its provider sets

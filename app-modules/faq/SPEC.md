@@ -56,7 +56,7 @@ Declared in `src/Enums/Permission.php`: `faq.manage-entries` (create, edit,
 order, publish, delete). Default role: `faq.editor` ("FAQ-Redaktion"),
 brand-scoped. Brand Admins have it too.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; the console and token-API reads are `Query` classes under `Queries/`. Public reads by a signed-out visitor run as the existing system actor `faq:public`. The module is in the app-wide guard (`tests/Unit/ArchitectureTest.php`, `authorizationConvertedModules()`).
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; the console and token-API reads are `Query` classes under `Queries/`. Public reads by a signed-out visitor run as the existing system actor `faq:public`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Activation
 

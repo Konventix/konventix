@@ -252,6 +252,12 @@ to a product changes who is bound by it without changing a word of it.
 Compliance ships no default role of its own, so both reach an operator
 through Platform's `platform.brand-admin` (ADR-0045).
 
+## Authorization
+
+Every write is an authorizing Action (ADR-0015, step 5): operator-wide texts and retention rules (null brand) are written by operator users only, as a row rule (`ChecksComplianceScope`) and not just through the finders' shapes; editing a draft authorizes (`UpdatePolicyVersion`, #385); subject-request operations need the operator's scope; consents and data requests are a person's own. Public and system paths: `compliance:public`, `compliance:public-request`, `compliance:archive-token`, `compliance:signup-agreement`, `compliance:checkout-consent`, `compliance:consent-declaration`, `compliance:subject-export`, `compliance:subject-deletion`. The app-wide guard walks every module; there is no module list.
+
+Dashboard: `compliance.subject-requests` (operator zone, open data requests and the nearest deadline; `SubjectRequestsQuery`, capability `compliance.view-subject-requests`). Data-subject requests are operator-level; the brand a request was filed on is provenance, not scope (ADR-0050).
+
 ## Observability
 
 `Metrics\ComplianceMetrics` (ADR-0059, ADR-0066 §10):
