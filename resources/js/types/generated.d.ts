@@ -883,6 +883,28 @@ declare namespace Konventix {
                 readonly quantity: number;
                 readonly url: string | null;
             };
+            export type RevenueBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly paid: string;
+                readonly refunded: string;
+                readonly open: string;
+            };
+            export type RevenueCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly currencies: Konventix.Commerce.Data.RevenueCurrencyData[];
+            };
+            export type RevenueCurrencyData = {
+                readonly currency: string;
+                readonly paid: number[];
+                readonly refunded: number[];
+                readonly totalPaid: string;
+                readonly totalRefunded: string;
+                readonly open: string;
+                readonly breakdown: Konventix.Commerce.Data.RevenueBrandData[];
+            };
             export type SaveCouponData = {
                 readonly name: string;
                 readonly kind: Konventix.Commerce.Enums.CouponKind;
