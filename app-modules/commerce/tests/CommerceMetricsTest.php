@@ -361,3 +361,27 @@ it('writes the awaiting-webhook row for every configured provider only', functio
         ->not->toContain('konventix_payments_awaiting_webhook{provider="mollie"}')
         ->not->toContain('konventix_payments_awaiting_webhook{provider="unzer"}');
 });
+
+it('stops counting a payment 75 minutes after it became overdue (#560)', function (): void {
+    awaitingWebhookSetUp();
+    $this->withBrand();
+    Cache::store('persistent-probe')->forever(CommerceMetrics::webhookReceivedKey('stripe'), now()->subHours(5)->getTimestamp());
+
+    awaitingWebhookPayment(119); // 45 overdue + 75 window = 120: still counted
+    awaitingWebhookPayment(121); // past the window: the cart sweep's case, not a silent webhook
+
+    expect(commerceMetricsScrape())->toContain('konventix_payments_awaiting_webhook{provider="stripe"} 1');
+});
+
+it('moves the counting window with a raised overdue age (#560)', function (): void {
+    awaitingWebhookSetUp();
+    config(['commerce.metrics.webhook_overdue_minutes' => 90]);
+    $this->withBrand();
+    Cache::store('persistent-probe')->forever(CommerceMetrics::webhookReceivedKey('stripe'), now()->subHours(5)->getTimestamp());
+
+    awaitingWebhookPayment(89);  // not yet overdue
+    awaitingWebhookPayment(160); // 90 + 75 = 165: counted
+    awaitingWebhookPayment(170); // past the window
+
+    expect(commerceMetricsScrape())->toContain('konventix_payments_awaiting_webhook{provider="stripe"} 1');
+});

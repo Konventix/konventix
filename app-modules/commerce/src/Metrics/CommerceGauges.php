@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -62,6 +63,19 @@ use Spatie\Prometheus\Facades\Prometheus;
  */
 final class CommerceGauges implements Collector
 {
+    /**
+     * How long `payments_awaiting_webhook` keeps counting a payment after it
+     * became overdue (#560): one checkout grace (`Cart::CHECKOUT_GRACE_MINUTES`)
+     * plus one interval of the fifteen-minute `commerce:expire-carts` sweep.
+     * By then a healthy instance has asked the provider and settled or called
+     * off the order; a payment still pending past it is the sweep's case
+     * (probe budget, unreachable provider, `unknown_payment_grace_hours`), not
+     * a silent webhook, and must not hold KonventixWebhookSilence lit until
+     * the provider next sends anything. Measured from the overdue age, so a
+     * raised `webhook_overdue_minutes` moves the window instead of closing it.
+     */
+    public const int AWAITING_WEBHOOK_WINDOW_MINUTES = Cart::CHECKOUT_GRACE_MINUTES + 15;
+
     public function register(): void
     {
         $snapshots = app(GaugeSnapshots::class);
@@ -182,6 +196,7 @@ final class CommerceGauges implements Collector
      * `payments_awaiting_webhook` (#535): per configured provider, the
      * pending payments on a still-pending order that opened a hosted session
      * (`external_id` set), are older than `commerce.metrics.webhook_overdue_minutes`
+     * but not by more than `AWAITING_WEBHOOK_WINDOW_MINUTES` (#560),
      * and were created after the provider's last webhook arrival (or the
      * seed, when none was ever recorded). Their session has long expired and
      * the provider has said nothing at all since: broken delivery, not an
@@ -193,7 +208,9 @@ final class CommerceGauges implements Collector
     private function paymentsAwaitingWebhook(): array
     {
         $minutes = (int) config('commerce.metrics.webhook_overdue_minutes', 45);
-        $overdueBefore = now()->subMinutes($minutes > 0 ? $minutes : 45);
+        $overdueMinutes = $minutes > 0 ? $minutes : 45;
+        $overdueBefore = now()->subMinutes($overdueMinutes);
+        $countedSince = now()->subMinutes($overdueMinutes + self::AWAITING_WEBHOOK_WINDOW_MINUTES);
 
         $store = Cache::store((string) config('cache.persistent_store'));
         $seededAt = $this->webhookSeededAt();
@@ -208,6 +225,7 @@ final class CommerceGauges implements Collector
             ->whereNotNull('payments.external_id')
             ->where('payments.external_id', '!=', '')
             ->where('payments.created_at', '<', $overdueBefore)
+            ->where('payments.created_at', '>=', $countedSince)
             ->select('payments.provider', 'payments.created_at')
             ->get();
 

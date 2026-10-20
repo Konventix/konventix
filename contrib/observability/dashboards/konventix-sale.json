@@ -1361,7 +1361,7 @@
           "range": true
         }
       ],
-      "description": "Hosted payments older than 45 minutes with no webhook from the provider since they started. Above zero for 5 minutes fires KonventixWebhookSilence.",
+      "description": "Hosted payments overdue (webhook_overdue_minutes, 45 by default) with no webhook from the provider since they started, counted for 75 minutes after they became overdue; after that it is the cart sweep case (#560). Above zero for 5 minutes fires KonventixWebhookSilence.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",

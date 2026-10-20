@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Inertia\Support\SessionKey;
+use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
@@ -56,7 +58,9 @@ it('disconnects a provider when the account has a password to fall back on', fun
         ->delete('http://localhost/settings/linked-accounts/steam')
         ->assertRedirect();
 
-    expect($user->socialIdentities()->count())->toBe(0);
+    expect($user->socialIdentities()->count())->toBe(0)
+        // #560: the confirmation is a toast; a `status` flash was never rendered.
+        ->and(session(SessionKey::FLASH_DATA)['toast'] ?? null)->toBe(['type' => 'success', 'message' => __('Account unlinked.')]);
 
     Event::assertDispatched(SocialIdentityUnlinked::class);
 });
@@ -175,4 +179,18 @@ it('renders a flashed provider error at page level', function (): void {
     $message = $response->inertiaPage()['props']['errors']['provider'];
 
     expect($response->getContent())->toContain(e($message));
+});
+
+it('confirms a newly linked account with a toast on the linked-accounts page (#560)', function (): void {
+    $this->withBrand();
+    Event::fake([SocialIdentityLinked::class]);
+
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    identityCallbackFrom($this, '76561198000000560')
+        ->assertRedirect(route('linked-accounts.edit'));
+
+    expect($user->socialIdentities()->where('provider_user_id', '76561198000000560')->exists())->toBeTrue()
+        ->and(session(SessionKey::FLASH_DATA)['toast'] ?? null)->toBe(['type' => 'success', 'message' => __('Account linked.')]);
 });

@@ -2462,6 +2462,14 @@ recorded). Even an expired or abandoned checkout makes Stripe send
 `checkout.session.expired`, so a count that stays above zero means delivery is
 broken, not that payers are slow.
 
+A payment leaves the count again 75 minutes after it became overdue (120
+minutes after it started, by default): one checkout grace (60 minutes) plus
+one run of the 15-minute `commerce:expire-carts` sweep, which by then has
+asked the provider and settled or cancelled the order. A payment still
+pending after that is the sweep's case (see `unknown_payment_grace_hours`),
+not a silent webhook, so one stale row can no longer hold this alert lit
+until the provider next sends anything (#560).
+
 The 45 minutes assume Stripe's 31-minute session. Mollie and Unzer hosted
 payments can legitimately stay open longer, so an instance taking either
 should raise `commerce.metrics.webhook_overdue_minutes`
