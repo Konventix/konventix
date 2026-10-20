@@ -42,9 +42,13 @@ return new class extends Migration
         $ids = DB::table($permissions)->whereIn('name', self::REMOVED)->pluck('id');
 
         if ($ids->isNotEmpty()) {
-            DB::table($tables['role_has_permissions'] ?? 'role_has_permissions')->whereIn($pivotKey, $ids)->delete();
-            DB::table($tables['model_has_permissions'] ?? 'model_has_permissions')->whereIn($pivotKey, $ids)->delete();
-            DB::table($permissions)->whereIn('id', $ids)->delete();
+            // One unit: a failure between the deletes must not leave rows
+            // without their grants cleaned, or grants without their rows.
+            DB::transaction(function () use ($tables, $pivotKey, $permissions, $ids): void {
+                DB::table($tables['role_has_permissions'] ?? 'role_has_permissions')->whereIn($pivotKey, $ids)->delete();
+                DB::table($tables['model_has_permissions'] ?? 'model_has_permissions')->whereIn($pivotKey, $ids)->delete();
+                DB::table($permissions)->whereIn('id', $ids)->delete();
+            });
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

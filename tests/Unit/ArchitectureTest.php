@@ -838,8 +838,11 @@ it('authorization guard: rule 2 fails on a planted controller that checks a gate
         ->toContain('uses ->handle(')
         ->toContain('reaches the Order model directly')
         ->and(authorizationControllerViolations([
-            'app-modules/x/src/Http/Controllers/Ok.php' => "<?php\nuse Konventix\\Commerce\\Models\\Order;\nfinal class Ok\n{\n    // Gate::authorize was here\n    public function show(Order \$order, ModuleGate \$gate): mixed\n    {\n        return \$gate->x(ModuleGate::class);\n    }\n}\n",
-        ]))->toBe([]);
+            'app-modules/x/src/Http/Controllers/Ok.php' => "<?php\nuse Konventix\\Commerce\\Models\\Order;\nfinal class Ok\n{\n    // Gate::authorize was here\n    public function show(Order \$order, ModuleGate \$gate, ActionDispatcher \$dispatcher): mixed\n    {\n        \$dispatcher->assertAllowed(Cap::X);\n\n        return \$gate->x(ModuleGate::class);\n    }\n}\n",
+        ]))->toBe([])
+        ->and(authorizationControllerViolations([
+            'app-modules/x/src/Http/Controllers/Bad.php' => "<?php\nfinal class Bad\n{\n    public function show(\$dispatcher): void\n    {\n        \$dispatcher->authorize(Cap::X);\n    }\n}\n",
+        ]))->toHaveCount(1);
 });
 
 it('authorization guard: rule 3 fails on a planted listener that runs an authorizing Action with ->handle()', function (): void {
@@ -946,6 +949,7 @@ it('authorization guard: every module and the host keep their Actions, Queries, 
     $actions = authorizingActionClasses();
     $violations = [];
     $inspected = ['actions' => 0, 'queries' => 0, 'controllers' => 0, 'dispatching' => 0, 'actors' => 0];
+    $rowRuleActions = [];
 
     foreach (authorizationModules() as $module) {
         $actionFiles = authorizationSources($module, 'Actions');
@@ -959,6 +963,10 @@ it('authorization guard: every module and the host keep their Actions, Queries, 
         $inspected['controllers'] += count($controllerFiles);
         $inspected['dispatching'] += count($dispatchingFiles);
         $inspected['actors'] += count($moduleFiles);
+
+        if (in_array($module, authorizationRowRuleModules(), true)) {
+            $rowRuleActions[$module] = count($actionFiles);
+        }
 
         $violations = [
             ...$violations,
@@ -982,12 +990,20 @@ it('authorization guard: every module and the host keep their Actions, Queries, 
     ];
 
     // A guard that iterates nothing passes forever.
-    expect($inspected['actions'])->toBeGreaterThan(0)
-        ->and($inspected['queries'])->toBeGreaterThan(0)
-        ->and($inspected['controllers'])->toBeGreaterThan(0)
-        ->and($inspected['dispatching'])->toBeGreaterThan(0)
-        ->and($inspected['actors'])->toBeGreaterThan(0)
+    // Floors, measured at 21 modules / 565 Actions / 269 Queries / 261
+    // controllers / 271 jobs, listeners and commands / 3531 files (0.32.1):
+    // a renamed directory or an empty glob cannot pass silently, a few
+    // percent below today so ordinary growth never trips them.
+    expect(count(authorizationModules()))->toBeGreaterThanOrEqual(21)
+        ->and($inspected['actions'])->toBeGreaterThanOrEqual(500)
+        ->and($inspected['queries'])->toBeGreaterThanOrEqual(240)
+        ->and($inspected['controllers'])->toBeGreaterThanOrEqual(230)
+        ->and($inspected['dispatching'])->toBeGreaterThanOrEqual(240)
+        ->and($inspected['actors'])->toBeGreaterThanOrEqual(3000)
+        ->and(array_keys($rowRuleActions))->toBe(authorizationRowRuleModules())
+        ->and(array_filter($rowRuleActions, fn (int $count): bool => $count === 0))->toBe([], 'A row-rule module with no Actions pins nothing.')
         ->and(authorizationHostSources('Http/Controllers'))->not->toBeEmpty()
+        ->and(authorizationHostSources('Console'))->not->toBeEmpty()
         ->and(authorizationEntryClasses())->toHaveCount(3)
         ->and($violations)->toBe([], implode("\n", ['ADR-0015: a module or the host slipped off the pattern.', ...$violations]));
 });
@@ -1215,8 +1231,43 @@ function capabilitiesDeclaredAhead(): array
     ];
 }
 
+/**
+ * The `Permission` cases a source names, as "<enum FQCN>::<Case>": the enum
+ * is resolved through the file's `use` lines (alias included) or written out,
+ * so `ManageEntries` checked in one module never satisfies another module's
+ * case of the same name (#516).
+ *
+ * @return list<string>
+ */
+function permissionCasesNamed(string $source, string $code): array
+{
+    $aliases = [];
+
+    if (preg_match_all('/^use\s+(Konventix\\\\\w+\\\\Enums\\\\Permission)(?:\s+as\s+(\w+))?;/m', $code, $uses, PREG_SET_ORDER) !== false) {
+        foreach ($uses as $use) {
+            $aliases[$use[2] ?? 'Permission'] = $use[1];
+        }
+    }
+
+    $named = [];
+
+    preg_match_all('/(\\\\?Konventix\\\\\w+\\\\Enums\\\\Permission|\b\w*Permission)::(\w+)\b/', $code, $matches, PREG_SET_ORDER);
+
+    foreach ($matches as [, $class, $case]) {
+        $class = ltrim($class, '\\');
+        $class = $aliases[$class] ?? $class;
+
+        if (str_starts_with($class, 'Konventix\\')) {
+            $named[] = "{$class}::{$case}";
+        }
+    }
+
+    return $named;
+}
+
 it('names every capability somewhere it is checked, not only in its enum or a default role (#516)', function (): void {
     $code = '';
+    $named = [];
 
     foreach (phpSources('app-modules', 'app') as $path => $source) {
         if (str_contains($path, '/tests/') || str_contains($path, '/database/') || str_ends_with($path, '/src/Enums/Permission.php')) {
@@ -1229,21 +1280,26 @@ it('names every capability somewhere it is checked, not only in its enum or a de
 
         $stripped = authorizationCode($source);
         // A default role's grant list is not a check.
-        $code .= "\n".(preg_replace('/function\s+defaultRoles\s*\(\s*\)\s*:\s*array\s*\{.*?\n    \}/s', '', $stripped) ?? $stripped);
+        $withoutRoles = preg_replace('/function\s+defaultRoles\s*\(\s*\)\s*:\s*array\s*\{.*?\n    \}/s', '', $stripped) ?? $stripped;
+        $code .= "\n".$withoutRoles;
+        $named = [...$named, ...permissionCasesNamed($source, $withoutRoles)];
     }
 
+    $named = array_flip($named);
     $unchecked = [];
     $enums = glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [];
 
     foreach ($enums as $enum) {
-        preg_match_all("/case\s+(\w+)\s*=\s*'([^']+)'/", (string) file_get_contents($enum), $cases, PREG_SET_ORDER);
+        $enumSource = (string) file_get_contents($enum);
+        preg_match('/^namespace\s+([\w\\\\]+);/m', $enumSource, $namespace);
+        preg_match_all("/case\s+(\w+)\s*=\s*'([^']+)'/", $enumSource, $cases, PREG_SET_ORDER);
 
         foreach ($cases as [, $case, $value]) {
             if (array_key_exists($value, capabilitiesDeclaredAhead())) {
                 continue;
             }
 
-            if (preg_match('/\w*Permission::'.$case.'\b/', $code) !== 1 && ! str_contains($code, "'{$value}'")) {
+            if (! isset($named["{$namespace[1]}\\Permission::{$case}"]) && ! str_contains($code, "'{$value}'")) {
                 $unchecked[] = $value;
             }
         }
@@ -1251,6 +1307,7 @@ it('names every capability somewhere it is checked, not only in its enum or a de
 
     // A glob that finds no enum passes forever.
     expect($enums)->not->toBeEmpty()
+        ->and($named)->not->toBeEmpty()
         ->and($unchecked)->toBe([], implode("\n", ['Capabilities nothing checks (#516): remove them, or check them.', ...$unchecked]));
 });
 

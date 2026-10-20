@@ -29,7 +29,7 @@ enum Permission: string
     // The console desk (attendee-list design §5, D-ATT-06, #329): the
     // attendee list plus checking a ticket in or out by hand. Separate
     // because the door never sees a name (ADR-0033) and this does. Operator
-    // Admin and Brand Admin hold it through their full grants. Held by the Einlass default role (#163); console entry is
-    // appended by Platform.
+    // Admin and Brand Admin hold it through their full grants. Held by the
+    // Einlass default role (#163); console entry is appended by Platform.
     case CheckInAttendees = 'admission.check-in-attendees';
 }
