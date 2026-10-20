@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\BrandStorageSettingsData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
 
@@ -21,8 +27,20 @@ use Konventix\Platform\Models\MediaItem;
  * refuses to clear while any item still lives on the brand's bucket, and
  * names `storage:migrate` as the way out.
  */
-final class UpdateBrandStorageSettings
+final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageStorageSettings;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsOperator($actor) && $this->mayActOnBrand($actor, is_string($arguments[0] ?? null) ? $arguments[0] : null);
+    }
+
     public function handle(string $brandId, BrandStorageSettingsData $data): ?BrandStorageSetting
     {
         return DB::transaction(function () use ($brandId, $data): ?BrandStorageSetting {

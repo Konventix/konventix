@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Http\Controllers\Admin;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\UpdateFooterColumns;
@@ -18,16 +18,16 @@ use Konventix\Platform\Data\FooterColumnData;
 use Konventix\Platform\Data\FooterColumnsData;
 use Konventix\Platform\Data\FooterLinkData;
 use Konventix\Platform\Data\FooterLinksData;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
-use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\FooterColumnsQuery;
+use Konventix\Platform\Queries\FooterLinksQuery;
 
 /**
  * Operator console: the footer every brand-facing page renders (ADR-0029).
@@ -41,11 +41,11 @@ use Konventix\Platform\Operators\SelectionClass;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class FooterLinksAdminController
 {
-    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, ConsoleScope $scope): Response
+    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageFooterLinks->value);
-
-        $operator = $context->current() ?? abort(404);
+        $links = $dispatcher->query(FooterLinksQuery::class);
+        $columns = $dispatcher->query(FooterColumnsQuery::class);
+        abort_if($context->current() === null, 404);
 
         // The console scope's brands (#163): the operator's own, and only
         // the held ones for a brand user.
@@ -66,11 +66,11 @@ class FooterLinksAdminController
             // Only an operator user may replace the operator-wide footer; a
             // brand user's save of it would be a 403, so the forms stay out (#370).
             'canEditOperatorWide' => $scope->allBrandsAllowed(),
-            'operatorLinks' => $this->linksOf($operator, null),
+            'operatorLinks' => $this->linksOf(clone $links, null),
             'brand' => $brand === null ? null : ['id' => $brand->getKey(), 'name' => $brand->name],
-            'brandLinks' => $brand === null ? null : $this->linksOf($operator, $brand->getKey()),
-            'operatorColumns' => $this->columnsOf($operator, null),
-            'brandColumns' => $brand === null ? null : $this->columnsOf($operator, $brand->getKey()),
+            'brandLinks' => $brand === null ? null : $this->linksOf(clone $links, $brand->getKey()),
+            'operatorColumns' => $this->columnsOf(clone $columns, null),
+            'brandColumns' => $brand === null ? null : $this->columnsOf(clone $columns, $brand->getKey()),
             // Both footer block types are Platform's own, so no brand needs
             // to be in context to answer whether they're active.
             'types' => array_values(array_map(
@@ -81,12 +81,12 @@ class FooterLinksAdminController
     }
 
     /**
+     * @param  Builder<FooterLink>  $links
      * @return array<int, FooterLinkData>
      */
-    private function linksOf(Operator $operator, ?string $brandId): array
+    private function linksOf(Builder $links, ?string $brandId): array
     {
-        return FooterLink::query()
-            ->where('operator_id', $operator->getKey())
+        return $links
             ->when($brandId === null, fn ($query) => $query->whereNull('brand_id'))
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
             ->inDisplayOrder()
@@ -96,12 +96,12 @@ class FooterLinksAdminController
     }
 
     /**
+     * @param  Builder<FooterColumn>  $columns
      * @return array<int, FooterColumnData>
      */
-    private function columnsOf(Operator $operator, ?string $brandId): array
+    private function columnsOf(Builder $columns, ?string $brandId): array
     {
-        return FooterColumn::query()
-            ->where('operator_id', $operator->getKey())
+        return $columns
             ->when($brandId === null, fn ($query) => $query->whereNull('brand_id'))
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
             ->orderBy('position')
@@ -117,11 +117,9 @@ class FooterLinksAdminController
         FooterLinksData $data,
         ActionDispatcher $dispatcher,
         OperatorContext $context,
-        ConsoleScope $scope,
     ): RedirectResponse {
-        Gate::authorize(Permission::ManageFooterLinks->value);
-        $this->ensureOperatorWideAllowed($data->brandId, $scope);
-
+        // The operator's own footer (brandId null) is written by operator
+        // users only: the Action's row rule answers 403 (step-5 R64).
         $dispatcher->dispatch(UpdateFooterLinks::class, $context->current() ?? abort(404), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Footer saved.')]);
@@ -135,11 +133,9 @@ class FooterLinksAdminController
         FooterColumnsData $data,
         ActionDispatcher $dispatcher,
         OperatorContext $context,
-        ConsoleScope $scope,
     ): RedirectResponse {
-        Gate::authorize(Permission::ManageFooterLinks->value);
-        $this->ensureOperatorWideAllowed($data->brandId, $scope);
-
+        // The operator's own footer (brandId null) is written by operator
+        // users only: the Action's row rule answers 403 (step-5 R64).
         $dispatcher->dispatch(UpdateFooterColumns::class, $context->current() ?? abort(404), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Footer columns saved.')]);
@@ -147,15 +143,5 @@ class FooterLinksAdminController
         // Keep the picked brand, or the brand's own forms would vanish on
         // the very save that filled them.
         return to_route('admin.settings.footer.edit', array_filter(['brand' => $data->brandId]));
-    }
-
-    /**
-     * No brand means the operator-wide footer every brand renders: only an
-     * operator user may replace it (#163). The brand's own id is already
-     * held to the console scope by the data class's `VisibleBrand` rule.
-     */
-    private function ensureOperatorWideAllowed(?string $brandId, ConsoleScope $scope): void
-    {
-        abort_unless($scope->allowsRow($brandId), 403);
     }
 }

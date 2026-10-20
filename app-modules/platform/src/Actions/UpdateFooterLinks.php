@@ -7,6 +7,9 @@ namespace Konventix\Platform\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\FooterLinkData;
@@ -24,13 +27,23 @@ use Konventix\Platform\Models\Operator;
  * as editing a label — there is no separate reorder endpoint to fall out of
  * sync with this one.
  */
-final class UpdateFooterLinks implements AuthorizingAction
+final class UpdateFooterLinks implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
     public function __construct(private readonly InvalidateBrandCache $invalidation) {}
 
     public static function capability(): BackedEnum
     {
         return Permission::ManageFooterLinks;
+    }
+
+    /** Step 5 (R64): a brand's footer in scope; the operator's own (null) for operator users only. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        $data = $arguments[1] ?? null;
+
+        return is_object($data) && property_exists($data, 'brandId') && $this->mayWriteScopeRow($actor, $data->brandId);
     }
 
     /**

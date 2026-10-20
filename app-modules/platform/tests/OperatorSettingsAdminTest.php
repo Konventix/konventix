@@ -7,6 +7,7 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorSettings;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -114,6 +115,11 @@ it('saves the operator closing signups', function (): void {
             'locale' => 'en',
         ])
         ->assertRedirect();
+
+    // The page re-found the operator through `OperatorQuery` (step-5 R64), so
+    // the request context's instance is not the one the Action wrote: reload
+    // it before asking the reader, as a following request would.
+    app(OperatorContext::class)->current()?->refresh();
 
     expect($operator->refresh()->signups_open)->toBeFalse()
         ->and(app(OperatorSettings::class)->signupsOpen())->toBeFalse();

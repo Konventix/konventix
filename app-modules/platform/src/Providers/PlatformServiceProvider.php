@@ -116,6 +116,11 @@ use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoCouponQuote;
 use Konventix\Platform\Pricing\NoEndPrices;
+use Konventix\Platform\Queries\BrandMenuQuery;
+use Konventix\Platform\Queries\BrandsQuery;
+use Konventix\Platform\Queries\FooterLinksQuery;
+use Konventix\Platform\Queries\OperatorQuery;
+use Konventix\Platform\Queries\StorageBrandsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Rooms\NoRoomActivity;
@@ -629,7 +634,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/brands',
                 icon: 'store',
                 order: 10,
-                permission: Permission::ViewBrands->value,
+                query: BrandsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -648,7 +653,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/menu',
                 icon: 'menu',
                 order: 11,
-                permission: Permission::ManageBrandMenu->value,
+                query: BrandMenuQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'content',
             ),
@@ -667,7 +672,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/storage-settings',
                 icon: 'hard-drive',
                 order: 13,
-                permission: Permission::ManageStorageSettings->value,
+                query: StorageBrandsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -685,7 +690,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/settings/operator',
                 icon: 'building',
                 order: 15,
-                permission: Permission::ManageOperator->value,
+                query: OperatorQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(
@@ -694,7 +699,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/settings/footer',
                 icon: 'panel-bottom',
                 order: 16,
-                permission: Permission::ManageFooterLinks->value,
+                query: FooterLinksQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'content',
             ),

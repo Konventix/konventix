@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\BrandMenuItemData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\Operator;
@@ -24,8 +30,20 @@ use Konventix\Platform\Models\StaticPage;
  * Runs on the admin host, where no brand is resolved (ADR-0029): every
  * read escapes the brand scope and every row is stamped explicitly.
  */
-final class UpdateBrandMenu
+final class UpdateBrandMenu implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrandMenu;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnBrand($actor, ($arguments[1] ?? null) instanceof BrandMenuData ? $arguments[1]->brandId : null);
+    }
+
     public function __construct(private readonly InvalidateBrandCache $invalidation) {}
 
     /**

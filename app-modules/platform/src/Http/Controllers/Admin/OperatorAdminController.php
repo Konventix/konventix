@@ -5,17 +5,16 @@ declare(strict_types=1);
 namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\UpdateOperatorSettings;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\OperatorSettingsData;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
-use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\OperatorQuery;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -29,14 +28,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 #[ConsoleSelectionClass(SelectionClass::OperatorLevel)]
 class OperatorAdminController
 {
-    public function __construct(private readonly OperatorContext $context) {}
-
-    public function edit(OperatorSettings $settings): Response
+    public function edit(OperatorSettings $settings, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ManageOperator->value);
-
         return Inertia::render('admin/settings/Operator', [
-            'operator' => OperatorSettingsData::ofModel($this->operator()),
+            'operator' => OperatorSettingsData::ofModel($this->operator($dispatcher)),
             // Not part of the form: the environment's cap on signups is
             // read-only here, and the page names it so a switch that has
             // no effect is explained rather than mysterious.
@@ -44,11 +39,9 @@ class OperatorAdminController
         ]);
     }
 
-    public function update(OperatorSettingsData $data, UpdateOperatorSettings $updateOperatorSettings): RedirectResponse
+    public function update(OperatorSettingsData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageOperator->value);
-
-        $updateOperatorSettings->handle($this->operator(), $data);
+        $dispatcher->dispatch(UpdateOperatorSettings::class, $this->operator($dispatcher), $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Operator settings updated.')]);
 
@@ -60,8 +53,8 @@ class OperatorAdminController
      * braces rather than a real branch — but returning 404 beats a null
      * dereference if that ever stops being true.
      */
-    private function operator(): Operator
+    private function operator(ActionDispatcher $dispatcher): Operator
     {
-        return $this->context->current() ?? throw new NotFoundHttpException;
+        return $dispatcher->query(OperatorQuery::class)->first() ?? throw new NotFoundHttpException;
     }
 }
