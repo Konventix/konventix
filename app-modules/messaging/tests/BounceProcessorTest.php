@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Konventix\Messaging\Actions\AddSuppression;
+use Konventix\Messaging\Bounces\BounceEffectFailed;
 use Konventix\Messaging\Bounces\BounceKind;
 use Konventix\Messaging\Bounces\BounceOutcome;
 use Konventix\Messaging\Bounces\BounceProcessor;
@@ -119,4 +121,17 @@ it('falls back to the IMAP internal date when the bounce\'s date is garbage', fu
 it('keys a bounce by its own Message-ID, lower-cased', function (): void {
     expect(BounceProcessor::bounceKey(' ABC@Example.org ', 'raw'))->toBe(hash('sha256', 'abc@example.org'))
         ->and(BounceProcessor::bounceKey(null, 'raw source'))->toBe(hash('sha256', 'raw source'));
+});
+
+it('surfaces a failing recording as BounceEffectFailed with the cause preserved', function (): void {
+    $record = messagingSentDelivery(Brand::factory()->create());
+    app()->bind(AddSuppression::class, fn () => throw new RuntimeException('suppression list down'));
+
+    try {
+        bounceProcessorRun(bounceProcessorRaw('rfc3464-postfix-5.1.1.eml', $record));
+        $this->fail('Expected BounceEffectFailed.');
+    } catch (BounceEffectFailed $failure) {
+        expect($failure->getPrevious())->toBeInstanceOf(RuntimeException::class)
+            ->and($failure->getPrevious()->getMessage())->toBe('suppression list down');
+    }
 });

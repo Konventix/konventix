@@ -18,9 +18,9 @@ use Throwable;
  *
  * `RecordBounce` is dispatched as the system actor `messaging:bounces`
  * through the dispatcher (R3: a service never resolves an Action itself).
- * Anything recording or suppressing throws surfaces as `BounceEffectFailed`, so the caller leaves
- * the mail where it is and the next run re-reads it (D15/D16 keep that
- * harmless).
+ * Anything recording or suppressing throws surfaces as
+ * `BounceEffectFailed`, so the caller leaves the mail where it is and the
+ * next run re-reads it (D15/D16 keep that harmless).
  */
 final class BounceProcessor
 {

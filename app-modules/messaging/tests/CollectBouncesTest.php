@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Konventix\Messaging\Actions\AddSuppression;
@@ -268,4 +269,51 @@ it('leaves a throwing mail in place when even the move to Unrecognised fails, an
 
     expect($inbox->uidsIn('INBOX'))->toBe([$poison])
         ->and(collectBouncesCounters())->toContain('konventix_mail_bounce_collector_failures_total{mailbox="operator",reason="other"} 1');
+});
+
+it('files a mail whose recording keeps failing once it is older than three days, and keeps younger ones', function (): void {
+    Log::spy();
+    $this->travelTo(CarbonImmutable::parse('2026-10-27 12:00:00', 'UTC'));
+    $fake = messagingFakeInbox();
+    $mailbox = collectBouncesOperator();
+    $record = messagingSentDelivery(Brand::factory()->create());
+    $inbox = $fake->inbox($mailbox);
+    $old = $inbox->deliver(collectBouncesRaw('rfc3464-postfix-5.1.1.eml', $record), internalDate: now()->subDays(3)->subMinute()->toImmutable());
+    $young = $inbox->deliver(collectBouncesRaw('rfc3464-postfix-5.1.1.eml', $record), internalDate: now()->subDays(3)->addMinute()->toImmutable());
+    $this->app->bind(AddSuppression::class, fn () => throw new RuntimeException('suppression list down'));
+
+    $this->artisan('messaging:collect-bounces')->assertSuccessful();
+
+    expect($inbox->uidsIn('Unrecognised'))->toBe([$old])
+        ->and($inbox->uidsIn('INBOX'))->toBe([$young])
+        ->and(collectBouncesCounters())->toContain('konventix_mail_bounce_collector_failures_total{mailbox="operator",reason="aged_out"} 1');
+    Log::shouldHaveReceived('warning')->with('messaging.bounces.aged-out', ['mailbox' => 'operator', 'exception' => RuntimeException::class])->once();
+});
+
+it('skips the remaining mailboxes once the run budget is spent, without a fresh heartbeat', function (): void {
+    config(['messaging.bounces.run_budget_seconds' => 60]);
+    $this->travelTo(CarbonImmutable::parse('2026-10-27 12:00:00', 'UTC'));
+    $fake = messagingFakeInbox();
+    $operator = collectBouncesOperator();
+    $brand = Brand::factory()->create(['slug' => 'cb-late']);
+    BrandMailSettings::factory()->create(['brand_id' => $brand->getKey(), 'transport' => ['transport' => 'array'], 'bounce' => messagingBrandBounce()]);
+    $fake->inbox($operator)->onRaw = fn () => $this->travel(2)->minutes();
+    $fake->inbox($operator)->deliver('From: someone@example.test');
+
+    $this->artisan('messaging:collect-bounces')->assertSuccessful();
+
+    expect($fake->opens)->toHaveCount(1)
+        ->and(collectBouncesScrape())->toContain('last_success_timestamp_seconds{mailbox="operator"}')
+        ->not->toContain('mailbox="cb-late"');
+});
+
+it('is scheduled every five minutes, on one server, with a fifteen-minute mutex', function (): void {
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn ($event): bool => str_contains($event->command ?? '', 'messaging:collect-bounces'));
+
+    expect($event)->not->toBeNull()
+        ->and($event->expression)->toBe('*/5 * * * *')
+        ->and($event->onOneServer)->toBeTrue()
+        ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->expiresAt)->toBe(15);
 });

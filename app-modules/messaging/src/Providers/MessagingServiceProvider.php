@@ -552,7 +552,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
             // #562 D20: the lock expires after 15 minutes, not the default
             // 24 hours, so a killed run cannot stop collection for a day; the
             // run itself stops taking mail after `run_budget_seconds`.
-            $schedule->command(CollectBouncesCommand::class)->everyFiveMinutes()->withoutOverlapping(15);
+            $schedule->command(CollectBouncesCommand::class)->everyFiveMinutes()->onOneServer()->withoutOverlapping(15);
         });
     }
 

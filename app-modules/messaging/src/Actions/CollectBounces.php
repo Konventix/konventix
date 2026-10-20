@@ -42,6 +42,9 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
 {
     use SystemOnly;
 
+    /** How long a mail whose recording keeps failing is retried (days). */
+    private const int RETRY_DAYS = 3;
+
     public const array FOLDERS = [BounceOutcome::PROCESSED, BounceOutcome::UNRECOGNISED];
 
     public function __construct(
@@ -61,6 +64,12 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
         $succeeded = [];
 
         foreach ($mailboxes as $mailbox) {
+            // A starved mailbox is not collected and not reported clean: its
+            // heartbeat keeps the old value and the stale alert can fire.
+            if (CarbonImmutable::now()->greaterThanOrEqualTo($deadline)) {
+                break;
+            }
+
             $report = $this->collect($mailbox, $deadline);
             $reports[] = $report;
 
@@ -155,19 +164,20 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
         try {
             $result = $this->processor->process($raw, $mailbox->kind(), $message->internalDate);
         } catch (BounceEffectFailed $failure) {
-            $this->mailFailed('messaging.bounces.effect-failed', $mailbox, $failure->getPrevious() ?? $failure);
+            $cause = $failure->getPrevious() ?? $failure;
+
+            // A recording that keeps failing must not hold its place at the
+            // head of the queue for ever: past the age limit the mail is
+            // filed for a human, like any other mail the pipeline cannot use.
+            if ($message->internalDate !== null && $message->internalDate->lessThan(CarbonImmutable::now()->subDays(self::RETRY_DAYS))) {
+                return $this->quarantine($inbox, $mailbox, $message, $cause, 'messaging.bounces.aged-out', 'aged_out');
+            }
+
+            $this->mailFailed('messaging.bounces.effect-failed', $mailbox, $cause);
 
             return null;
         } catch (Throwable $failure) {
-            $this->mailFailed('messaging.bounces.mail-failed', $mailbox, $failure);
-
-            try {
-                $inbox->move($message, BounceOutcome::UNRECOGNISED);
-            } catch (Throwable) {
-                return null;
-            }
-
-            return new ProcessedBounce(BounceOutcome::Unrecognised);
+            return $this->quarantine($inbox, $mailbox, $message, $failure, 'messaging.bounces.mail-failed', 'other');
         }
 
         $inbox->move($message, $result->outcome->folder());
@@ -175,9 +185,23 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
         return $result;
     }
 
-    private function mailFailed(string $record, BounceMailbox $mailbox, Throwable $failure): void
+    /** Files the mail under `Unrecognised`; it stays where it is when even that fails. */
+    private function quarantine(BounceInbox $inbox, BounceMailbox $mailbox, InboxMessage $message, Throwable $failure, string $record, string $reason): ?ProcessedBounce
     {
-        app(Metrics::class)->increment('mail_bounce_collector_failures_total', ['mailbox' => $mailbox->label, 'reason' => 'other']);
+        $this->mailFailed($record, $mailbox, $failure, $reason);
+
+        try {
+            $inbox->move($message, BounceOutcome::UNRECOGNISED);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return new ProcessedBounce(BounceOutcome::Unrecognised);
+    }
+
+    private function mailFailed(string $record, BounceMailbox $mailbox, Throwable $failure, string $reason = 'other'): void
+    {
+        app(Metrics::class)->increment('mail_bounce_collector_failures_total', ['mailbox' => $mailbox->label, 'reason' => $reason]);
         Log::warning($record, ['mailbox' => $mailbox->label, 'exception' => $failure::class]);
     }
 
