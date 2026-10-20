@@ -17,7 +17,8 @@ use Konventix\Platform\Operators\ConsoleScope;
 /**
  * The finder of the account page and every console write on an account
  * (step-5 R54): an account out of the console's reach does not exist (404).
- * A system actor or an unresolved scope reaches every account.
+ * A system actor reaches every account; a person whose scope is not
+ * resolved reaches none (fail closed).
  *
  * @implements Query<User>
  */
@@ -34,8 +35,12 @@ final class AccountsInScopeQuery implements Query
     {
         $scope = app(ConsoleScope::class);
 
-        if ($actor->type === ActorType::System || ! $scope->isResolved()) {
+        if ($actor->type === ActorType::System) {
             return User::query();
+        }
+
+        if (! $scope->isResolved()) {
+            return User::query()->whereRaw('false');
         }
 
         return $this->whereAccountInScope(User::query(), $scope);

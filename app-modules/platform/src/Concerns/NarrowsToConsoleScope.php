@@ -41,7 +41,7 @@ trait NarrowsToConsoleScope
     /**
      * The brands a console list reads. An **empty list means the whole
      * console scope**: the scope's brand ids for a person, no restriction
-     * (`null`) for a system actor or an unresolved scope. A given list is
+     * (`null`) for a system actor only; an unresolved scope reads nothing. A given list is
      * narrowed to the scope; a sibling brand's id leaves nothing to read.
      *
      * @param  list<string>  $brandIds
