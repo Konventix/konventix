@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Bounces\VerpToken;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
@@ -146,4 +147,41 @@ function messagingLogRow(Brand $brand, array $attributes = []): MessageRecord
     $record->save();
 
     return $record;
+}
+
+/**
+ * #562: one file of the bounce corpus (`tests/Fixtures/bounces/*.eml`) with
+ * its placeholders filled. `{{TOKEN_UPPER}}` is derived from `TOKEN`. Shared
+ * by the parser, classifier, processor, collector and end-to-end tests.
+ *
+ * @param  array<string, string>  $values
+ */
+function messagingBounceFixture(string $name, array $values): string
+{
+    $raw = (string) file_get_contents(__DIR__.'/Fixtures/bounces/'.$name);
+    $values['TOKEN_UPPER'] = strtoupper($values['TOKEN'] ?? '');
+
+    foreach ($values as $key => $value) {
+        $raw = str_replace('{{'.$key.'}}', $value, $raw);
+    }
+
+    return $raw;
+}
+
+/**
+ * The placeholder values for one delivery: its signed token, the Message-ID
+ * value Konventix gave it, its address and its lower-case id.
+ *
+ * @return array{TOKEN: string, MESSAGE_ID: string, ADDRESS: string, ULID: string}
+ */
+function messagingBounceValues(string $messageId, string $address, string $fromAddress = 'noreply@sxlan.example'): array
+{
+    $tokens = app(VerpToken::class);
+
+    return [
+        'TOKEN' => $tokens->forMessage($messageId),
+        'MESSAGE_ID' => $tokens->messageIdHeader($messageId, $fromAddress),
+        'ADDRESS' => $address,
+        'ULID' => strtolower($messageId),
+    ];
 }

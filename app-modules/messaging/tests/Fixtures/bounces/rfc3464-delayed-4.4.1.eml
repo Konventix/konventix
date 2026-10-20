@@ -1,0 +1,37 @@
+Return-Path: <>
+Delivered-To: bounces+{{TOKEN}}@mail.konventix.example
+Date: Mon, 26 Oct 2026 14:15:03 +0100 (CET)
+From: MAILER-DAEMON@mx.konventix.example (Mail Delivery System)
+Subject: Delayed Mail (still being retried)
+To: bounces+{{TOKEN}}@mail.konventix.example
+Auto-Submitted: auto-replied
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status;
+	boundary="7AbC2.1761484503/mx.konventix.example"
+Message-Id: <20261026131503.7AbC2@mx.konventix.example>
+
+--7AbC2.1761484503/mx.konventix.example
+Content-Type: text/plain; charset=us-ascii
+
+This is a warning only; the mail system will keep trying.
+
+--7AbC2.1761484503/mx.konventix.example
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.konventix.example
+
+Final-Recipient: rfc822; {{ADDRESS}}
+Action: delayed
+Status: 4.4.1
+Diagnostic-Code: X-Postfix; connect to mx.recipient.example[192.0.2.10]:25:
+    Connection timed out
+Will-Retry-Until: Fri, 30 Oct 2026 10:15:01 +0100 (CET)
+
+--7AbC2.1761484503/mx.konventix.example
+Content-Type: text/rfc822-headers
+
+From: SXLan <noreply@sxlan.example>
+To: {{ADDRESS}}
+Message-ID: <{{MESSAGE_ID}}>
+
+--7AbC2.1761484503/mx.konventix.example--

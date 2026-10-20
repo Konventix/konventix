@@ -1,0 +1,8 @@
+From: MAILER-DAEMON@mx.konventix.example
+To: bounces+{{TOKEN}}@mail.konventix.example
+Subject: Undelivered Mail Returned to Sender
+Date: Mon, 26 Oct 2026 10:15:03 +0100
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status
+
+There is no boundary, so there are no parts.

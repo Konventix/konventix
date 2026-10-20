@@ -1,0 +1,31 @@
+Return-Path: <>
+From: MAILER-DAEMON@mx.konventix.example (Mail Delivery System)
+To: bounces+{{TOKEN}}@mail.konventix.example
+Subject: Undelivered Mail Returned to Sender
+Date: Mon, 26 Oct 2026 11:00:00 +0100
+Message-Id: <20261026100000.MULTI@mx.konventix.example>
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=global-delivery-status; boundary="MULTI.boundary"
+
+--MULTI.boundary
+Content-Type: text/plain; charset=us-ascii
+
+Two recipients could not be reached.
+
+--MULTI.boundary
+Content-Type: message/global-delivery-status
+
+Reporting-MTA: dns; mx.konventix.example
+
+Final-Recipient: utf-8; {{ADDRESS}}
+Action: failed
+Status: 5.1.1
+Diagnostic-Code: smtp; 550 5.1.1 Mailbox does not exist
+
+--MULTI.boundary
+Content-Type: text/rfc822-headers
+
+From: SXLan <noreply@sxlan.example>
+Message-ID: <{{MESSAGE_ID}}>
+
+--MULTI.boundary--

@@ -1,0 +1,54 @@
+Return-Path: <>
+Delivered-To: bounces+{{TOKEN}}@mail.konventix.example
+Date: Mon, 26 Oct 2026 10:15:03 +0100 (CET)
+From: MAILER-DAEMON@mx.konventix.example (Mail Delivery System)
+Subject: Undelivered Mail Returned to Sender
+To: bounces+{{TOKEN}}@mail.konventix.example
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status;
+	boundary="4XyZ1.1761470103/mx.konventix.example"
+Message-Id: <20261026091503.4XyZ1@mx.konventix.example>
+
+This is a MIME-encapsulated message.
+
+--4XyZ1.1761470103/mx.konventix.example
+Content-Description: Notification
+Content-Type: text/plain; charset=us-ascii
+
+This is the mail system at host mx.konventix.example.
+
+I'm sorry to have to inform you that your message could not
+be delivered to one or more recipients.
+
+<{{ADDRESS}}>: host mx.recipient.example[192.0.2.10] said: 550 5.1.1
+    <{{ADDRESS}}>: Recipient address rejected: User unknown (in reply to
+    RCPT TO command)
+
+--4XyZ1.1761470103/mx.konventix.example
+Content-Description: Delivery report
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.konventix.example
+X-Postfix-Queue-ID: 4XyZ1
+Arrival-Date: Mon, 26 Oct 2026 10:15:01 +0100 (CET)
+
+Final-Recipient: rfc822; {{ADDRESS}}
+Original-Recipient: rfc822;{{ADDRESS}}
+Action: failed
+Status: 5.1.1
+Remote-MTA: dns; mx.recipient.example
+Diagnostic-Code: smtp; 550 5.1.1 <{{ADDRESS}}>: Recipient address rejected:
+    User unknown
+
+--4XyZ1.1761470103/mx.konventix.example
+Content-Description: Undelivered Message Headers
+Content-Type: text/rfc822-headers
+
+Return-Path: <bounces+{{TOKEN}}@mail.konventix.example>
+From: SXLan <noreply@sxlan.example>
+To: {{ADDRESS}}
+Subject: Deine Bestellung
+Message-ID: <{{MESSAGE_ID}}>
+Date: Mon, 26 Oct 2026 10:14:58 +0100
+
+--4XyZ1.1761470103/mx.konventix.example--
