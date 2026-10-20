@@ -119,4 +119,51 @@ it('sorts enhanced status codes into hard and soft (D14)', function (string $cod
     ['5.2.0', BounceKind::Hard], ['5.2.1', BounceKind::Hard], ['5.2.4', BounceKind::Hard],
     ['5.4.4', BounceKind::Hard], ['5.4.1', BounceKind::Hard],
     ['2.0.0', null], ['nonsense', null],
+    ['5.x.1', null], ['4.a.b', null], ['5.1.', null], [' 5.1.1', null],
 ]);
+
+it('reads a status code in the diagnostic only beside an SMTP reply or right after the type, never inside an IP address', function (string $diagnostic, BounceKind $kind, ?string $status): void {
+    $verdict = bounceClassifierRun(
+        'dsn-status-in-diagnostic-only.eml',
+        edit: fn (string $raw): string => str_replace('Diagnostic-Code: smtp; 550 5.1.1 <erika@example.test>: user unknown', 'Diagnostic-Code: '.$diagnostic, $raw),
+    );
+
+    expect($verdict->kind)->toBe($kind)
+        ->and($verdict->statusCode)->toBe($status);
+})->with([
+    'an IPv4 address' => ['X-Postfix; connect to 10.5.1.1[10.5.1.1]:25: Connection refused', BounceKind::Unrecognised, null],
+    'an address ending in 4.4.7' => ['X-Postfix; connect to 192.4.4.7[192.4.4.7]:25: Connection timed out', BounceKind::Unrecognised, null],
+    'an SMTP reply' => ['smtp; 550-5.1.1 The account does not exist', BounceKind::Hard, '5.1.1'],
+    'right after the type' => ['smtp; 5.1.1 mailbox unknown', BounceKind::Hard, '5.1.1'],
+]);
+
+it('ignores an auto-reply that arrives with an empty Return-Path and no SMTP code', function (): void {
+    $verdict = bounceClassifierRun(
+        'auto-reply-rfc3834.eml',
+        edit: fn (string $raw): string => str_replace('Return-Path: <erika@example.test>', 'Return-Path: <>', $raw),
+    );
+
+    expect($verdict->kind)->toBe(BounceKind::Ignored);
+});
+
+it('still files a mailer-daemon text without a code as unrecognised, even when it is marked auto-replied', function (): void {
+    $verdict = bounceClassifierRun(
+        'auto-reply-rfc3834.eml',
+        edit: fn (string $raw): string => str_replace('From: Erika Muster <erika@example.test>', 'From: MAILER-DAEMON@mx.recipient.example', $raw),
+    );
+
+    expect($verdict->kind)->toBe(BounceKind::Unrecognised);
+});
+
+it('classifies a whole DSN with CRLF line ends like the LF one', function (): void {
+    $values = messagingBounceValues((string) Str::ulid(), 'erika@example.test');
+    $raw = str_replace("\n", "\r\n", messagingBounceFixture('rfc3464-postfix-5.1.1.eml', $values));
+
+    $verdict = (new BounceClassifier)->classify((new MimeMessageParser)->parse($raw), 'erika@example.test');
+
+    expect($verdict->kind)->toBe(BounceKind::Hard)
+        ->and($verdict->statusCode)->toBe('5.1.1')
+        ->and($verdict->finalRecipient)->toBe('erika@example.test')
+        ->and($verdict->referenceCandidates)->toBe([$values['TOKEN']])
+        ->and($verdict->bounceMessageId)->toBe('20261026091503.4XyZ1@mx.konventix.example');
+});

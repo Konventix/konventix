@@ -68,6 +68,13 @@ it('reads the embedded headers of the returned message', function (): void {
         ->and($mail->contentTypeParameters['report-type'])->toBe('delivery-status');
 });
 
+it('splits embedded headers decoded from base64 at a CRLF blank line', function (): void {
+    $embedded = base64_encode("From: SXLan <noreply@sxlan.example>\r\nMessage-ID: <ours@sxlan.example>\r\n\r\nMessage-ID: <quoted-in-the-body@elsewhere.example>\r\n");
+    $raw = "Content-Type: multipart/report; report-type=delivery-status; boundary=b\r\n\r\n--b\r\nContent-Type: text/rfc822-headers\r\nContent-Transfer-Encoding: base64\r\n\r\n{$embedded}\r\n--b--\r\n";
+
+    expect((new MimeMessageParser)->parse($raw)->embeddedHeaders['message-id'] ?? null)->toBe(['<ours@sxlan.example>']);
+});
+
 it('refuses mail it cannot take apart', function (string $raw): void {
     expect(fn () => (new MimeMessageParser)->parse($raw))->toThrow(MalformedMail::class);
 })->with([

@@ -230,12 +230,12 @@ In this order:
 
 1. **DSN.** `multipart/report` with `report-type=delivery-status` and a `message/delivery-status` part (also `message/global-delivery-status`, RFC 6533). Parse its per-message and per-recipient field blocks. Choose the recipient block whose `Original-Recipient` or `Final-Recipient` matches the referenced delivery's address when known, else the first block with `Action: failed`.
    - `Action: delayed | delivered | relayed | expanded` → `ignored`.
-   - `Action: failed` → `Status` (enhanced code). 4.x.x → soft; 5.x.x → hard unless on the soft list (D14). A `failed` block without a parsable `Status` falls back to the code in `Diagnostic-Code` (`smtp; 550 5.1.1 …`), else to the heuristic in step 2 over the diagnostic, else `unrecognised`.
+   - `Action: failed` → `Status` (enhanced code). 4.x.x → soft; 5.x.x → hard unless on the soft list (D14). A `failed` block without a parsable `Status` falls back to the code in `Diagnostic-Code` (`smtp; 550 5.1.1 …`) — only beside an SMTP reply code or right after the diagnostic type, so a dotted triple inside an IP address (`connect to 10.5.1.1`) is never a code (final review) — else to the heuristic in step 2 over the diagnostic, else `unrecognised`.
    - References: the embedded `text/rfc822-headers` or `message/rfc822` part's `Message-ID`, plus the bounce's own `To`, `Delivered-To`, `X-Original-To` and `Envelope-To` headers (VERP details).
 2. **Heuristic (non-standard bounces)**, only when there is no delivery-status part and at least one of: header `X-Failed-Recipients`; a `From:` local part `mailer-daemon` or `postmaster`; an empty envelope sender recorded as `Return-Path: <>`. Then, in the first 8 KiB of the decoded text part:
    - an enhanced status code next to an SMTP reply (`/\b([245])\d\d[ -]([45])\.(\d{1,3})\.(\d{1,3})\b/`) → classified by D14, source `heuristic`;
    - else an SMTP reply `550`/`551`/`553` together with one of the phrases `user unknown`, `no such user`, `unknown user`, `mailbox unavailable`, `does not exist`, `recipient address rejected`, `address rejected` → hard, status null;
-   - else `unrecognised`.
+   - else `unrecognised` — except when `Return-Path: <>` was the only sign and the mail passes the auto-reply check of step 3: RFC 3834 auto-replies are sent with an empty envelope sender too, so such a mail is `ignored` (final review).
    References as in step 1 (embedded headers when present, VERP details from the bounce's headers).
 3. **Auto-reply** (only now, D13): `Auto-Submitted` other than `no`; `X-Autoreply`, `X-Autorespond`, `X-Auto-Response-Suppress`; `Precedence: auto_reply|bulk|junk`; or a subject starting with "Out of Office", "Automatic reply", "Automatische Antwort", "Abwesenheitsnotiz" → `ignored`.
 4. Anything else → `unrecognised`.

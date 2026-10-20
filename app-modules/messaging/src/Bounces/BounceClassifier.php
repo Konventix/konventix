@@ -15,12 +15,14 @@ use Throwable;
  *    (or `global-delivery-status`) and its status part: the recipient block
  *    matching `$deliveredTo`, else the first `failed` one. delayed /
  *    delivered / relayed / expanded → ignored; failed → its `Status`, else
- *    the code in `Diagnostic-Code`, else the text heuristic over the
- *    diagnostic, else unrecognised.
+ *    the code beside the SMTP reply in `Diagnostic-Code`, else the text
+ *    heuristic over the diagnostic, else unrecognised.
  * 2. Heuristic — only for mail that looks like a bounce (`X-Failed-Recipients`,
  *    a `mailer-daemon` / `postmaster` sender, `Return-Path: <>`): an enhanced
  *    code beside an SMTP reply in the first 8 KiB of text, else a 550/551/553
- *    reply with a "no such user" phrase (hard, no code), else unrecognised.
+ *    reply with a "no such user" phrase (hard, no code), else unrecognised —
+ *    unless `Return-Path: <>` was the only sign and the mail is an
+ *    auto-reply, which is ignored.
  * 3. Auto-reply — only now (D13: MTAs mark their own bounces auto-replied).
  * 4. Anything else → unrecognised.
  *
@@ -54,7 +56,7 @@ final class BounceClassifier
 
         if ($this->looksLikeBounce($mail)) {
             return $this->fromText(mb_strcut($mail->text(), 0, self::TEXT_WINDOW), $context)
-                ?? self::verdict($context, BounceKind::Unrecognised);
+                ?? self::verdict($context, $this->onlyEmptyReturnPath($mail) && $this->isAutoReply($mail) ? BounceKind::Ignored : BounceKind::Unrecognised);
         }
 
         return self::verdict($context, $this->isAutoReply($mail) ? BounceKind::Ignored : BounceKind::Unrecognised);
@@ -66,6 +68,10 @@ final class BounceClassifier
         $parts = explode('.', $code);
 
         if (count($parts) !== 3) {
+            return null;
+        }
+
+        if (! ctype_digit($parts[0]) || ! ctype_digit($parts[1]) || ! ctype_digit($parts[2])) {
             return null;
         }
 
@@ -118,7 +124,7 @@ final class BounceClassifier
             return self::verdict($context, BounceKind::Unrecognised, 'dsn', null, $diagnostic, $finalRecipient);
         }
 
-        $statusCode = self::statusCode($chosen['status'] ?? '') ?? self::statusCode($diagnostic ?? '');
+        $statusCode = self::statusCode($chosen['status'] ?? '') ?? self::diagnosticStatusCode($diagnostic ?? '');
         $kind = $statusCode === null ? null : self::kindForStatus($statusCode);
 
         if ($kind !== null) {
@@ -163,6 +169,19 @@ final class BounceClassifier
         }
 
         return in_array(self::fromLocalPart($mail->header('from')), ['mailer-daemon', 'postmaster'], true);
+    }
+
+    /**
+     * RFC 3834 auto-replies are sent with an empty envelope sender too, so
+     * `Return-Path: <>` alone is no proof of a bounce: when nothing else
+     * marks the mail as one and the text carries no SMTP code, the
+     * auto-reply check still runs. A mailer-daemon text or one with
+     * `X-Failed-Recipients` stays unrecognised for a human to look at.
+     */
+    private function onlyEmptyReturnPath(ParsedMail $mail): bool
+    {
+        return $mail->header('x-failed-recipients') === null
+            && ! in_array(self::fromLocalPart($mail->header('from')), ['mailer-daemon', 'postmaster'], true);
     }
 
     private function isAutoReply(ParsedMail $mail): bool
@@ -296,6 +315,20 @@ final class BounceClassifier
     private static function statusCode(string $value): ?string
     {
         return preg_match('/\b([245])\.(\d{1,3})\.(\d{1,3})\b/', $value, $match) === 1
+            ? $match[1].'.'.$match[2].'.'.$match[3]
+            : null;
+    }
+
+    /**
+     * The enhanced code inside a `Diagnostic-Code`, only where an SMTP server
+     * puts one: beside its reply code (`550 5.1.1`, `550-5.1.1`) or right
+     * after the diagnostic type (`smtp; 5.1.1`). A bare dotted triple
+     * elsewhere is often part of an IP address (`connect to 10.5.1.1`) and
+     * must never read as a hard bounce.
+     */
+    private static function diagnosticStatusCode(string $diagnostic): ?string
+    {
+        return preg_match('/(?:\b[245]\d\d[ -]|^[^;]*;\s*)([245])\.(\d{1,3})\.(\d{1,3})(?![\d.]*\d)/', $diagnostic, $match) === 1
             ? $match[1].'.'.$match[2].'.'.$match[3]
             : null;
     }

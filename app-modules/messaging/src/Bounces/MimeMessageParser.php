@@ -211,6 +211,9 @@ final class MimeMessageParser
             default => $body,
         };
 
+        // A decoded part keeps the CRLF line ends it was encoded with; the
+        // header/body split below and the classifier expect LF only.
+        $decoded = str_replace("\r\n", "\n", $decoded);
         $charset = strtolower(trim($parameters['charset'] ?? 'utf-8'));
 
         if (str_starts_with($type, 'text/') && ! in_array($charset, ['utf-8', 'utf8', 'us-ascii', 'ascii'], true)) {
