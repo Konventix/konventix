@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Konventix\Compliance\Actions\Imports\GrantImportedConsents;
 use Konventix\Compliance\Actions\Imports\ImportConsents;
 use Konventix\Compliance\Models\Consent;
-use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Queries\ConsentCountsQuery;
 use Konventix\Compliance\Support\OutstandingConsentCounts;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -72,16 +71,15 @@ final class ConsentImportController
     public function summary(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $brand = $request->attributes->get('brand');
-        $counts = $dispatcher->query(ConsentCountsQuery::class)->get();
-        $versions = PolicyVersion::withoutBrandScope()
-            ->with(['policy' => fn ($q) => $q->withoutGlobalScope(BrandScope::class)])
-            ->whereIn('id', $counts->pluck('policy_version_id')->unique()->all())
-            ->get()->keyBy('id');
+        $counts = $dispatcher->query(ConsentCountsQuery::class)
+            ->with(['policyVersion' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)
+                ->with(['policy' => fn ($inner) => $inner->withoutGlobalScope(BrandScope::class)])])
+            ->get();
 
         return response()->json([
             'data' => $counts->map(fn (Consent $row): array => [
-                'policy' => $versions[$row->policy_version_id]->policy->slug,
-                'version' => $versions[$row->policy_version_id]->version,
+                'policy' => $row->policyVersion->policy->slug,
+                'version' => $row->policyVersion->version,
                 'captureContext' => $row->capture_context,
                 'count' => (int) $row->getAttribute('total'),
             ])->values()->all(),

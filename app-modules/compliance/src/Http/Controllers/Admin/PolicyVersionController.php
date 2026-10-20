@@ -7,7 +7,6 @@ namespace Konventix\Compliance\Http\Controllers\Admin;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -15,10 +14,9 @@ use Konventix\Compliance\Actions\DraftPolicyVersion;
 use Konventix\Compliance\Actions\PublishPolicyVersion;
 use Konventix\Compliance\Actions\UpdatePolicyVersion;
 use Konventix\Compliance\Data\PolicyVersionData;
-use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
-use Konventix\Compliance\Models\Policy;
-use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Queries\EditablePoliciesQuery;
+use Konventix\Compliance\Queries\PolicyVersionsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
@@ -39,9 +37,9 @@ class PolicyVersionController
 {
     public function store(Request $request, string $policy, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePolicies->value);
-
-        $model = $this->findPolicy($policy);
+        $model = $dispatcher->query(EditablePoliciesQuery::class)->whereKey($policy)->firstOrFail();
+        // 403 before validation, as the capability gate answered.
+        $dispatcher->assertAllowed(DraftPolicyVersion::class, $model);
 
         $this->validateVersionLabel($request, $model->getKey());
 
@@ -52,15 +50,15 @@ class PolicyVersionController
         return to_route('admin.policies.edit', [$model->getKey(), 'version' => $version->getKey()]);
     }
 
-    public function update(Request $request, string $version, UpdatePolicyVersion $updatePolicyVersion): RedirectResponse
+    public function update(Request $request, string $version, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManagePolicies->value);
-
-        $model = $this->findVersion($version);
+        $model = $dispatcher->query(PolicyVersionsQuery::class)->whereKey($version)->firstOrFail();
+        $dispatcher->assertAllowed(UpdatePolicyVersion::class, $model);
 
         $this->validateVersionLabel($request, $model->policy_id, $model->getKey());
 
-        $updatePolicyVersion($model, PolicyVersionData::validateAndCreate($request->all()));
+        // #385: the draft is edited through the dispatcher.
+        $dispatcher->dispatch(UpdatePolicyVersion::class, $model, PolicyVersionData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Draft saved.')]);
 
@@ -79,9 +77,8 @@ class PolicyVersionController
      */
     public function publish(Request $request, string $version, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::PublishPolicy->value);
-
-        $model = $this->findVersion($version);
+        $model = $dispatcher->query(PolicyVersionsQuery::class)->whereKey($version)->firstOrFail();
+        $dispatcher->assertAllowed(PublishPolicyVersion::class, $model);
 
         // Required unless the draft already carries one — publishing takes
         // the stored date, and a version that has none must not get today's
@@ -124,17 +121,5 @@ class PolicyVersionController
             ['version' => ['required', 'string', 'max:50', $unique]],
             ['version.unique' => __('This policy already has a version with that label.')],
         );
-    }
-
-    private function findPolicy(string $policy): Policy
-    {
-        /** @var Policy */
-        return Policy::withoutBrandScope()->findOrFail($policy);
-    }
-
-    private function findVersion(string $version): PolicyVersion
-    {
-        /** @var PolicyVersion */
-        return PolicyVersion::withoutBrandScope()->findOrFail($version);
     }
 }

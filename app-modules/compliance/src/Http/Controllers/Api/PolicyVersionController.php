@@ -20,9 +20,12 @@ use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
 use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Compliance\Queries\ManagedPoliciesQuery;
+use Konventix\Compliance\Queries\PublishablePoliciesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
+use Konventix\Platform\Models\Scopes\BrandScope;
 
 final class PolicyVersionController
 {
@@ -37,7 +40,7 @@ final class PolicyVersionController
     #[Returns(shape: ['id' => 'string', 'policyId' => 'string', 'version' => 'string', 'state' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime', 'publishedAt' => '?datetime'], status: 201)]
     public function store(Request $request, string $policy, ActionDispatcher $dispatcher): JsonResponse
     {
-        $model = $this->policy($request, $policy);
+        $model = $this->policy($request, $policy, $dispatcher->query(ManagedPoliciesQuery::class));
 
         $request->validate([
             'contentMarkdown' => ['required', 'string', 'max:100000'],
@@ -69,8 +72,8 @@ final class PolicyVersionController
     #[Returns(shape: ['id' => 'string', 'policyId' => 'string', 'version' => 'string', 'state' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime', 'publishedAt' => '?datetime'])]
     public function publish(Request $request, string $policy, string $version, ActionDispatcher $dispatcher): JsonResponse
     {
-        $model = $this->policy($request, $policy);
-        $row = PolicyVersion::withoutBrandScope()->where('policy_id', $model->getKey())->whereKey($version)->firstOrFail();
+        $model = $this->policy($request, $policy, $dispatcher->query(PublishablePoliciesQuery::class));
+        $row = $model->versions()->withoutGlobalScope(BrandScope::class)->whereKey($version)->firstOrFail();
 
         if (! $dispatcher->can(PublishPolicyVersion::class, $row)) {
             throw new AuthorizationException;

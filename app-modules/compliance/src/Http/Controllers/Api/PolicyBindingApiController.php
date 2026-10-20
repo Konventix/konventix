@@ -13,10 +13,11 @@ use Konventix\Compliance\Actions\ReplacePolicyBindings;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\PolicyBinding;
+use Konventix\Compliance\Queries\BindablePoliciesQuery;
+use Konventix\Compliance\Support\OperatorBrandSlugs;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
-use Konventix\Platform\Models\Brand;
 
 /**
  * `PUT /policies/{policy}/bindings`: the listed bindings become the policy's
@@ -32,7 +33,7 @@ final class PolicyBindingApiController
     #[Returns(shape: [['id' => 'string', 'kind' => 'string', 'targetKey' => 'string', 'brand' => '?string']])]
     public function __invoke(Request $request, string $policy, ActionDispatcher $dispatcher): JsonResponse
     {
-        $model = $this->policy($request, $policy);
+        $model = $this->policy($request, $policy, $dispatcher->query(BindablePoliciesQuery::class));
 
         $validated = Validator::make($request->all(), [
             'bindings' => ['present', 'array', 'max:500'],
@@ -63,7 +64,7 @@ final class PolicyBindingApiController
 
         /** @var list<PolicyBinding> $set */
         $set = $dispatcher->dispatch(ReplacePolicyBindings::class, $model, $bindings);
-        $slugs = Brand::query()->whereIn('id', array_filter(array_map(fn (PolicyBinding $b): ?string => $b->brand_id, $set)))->pluck('slug', 'id');
+        $slugs = app(OperatorBrandSlugs::class)->slugsOf(array_values(array_filter(array_map(fn (PolicyBinding $b): ?string => $b->brand_id, $set))));
 
         return response()->json(['data' => array_map(fn (PolicyBinding $b): array => [
             'id' => (string) $b->getKey(),
