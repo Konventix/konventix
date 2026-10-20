@@ -6,7 +6,9 @@ declare(strict_types=1);
  * A one-connection, plain-text IMAP server that replays canned answers, for
  * BounceInboxAdapterTest (#562). Usage: php scripted-imap-server.php
  * <capabilities> <command-log-file>. Prints its port on stdout, serves one
- * client, appends every command line it receives to the log.
+ * client, appends every command line it receives to the log. The made-up
+ * capability `X-PADDED-DAY` switches the FETCH answer to a space-padded
+ * single-digit INTERNALDATE day.
  */
 [, $capabilities, $logFile] = $argv;
 
@@ -44,6 +46,10 @@ while (($line = fgets($client)) !== false) {
             break;
         case str_starts_with($command, 'UID FETCH') && str_contains($command, 'BODY.PEEK'):
             $reply('* 1 FETCH (UID 5 RFC822.SIZE '.strlen($body).' BODY[] {'.strlen($body)."}\r\n{$body})\r\n{$tag} OK done\r\n");
+            break;
+        case str_starts_with($command, 'UID FETCH') && str_contains($capabilities, 'X-PADDED-DAY'):
+            // RFC 3501 date-day-fixed: a single-digit day is padded with a space.
+            $reply("* 1 FETCH (UID 5 RFC822.SIZE 42 INTERNALDATE \" 5-Oct-2026 10:00:00 +0000\")\r\n* 2 FETCH (UID 9 RFC822.SIZE 7 INTERNALDATE \"21-Oct-2026 11:30:00 +0200\")\r\n{$tag} OK done\r\n");
             break;
         case str_starts_with($command, 'UID FETCH'):
             $reply("* 1 FETCH (UID 5 RFC822.SIZE 42 INTERNALDATE \"20-Oct-2026 10:00:00 +0000\")\r\n* 2 FETCH (UID 9 RFC822.SIZE 7 INTERNALDATE \"21-Oct-2026 11:30:00 +0200\")\r\n{$tag} OK done\r\n");

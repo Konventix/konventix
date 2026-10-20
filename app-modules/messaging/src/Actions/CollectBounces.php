@@ -62,6 +62,7 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
         $deadline = CarbonImmutable::now()->addSeconds((int) config('messaging.bounces.run_budget_seconds', 240));
         $reports = [];
         $succeeded = [];
+        $attempted = [];
 
         foreach ($mailboxes as $mailbox) {
             // A starved mailbox is not collected and not reported clean: its
@@ -70,6 +71,7 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
                 break;
             }
 
+            $attempted[] = $mailbox->label;
             $report = $this->collect($mailbox, $deadline);
             $reports[] = $report;
 
@@ -78,7 +80,7 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
             }
         }
 
-        $this->heartbeat->record(array_map(static fn (BounceMailbox $mailbox): string => $mailbox->label, $mailboxes), $succeeded);
+        $this->heartbeat->record(array_map(static fn (BounceMailbox $mailbox): string => $mailbox->label, $mailboxes), $succeeded, $attempted);
 
         return $reports;
     }
@@ -169,7 +171,11 @@ final class CollectBounces implements AuthorizesRows, AuthorizingAction
             // A recording that keeps failing must not hold its place at the
             // head of the queue for ever: past the age limit the mail is
             // filed for a human, like any other mail the pipeline cannot use.
-            if ($message->internalDate !== null && $message->internalDate->lessThan(CarbonImmutable::now()->subDays(self::RETRY_DAYS))) {
+            // The age is the server's internal date, else the bounce's own
+            // Date header; a mail with neither cannot age, so it is filed now.
+            $date = $message->internalDate ?? $failure->bounceDate;
+
+            if ($date === null || $date->lessThan(CarbonImmutable::now()->subDays(self::RETRY_DAYS))) {
                 return $this->quarantine($inbox, $mailbox, $message, $cause, 'messaging.bounces.aged-out', 'aged_out');
             }
 

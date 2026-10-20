@@ -13,7 +13,9 @@ use Konventix\Platform\Brands\BrandSlugs;
  * transport uses its own complete bounce configuration or none at all (it
  * sends exactly as before); a brand on the default mailer uses the
  * operator's. The collector reads `all()`: the operator's first, then every
- * brand's, each server account once. Bound `scoped()`.
+ * brand's, each configuration once — two pointing at the same server account
+ * with the same password are one, with different passwords both are tried
+ * (one may hold a stale password). Bound `scoped()`.
  */
 final class BounceMailboxes
 {
@@ -58,7 +60,7 @@ final class BounceMailboxes
         $operator = $this->operator->mailbox();
 
         if ($operator !== null) {
-            $mailboxes[$operator->key] = $operator;
+            $mailboxes[self::configuration($operator)] = $operator;
         }
 
         $brands = BrandMailSettings::withoutBrandScope()
@@ -71,12 +73,18 @@ final class BounceMailboxes
         foreach ($brands as $settings) {
             $mailbox = $this->forBrand($settings);
 
-            if ($mailbox !== null && ! isset($mailboxes[$mailbox->key])) {
-                $mailboxes[$mailbox->key] = $mailbox;
+            if ($mailbox !== null && ! isset($mailboxes[self::configuration($mailbox)])) {
+                $mailboxes[self::configuration($mailbox)] = $mailbox;
             }
         }
 
         return array_values($mailboxes);
+    }
+
+    /** The server account plus a hash of the password: what makes two configurations the same. */
+    private static function configuration(BounceMailbox $mailbox): string
+    {
+        return $mailbox->key.'|'.hash('sha256', $mailbox->password);
     }
 
     private static function hasOwnTransport(BrandMailSettings $settings): bool

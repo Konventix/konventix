@@ -52,7 +52,9 @@ final class WebklexBounceInbox implements BounceInbox
     public function messages(int $limit): array
     {
         try {
-            $uids = array_values(array_filter(array_map('intval', (array) $this->connection->search(['ALL'], IMAP::ST_UID)->validatedData()), static fn (int $uid): bool => $uid > 0));
+            // UNDELETED: a mail flagged \Deleted whose UID EXPUNGE failed, or
+            // one a person deleted in a client, is not read again.
+            $uids = array_values(array_filter(array_map('intval', (array) $this->connection->search(['UNDELETED'], IMAP::ST_UID)->validatedData()), static fn (int $uid): bool => $uid > 0));
             sort($uids);
             $uids = array_slice($uids, 0, $limit);
 
@@ -141,7 +143,9 @@ final class WebklexBounceInbox implements BounceInbox
     /**
      * webklex splits the quoted INTERNALDATE ("20-Oct-2026 10:00:00 +0000") at
      * its spaces and pairs the pieces as further key/value entries; put it
-     * back together.
+     * back together. A single-digit day is space-padded (RFC 3501
+     * date-day-fixed, `" 5-Oct-2026 …"`), so the first piece can be a lone
+     * quote.
      *
      * @param  array<string, mixed>  $item
      */
@@ -153,7 +157,7 @@ final class WebklexBounceInbox implements BounceInbox
             return null;
         }
 
-        if (str_starts_with($value, '"') && ! str_ends_with($value, '"')) {
+        if (str_starts_with($value, '"') && ($value === '"' || ! str_ends_with($value, '"'))) {
             $parts = [$value];
             $after = false;
 
@@ -184,7 +188,7 @@ final class WebklexBounceInbox implements BounceInbox
             $value = implode(' ', $parts);
         }
 
-        return trim($value, '"');
+        return trim($value, "\" \t");
     }
 
     private static function date(mixed $value): ?CarbonImmutable

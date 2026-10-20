@@ -35,6 +35,8 @@ function adapterOpen(string $capabilities, bool $readOnly = false, string $folde
         $inbox = app(WebklexBounceInboxFactory::class)->open($mailbox, $readOnly);
     } catch (BounceInboxUnavailable $unavailable) {
         proc_terminate($process);
+        proc_close($process);
+        @unlink($log);
         throw $unavailable;
     }
 
@@ -81,7 +83,7 @@ it('maps a missing folder to the folder reason', function (): void {
     }
 });
 
-it('lists uids oldest first with size and internal date, skipping uid 0', function (): void {
+it('lists the undeleted uids oldest first with size and internal date, skipping uid 0', function (): void {
     [$inbox, $process, $log] = adapterOpen('MOVE');
 
     $messages = $inbox->messages(10);
@@ -91,7 +93,18 @@ it('lists uids oldest first with size and internal date, skipping uid 0', functi
         ->and($messages[1]->internalDate?->toIso8601String())->toBe('2026-10-21T09:30:00+00:00');
 
     $commands = adapterFinish($inbox, $process, $log);
-    expect($commands)->toContain('UID SEARCH ALL');
+    expect($commands)->toContain('UID SEARCH UNDELETED')->not->toContain('UID SEARCH ALL');
+});
+
+it('reads a space-padded single-digit INTERNALDATE day', function (): void {
+    [$inbox, $process, $log] = adapterOpen('MOVE X-PADDED-DAY');
+
+    $messages = $inbox->messages(10);
+
+    expect($messages[0]->internalDate?->toIso8601String())->toBe('2026-10-05T10:00:00+00:00')
+        ->and($messages[1]->internalDate?->toIso8601String())->toBe('2026-10-21T09:30:00+00:00');
+
+    adapterFinish($inbox, $process, $log);
 });
 
 it('fetches the raw source with BODY.PEEK so nothing is marked seen', function (): void {

@@ -168,7 +168,7 @@ it('leaves a mail whose suppression failed in the folder and adds the suppressio
     $mailbox = collectBouncesOperator();
     $record = messagingSentDelivery(Brand::factory()->create());
     $inbox = $fake->inbox($mailbox);
-    $uid = $inbox->deliver(collectBouncesRaw('rfc3464-postfix-5.1.1.eml', $record));
+    $uid = $inbox->deliver(collectBouncesRaw('rfc3464-postfix-5.1.1.eml', $record), internalDate: now()->toImmutable());
     $this->app->bind(AddSuppression::class, fn () => throw new RuntimeException('suppression list down'));
 
     $this->artisan('messaging:collect-bounces')->assertSuccessful();
@@ -195,6 +195,49 @@ it('reads a server account shared by the operator and a brand once', function ()
     $this->artisan('messaging:collect-bounces')->assertSuccessful();
 
     expect($fake->opens)->toHaveCount(1);
+});
+
+it('tries a second configuration of a shared server account when its password differs', function (): void {
+    $fake = messagingFakeInbox();
+    collectBouncesOperator();
+    $brand = Brand::factory()->create(['slug' => 'cb-other-password']);
+    BrandMailSettings::factory()->create(['brand_id' => $brand->getKey(), 'transport' => ['transport' => 'array'], 'bounce' => messagingBrandBounce([
+        'imap_host' => 'imap.konventix.example', 'imap_username' => 'bounces', 'imap_password' => 'the-brand-knows-another',
+    ])]);
+
+    $this->artisan('messaging:collect-bounces')->assertSuccessful();
+
+    expect($fake->opens)->toHaveCount(2);
+});
+
+it('dates a failing mail by its Date header when the server gives no internal date, and files an undated one at once', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-02 12:00:00', 'UTC'));
+    $fake = messagingFakeInbox();
+    $mailbox = collectBouncesOperator();
+    $record = messagingSentDelivery(Brand::factory()->create());
+    $inbox = $fake->inbox($mailbox);
+    $raw = collectBouncesRaw('rfc3464-postfix-5.1.1.eml', $record);
+    $dateLine = 'Date: Mon, 26 Oct 2026 10:15:03 +0100 (CET)';
+    $old = $inbox->deliver($raw);
+    $undated = $inbox->deliver(str_replace($dateLine, 'Date: not a date', $raw));
+    $young = $inbox->deliver(str_replace($dateLine, 'Date: '.now()->subDay()->toRfc2822String(), $raw));
+    $this->app->bind(AddSuppression::class, fn () => throw new RuntimeException('suppression list down'));
+
+    $this->artisan('messaging:collect-bounces')->assertSuccessful();
+
+    expect($inbox->uidsIn('Unrecognised'))->toBe([$old, $undated])
+        ->and($inbox->uidsIn('INBOX'))->toBe([$young])
+        ->and(collectBouncesCounters())->toContain('konventix_mail_bounce_collector_failures_total{mailbox="operator",reason="aged_out"} 2');
+});
+
+it('reports a configured mailbox that has never finished a clean pass as stale from its first attempt', function (): void {
+    $fake = messagingFakeInbox();
+    $mailbox = collectBouncesOperator();
+    $fake->failOpen($mailbox, 'auth');
+
+    $this->artisan('messaging:collect-bounces')->assertFailed();
+
+    expect(collectBouncesScrape())->toContain('konventix_mail_bounce_collector_last_success_timestamp_seconds{mailbox="operator"} 0');
 });
 
 it('does nothing and says nothing without a configured mailbox', function (): void {
