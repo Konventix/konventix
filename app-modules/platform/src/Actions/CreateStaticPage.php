@@ -7,6 +7,9 @@ namespace Konventix\Platform\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\CreateStaticPageData;
 use Konventix\Platform\Enums\Permission;
@@ -18,11 +21,19 @@ use Konventix\Platform\Models\StaticPage;
  * page starts unpublished and blockless — the composer is where an operator
  * builds it out, immediately after creation.
  */
-final class CreateStaticPage implements AuthorizingAction
+final class CreateStaticPage implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageStaticPages;
+    }
+
+    /** Step 5 (R64): the page's brand (a new page's brand) is in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
     }
 
     public function handle(Brand $brand, CreateStaticPageData $data): StaticPage

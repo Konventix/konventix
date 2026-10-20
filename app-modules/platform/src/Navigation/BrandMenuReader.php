@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Platform\Navigation;
 
 use Konventix\Platform\Data\BrandMenuPageOptionData;
+use Konventix\Platform\Enums\BrandMenuItemKind;
+use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\StaticPage;
 
 /**
@@ -21,5 +23,15 @@ final class BrandMenuReader
             ->get()
             ->map(fn (StaticPage $page): BrandMenuPageOptionData => BrandMenuPageOptionData::ofModel($page))
             ->all());
+    }
+
+    /** Whether the brand's menu links the page (the editor's "in menu" marker). */
+    public function linksPage(string $brandId, string $pageId): bool
+    {
+        return BrandMenuItem::withoutBrandScope()
+            ->forBrand($brandId)
+            ->where('kind', BrandMenuItemKind::Page)
+            ->where('static_page_id', $pageId)
+            ->exists();
     }
 }

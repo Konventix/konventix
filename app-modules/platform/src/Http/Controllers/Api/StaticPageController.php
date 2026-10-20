@@ -13,7 +13,7 @@ use Konventix\Platform\Data\CreateStaticPageData;
 use Konventix\Platform\Data\UpdateStaticPageData;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
-use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Queries\EditableStaticPagesQuery;
 
 /**
  * Upserts a brand's page by its slug; the slug is the route's.
@@ -28,7 +28,7 @@ final class StaticPageController
         $request->merge(['slug' => $slug]);
         $data = UpdateStaticPageData::from($request);
 
-        $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('slug', $slug)->first()
+        $page = $dispatcher->query(EditableStaticPagesQuery::class, [(string) $brand->getKey()])->where('slug', $slug)->first()
             ?? $dispatcher->dispatch(CreateStaticPage::class, $brand, CreateStaticPageData::from(['title' => $data->title, 'slug' => $slug]));
 
         $page = $dispatcher->dispatch(SaveStaticPage::class, $page, $data);

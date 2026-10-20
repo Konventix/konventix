@@ -8,7 +8,6 @@ use Illuminate\Http\JsonResponse;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
-use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Queries\OperatorQuery;
 
 final class OperatorController
@@ -23,7 +22,7 @@ final class OperatorController
             'id' => $operator->getKey(),
             'name' => $operator->name,
             // Currency lives on the brand; the operator reports its first brand's.
-            'currency' => Brand::query()->where('operator_id', $operator->getKey())->orderBy('slug')->value('currency') ?? 'EUR',
+            'currency' => $operator->brands()->orderBy('slug')->value('currency') ?? 'EUR',
             'smallBusinessScheme' => (bool) $operator->small_business_scheme,
             'apiEnabled' => (bool) $operator->api_enabled,
         ]]);

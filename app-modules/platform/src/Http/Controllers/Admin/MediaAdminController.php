@@ -9,26 +9,26 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\DeleteMediaItem;
+use Konventix\Platform\Actions\UploadMediaItem;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\MediaItemData;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\MediaItemsQuery;
 use Konventix\Platform\Rules\VisibleBrand;
 
 /**
  * Operator console: the brand-scoped media library (ADR-0035, ADR-0029).
  * Route middleware already requires the admin host, auth and
- * `platform.access-admin`; per-operation capabilities are checked here.
+ * `platform.access-admin`; the Queries and Actions it dispatches carry the
+ * per-operation capabilities and the console scope (step-5 R64).
  * Media is brand-owned and the admin host hardens `BrandScope` to nothing,
  * so the index spans brands through the explicit `withoutBrandScope()`
  * escape hatch deliberately.
@@ -38,10 +38,8 @@ class MediaAdminController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, MediaLibrary $library): Response
+    public function index(Request $request, MediaLibrary $library, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ViewMedia->value);
-
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort(
             $request,
@@ -57,16 +55,14 @@ class MediaAdminController
         $brand = $this->resolveBrandFilter($request);
 
         // Gallery media is managed by its gallery, not here (ADR-0077).
-        $items = MediaItem::withoutBrandScope()
-            ->where('access', MediaAccess::Library->value)
-            ->when($brand !== null, fn ($query) => $query->forBrand($brand))
+        $items = $dispatcher->query(
+            MediaItemsQuery::class,
+            $brand === null ? [] : [$brand],
+            $request->filled('search') ? $request->string('search')->trim()->toString() : null,
+        )
             // The count subquery hits brand-scoped MediaUsage — without the
             // explicit escape it reads 0 on the brand-less admin host.
             ->withCount(['usages' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
-                $query->where('original_filename', 'ilike', $term);
-            })
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
@@ -78,11 +74,9 @@ class MediaAdminController
         ]);
     }
 
-    public function store(Request $request, StoreMediaUpload $storeMediaUpload): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageMedia->value);
-
-        $this->upload($request, $storeMediaUpload);
+        $this->upload($request, $dispatcher);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('File uploaded.')]);
 
@@ -97,16 +91,14 @@ class MediaAdminController
      * only the answer differs, because the picker wants the item back to
      * select it, not a redirect to the index.
      */
-    public function quickStore(Request $request, StoreMediaUpload $storeMediaUpload, MediaLibrary $library): JsonResponse
+    public function quickStore(Request $request, MediaLibrary $library, ActionDispatcher $dispatcher): JsonResponse
     {
-        Gate::authorize(Permission::ManageMedia->value);
-
-        $item = $this->upload($request, $storeMediaUpload);
+        $item = $this->upload($request, $dispatcher);
 
         return response()->json(MediaItemData::fromModel($item, $library)->toArray(), 201);
     }
 
-    private function upload(Request $request, StoreMediaUpload $storeMediaUpload): MediaItem
+    private function upload(Request $request, ActionDispatcher $dispatcher): MediaItem
     {
         $validated = $request->validate([
             'brand_id' => ['required', 'ulid', new VisibleBrand],
@@ -133,22 +125,21 @@ class MediaAdminController
             'alt_text' => ['nullable', 'string', 'max:255'],
         ]);
 
-        return $storeMediaUpload->handle(
-            brandId: $validated['brand_id'],
-            file: $validated['file'],
-            altText: $validated['alt_text'] ?? null,
-            uploadedByUserId: $request->user()?->getKey(),
+        // Validation runs before the capability (addendum §7 #3).
+        return $dispatcher->dispatch(
+            UploadMediaItem::class,
+            $validated['brand_id'],
+            $validated['file'],
+            $validated['alt_text'] ?? null,
+            $request->user()?->getKey(),
         );
     }
 
-    public function destroy(string $media, DeleteMediaItem $deleteMediaItem): RedirectResponse
+    public function destroy(string $media, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageMedia->value);
+        $item = $dispatcher->query(MediaItemsQuery::class)->findOrFail($media);
 
-        /** @var MediaItem $item */
-        $item = MediaItem::withoutBrandScope()->where('access', MediaAccess::Library->value)->findOrFail($media);
-
-        $deleteMediaItem->handle($item);
+        $dispatcher->dispatch(DeleteMediaItem::class, $item);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('File deleted.')]);
 

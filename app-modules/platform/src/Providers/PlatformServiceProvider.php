@@ -120,8 +120,10 @@ use Konventix\Platform\Queries\BrandMenuQuery;
 use Konventix\Platform\Queries\BrandsQuery;
 use Konventix\Platform\Queries\CatalogueThemesQuery;
 use Konventix\Platform\Queries\FooterLinksQuery;
+use Konventix\Platform\Queries\MediaItemsQuery;
 use Konventix\Platform\Queries\OperatorQuery;
 use Konventix\Platform\Queries\RolesQuery;
+use Konventix\Platform\Queries\StaticPagesAdminQuery;
 use Konventix\Platform\Queries\StorageBrandsQuery;
 use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
@@ -646,7 +648,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/pages',
                 icon: 'file-text',
                 order: 11,
-                permission: Permission::ViewStaticPages->value,
+                query: StaticPagesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'content',
             ),
@@ -666,7 +668,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/media',
                 icon: 'image',
                 order: 12,
-                permission: Permission::ViewMedia->value,
+                query: MediaItemsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
             new NavigationItem(

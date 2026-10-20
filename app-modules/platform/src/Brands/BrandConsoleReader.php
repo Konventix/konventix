@@ -10,6 +10,7 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Models\StaticPage;
 
 /**
  * Side reads of the brand editor and the page editor behind a proven brand
@@ -44,5 +45,16 @@ final class BrandConsoleReader
             ->get()
             ->map(fn (MediaItem $item): MediaItemData => MediaItemData::fromModel($item, $library))
             ->all());
+    }
+
+    /**
+     * The dashboard's static page tile (operator users): pages across the
+     * console scope's brands. Removed with the tile in 5b.
+     *
+     * @param  list<string>  $brandIds
+     */
+    public function pageCount(array $brandIds): int
+    {
+        return StaticPage::withoutBrandScope()->whereIn('brand_id', $brandIds)->count();
     }
 }

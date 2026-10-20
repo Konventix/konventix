@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Storage\DiskResolver;
@@ -15,8 +21,21 @@ use Konventix\Platform\Storage\DiskResolver;
  * reference exists (ADR-0035: usage references make cleanup *possible*;
  * deleting under a live reference would break the referencing entity).
  */
-final class DeleteMediaItem
+final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageMedia;
+    }
+
+    /** Step 5 (R64): the page's brand (a new page's brand) is in the console scope. */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function __construct(private readonly DiskResolver $disks) {}
 
     public function handle(MediaItem $item): void

@@ -6,7 +6,6 @@ namespace Konventix\Platform\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,58 +14,49 @@ use Konventix\Platform\Actions\DeleteStaticPage;
 use Konventix\Platform\Actions\SaveStaticPage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Brands\BrandConsoleReader;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Data\Blocks\BlockTypeOptionData;
 use Konventix\Platform\Data\CreateStaticPageData;
-use Konventix\Platform\Data\MediaItemData;
 use Konventix\Platform\Data\StaticPageData;
 use Konventix\Platform\Data\StaticPageRowData;
 use Konventix\Platform\Data\UpdateStaticPageData;
-use Konventix\Platform\Enums\BrandMenuItemKind;
-use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
-use Konventix\Platform\Models\BrandMenuItem;
-use Konventix\Platform\Models\MediaItem;
-use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Navigation\BrandMenuReader;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Queries\StaticPagesAdminQuery;
 
 /**
  * Operator console: a brand's static pages, composed of registered block
  * types (ROADMAP slice 21a, ADR-0029). Route middleware already requires the
- * admin host, auth and platform.access-admin; per-operation capabilities are
- * checked here.
+ * admin host, auth and platform.access-admin; the Queries and Actions it
+ * dispatches carry the capabilities and the console scope (step-5 R64).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class StaticPageAdminController
 {
     use HasDataTableQuery;
 
-    /** How many images the picker offers, mirroring BrandAdminController. */
-    private const PICKABLE_MEDIA = 200;
-
-    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope): Response
+    public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ViewStaticPages->value);
-
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['title', 'slug', 'published_at', 'updated_at'], default: 'title');
         $filters = ['brand' => $this->resolveSelectionFilter($request, 'brand', $selection->brandId())];
 
         $brandNames = $scope->brandNames();
 
-        $pages = StaticPage::withoutBrandScope()
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $term = '%'.$request->string('search')->trim().'%';
-                $query->where(fn ($inner) => $inner->where('title', 'ilike', $term)->orWhere('slug', 'ilike', $term));
-            })
-            ->when($filters['brand'] !== null, fn ($query) => $query->forBrand($filters['brand']))
+        $pages = $dispatcher->query(
+            StaticPagesAdminQuery::class,
+            $filters['brand'] === null ? [] : [$filters['brand']],
+            $request->filled('search') ? $request->string('search')->trim()->toString() : null,
+        )
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
@@ -89,8 +79,6 @@ class StaticPageAdminController
 
     public function store(CreateStaticPageData $data, ActionDispatcher $dispatcher, ConsoleSelection $selection, ConsoleScope $scope): RedirectResponse
     {
-        Gate::authorize(Permission::ManageStaticPages->value);
-
         $brandId = $data->brandId ?? $selection->brandId();
         $brand = $brandId === null ? null : $scope->brand($brandId);
 
@@ -105,11 +93,9 @@ class StaticPageAdminController
         return to_route('admin.pages.edit', $page->getKey());
     }
 
-    public function edit(string $page, BlockRegistry $registry, MediaLibrary $library, ConsoleEventSources $events, BrandContext $brandContext, BrandUrl $brandUrl, ConsoleScope $scope): Response
+    public function edit(string $page, BlockRegistry $registry, MediaLibrary $library, ConsoleEventSources $events, BrandContext $brandContext, BrandUrl $brandUrl, ConsoleScope $scope, ActionDispatcher $dispatcher, BrandConsoleReader $reader, BrandMenuReader $menu): Response
     {
-        Gate::authorize(Permission::ViewStaticPages->value);
-
-        $model = StaticPage::withoutBrandScope()->findOrFail($page);
+        $model = $dispatcher->query(StaticPagesAdminQuery::class)->whereKey($page)->firstOrFail();
         $brand = $scope->brand($model->brand_id) ?? abort(404);
 
         return Inertia::render('admin/pages/Edit', [
@@ -117,11 +103,7 @@ class StaticPageAdminController
                 $model,
                 $brand->name,
                 $model->published_at === null ? null : $this->publicUrl($brandUrl->baseFor($brand), $model),
-                inMenu: BrandMenuItem::withoutBrandScope()
-                    ->forBrand($brand->getKey())
-                    ->where('kind', BrandMenuItemKind::Page)
-                    ->where('static_page_id', $model->getKey())
-                    ->exists(),
+                inMenu: $menu->linksPage($brand->getKey(), $model->getKey()),
             )->toArray(),
             // Editable types are resolved with the page's brand in context:
             // the gate answers per brand, and the admin host has none.
@@ -131,15 +113,7 @@ class StaticPageAdminController
             ))),
             'context' => [
                 'brandId' => $brand->getKey(),
-                'media' => MediaItem::withoutBrandScope()
-                    ->withCount(['usages' => fn ($query) => $query->withoutGlobalScope(BrandScope::class)])
-                    ->where('brand_id', $brand->getKey())
-                    ->where('mime_type', 'like', 'image/%')
-                    ->latest()
-                    ->limit(self::PICKABLE_MEDIA)
-                    ->get()
-                    ->map(fn (MediaItem $item): MediaItemData => MediaItemData::fromModel($item, $library))
-                    ->all(),
+                'media' => $reader->pickableMedia($brand, $library, libraryOnly: false),
                 'events' => $events->hasAny() ? $events->eventsFor($brand->getKey()) : [],
             ],
         ]);
@@ -147,9 +121,8 @@ class StaticPageAdminController
 
     public function update(string $page, UpdateStaticPageData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageStaticPages->value);
+        $model = $dispatcher->query(StaticPagesAdminQuery::class)->whereKey($page)->firstOrFail();
 
-        $model = StaticPage::withoutBrandScope()->findOrFail($page);
         $dispatcher->dispatch(SaveStaticPage::class, $model, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Page saved.')]);
@@ -159,9 +132,7 @@ class StaticPageAdminController
 
     public function destroy(string $page, ActionDispatcher $dispatcher): RedirectResponse
     {
-        Gate::authorize(Permission::ManageStaticPages->value);
-
-        $dispatcher->dispatch(DeleteStaticPage::class, StaticPage::withoutBrandScope()->findOrFail($page));
+        $dispatcher->dispatch(DeleteStaticPage::class, $dispatcher->query(StaticPagesAdminQuery::class)->whereKey($page)->firstOrFail());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Page deleted.')]);
 
