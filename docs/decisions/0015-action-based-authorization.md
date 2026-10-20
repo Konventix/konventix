@@ -191,7 +191,7 @@ data-protection purposes.
 - Community is converted in 0.21.0; Agenda, Sponsoring, Content and Gallery
   follow in the same release.
 
-## Amendment (2026-10-19, 0.32.0, step 5)
+## Amendment (2026-10-20, 0.32.0 and 0.32.1, step 5)
 
 - A model whose team column holds the operator id is an operator-level row for
   the dispatcher's brand guard: only operator users pass (R50, operator-team
