@@ -46,8 +46,7 @@ it('refuses each console operation without its capability', function (string $ac
 it('names the page Query of each Compliance console entry and no permission', function (string $url, string $query): void {
     $entry = complianceNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'policies' => ['/admin/policies', PoliciesAdminQuery::class],
     'data requests' => ['/admin/subject-requests', SubjectRequestsQuery::class],

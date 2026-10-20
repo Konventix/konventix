@@ -121,8 +121,7 @@ it('names ResourceTypesAdminQuery on the "Categories" entry, visible with manage
     $items = (new ReflectionProperty(NavigationRegistry::class, 'items'))->getValue(app(NavigationRegistry::class));
     $entry = collect($items)->first(fn (NavigationItem $item): bool => $item->module === 'resources' && $item->url === '/admin/resource-types');
 
-    expect($entry->query)->toBe(ResourceTypesAdminQuery::class)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe(ResourceTypesAdminQuery::class);
 
     resourcesConsoleSignIn($operator, $planner, resolveScope: false);
     expect(app(ActionDispatcher::class)->canQuery($entry->query))->toBeTrue();

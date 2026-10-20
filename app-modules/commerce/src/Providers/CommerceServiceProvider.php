@@ -99,7 +99,12 @@ use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
+use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
+use Konventix\Commerce\Queries\CouponsQuery;
+use Konventix\Commerce\Queries\OrdersQuery;
+use Konventix\Commerce\Queries\ProductsQuery;
+use Konventix\Commerce\Queries\SettlementAccountsQuery;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
@@ -1995,7 +2000,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/products',
                 icon: 'package',
                 order: 24,
-                permission: Permission::ViewProducts->value,
+                query: ProductsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2007,7 +2012,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/orders',
                 icon: 'receipt',
                 order: 25,
-                permission: Permission::ViewOrders->value,
+                query: OrdersQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2019,7 +2024,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/settlement-accounts',
                 icon: 'landmark',
                 order: 26,
-                permission: Permission::ManageSettlementAccount->value,
+                query: SettlementAccountsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2031,7 +2036,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/bookkeeping',
                 icon: 'book-open-check',
                 order: 27,
-                permission: Permission::ExportBookkeeping->value,
+                query: BookkeepingSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2043,7 +2048,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/coupons',
                 icon: 'ticket-percent',
                 order: 28,
-                permission: Permission::ManageCoupons->value,
+                query: CouponsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

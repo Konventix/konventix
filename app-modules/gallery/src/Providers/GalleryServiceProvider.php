@@ -20,6 +20,7 @@ use Konventix\Gallery\Interactions\GalleryImageSubjectType;
 use Konventix\Gallery\Listeners\Metrics\RecordGalleryMetrics;
 use Konventix\Gallery\Listeners\ProjectEventSummary;
 use Konventix\Gallery\Metrics\GalleryMetrics;
+use Konventix\Gallery\Queries\GalleriesQuery;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -67,7 +68,7 @@ class GalleryServiceProvider extends ModuleServiceProvider
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(
-            new NavigationItem(module: 'gallery', label: 'Galleries', url: '/admin/galleries', icon: 'images', order: 27, permission: Permission::ManageGalleries->value, area: NavigationItem::AREA_ADMIN),
+            new NavigationItem(module: 'gallery', label: 'Galleries', url: '/admin/galleries', icon: 'images', order: 27, query: GalleriesQuery::class, area: NavigationItem::AREA_ADMIN),
             new NavigationItem(module: 'gallery', label: 'Gallery', url: '/gallery', icon: 'images', order: 30, area: NavigationItem::AREA_BRAND),
         );
     }

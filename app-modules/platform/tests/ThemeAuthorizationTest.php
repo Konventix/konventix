@@ -66,8 +66,7 @@ it('lets a member choose a theme only for themselves', function (): void {
 it('names the page Query of the Themes and Fonts entries and no permission', function (string $url, string $query): void {
     $entry = themeAuthorizationNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'themes' => ['/admin/theme-catalogue', CatalogueThemesQuery::class],
     'fonts' => ['/admin/theme-fonts', ThemeFontsQuery::class],

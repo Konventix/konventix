@@ -66,7 +66,5 @@ it('refuses each moderation Action without the capability', function (string $ac
 
 it('names the page Query of Moderation and gates the diagnostics entries without a permission string', function (): void {
     expect(interactionsNavigationEntry('/admin/moderation')->query)->toBe(ModerationCommentsQuery::class)
-        ->and(interactionsNavigationEntry('/admin/moderation')->permission)->toBeNull()
-        ->and(interactionsNavigationEntry('/admin/health')->permission)->toBeNull()
         ->and(interactionsNavigationEntry('/admin/health')->visible)->not->toBeNull();
 });

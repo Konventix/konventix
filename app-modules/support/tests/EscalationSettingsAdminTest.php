@@ -311,7 +311,7 @@ it('adds an Escalation entry to the console navigation for the permission only',
     $entry = app(NavigationRegistry::class)->all()->first(fn (NavigationItem $item): bool => $item->url === '/admin/support/escalation');
 
     expect($entry)->not->toBeNull()
-        ->and($entry->permission)->toBe('support.manage-escalation')
+        ->and($entry->query)->toBe(EscalationSettingsQuery::class)
         ->and($entry->area)->toBe(NavigationItem::AREA_ADMIN);
 });
 

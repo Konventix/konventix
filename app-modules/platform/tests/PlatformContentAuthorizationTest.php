@@ -152,8 +152,7 @@ it('lists only the brand user\'s own brands\' pages and files', function (): voi
 it('names the page Query of the Pages, Media and Roles entries and no permission', function (string $url, string $query): void {
     $entry = platformContentNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'pages' => ['/admin/pages', StaticPagesAdminQuery::class],
     'media' => ['/admin/media', MediaItemsQuery::class],

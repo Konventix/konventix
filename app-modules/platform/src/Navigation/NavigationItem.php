@@ -25,7 +25,7 @@ class NavigationItem
      * A third area rather than a flag on the brand one: these entries belong
      * in the account menu, not the topbar, and they are only ever rendered
      * for a user who is already signed in, which is what makes it safe for
-     * them to carry no `permission` of their own.
+     * them to carry no Query of their own.
      */
     public const AREA_ACCOUNT = 'account';
 
@@ -37,10 +37,9 @@ class NavigationItem
      * @param  string  $url  resolved URL; build it with Wayfinder helpers
      * @param  string|null  $icon  icon identifier the shell understands
      * @param  int  $order  lower sorts first
-     * @param  string|null  $permission  capability required to see the entry
-     * @param  class-string<Query<TModel>>|null  $query  the Query of the entry's target page (ADR-0015): the entry is shown
-     *                                                   when the signed-in person holds its capability, so the menu and the
-     *                                                   page cannot drift. Wins over `$permission`, which stays until 0.31.0
+     * @param  class-string<Query<TModel>>|null  $query  the Query of the entry's target page: the entry is shown when
+     *                                                   `ActionDispatcher::canQuery()` holds, so the menu and the page
+     *                                                   cannot drift (ADR-0015, umbrella §4.3)
      * @param  string  $area  which shell shows it: brand topbar, account menu, or operator admin (ADR-0029)
      * @param  string|null  $feature  per-brand feature (ADR-0047) required to see the entry, on top of module activation
      * @param  bool  $external  the URL is not an Inertia page (Horizon, Pulse, the health page), so the shell must
@@ -69,7 +68,6 @@ class NavigationItem
         public readonly string $url,
         public readonly ?string $icon = null,
         public readonly int $order = 100,
-        public readonly ?string $permission = null,
         public readonly ?string $query = null,
         public readonly string $area = self::AREA_BRAND,
         public readonly ?string $feature = null,
@@ -82,7 +80,7 @@ class NavigationItem
 
     /**
      * Whether this request should see the entry, on top of module,
-     * permission and feature. Never called at boot, like `badgeCount()`.
+     * Query and feature. Never called at boot, like `badgeCount()`.
      */
     public function isVisible(): bool
     {
