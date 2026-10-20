@@ -16,6 +16,8 @@ Date: 2026-10-19. The issue #529 is the specification; this note settles what it
 
 **U6 — Matching.** The listener reacts to `RecipientSuppressionAdded` with channel `mail`, reason `hard_bounce` and an address that equals the account's current address case-insensitively (`lower(email) = lower(?)`); recipient-bound suppressions without an address are ignored (issue: address). `RecipientSuppressionLifted` carries no reason: the listener clears only marks whose stored reason is `hard_bounce`. Both run as `Actor::system('identity:mail-bounce')`. A bounce recorded for one brand marks the account everywhere (accounts are operator-wide).
 
+> **Amended 2026-10-20 (#562, D7 of `2026-10-20-mail-bounce-collection-design.md`):** both listeners use one allowlist, `UndeliverableReason::bounceReasons()` = `hard_bounce`, `soft_bounce_repeated`. A suppression with either reason marks the account with that reason; a lift clears a mark whose stored reason is in the list. `operator` and every other code are ignored as before.
+
 **U7 — Exactly one notice.** The in-app notice `identity.email-undeliverable` is sent by `MarkEmailUndeliverable` on the transition unmarked → marked only (any source: bounce or console). A second suppression event, or marking an already marked account, sends nothing. Mark → lift → mark again is a fresh transition and sends again.
 
 **U8 — The form.** `auth/SetEmail` gets a variant `undeliverable` (masked current address, "kommt nicht mehr an", and for accounts with a password "Du meldest dich danach mit der neuen Adresse an."). An account that has both a placeholder and a mark gets the placeholder variant. The marked address is refused case-insensitively with a validation error.

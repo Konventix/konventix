@@ -13,11 +13,12 @@ vi.mock('@/routes/admin/users', () => ({
 }));
 
 /**
- * #529: clearing a hard-bounce mark does not lift the Messaging suppression,
- * so the card says mail stays refused; an operator mark has no suppression.
+ * #529 / #562: clearing a bounce mark does not lift the Messaging
+ * suppression, so the card points at the suppression list; an operator mark
+ * has no suppression.
  */
 const suppressionNote =
-    'The address is still on the suppression list, so mail to it stays refused. Lift the suppression instead (runbook); that clears this mark too.';
+    'The address is still on the suppression list, so mail to it stays refused. Lift the suppression on the suppression list instead; that clears this mark too.';
 
 function mountCard(reason: string | null) {
     return mount(UndeliverableEmailCard, {
@@ -37,9 +38,12 @@ function mountCard(reason: string | null) {
 }
 
 describe('UndeliverableEmailCard', () => {
-    it('warns that the suppression stays for a hard-bounce mark', () => {
-        expect(mountCard('hard_bounce').text()).toContain(suppressionNote);
-    });
+    it.each(['hard_bounce', 'soft_bounce_repeated'])(
+        'points at the suppression list for a %s mark',
+        (reason) => {
+            expect(mountCard(reason).text()).toContain(suppressionNote);
+        },
+    );
 
     it('shows no suppression note for an operator mark', () => {
         expect(mountCard('operator').text()).not.toContain(suppressionNote);
