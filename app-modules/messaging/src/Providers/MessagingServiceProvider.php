@@ -14,6 +14,7 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Bounces\BounceMailboxes;
+use Konventix\Messaging\Bounces\Imap\WebklexBounceInboxFactory;
 use Konventix\Messaging\Bounces\OperatorBounceMailboxSettings;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Channels\ChannelMap;
@@ -24,6 +25,7 @@ use Konventix\Messaging\Channels\WebPushSender;
 use Konventix\Messaging\Console\FlushHeldMessagesCommand;
 use Konventix\Messaging\Console\GenerateVapidKeysCommand;
 use Konventix\Messaging\Console\IngestBounceCommand;
+use Konventix\Messaging\Contracts\BounceInboxFactory;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Enums\Channel;
@@ -126,6 +128,9 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // (Octane), resolved at call time by the channel and the collector.
         $this->app->scoped(OperatorBounceMailboxSettings::class);
         $this->app->scoped(BounceMailboxes::class);
+
+        // #562: the only IMAP implementation; tests bind an in-memory fake.
+        $this->app->bind(BounceInboxFactory::class, WebklexBounceInboxFactory::class);
 
         // Channel drivers resolve through the map (ADR-0041): adding a
         // channel is one register() line.

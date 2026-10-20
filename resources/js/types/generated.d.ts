@@ -2993,6 +2993,10 @@ declare namespace Konventix {
     }
     namespace Messaging {
         namespace Data {
+            export type BounceMailboxTestData = {
+                readonly ok: boolean;
+                readonly message: string;
+            };
             export type BrandMailIdentityData = {
                 readonly brandId: string;
                 readonly brandName: string;

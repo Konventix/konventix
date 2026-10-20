@@ -2,13 +2,19 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Bounces\BounceInboxUnavailable;
+use Konventix\Messaging\Bounces\BounceMailbox;
+use Konventix\Messaging\Bounces\InboxMessage;
 use Konventix\Messaging\Bounces\VerpToken;
+use Konventix\Messaging\Contracts\BounceInbox;
+use Konventix\Messaging\Contracts\BounceInboxFactory;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
@@ -248,4 +254,149 @@ function messagingBrandBounce(array $overrides = []): array
         'imap_folder' => 'INBOX',
         ...$overrides,
     ];
+}
+
+/**
+ * #562 §13: an in-memory IMAP server for the bounce tests. One inbox per
+ * mailbox key; folders hold [uid => [raw, size, internalDate]]; it records
+ * opens (with the read-only flag), folder creations, moves and closes, and
+ * can be told to fail an open with a reason or a move. Bound for
+ * `BounceInboxFactory` by `messagingFakeInbox()`.
+ */
+final class MessagingFakeBounceInboxFactory implements BounceInboxFactory
+{
+    /** @var array<string, MessagingFakeBounceInbox> */
+    public array $inboxes = [];
+
+    /** @var array<string, string> mailbox key => BounceInboxUnavailable reason */
+    public array $failures = [];
+
+    /** @var list<array{key: string, readOnly: bool}> */
+    public array $opens = [];
+
+    public function inbox(BounceMailbox|string $mailbox): MessagingFakeBounceInbox
+    {
+        $key = $mailbox instanceof BounceMailbox ? $mailbox->key : $mailbox;
+
+        return $this->inboxes[$key] ??= new MessagingFakeBounceInbox;
+    }
+
+    public function failOpen(BounceMailbox|string $mailbox, string $reason): void
+    {
+        $this->failures[$mailbox instanceof BounceMailbox ? $mailbox->key : $mailbox] = $reason;
+    }
+
+    public function open(BounceMailbox $mailbox, bool $readOnly = false): BounceInbox
+    {
+        $this->opens[] = ['key' => $mailbox->key, 'readOnly' => $readOnly];
+
+        if (isset($this->failures[$mailbox->key])) {
+            throw new BounceInboxUnavailable($this->failures[$mailbox->key]);
+        }
+
+        $inbox = $this->inbox($mailbox);
+        $inbox->folder = $mailbox->folder;
+        $inbox->readOnly = $readOnly;
+        $inbox->closed = false;
+
+        return $inbox;
+    }
+}
+
+final class MessagingFakeBounceInbox implements BounceInbox
+{
+    /** @var array<string, array<int, array{raw: string, size: int, internalDate: ?CarbonImmutable}>> */
+    public array $folders = ['INBOX' => []];
+
+    public string $folder = 'INBOX';
+
+    public bool $readOnly = false;
+
+    public bool $closed = false;
+
+    /** @var list<string> */
+    public array $created = [];
+
+    /** @var list<array{uid: int, folder: string}> */
+    public array $moves = [];
+
+    public ?string $failMovesWith = null;
+
+    /** Runs before each raw() — a test moves the clock here. */
+    public ?Closure $onRaw = null;
+
+    private int $nextUid = 1;
+
+    public function deliver(string $raw, ?int $size = null, ?CarbonImmutable $internalDate = null, string $folder = 'INBOX'): int
+    {
+        $uid = $this->nextUid++;
+        $this->folders[$folder][$uid] = ['raw' => $raw, 'size' => $size ?? strlen($raw), 'internalDate' => $internalDate];
+
+        return $uid;
+    }
+
+    /** @return list<int> */
+    public function uidsIn(string $folder): array
+    {
+        return array_keys($this->folders[$folder] ?? []);
+    }
+
+    public function ensureFolders(array $folders): void
+    {
+        foreach ($folders as $name) {
+            if (! isset($this->folders[$name])) {
+                $this->folders[$name] = [];
+                $this->created[] = $name;
+            }
+        }
+    }
+
+    public function messages(int $limit): array
+    {
+        $messages = [];
+
+        foreach (array_slice($this->folders[$this->folder] ?? [], 0, $limit, true) as $uid => $message) {
+            $messages[] = new InboxMessage($uid, $message['size'], $message['internalDate']);
+        }
+
+        return $messages;
+    }
+
+    public function raw(InboxMessage $message): string
+    {
+        if ($this->onRaw !== null) {
+            ($this->onRaw)($message);
+        }
+
+        return $this->folders[$this->folder][$message->uid]['raw'];
+    }
+
+    public function move(InboxMessage $message, string $folder): void
+    {
+        if ($this->failMovesWith !== null) {
+            throw new BounceInboxUnavailable($this->failMovesWith);
+        }
+
+        $this->folders[$folder][$message->uid] = $this->folders[$this->folder][$message->uid];
+        unset($this->folders[$this->folder][$message->uid]);
+        $this->moves[] = ['uid' => $message->uid, 'folder' => $folder];
+    }
+
+    public function count(): int
+    {
+        return count($this->folders[$this->folder] ?? []);
+    }
+
+    public function close(): void
+    {
+        $this->closed = true;
+    }
+}
+
+function messagingFakeInbox(): MessagingFakeBounceInboxFactory
+{
+    $factory = new MessagingFakeBounceInboxFactory;
+    app()->instance(BounceInboxFactory::class, $factory);
+
+    return $factory;
 }
