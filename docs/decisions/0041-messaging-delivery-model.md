@@ -1,6 +1,6 @@
 # ADR-0041: Messaging delivery model — topics, log, suppression, digests
 
-**Status:** accepted
+**Status:** accepted — point 4 amended by ADR-0084 (2026-10-20, #562): bounces are collected from a bounce mailbox over IMAP; provider webhooks stay a follow-up.
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Bounces\BounceMailboxes;
 use Konventix\Messaging\Models\InboxNotification;
@@ -55,23 +56,32 @@ it('marks the account undeliverable from a collected hard bounce, with one notic
         ->and(Suppression::withoutBrandScope()->sole()->email)->toBe('Erika@Example.test');
 });
 
-it('marks the account after three soft bounces within seven days', function (): void {
+it('marks the account after three soft bounces within seven days, and not for one older than that', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-10 12:00:00', 'UTC'));
     $brand = $this->withBrand();
     $user = identityProjectRecipient(User::factory()->create(['email' => 'erika@example.test']), (string) $brand->getKey());
     $fake = messagingFakeInbox();
     $inbox = $fake->inbox(app(BounceMailboxes::class)->forSending(null) ?? throw new LogicException('no operator mailbox'));
-
-    foreach (range(1, 3) as $attempt) {
+    $softBounce = function (string $id, string $date) use ($brand, $user, $inbox): void {
         $record = bounceE2eDelivery($brand, $user);
-        // Three different bounces: each has its own Message-ID (D15 would
-        // otherwise read the second and third as duplicates of the first).
+        // Each bounce has its own Message-ID (D15 would otherwise read the
+        // later ones as duplicates of the first) and its own date.
         $inbox->deliver(str_replace(
-            '20261026091503.4XyZ1@',
-            "e2e-{$attempt}@",
+            ['20261026091503.4XyZ1@', 'Date: Mon, 26 Oct 2026 10:15:03 +0100 (CET)'],
+            ["e2e-{$id}@", 'Date: '.$date],
             messagingBounceFixture('rfc3464-postfix-4.2.2-failed.eml', messagingBounceValues((string) $record->getKey(), 'erika@example.test')),
         ));
-    }
+    };
 
+    $softBounce('old', 'Sun, 01 Nov 2026 12:00:00 +0000');
+    $softBounce('recent', 'Mon, 09 Nov 2026 12:00:00 +0000');
+    $softBounce('today', 'Tue, 10 Nov 2026 10:00:00 +0000');
+    $this->artisan('messaging:collect-bounces')->assertSuccessful();
+
+    expect($user->fresh()->email_undeliverable_reason)->toBeNull()
+        ->and(Suppression::withoutBrandScope()->count())->toBe(0);
+
+    $softBounce('third', 'Tue, 10 Nov 2026 11:00:00 +0000');
     $this->artisan('messaging:collect-bounces')->assertSuccessful();
 
     expect($user->fresh()->email_undeliverable_reason)->toBe('soft_bounce_repeated')

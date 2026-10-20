@@ -478,7 +478,7 @@ All in `app-modules/messaging/tests/` unless stated; no test touches a network.
    4. DNS: SPF of the bounce domain must include the sending server. Because `MAIL FROM` no longer equals the From address, DMARC alignment by SPF holds only when the bounce domain is the From domain or a subdomain of it; otherwise the server must DKIM-sign with the From domain (the console warns, §8.3).
    5. Set an expiry on the mail server (A12; recommended in `docs/operations.md`, e.g. 30 days for `Processed`, 90 for `Unrecognised`): Konventix never deletes, and the folders hold returned headers with personal data.
    6. Store the password in OpenBao at the `mail` group path as `MAIL_BOUNCE_IMAP_PASSWORD`; set `mail.bounces.*` in the fleet values (or enter everything in the console); with egress policies on, allow the IMAP host.
-   7. Console: "Verbindung testen", then "Testmail an mich": the received mail's `Return-Path` shows `bounces+…@`.
+   7. Console: "Verbindung testen", then "Testmail an mich senden": the received mail's `Return-Path` shows `bounces+…@`.
    8. Off production, add a known-dead address to `MAIL_ALLOWLIST` and send one mail to it; within 5 minutes the brand page lists the bounce, the message log shows "Unzustellbar (Bounce)", and the Sperrliste shows the entry; lift it there and check that an account with that address loses its mark.
 3. **Roles:** `messaging.manage-suppression-list` is granted to Operator Admin by migration (§16); grant it to brand roles that should lift suppressions in the role editor.
 4. **Watch** the first runs: the dashboard panels and `messaging.bounces.collected` records under `kubernetes.container_name:scheduler`; a stream of `unattributed` means the relay rewrites the envelope sender or strips the `+` detail.

@@ -1863,7 +1863,12 @@ Message-ID, which is now Konventix's own (`<token@from-domain>`). Dev and
 staging send through Mailpit, which returns nothing and has no IMAP — there,
 verify with `messaging:ingest-bounce` (below).
 
-**Setting up a mailbox** (the operator default first, on staging):
+**Setting up a mailbox** (the operator default first). Steps 1–6 work
+anywhere; steps 7 and 8 need mail that leaves through a real SMTP relay and
+a real IMAP mailbox — production after the Mailcow switch, or an instance
+pointed at such a relay. On a Mailpit instance (dev, staging) nothing
+leaves and nothing comes back, so neither step can be observed there:
+verify the pipeline with "One bounce by hand" below instead.
 
 1. Create a mailbox used for nothing else, e.g. `bounces@<domain>`, IMAP
    over TLS reachable from the cluster. Konventix processes every mail in it.
@@ -1899,12 +1904,16 @@ verify with `messaging:ingest-bounce` (below).
    entering a password leaves the mailbox incomplete rather than sending the
    OpenBao password to another server. With egress policies on, add the IMAP
    host to `networkPolicy.egress.to` and port 993 (or 143 for STARTTLS).
-7. Console: "Verbindung testen", then "Testmail an mich" on a brand: the
-   received mail's `Return-Path` shows `bounces+...@`.
-8. Off production, put a known-dead address on `MAIL_ALLOWLIST`, send one
-   mail to it; within five minutes the brand's "Letzte Bounces" lists it, the
-   message log shows "Unzustellbar (Bounce)" and the Sperrliste the entry;
-   lift it there and check that an account with that address loses its mark.
+7. Real relay and mailbox only: console "Verbindung testen", then
+   "Testmail an mich senden" on a brand — the received mail's `Return-Path`
+   shows `bounces+...@`.
+8. Real relay and mailbox only: send one mail to a known-dead address (an
+   instance with `MAIL_ALLOWLIST` needs it on the list); within five minutes
+   the brand's "Letzte Bounces" lists it, the message log shows
+   "Unzustellbar (Bounce)" and the Sperrliste the entry; lift it there and
+   check that an account with that address loses its mark. Nothing arrives?
+   Look into the mailbox's `Unrecognised` folder and check Mailcow's "Tagged
+   mail handling" (step 2).
 
 Brands with their own SMTP server get their own mailbox the same way
 (Mail settings > the brand > "Bounce-Postfach"); a brand with its own SMTP
@@ -1915,15 +1924,21 @@ flashed back into a form after a validation error.
 **The collector.** `messaging:collect-bounces` runs every 5 minutes on one
 scheduler (`onOneServer`), with a 4-minute budget and at most 200 mails per
 pass. A mail whose recording keeps failing (a database error, say) stays in
-the inbox and is retried each pass; after 3 days it is moved to
-`Unrecognised` (failure reason `aged_out`, log line
-`messaging.bounces.aged-out`) so it cannot starve the mails behind it.
+the inbox and is retried each pass; after 3 days (by the server's internal
+date, else the bounce's own `Date` header; a mail with neither at once) it
+is moved to `Unrecognised` (failure reason `aged_out`, log line
+`messaging.bounces.aged-out`) so it cannot starve the mails behind it. The
+collector reads only mail not flagged `\Deleted`. With no mailbox configured
+it still runs every 5 minutes and returns at once — that is expected, not a
+fault.
 
 **One bounce by hand.** `php artisan messaging:ingest-bounce <file.eml>`
 runs one saved bounce through the same pipeline as the collector (classify,
 attribute, record, suppress) and prints the outcome (`recorded (hard)`,
 `duplicate`, `ignored`, `unrecognised`, `unattributed`, `malformed`,
-`oversized`). On staging: send a mail to a test account, save a bounce for
+`oversized`; oversized, unreadable and a failed recording — printed as
+`effect failed (<exception class>)`, never the cause's message — exit
+non-zero). On staging: send a mail to a test account, save a bounce for
 it from any mail client as `.eml`, replace its references with the ones in
 the sent mail's headers (`Return-Path`, `Message-ID`), `kubectl cp` it into
 the pod and run the command.
@@ -2783,9 +2798,12 @@ already suppressed its address and, for an account, marked it undeliverable
    or anything that is not "user unknown", points at our side: DNS, a
    missing DKIM key, a blocklisted IP, an SPF record that lost the relay.
 2. If it is our side: fix the cause first (the mail server's log, the
-   DMARC reports), then lift the wrongly created suppressions on the
-   Sperrliste (Console › Sperrliste, filter by brand, "Sperre aufheben") —
-   a lift also clears the account mark. The soft list (D14 of the design)
+   DMARC reports), wait for one or two collector passes (5–10 minutes) so
+   the late bounces of the broken wave are in — each late hard DSN
+   suppresses its address again — then lift the wrongly created
+   suppressions on the Sperrliste (Console › Sperrliste, filter by brand,
+   "Sperre aufheben"). A lift also clears the account mark, and soft bounces
+   from before the lift no longer count towards a new suppression. The soft list (D14 of the design)
    already keeps 5.7.x policy refusals from suppressing, so a burst that
    still fires here names "address does not exist" codes.
 3. Record what it was under this heading with the date.
@@ -2802,8 +2820,11 @@ the cause is fixed, but until then no address is suppressed.
    — `connect` (DNS, firewall, egress policy: the IMAP host must be in
    `networkPolicy.egress.to`), `auth` (password changed or expired), `folder`
    (the folder does not exist, or the server refuses top-level `Processed`
-   / `Unrecognised` — servers with an `INBOX.` namespace), `move`, `other`.
-   The scheduler logs `messaging.bounces.mailbox-failed` with the same
+   / `Unrecognised` — servers with an `INBOX.` namespace), `move`, `other`,
+   `aged_out` (a mail whose recording kept failing was filed under
+   `Unrecognised`; the pass itself is clean). A mailbox that has never
+   finished a clean pass reads `0`, so this alert also fires for a mailbox
+   misconfigured from its first day. The scheduler logs `messaging.bounces.mailbox-failed` with the same
    reason under `kubernetes.container_name:scheduler`.
 2. Console › Mail settings › Operator (or the brand) › "Verbindung testen"
    checks server, port, encryption, credentials and folder without
@@ -2812,6 +2833,11 @@ the cause is fixed, but until then no address is suppressed.
    artisan messaging:collect-bounces` prints one line per mailbox.
 4. If KonventixScheduleStale fires too, the scheduler itself is down — fix
    that first.
+5. Passes are clean but bounces never show up (or land as `unattributed`):
+   look into the mailbox's `Unrecognised` folder and check the mail
+   server's plus addressing — on Mailcow the mailbox's "Tagged mail
+   handling" must be "Do nothing" or "In subject"; "In subfolder" hides every
+   `+token` mail where Konventix never reads and raises no alert.
 
 ### KonventixConsentGateBlocking
 

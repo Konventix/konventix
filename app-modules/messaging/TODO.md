@@ -24,14 +24,12 @@
       — see Done below.) Done in 0.33.0 (#562, ADR-0084): the Sperrliste at
       `/admin/suppressions`.
 - [x] Provider bounce/complaint webhooks feeding `AddSuppression` (ADR-0041
-      point 4 follow-up): per-brand transports are plain SMTP today and emit
-      none, so only the seam exists. `MessageBounced` in SPEC.md stays
-      proposed until this lands. Identity already consumes the suppression
-      events (#529): a `hard_bounce` mail suppression on an active account's
-      address marks that account undeliverable and a lift clears it, so
-      until the webhooks land the operator enters bounces by hand
-      (`docs/runbook-eventula-migration.md` recipe) and the account follows.
-      Done in 0.33.0 (#562, ADR-0084): bounces are collected from a bounce
+      point 4 follow-up): per-brand transports are plain SMTP and emit none,
+      so only the seam existed. `MessageBounced` is implemented (SPEC.md).
+      Identity consumes the suppression events (#529, #562): a bounce
+      suppression (`hard_bounce`, `soft_bounce_repeated`) on an active
+      account's address marks that account undeliverable and a lift clears
+      it; before 0.33.0 the operator entered bounces by hand. Done in 0.33.0 (#562, ADR-0084): bounces are collected from a bounce
       mailbox instead; provider webhooks and ARF complaints stay open as a
       follow-up.
 - [ ] ARF complaint reports (feedback loops) and provider bounce webhooks
