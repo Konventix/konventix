@@ -706,7 +706,8 @@ function authorizationQueryViolations(array $sources): array
  * Rule 2: a controller neither checks a gate, nor runs an Action itself, nor
  * reaches past a Query to a model. `ModuleGate::` is the module switch, not
  * the Gate facade; a model imported only as a type hint is fine, a static
- * call or `new` on it is not — under its own name, an alias or a group import (#560).
+ * call or `new` on it is not — under its own name, an alias, a group import,
+ * a namespace import or a namespace alias (#560).
  *
  * @param  array<string, string>  $sources
  * @return list<string>
@@ -728,22 +729,29 @@ function authorizationControllerViolations(array $sources): array
             }
         }
 
-        // A model by its own name (imported or written out inline) and by
-        // whatever local name an alias or a group import gives it (#560).
-        // Exactly one segment after `Models`: `Models\Scopes\*` and
-        // `Models\Concerns\*` are mechanism, not models.
-        $models = preg_match_all('/Konventix\\\\\w+\\\\Models\\\\(\w+)/', $code, $named) > 0 ? $named[1] : [];
+        // Every `X::` and `new X` target, resolved the way PHP resolves it
+        // (`authorizationResolveClass()`): its own name, an alias, a group
+        // import, a namespace import or a namespace alias (#560). Exactly one
+        // segment after `Models`: `Models\Scopes\*` and `Models\Concerns\*`
+        // are mechanism, not models.
+        $namespace = preg_match('/^namespace\s+([\w\\\\]+);/m', $code, $declared) === 1 ? $declared[1] : '';
+        $imports = authorizationImports($code);
 
-        foreach (authorizationImports($code) as $local => $class) {
-            if (preg_match('/^Konventix\\\\\w+\\\\Models\\\\\w+$/', $class) === 1) {
-                $models[] = $local;
-            }
-        }
+        preg_match_all('/(?<![\w\\\\$])(\\\\?\w+(?:\\\\\w+)*)::(?!class\b)|(?<![\w\\\\$])new\s+(\\\\?\w+(?:\\\\\w+)*)/', $code, $targets, PREG_SET_ORDER);
 
-        foreach (array_unique($models) as $model) {
-            if (preg_match('/\b'.$model.'::(?!class\b)|new\s+'.$model.'\b/', $code) === 1) {
-                $violations[] = "{$path} reaches the {$model} model directly instead of through a Query";
+        $reported = [];
+
+        foreach ($targets as $target) {
+            $written = ($target[1] ?? '') !== '' ? $target[1] : ($target[2] ?? '');
+            $resolved = authorizationResolveClass($written, $imports, $namespace);
+
+            if (preg_match('/^Konventix\\\\\w+\\\\Models\\\\\w+$/', $resolved) !== 1 || isset($reported[$resolved.'|'.$written])) {
+                continue;
             }
+
+            $reported[$resolved.'|'.$written] = true;
+            $shown = preg_match('/^\\\\?Konventix\\\\/', $written) === 1 ? (string) substr(strrchr($resolved, '\\'), 1) : $written;
+            $violations[] = "{$path} reaches the {$shown} model directly instead of through a Query";
         }
     }
 
@@ -1310,7 +1318,11 @@ function authorizationResolveClass(string $class, array $imports, string $namesp
 
 /**
  * The `Permission` cases a source names, as "<enum FQCN>::<Case>": the enum
- * is resolved the way PHP resolves it — through the file's `use` lines (alias and group imports included, `authorizationImports()`), written out, or relative to the file's namespace — so `ManageEntries` checked in one module never satisfies another module's case of the same name (#516, #560).
+ * is resolved the way PHP resolves it — through the file's `use` lines
+ * (alias and group imports included, `authorizationImports()`), written
+ * out, or relative to the file's namespace — so `ManageEntries` checked in
+ * one module never satisfies another module's case of the same name
+ * (#516, #560).
  *
  * @return list<string>
  */
@@ -1463,4 +1475,31 @@ it('tells two modules\' Permission cases of the same name apart (#516, #560)', f
     ];
 
     expect(capabilitiesUnchecked($consumers, $enums)['unchecked'])->toBe(['beta.manage-entries']);
+});
+
+it('authorization guard: rule 2 sees a model behind a namespace import or a namespace alias (#560)', function (): void {
+    $violations = implode("\n", authorizationControllerViolations([
+        'app-modules/x/src/Http/Controllers/NamespaceImport.php' => "<?php\nnamespace Konventix\\X\\Http\\Controllers;\nuse Konventix\\Commerce\\Models;\nfinal class NamespaceImport\n{\n    public function show(): mixed\n    {\n        return Models\\Order::query()->first();\n    }\n}\n",
+        'app-modules/x/src/Http/Controllers/NamespaceAlias.php' => "<?php\nnamespace Konventix\\X\\Http\\Controllers;\nuse Konventix\\Commerce\\Models as M;\nfinal class NamespaceAlias\n{\n    public function show(): mixed\n    {\n        return new M\\Order;\n    }\n}\n",
+    ]));
+
+    expect($violations)->toContain('NamespaceImport.php reaches the Models\\Order model directly')
+        ->toContain('NamespaceAlias.php reaches the M\\Order model directly')
+        ->and(authorizationControllerViolations([
+            'app-modules/x/src/Http/Controllers/NamespaceTypeOnly.php' => "<?php\nnamespace Konventix\\X\\Http\\Controllers;\nuse Konventix\\Commerce\\Models;\nuse Konventix\\Commerce\\Models as M;\nfinal class NamespaceTypeOnly\n{\n    public function show(Models\\Order \$order, M\\Payment \$payment): array\n    {\n        return [Models\\Order::class, Models\\Scopes\\BrandScope::query()];\n    }\n}\n",
+        ]))->toBe([]);
+});
+
+it('does not count a Permission case as checked for an enum file without a namespace (#516)', function (): void {
+    $enums = [
+        'app-modules/loose/src/Enums/Permission.php' => "<?php\nenum Permission: string\n{\n    case ManageEntries = 'loose.manage-entries';\n}\n",
+    ];
+    $consumers = [
+        'app-modules/alpha/src/Queries/A.php' => "<?php\nnamespace Konventix\\Alpha\\Queries;\nuse Konventix\\Alpha\\Enums\\Permission;\nfinal class A\n{\n    public function x(): mixed\n    {\n        return Permission::ManageEntries;\n    }\n}\n",
+        'scripts/bare.php' => "<?php\nfinal class Bare\n{\n    public function x(): mixed\n    {\n        return Permission::ManageEntries;\n    }\n}\n",
+    ];
+
+    // Fail safe: the unnamespaced enum is reported, no consumer's name matches it.
+    expect(capabilitiesUnchecked($consumers, $enums)['unchecked'])->toBe(['loose.manage-entries'])
+        ->and(permissionCasesNamed($consumers['scripts/bare.php'], $consumers['scripts/bare.php']))->toBe([]);
 });
