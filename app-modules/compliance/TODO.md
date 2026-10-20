@@ -177,10 +177,10 @@ module built before it will otherwise be retrofitted.
       retention rule and nothing listening — walk them once (Admission's
       check-ins and Registration's registrant read model first) and decide
       the numbers with the same care D-CPL-01 got.
-- [ ] Authorization stays capability gates in the controllers
-      (`Gate::authorize(Permission::X->value)`), which is what every other
-      module does — `src/Policies/` is still empty and would only pay off for
-      per-row decisions, which no Compliance row has. Revisit if one appears.
+- [x] Authorization runs through ADR-0015 since 0.32.0 (step 5): authorizing
+      Actions and Queries checked by the dispatcher, row rules through
+      `ChecksComplianceScope`; the controllers no longer gate with
+      `Gate::authorize`.
 - [x] Consent *withdrawal* as a request type: `ConsentWithdrawal` in
       `DataSubjectRequestType` with `PolicyVersion::lawful_basis` declared
       (ADR-0050) to route to self-service or operator review. The operator

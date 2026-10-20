@@ -242,7 +242,6 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 'admission.entrance-staff',
                 'Entrance Staff',
                 Permission::ViewAdmissions,
-                Permission::ScanCheckIn,
                 Permission::ViewCheckInLog,
                 Permission::PrintBadge,
                 Permission::AssignHolder,

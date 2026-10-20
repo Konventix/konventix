@@ -54,7 +54,6 @@ it('materialises the planner and desk roles through permissions:sync', function 
             'resources.book-on-behalf',
             'resources.manage-plans',
             'resources.manage-resource-types',
-            'resources.manage-resources',
             'resources.release-bookings',
             'resources.view-resources',
         ])

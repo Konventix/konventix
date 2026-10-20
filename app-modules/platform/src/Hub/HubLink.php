@@ -22,7 +22,7 @@ use Konventix\Platform\Data\ActiveEventData;
  *
  * **A link may withdraw itself.** The closure returns `?string`, and `null`
  * means "not for this viewer after all": `HubPage` drops the entry instead
- * of rendering it. Visibility by module gate and capability is decided at
+ * of rendering it. Visibility by module gate is decided at
  * boot from what the registry knows, but some links depend on a fact only
  * the member's own data carries — Resources' *Mein Sitzplatz* points at a
  * seat claim, and a crew admission has no registration and therefore never
@@ -39,7 +39,6 @@ final class HubLink
      * @param  (Closure(ActiveEventData, Authenticatable): ?string)|null  $url  resolved URL; null when `$component` renders the link itself, and a closure returning null withdraws the link for this viewer
      * @param  string|null  $component  the Vue component that renders the link, when a plain anchor is not enough
      * @param  string|null  $icon  icon identifier the shell understands
-     * @param  string|null  $permission  capability required to see the link (ADR-0013)
      * @param  int  $order  lower sorts first
      */
     public function __construct(
@@ -49,7 +48,6 @@ final class HubLink
         public readonly ?Closure $url = null,
         public readonly ?string $component = null,
         public readonly ?string $icon = null,
-        public readonly ?string $permission = null,
         public readonly int $order = 100,
     ) {}
 }

@@ -292,8 +292,7 @@ it('shows "My tickets" in the account menu through HeldAdmissionsQuery, and not 
         ->first(fn (NavigationItem $item): bool => $item->url === '/my/tickets');
 
     expect($entry)->not->toBeNull()
-        ->and($entry->query)->toBe(HeldAdmissionsQuery::class)
-        ->and($entry->permission)->toBeNull();
+        ->and($entry->query)->toBe(HeldAdmissionsQuery::class);
 
     auth()->logout();
 

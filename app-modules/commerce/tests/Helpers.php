@@ -477,3 +477,30 @@ function shopBudgetCart(Brand $brand, int $lines): User
 
     return $user;
 }
+
+/**
+ * A pending order of `$brand` waiting for its bank transfer (the dashboard's
+ * attention items, #558): due on `$dueOn`, one pending `bank_transfer` payment.
+ */
+function commerceAwaitingBankTransferOrder(Brand $brand, string $dueOn): Order
+{
+    $order = Order::factory()->make([
+        'status' => OrderStatus::Pending,
+        'settlement_due_on' => $dueOn,
+    ]);
+    $order->brand_id = $brand->getKey();
+    $order->save();
+
+    $payment = Payment::factory()->make([
+        'order_id' => $order->getKey(),
+        'provider' => SettlementAccount::PROVIDER_BANK_TRANSFER,
+        'status' => PaymentStatus::Pending,
+        'external_id' => null,
+        'amount' => $order->total_gross,
+        'currency' => $order->currency,
+    ]);
+    $payment->brand_id = $brand->getKey();
+    $payment->save();
+
+    return $order;
+}

@@ -40,7 +40,7 @@ function metricSampleValue(string $rendered, string $metric): float
 
 function hubPageCard(string $key, int $order = 100): HubCard
 {
-    return new HubCard('platform', $key, $key, 'platform/hub/TestCard', fn (ActiveEventData $e, $u): Data => new HubPageTestPayload($e->eventId), null, $order);
+    return new HubCard('platform', $key, $key, 'platform/hub/TestCard', fn (ActiveEventData $e, $u): Data => new HubPageTestPayload($e->eventId), $order);
 }
 
 // This file is about the page, not about the four launch contributions
@@ -117,7 +117,7 @@ it('drops a contribution whose closure throws, renders the rest, and counts it',
         hubPageCard('platform.fine', 1),
         new HubCard('platform', 'platform.broken', 'broken', 'platform/hub/TestCard', function (): never {
             throw new RuntimeException('a card payload blew up');
-        }, null, 2),
+        }, 2),
         new HubLink('platform', 'platform.broken-link', 'broken link', function (): never {
             throw new RuntimeException('a link url blew up');
         }, order: 3),
@@ -183,7 +183,7 @@ it('leaves out a card whose payload answers null, renders the rest, and logs not
     event(hubAdmitted($brand->id, $user->id, (string) Str::ulid()));
     app(HubRegistry::class)->add(
         hubPageCard('platform.shown', 1),
-        new HubCard('platform', 'platform.empty', 'empty', 'platform/hub/TestCard', fn (): ?Data => null, null, 2),
+        new HubCard('platform', 'platform.empty', 'empty', 'platform/hub/TestCard', fn (): ?Data => null, 2),
     );
 
     $this->actingAs($user)->get('/live')->assertInertia(fn (Assert $page) => $page

@@ -18,7 +18,6 @@ enum Permission: string
     case CreateEvent = 'event.create-event';
     case UpdateEvent = 'event.update-event';
     case PublishEvent = 'event.publish-event';
-    case RescheduleEvent = 'event.reschedule-event';
     case CancelEvent = 'event.cancel-event';
     case ArchiveEvent = 'event.archive-event';
     case ViewVenues = 'event.view-venues';

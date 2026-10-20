@@ -68,8 +68,7 @@ it('refuses a brand user the operator\'s own footer', function (): void {
 it('names the page Query of each settings entry and no permission', function (string $url, string $query): void {
     $entry = platformSettingsNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'brands' => ['/admin/brands', BrandsQuery::class],
     'menu' => ['/admin/menu', BrandMenuQuery::class],

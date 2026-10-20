@@ -170,5 +170,8 @@
     "Unlock chat": "Chat entsperren",
     "The server could not be reached. Try again.": "Der Server ist nicht erreichbar. Versuch es noch einmal.",
     "That did not work. Try again.": "Das hat nicht geklappt. Versuch es noch einmal.",
-    "Remove line by :name": "Zeile von :name entfernen"
+    "Remove line by :name": "Zeile von :name entfernen",
+    "Posts": "Beiträge",
+    "Active members": "Aktive Mitglieder",
+    "No posts in this period.": "Keine Beiträge in diesem Zeitraum."
 }

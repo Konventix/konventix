@@ -8,7 +8,6 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
-use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Slots\SlotRegistry;
 use Laravel\Telescope\Telescope;
 use Spatie\Permission\PermissionRegistrar;
@@ -102,27 +101,10 @@ it('describes the dashboard by the brand for a brand user and by the operator fo
     $this->actingAs($user)
         ->get('http://admin.dashslot.test/admin')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('brandName', 'Brand Alpha')->where('counts', null));
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('brandName', 'Brand Alpha'));
 
     $this->actingAs($admin)
         ->get('http://admin.dashslot.test/admin')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('brandName', null));
-});
-
-it('counts the operator\'s own brands and pages on an operator user\'s dashboard, never another operator\'s (#370)', function (): void {
-    [$operator, $admin] = platformDashboardOperator([]);
-    $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'dash-a']);
-    $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'dash-b']);
-    $foreign = Brand::factory()->create(['operator_id' => Operator::factory(), 'slug' => 'dash-foreign']);
-    StaticPage::factory()->create(['brand_id' => $a->getKey(), 'slug' => 'dash-page-a']);
-    StaticPage::factory()->create(['brand_id' => $b->getKey(), 'slug' => 'dash-page-b']);
-    StaticPage::factory()->create(['brand_id' => $foreign->getKey(), 'slug' => 'dash-page-foreign']);
-
-    $this->actingAs($admin)
-        ->get('http://admin.dashslot.test/admin')
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('counts.brands', 2)
-            ->where('counts.pages', 2));
 });

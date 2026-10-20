@@ -186,6 +186,10 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 | MatchFinished, MatchCancelled; CompetitionFinished, CompetitionCancelled | Competition | set `subject_closed_at` on an existing match or competition room — display and broadcast state; `canWrite()` of the subject refuses lines, `closed_at` stays the event's retention clock |
 | AccountsMerged (#285) | Identity | ungated; `Listeners\MoveCommunityDataOnAccountsMerged` moves participations, presence, mutes, member rows, chat lines and read markers to the surviving account inside the merge transaction (survivor's row wins per event / brand / room, the newer read marker wins, both mutes of a room are kept, a profile block on the closed member row carries onto the survivor's when it has none). The closed profile row is deleted with its wall, so `/u/{old}` answers 404. Moderator columns stay, authorless system and game lines stay. The listener writes this module's primary tables directly (design spec Part D4: a merge listener is a data move inside the merge transaction, not a domain action) |
 
+## Dashboard
+
+`community.activity` (community zone, `CommunityActivityQuery`, capability `community.moderate-community`): posts per bucket and brand with their active members (lines typed on the web only — match-timeline system lines and game-server lines are automated and not counted), on Platform's shared count-trend card.
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand

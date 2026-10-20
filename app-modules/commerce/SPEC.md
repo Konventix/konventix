@@ -837,6 +837,10 @@ maintains from them.
 | `BrandCreated` (proposed) | Platform | Initialize the brand's invoice number range and its (unconnected) settlement account |
 | `EventPublished` (proposed) | Event | Maintain the event read model used to group and report revenue |
 
+## Dashboard
+
+`commerce.revenue` (trends zone, `RevenueQuery`, capability `commerce.view-invoices`): paid revenue, refunds (credit notes, counted once on their issue day in the brand's zone) and the open deferred amount (today's outstanding Vorkasse/Abendkasse, not the period's), per currency, never summed across currencies or brands. Two "needs attention" items per brand: `OverdueSettlementAttention` (Vorkasse past due) and `PendingSettlementAttention` (payments pending).
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
@@ -985,7 +989,7 @@ payer (`Actions/Concerns/ChecksPayer`) — a row that is not the buyer's is a
 404. Webhooks, sweeps, listeners and jobs dispatch as named system actors
 (`commerce:webhook-stripe`, `commerce:dunning`, …). Projection listeners,
 `MoveCommerceDataOnAccountsMerged` and the waiting-room store write directly
-by design. `tests/AuthorizationArchitectureTest.php` pins it.
+by design. `tests/Unit/ArchitectureTest.php` pins it.
 
 ## Activation
 

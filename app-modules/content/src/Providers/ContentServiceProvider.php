@@ -20,6 +20,7 @@ use Konventix\Content\Hub\AnnouncementsCard;
 use Konventix\Content\Interactions\EntrySubjectType;
 use Konventix\Content\Listeners\MoveContentDataOnAccountsMerged;
 use Konventix\Content\Listeners\ProjectAuthor;
+use Konventix\Content\Queries\EntriesQuery;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -159,7 +160,7 @@ class ContentServiceProvider extends ModuleServiceProvider
                 url: '/admin/content',
                 icon: 'newspaper',
                 order: 20,
-                permission: Permission::ViewEntries->value,
+                query: EntriesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

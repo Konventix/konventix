@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Actions;
+
+/**
+ * Planted violation of the row-rule pin (Agenda, Content, Gallery,
+ * Sponsoring): an authorizing Action without AuthorizesRows.
+ */
+final class PlantedRowlessAction implements AuthorizingAction
+{
+}

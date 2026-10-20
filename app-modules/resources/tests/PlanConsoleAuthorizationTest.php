@@ -276,8 +276,7 @@ it('names PlansAdminQuery on the "Seating plans" entry, visible with manage-plan
     $items = (new ReflectionProperty(NavigationRegistry::class, 'items'))->getValue(app(NavigationRegistry::class));
     $entry = collect($items)->first(fn (NavigationItem $item): bool => $item->module === 'resources' && $item->url === '/admin/plans');
 
-    expect($entry->query)->toBe(PlansAdminQuery::class)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe(PlansAdminQuery::class);
 
     resourcesConsoleSignIn($operator, $planner, resolveScope: false);
     expect(app(ActionDispatcher::class)->canQuery($entry->query))->toBeTrue();

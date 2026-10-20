@@ -46,6 +46,10 @@ use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Metrics\GameOpsGauges;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
+use Konventix\GameOps\Queries\ConnectionsQuery;
+use Konventix\GameOps\Queries\GamesQuery;
+use Konventix\GameOps\Queries\SessionsQuery;
+use Konventix\GameOps\Queries\StaticServersQuery;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\Identity\Events\AccountsMerged;
@@ -187,7 +191,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 url: '/admin/game-ops/games',
                 icon: 'joystick',
                 order: 40,
-                permission: Permission::ManageCatalogue->value,
+                query: GamesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -199,7 +203,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 url: '/admin/game-ops/connections',
                 icon: 'plug',
                 order: 41,
-                permission: Permission::ManageConnections->value,
+                query: ConnectionsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -211,7 +215,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 url: '/admin/game-ops/sessions',
                 icon: 'monitor-play',
                 order: 42,
-                permission: Permission::ViewSessions->value,
+                query: SessionsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -223,7 +227,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 url: '/admin/game-ops/servers',
                 icon: 'server',
                 order: 43,
-                permission: Permission::ManageServers->value,
+                query: StaticServersQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

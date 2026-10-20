@@ -121,7 +121,6 @@ it('puts Staffing in the admin navigation behind the chooser Query', function ()
     expect($items)->toHaveCount(1)
         ->and($items->first()->url)->toBe('/admin/staffing')
         ->and($items->first()->query)->toBe(StaffingEventsQuery::class)
-        ->and($items->first()->permission)->toBeNull()
         ->and($items->first()->area)->toBe(NavigationItem::AREA_ADMIN);
 });
 

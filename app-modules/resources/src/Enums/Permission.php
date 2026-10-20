@@ -18,7 +18,6 @@ enum Permission: string
 {
     case ViewResources = 'resources.view-resources';
     case ManageResourceTypes = 'resources.manage-resource-types';
-    case ManageResources = 'resources.manage-resources';
     case ManagePlans = 'resources.manage-plans';
     case BookOnBehalf = 'resources.book-on-behalf';
     case ReleaseBookings = 'resources.release-bookings';

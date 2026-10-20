@@ -31,7 +31,7 @@ person behind it. The value here is in what is left out.
       resolved through `AvatarUrlResolver`. Five since #243, which added
       `timezone`.
 - [x] Console: show, set and clear the "address undeliverable" mark; an operator address change mails a confirmation link on the brand host (or marks the address verified) and is audited; user-list filter (#529).
-- [ ] Convert the console user actions (UpdateUserAccount, LockUserAccount, …) and the controller to ADR-0015 with the rest of Identity (0.31.0); #529 left them in the current style on purpose.
+- [x] Convert the console user actions (UpdateUserAccount, LockUserAccount, …) and the controller to ADR-0015 with the rest of Identity (0.32.0, step 5); #529 left them in the current style on purpose.
 - [x] Discord as a second social driver, and sign-up / log-in / link switches per provider with configuration defaults, operator settings and brand overrides; console page and brand card; Competition's linked-provider rule accepts Discord (#533, ADR-0082).
 - [ ] A sign-in outcome counter per provider (`identity_social_sign_ins_total{provider,outcome}`) with a panel — a Discord outage today shows only as refusals people report (#533 R13; ADR-0059).
 - [ ] Copy a linked Discord avatar into the brand membership the way Steam's can be (`CopySteamAvatar`); out of scope for #533.

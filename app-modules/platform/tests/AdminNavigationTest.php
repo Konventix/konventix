@@ -131,7 +131,6 @@ it('renders the badge the registry hands the shell', function (): void {
         module: 'platform',
         label: 'Counted',
         url: '/admin/counted',
-        permission: 'platform.view-diagnostics',
         area: NavigationItem::AREA_ADMIN,
         badge: fn (): int => 7,
     ));

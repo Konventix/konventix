@@ -7,6 +7,7 @@ namespace Konventix\Platform\Dashboard;
 use InvalidArgumentException;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * The console dashboard's cards (#503), filled at boot through
@@ -55,6 +56,11 @@ final class DashboardCards
         $visible = array_values(array_filter(
             $this->cards,
             function (DashboardCard $card) use ($gate, $dispatcher, $brandIds): bool {
+                // Step 5 (R70): the operator zone is the operator's.
+                if ($card->zone === DashboardCard::ZONE_OPERATOR && ! app(ConsoleScope::class)->isOperatorUser()) {
+                    return false;
+                }
+
                 foreach ($brandIds as $brandId) {
                     if ($gate->isActiveForBrand($card->module, $brandId)) {
                         return $dispatcher->canQuery($card->query);

@@ -31,8 +31,7 @@ function registrationNavigationEntry(string $url): NavigationItem
 it('names the page Query of every Registration entry and no permission', function (string $url, string $query): void {
     $entry = registrationNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'registrations' => ['/admin/registrations', RegistrationsQuery::class],
     'registration types' => ['/admin/registration-types', RegistrationTypesAdminQuery::class],
