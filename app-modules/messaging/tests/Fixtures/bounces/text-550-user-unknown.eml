@@ -1,0 +1,15 @@
+Return-Path: <>
+From: MAILER-DAEMON@legacy-mta.example
+To: bounces+{{TOKEN}}@mail.konventix.example
+Subject: Returned mail: User unknown
+Date: Mon, 26 Oct 2026 10:30:00 +0100
+
+The original message was received at Mon, 26 Oct 2026 10:14:58 +0100
+
+   ----- The following addresses had permanent fatal errors -----
+<{{ADDRESS}}>
+
+   ----- Transcript of session follows -----
+... while talking to mx.recipient.example.:
+>>> RCPT To:<{{ADDRESS}}>
+<<< 550 <{{ADDRESS}}>... User unknown

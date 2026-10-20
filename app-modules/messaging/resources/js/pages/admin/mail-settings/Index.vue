@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table,
     TableBody,
@@ -13,6 +15,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { edit as editMailSettings } from '@/routes/admin/mail-settings';
+import { edit as editOperatorMailbox } from '@/routes/admin/mail-settings/operator';
 
 /**
  * Per-brand sender identity and transport (ADR-0028). A brand without a
@@ -35,6 +38,8 @@ defineProps<{
     /** The console selection: its row comes first and is marked (D-SEL-01). */
     selectedBrandId: string | null;
     quotaDefaults: { perHour: number; perDay: number };
+    /** Operator users only: the way to the operator's bounce mailbox (#562 D24). */
+    operatorMailbox: { configured: boolean } | null;
 }>();
 </script>
 
@@ -50,6 +55,30 @@ defineProps<{
                 )
             "
         />
+
+        <Card v-if="operatorMailbox !== null">
+            <CardHeader>
+                <CardTitle>{{ $t('Operator’s bounce mailbox') }}</CardTitle>
+            </CardHeader>
+            <CardContent
+                class="flex flex-wrap items-center justify-between gap-3 text-sm"
+            >
+                <span>
+                    {{
+                        operatorMailbox.configured
+                            ? $t(
+                                  'Set up — bounces are collected every 5 minutes.',
+                              )
+                            : $t(
+                                  'Not set up — brands without their own SMTP server send without a bounce address.',
+                              )
+                    }}
+                </span>
+                <Button variant="outline" as-child>
+                    <Link :href="editOperatorMailbox()">{{ $t('Edit') }}</Link>
+                </Button>
+            </CardContent>
+        </Card>
 
         <Table sticky-first>
             <TableHeader>

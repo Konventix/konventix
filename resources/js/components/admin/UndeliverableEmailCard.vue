@@ -7,7 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDateTime } from '@/lib/datetime';
-import { undeliverableReasonLabel } from '@/lib/undeliverableReason';
+import {
+    bounceReasons,
+    undeliverableReasonLabel,
+} from '@/lib/undeliverableReason';
 import { clearUndeliverable, markUndeliverable } from '@/routes/admin/users';
 
 /**
@@ -66,12 +69,15 @@ function submitClear(): void {
                     }}
                 </p>
                 <p
-                    v-if="undeliverableReason === 'hard_bounce'"
+                    v-if="
+                        undeliverableReason !== null &&
+                        bounceReasons.includes(undeliverableReason)
+                    "
                     class="text-sm text-text-muted"
                 >
                     {{
                         $t(
-                            'The address is still on the suppression list, so mail to it stays refused. Lift the suppression instead (runbook); that clears this mark too.',
+                            'The address is still on the suppression list, so mail to it stays refused. Lift the suppression on the suppression list instead; that clears this mark too.',
                         )
                     }}
                 </p>

@@ -29,6 +29,7 @@ final class MessageLogDetailData extends Data
      * @param  array<string, mixed>|null  $payload
      * @param  list<string>  $attachments  file names only ("as"), never the disk path
      * @param  list<MessageResendRowData>  $resends
+     * @param  list<MailBounceRowData>  $bounces
      */
     public function __construct(
         public readonly string $id,
@@ -62,12 +63,18 @@ final class MessageLogDetailData extends Data
         public readonly ?string $recipientName = null,
         public readonly ?string $recipientUsername = null,
         public readonly ?string $recipientUrl = null,
+        // #562 §8.5: the message's newest bounces (at most five) and whether
+        // the reader may open the Sperrliste from the panel.
+        /** @var list<MailBounceRowData> */
+        public readonly array $bounces = [],
+        public readonly bool $canOpenSuppressionList = false,
     ) {}
 
     /**
      * @param  list<MessageResendRowData>  $resends
+     * @param  list<MailBounceRowData>  $bounces
      */
-    public static function ofModel(MessageRecord $record, string $brandName, bool $canViewContent, array $resends, ?string $recipientName = null, ?string $recipientUsername = null, ?string $recipientUrl = null): self
+    public static function ofModel(MessageRecord $record, string $brandName, bool $canViewContent, array $resends, ?string $recipientName = null, ?string $recipientUsername = null, ?string $recipientUrl = null, array $bounces = [], bool $canOpenSuppressionList = false): self
     {
         $attachments = array_values(collect($record->attachments ?? [])
             ->map(function (array $attachment): string {
@@ -109,6 +116,8 @@ final class MessageLogDetailData extends Data
             recipientName: $recipientName,
             recipientUsername: $recipientUsername,
             recipientUrl: $recipientUrl,
+            bounces: $bounces,
+            canOpenSuppressionList: $canOpenSuppressionList,
         );
     }
 }

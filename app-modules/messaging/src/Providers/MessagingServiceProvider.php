@@ -13,22 +13,30 @@ use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Messaging\Bounces\BounceMailboxes;
+use Konventix\Messaging\Bounces\Imap\WebklexBounceInboxFactory;
+use Konventix\Messaging\Bounces\OperatorBounceMailboxSettings;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Channels\ChannelMap;
 use Konventix\Messaging\Channels\InAppChannel;
 use Konventix\Messaging\Channels\MailChannel;
 use Konventix\Messaging\Channels\PushChannel;
 use Konventix\Messaging\Channels\WebPushSender;
+use Konventix\Messaging\Console\CollectBouncesCommand;
 use Konventix\Messaging\Console\FlushHeldMessagesCommand;
 use Konventix\Messaging\Console\GenerateVapidKeysCommand;
+use Konventix\Messaging\Console\IngestBounceCommand;
+use Konventix\Messaging\Contracts\BounceInboxFactory;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Events\MessageBounced;
 use Konventix\Messaging\Events\MessageDelivered;
 use Konventix\Messaging\Events\MessageFailed;
 use Konventix\Messaging\Events\MessageSuppressed;
 use Konventix\Messaging\Gdpr\MessagingGdprHandler;
 use Konventix\Messaging\Imports\MessagingImportSummary;
+use Konventix\Messaging\Listeners\Metrics\RecordBounceMetrics;
 use Konventix\Messaging\Listeners\Metrics\RecordMessageMetrics;
 use Konventix\Messaging\Listeners\MoveMessagingDataOnAccountsMerged;
 use Konventix\Messaging\Listeners\NotifyAuthorOfReply;
@@ -41,6 +49,7 @@ use Konventix\Messaging\Metrics\MessagingMetrics;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Messaging\Queries\MailsSentQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
+use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Templates\MessageTemplate;
@@ -116,6 +125,14 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // sends mail for many brands over its lifetime, so this is scoped —
         // forgotten between requests/jobs, resolved fresh for the next one.
         $this->app->scoped(BrandMailIdentityResolver::class);
+
+        // #562: both read a settings row; forgotten between requests and jobs
+        // (Octane), resolved at call time by the channel and the collector.
+        $this->app->scoped(OperatorBounceMailboxSettings::class);
+        $this->app->scoped(BounceMailboxes::class);
+
+        // #562: the only IMAP implementation; tests bind an in-memory fake.
+        $this->app->bind(BounceInboxFactory::class, WebklexBounceInboxFactory::class);
 
         // Channel drivers resolve through the map (ADR-0041): adding a
         // channel is one register() line.
@@ -205,6 +222,20 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+
+        // #562 A8: the Sperrliste — listing and lifting suppressions is one
+        // capability (D28).
+        $registry->add(
+            new NavigationItem(
+                module: 'messaging',
+                label: 'Suppression list',
+                url: '/admin/suppressions',
+                icon: 'mail-x',
+                order: 43,
+                query: SuppressionsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
     }
 
     /**
@@ -264,6 +295,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
 
         // ADR-0059: Messaging's own metrics, from its own events.
         Event::listen([MessageDelivered::class, MessageFailed::class, MessageSuppressed::class], RecordMessageMetrics::class);
+        Event::listen(MessageBounced::class, RecordBounceMetrics::class);
 
         // #285: inbox, delivery log, devices and preferences follow an
         // account merge, inside the merge transaction. Ungated.
@@ -526,11 +558,16 @@ class MessagingServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class]);
+            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class, IngestBounceCommand::class, CollectBouncesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(FlushHeldMessagesCommand::class)->everyMinute();
+
+            // #562 D20: the lock expires after 15 minutes, not the default
+            // 24 hours, so a killed run cannot stop collection for a day; the
+            // run itself stops taking mail after `run_budget_seconds`.
+            $schedule->command(CollectBouncesCommand::class)->everyFiveMinutes()->onOneServer()->withoutOverlapping(15);
         });
     }
 

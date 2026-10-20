@@ -792,3 +792,62 @@ tests:
         groupname: konventix.app
         alertname: KonventixScheduleStale
         exp_alerts: []
+
+  # #562 A11: more than 20 hard bounces for one brand in 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_mail_bounces_total{job="konventix", namespace="konventix", brand="sxlan", kind="hard"}'
+        values: '0+2x30'
+      - series: 'konventix_mail_bounces_total{job="konventix", namespace="konventix", brand="quiet", kind="hard"}'
+        values: '0+1x30'
+      - series: 'konventix_mail_bounces_total{job="konventix", namespace="konventix", brand="soft-only", kind="soft"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixHardBounceSpike
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "sxlan had more than 20 hard bounces in 15 minutes"
+              runbook: "docs/operations.md#konventixhardbouncespike"
+
+  # No hard-bounce series at all: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="konventix", namespace="konventix"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixHardBounceSpike
+        exp_alerts: []
+
+  # #562 §12: a heartbeat stuck at 0 is older than 1800 s on the wall clock
+  # (vmalert-tool evaluates `time()` there, see the Spawnpoint case), so it
+  # is stale from the first evaluation and fires after `for: 5m`.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_mail_bounce_collector_last_success_timestamp_seconds{job="konventix", namespace="konventix", mailbox="operator"}'
+        values: '0x45'
+    alert_rule_test:
+      - eval_time: 40m
+        groupname: konventix.app
+        alertname: KonventixBounceCollectorStale
+        exp_alerts:
+          - exp_labels: {job: konventix, namespace: konventix, mailbox: operator, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "Bounces from operator have not been collected for 30 minutes"
+              runbook: "docs/operations.md#konventixbouncecollectorstale"
+
+  # A recent heartbeat never fires: a timestamp ahead of the wall clock
+  # (2100-01-01) is never older than 1800 s.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_mail_bounce_collector_last_success_timestamp_seconds{job="konventix", namespace="konventix", mailbox="operator"}'
+        values: '4102444800x40'
+    alert_rule_test:
+      - eval_time: 35m
+        groupname: konventix.app
+        alertname: KonventixBounceCollectorStale
+        exp_alerts: []

@@ -1,0 +1,10 @@
+From: Erika Muster <{{ADDRESS}}>
+To: bounces+{{TOKEN}}@mail.konventix.example
+Subject: Re: Deine Bestellung
+Date: Mon, 26 Oct 2026 10:40:00 +0100
+Message-ID: <human-1@recipient.example>
+In-Reply-To: <{{MESSAGE_ID}}>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Danke, bis Samstag!

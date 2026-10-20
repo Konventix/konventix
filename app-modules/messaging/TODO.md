@@ -17,19 +17,24 @@
       it (#9).
 - [ ] `UserAnonymized` is still unconsumed by the recipient read model — it
       lands with Identity's GDPR handler.
-- [ ] Suppression-list operator screen: `AddSuppression`/`LiftSuppression`
+- [x] Suppression-list operator screen: `AddSuppression`/`LiftSuppression`
       exist with `ManageSuppressionList` catalogued, but
       lifting still means tinker (a lift also clears Identity's hard-bounce
       mark, #529). (The delivery-log half of this item is done
-      — see Done below.)
-- [ ] Provider bounce/complaint webhooks feeding `AddSuppression` (ADR-0041
-      point 4 follow-up): per-brand transports are plain SMTP today and emit
-      none, so only the seam exists. `MessageBounced` in SPEC.md stays
-      proposed until this lands. Identity already consumes the suppression
-      events (#529): a `hard_bounce` mail suppression on an active account's
-      address marks that account undeliverable and a lift clears it, so
-      until the webhooks land the operator enters bounces by hand
-      (`docs/runbook-eventula-migration.md` recipe) and the account follows.
+      — see Done below.) Done in 0.33.0 (#562, ADR-0084): the Sperrliste at
+      `/admin/suppressions`.
+- [x] Provider bounce/complaint webhooks feeding `AddSuppression` (ADR-0041
+      point 4 follow-up): per-brand transports are plain SMTP and emit none,
+      so only the seam existed. `MessageBounced` is implemented (SPEC.md).
+      Identity consumes the suppression events (#529, #562): a bounce
+      suppression (`hard_bounce`, `soft_bounce_repeated`) on an active
+      account's address marks that account undeliverable and a lift clears
+      it; before 0.33.0 the operator entered bounces by hand. Done in 0.33.0 (#562, ADR-0084): bounces are collected from a bounce
+      mailbox instead; provider webhooks and ARF complaints stay open as a
+      follow-up.
+- [ ] ARF complaint reports (feedback loops) and provider bounce webhooks
+      (SES, Mailgun, Postmark): out of scope of #562; ARF mail lands in the
+      bounce mailbox's Unrecognised folder.
 - [ ] A brand read model — name, canonical domain, theme tokens for mail —
       maintained from `BrandCreated` / `BrandThemeUpdated` / `BrandArchived`
       (SPEC.md "Consumes"). Sender identity and transport do **not** need this:

@@ -1,0 +1,31 @@
+Return-path: <>
+Envelope-to: bounces+{{TOKEN}}@mail.konventix.example
+Delivery-date: Mon, 26 Oct 2026 10:20:00 +0100
+X-Failed-Recipients: {{ADDRESS}}
+Auto-Submitted: auto-replied
+From: Mail Delivery System <Mailer-Daemon@mx.exim.example>
+To: bounces+{{TOKEN}}@mail.konventix.example
+Subject: Mail delivery failed: returning message to sender
+Message-Id: <E1tExim-0001@mx.exim.example>
+Date: Mon, 26 Oct 2026 10:20:00 +0100
+
+This message was created automatically by mail delivery software.
+
+A message that you sent could not be delivered to one or more of its
+recipients. This is a permanent error. The following address(es) failed:
+
+  {{ADDRESS}}
+    host mx.recipient.example [192.0.2.20]
+    SMTP error from remote mail server after RCPT TO:<{{ADDRESS}}>:
+    550 5.1.1 <{{ADDRESS}}>: Recipient address rejected: User unknown
+
+------ This is a copy of the message, including all the headers. ------
+
+Return-path: <bounces+{{TOKEN}}@mail.konventix.example>
+From: SXLan <noreply@sxlan.example>
+To: {{ADDRESS}}
+Subject: Deine Bestellung
+Message-ID: <{{MESSAGE_ID}}>
+Date: Mon, 26 Oct 2026 10:14:58 +0100
+
+Hallo!

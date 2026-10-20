@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+import EmojiPickerPanel from './EmojiPickerPanel.vue';
 
 /**
  * The picker keeps its recents in IndexedDB, which jsdom does not have. The
  * stand-ins below only have to let the package load; its storage promises
  * never settle, and the emoji grid renders without them. Hoisted, because the
- * package opens the database while it is imported.
+ * package opens the database while it is imported — and imported statically
+ * (#563): a dynamic import inside the test counted the package's whole load
+ * against the 5-second test timeout and timed out on a busy CI runner.
  */
 vi.hoisted(() => {
     const scope = globalThis as unknown as Record<string, unknown>;
@@ -39,8 +42,6 @@ vi.hoisted(() => {
  */
 describe('EmojiPickerPanel', () => {
     it('renders the picker in the requested theme and emits the native character of a click', async () => {
-        const { default: EmojiPickerPanel } =
-            await import('./EmojiPickerPanel.vue');
         const wrapper = mount(EmojiPickerPanel, {
             props: { theme: 'dark' },
             attachTo: document.body,

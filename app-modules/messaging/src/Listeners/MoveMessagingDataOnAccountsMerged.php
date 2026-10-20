@@ -6,14 +6,15 @@ namespace Konventix\Messaging\Listeners;
 
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\NotificationPreference;
 use Konventix\Messaging\Models\PushSubscription;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
- * #285 (spec B8): the person's inbox, delivery log, devices and
- * preferences follow an account merge. Suppressions stay: they belong to
+ * #285 (spec B8): the person's inbox, delivery log, bounces (#562), devices
+ * and preferences follow an account merge. Suppressions stay: they belong to
  * the address that bounced or complained, not to the account. The
  * delivery log keeps its `recipient_email` snapshot — it records where a
  * message went — and the merge's own receipt to the closed address
@@ -48,6 +49,8 @@ final class MoveMessagingDataOnAccountsMerged
             ->where('recipient_id', $from)
             ->where('template_key', '!=', self::CLOSED_RECEIPT)
             ->update(['recipient_id' => $to]));
+        // #562 D26: the survivor's export must include them, like the log.
+        $report->record(self::MODULE, 'Bounces', MailBounce::withoutBrandScope()->where('recipient_id', $from)->update(['recipient_id' => $to]));
 
         $endpoints = PushSubscription::query()->where('recipient_id', $to)->pluck('endpoint')->all();
         $droppedDevices = PushSubscription::query()->where('recipient_id', $from)->whereIn('endpoint', $endpoints)->delete();

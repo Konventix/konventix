@@ -169,6 +169,30 @@ groups:
           summary: "Mail quota for {{ $labels.brand }} is exhausted for this {{ $labels.window }}; mail is being held"
           runbook: "docs/operations.md#konventixmailquotaexhausted"
 
+      # #562 A11 / D31: a burst of hard bounces for one brand is more often a
+      # DNS, DKIM or reputation problem misread as dead addresses (or an
+      # imported list of dead addresses) than 20 people leaving at once.
+      # Alert only — nothing pauses suppression. No `for`: the 15-minute
+      # increase already smooths (like KonventixStripeWebhookRejected).
+      - alert: KonventixHardBounceSpike
+        expr: |
+          sum by (brand) (increase(konventix_mail_bounces_total{job="__RELEASE__", namespace="__NAMESPACE__", kind="hard"}[15m])) > 20
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "{{ $labels.brand }} had more than 20 hard bounces in 15 minutes"
+          runbook: "docs/operations.md#konventixhardbouncespike"
+
+      # #562 §12: the collector runs every 5 minutes; no clean pass of a
+      # configured bounce mailbox for 30 minutes. An instance without a
+      # bounce mailbox emits no heartbeat row and never fires.
+      - alert: KonventixBounceCollectorStale
+        expr: (time() - konventix_mail_bounce_collector_last_success_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__"}) > 1800
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Bounces from {{ $labels.mailbox }} have not been collected for 30 minutes"
+          runbook: "docs/operations.md#konventixbouncecollectorstale"
+
       - alert: KonventixConsentGateBlocking
         expr: |
           sum by (brand) (increase(konventix_consent_prompts_total{job="__RELEASE__", namespace="__NAMESPACE__"}[15m])) > 5

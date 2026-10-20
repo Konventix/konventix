@@ -2993,6 +2993,20 @@ declare namespace Konventix {
     }
     namespace Messaging {
         namespace Data {
+            export type BounceMailboxFormData = {
+                address: string | null;
+                verp: boolean | null;
+                imapHost: string | null;
+                imapPort: number | null;
+                imapEncryption: string | null;
+                imapUsername: string | null;
+                imapPassword: string | null;
+                imapFolder: string | null;
+            };
+            export type BounceMailboxTestData = {
+                readonly ok: boolean;
+                readonly message: string;
+            };
             export type BrandMailIdentityData = {
                 readonly brandId: string;
                 readonly brandName: string;
@@ -3003,6 +3017,16 @@ declare namespace Konventix {
                 readonly sellerLine: string;
                 readonly imprintUrl: string | null;
                 readonly privacyUrl: string | null;
+            };
+            export type MailBounceRowData = {
+                readonly id: string;
+                readonly messageId: string;
+                readonly address: string;
+                readonly kind: string;
+                readonly statusCode: string | null;
+                readonly diagnostic: string | null;
+                readonly receivedAt: string;
+                readonly suppression: string | null;
             };
             export type MailQuotaBudgetData = {
                 readonly key: string;
@@ -3031,6 +3055,8 @@ declare namespace Konventix {
                 smtpScheme: string | null;
                 mailQuotaPerHour: number | null;
                 mailQuotaPerDay: number | null;
+                useBounceMailbox: boolean;
+                bounce: Konventix.Messaging.Data.BounceMailboxFormData | null;
             };
             export type MailWaveSummaryData = {
                 readonly sent: number;
@@ -3090,6 +3116,8 @@ declare namespace Konventix {
                 readonly recipientName: string | null;
                 readonly recipientUsername: string | null;
                 readonly recipientUrl: string | null;
+                readonly bounces: Konventix.Messaging.Data.MailBounceRowData[];
+                readonly canOpenSuppressionList: boolean;
             };
             export type MessageLogRowData = {
                 readonly id: string;
@@ -3122,10 +3150,35 @@ declare namespace Konventix {
                 readonly archivedAt: string | null;
                 readonly createdAt: string;
             };
+            export type OperatorBounceMailboxData = {
+                readonly address: string | null;
+                readonly verp: boolean | null;
+                readonly imapHost: string | null;
+                readonly imapPort: number | null;
+                readonly imapEncryption: string | null;
+                readonly imapUsername: string | null;
+                readonly imapFolder: string | null;
+                readonly hasDatabasePassword: boolean;
+                readonly sources: Record<string, string>;
+                readonly defaults: Record<
+                    string,
+                    string | number | boolean | null
+                >;
+                readonly configured: boolean;
+            };
             export type SaveTemplateOverrideData = {
                 readonly locale: string;
                 readonly subject: string;
                 readonly body: string;
+            };
+            export type SuppressionRowData = {
+                readonly id: string;
+                readonly email: string;
+                readonly brandName: string;
+                readonly reasonCode: string;
+                readonly bounceMessageId: string | null;
+                readonly suppressedAt: string;
+                readonly liftedAt: string | null;
             };
             export type TemplateEditData = {
                 readonly key: string;
@@ -3172,7 +3225,8 @@ declare namespace Konventix {
                 | 'failed'
                 | 'suppressed'
                 | 'skipped'
-                | 'withheld';
+                | 'withheld'
+                | 'bounced';
             export type Permission =
                 | 'messaging.view-message-log'
                 | 'messaging.view-message-content'
@@ -3180,6 +3234,7 @@ declare namespace Konventix {
                 | 'messaging.manage-message-templates'
                 | 'messaging.manage-sender-identity'
                 | 'messaging.manage-suppression-list';
+            export type SettingSource = 'database' | 'environment' | 'none';
             export type TopicAudience = 'participant' | 'operator';
         }
     }
