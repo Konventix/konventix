@@ -84,7 +84,7 @@ class SubjectRequestController
             $reach,
         );
 
-        $pending = $reader->openModuleCounts($requests->getCollection()->pluck('id')->map(strval(...))->values()->all());
+        $pending = $reader->openModuleCounts(array_values(array_map(strval(...), $requests->getCollection()->pluck('id')->all())));
 
         return Inertia::render('admin/subject-requests/Index', [
             'requests' => $requests->through(fn (DataSubjectRequest $subjectRequest): array => [
