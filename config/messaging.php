@@ -39,4 +39,48 @@ return [
         'bulk_share' => (float) env('MAIL_QUOTA_BULK_SHARE', 0.7),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Bounce mailbox (#562, ADR-0084)
+    |--------------------------------------------------------------------------
+    |
+    | The operator's default bounce mailbox: mail sent through the default
+    | transport gets this address as its envelope sender (Return-Path), as
+    | VERP `bounces+<token>@domain` unless `verp` is off, and
+    | `messaging:collect-bounces` reads the mailbox over IMAP every five
+    | minutes. The console (Mail settings › Operator) overrides each value.
+    | The feature is OFF until address, IMAP host, username and password all
+    | resolve: nothing here is set by default. Encryption is `ssl` (implicit
+    | TLS) or `starttls`; certificates are always verified; `none` is
+    | accepted only with APP_ENV=local.
+    |
+    | Not in the environment: the per-run cap, the size ceiling (larger
+    | mail is never fetched), the IMAP timeout, the run's wall-clock budget
+    | (a run stops taking mail after four minutes; the schedule's overlap
+    | lock expires after fifteen), the soft-bounce rule (the third soft
+    | bounce for one address within seven days suppresses it) and the
+    | longest base local part VERP leaves room for (64 - 38).
+    |
+    */
+
+    'bounces' => [
+        'address' => env('MAIL_BOUNCE_ADDRESS'),
+        'verp' => (bool) env('MAIL_BOUNCE_VERP', true),
+        'imap' => [
+            'host' => env('MAIL_BOUNCE_IMAP_HOST'),
+            'port' => (int) env('MAIL_BOUNCE_IMAP_PORT', 993),
+            'encryption' => env('MAIL_BOUNCE_IMAP_ENCRYPTION', 'ssl'),
+            'username' => env('MAIL_BOUNCE_IMAP_USERNAME'),
+            'password' => env('MAIL_BOUNCE_IMAP_PASSWORD'),
+            'folder' => env('MAIL_BOUNCE_IMAP_FOLDER', 'INBOX'),
+        ],
+        'per_run' => 200,
+        'max_bytes' => 2 * 1024 * 1024,
+        'timeout' => 15,
+        'run_budget_seconds' => 240,
+        'soft_threshold' => 3,
+        'soft_window_days' => 7,
+        'max_local_part' => 26,
+    ],
+
 ];
