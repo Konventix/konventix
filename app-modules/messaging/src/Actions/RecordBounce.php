@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Actions;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Messaging\Bounces\BounceKind;
@@ -55,6 +56,10 @@ final class RecordBounce implements AuthorizesRows, AuthorizingAction
             throw new InvalidArgumentException('Only a hard or soft bounce is recorded.');
         }
 
+        if ($classification->source === null) {
+            throw new InvalidArgumentException('A recorded bounce names its source (dsn or heuristic).');
+        }
+
         $kind = $classification->kind;
         $now = CarbonImmutable::now();
         $receivedAt = $receivedAt->greaterThan($now) ? $now : $receivedAt;
@@ -73,14 +78,26 @@ final class RecordBounce implements AuthorizesRows, AuthorizingAction
                 'address' => $record->recipient_email,
                 'kind' => $kind->value,
                 'status_code' => $classification->statusCode,
-                'source' => $classification->source ?? 'dsn',
-                'diagnostic' => $classification->diagnostic,
+                'source' => $classification->source,
+                'diagnostic' => $classification->diagnostic === null ? null : mb_substr($classification->diagnostic, 0, 500),
                 'mailbox' => $mailbox,
                 'bounce_key' => $bounceKey,
                 'received_at' => $receivedAt,
             ]);
             // brand_id from the delivery row, never ambient context (ADR-0010).
-            $bounce->forceFill(['brand_id' => $record->brand_id])->save();
+            try {
+                // Nested transaction = savepoint: Postgres aborts the outer one on a violation.
+                DB::transaction(fn () => $bounce->forceFill(['brand_id' => $record->brand_id])->save());
+            } catch (UniqueConstraintViolationException $e) {
+                // A concurrent collector recorded this key between our lookup and insert.
+                $winner = MailBounce::withoutBrandScope()->where('bounce_key', $bounceKey)->first();
+
+                if ($winner === null) {
+                    throw $e;
+                }
+
+                return [$winner, false];
+            }
 
             $this->refineDeliveryStatus($record, $kind);
 

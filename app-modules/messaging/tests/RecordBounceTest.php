@@ -203,3 +203,64 @@ it('admits only a system actor', function (): void {
 
     messagingAssertDenied(RecordBounce::class, $record, new Classification(BounceKind::Hard), 'denied-key', 'operator', now()->toImmutable());
 });
+
+it('answers a duplicate that slips past the lookup with the winning row, not an exception', function (): void {
+    Event::fake([MessageBounced::class]);
+    $brand = Brand::factory()->create();
+    $record = recordBounceDelivery($brand);
+    $winner = MailBounce::factory()->make(['message_id' => $record->getKey(), 'address' => 'gone@example.test', 'bounce_key' => 'raced-key']);
+    $winner->brand_id = $brand->getKey();
+
+    // The concurrent collector's insert lands after our lookup, before ours.
+    $raced = false;
+    MailBounce::creating(function () use ($winner, &$raced): void {
+        if (! $raced) {
+            $raced = true;
+            $winner->save();
+        }
+    });
+
+    $result = recordBounceRun($record, BounceKind::Hard, 'raced-key');
+
+    expect($result->inserted)->toBeFalse()
+        ->and($result->bounce->getKey())->toBe($winner->getKey())
+        ->and(MailBounce::withoutBrandScope()->count())->toBe(1);
+    Event::assertNotDispatched(MessageBounced::class);
+});
+
+it('does not re-apply an effect for a bounce that already links a suppression', function (): void {
+    $brand = Brand::factory()->create();
+    $record = recordBounceDelivery($brand);
+    $existing = MailBounce::factory()->make(['message_id' => $record->getKey(), 'address' => 'gone@example.test', 'bounce_key' => 'linked', 'suppression_id' => 'linked-elsewhere']);
+    $existing->brand_id = $brand->getKey();
+    $existing->save();
+
+    recordBounceRun($record, BounceKind::Hard, 'linked');
+
+    expect(Suppression::withoutBrandScope()->count())->toBe(0);
+});
+
+it('counts a soft bounce exactly seven days earlier inside the window', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-27 12:00:00', 'UTC'));
+    $brand = Brand::factory()->create();
+    [$a, $b, $c] = [recordBounceDelivery($brand), recordBounceDelivery($brand), recordBounceDelivery($brand)];
+
+    recordBounceRun($a, BounceKind::Soft, at: now()->subDays(7)->toImmutable());
+    recordBounceRun($b, BounceKind::Soft, at: now()->subDays(3)->toImmutable());
+    recordBounceRun($c, BounceKind::Soft);
+
+    expect(Suppression::withoutBrandScope()->count())->toBe(1);
+});
+
+it('caps a long diagnostic at 500 characters and requires a source', function (): void {
+    $record = recordBounceDelivery(Brand::factory()->create());
+
+    $result = app(ActionDispatcher::class)->as(Actor::system('messaging:bounces'))
+        ->dispatch(RecordBounce::class, $record, new Classification(BounceKind::Soft, 'dsn', '4.2.2', str_repeat('x', 900)), 'long-diag', 'operator', now()->toImmutable());
+
+    expect(mb_strlen((string) $result->bounce->diagnostic))->toBe(500);
+
+    expect(fn () => app(ActionDispatcher::class)->as(Actor::system('messaging:bounces'))
+        ->dispatch(RecordBounce::class, $record, new Classification(BounceKind::Soft), 'no-source', 'operator', now()->toImmutable()))
+        ->toThrow(InvalidArgumentException::class);
+});
