@@ -141,6 +141,12 @@ read-only for you.
   group at the provider takes their console roles away only at their next
   single sign-on; in the meantime SSO only merely stops them from using a
   password.
+- **Removed at the provider:** if you delete or deactivate someone only at
+  the identity provider, Konventix notices at their next single sign-on,
+  which never comes. Open sessions therefore stay valid until they expire.
+  With SSO only the password is closed anyway; without it the person can
+  still sign in with their password. To end their access at once, also lock
+  the account under **Users**.
 - **No second factor from Konventix:** after single sign-on the console asks
   for no two-factor code of its own. The provider handles that.
 - **SSO only:** password, passkey and "forgot password" on the console are

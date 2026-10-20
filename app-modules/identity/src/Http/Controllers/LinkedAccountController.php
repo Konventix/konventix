@@ -84,7 +84,9 @@ class LinkedAccountController
         // lives in the Action so it holds for every caller, not just this one.
         $dispatcher->dispatch(UnlinkSocialIdentity::class, $user, $provider);
 
-        return back()->with('status', __('Account unlinked.'));
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Account unlinked.')]);
+
+        return back();
     }
 
     /**

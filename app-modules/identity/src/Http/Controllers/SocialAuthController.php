@@ -131,8 +131,9 @@ final class SocialAuthController
                     ->withErrors(['provider' => $exception->getMessage()]);
             }
 
-            return redirect()->route('linked-accounts.edit')
-                ->with('status', __('Account linked.'));
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Account linked.')]);
+
+            return redirect()->route('linked-accounts.edit');
         }
 
         if ($existing !== null) {
