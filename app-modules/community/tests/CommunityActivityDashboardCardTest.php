@@ -10,6 +10,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Queries\CommunityActivityQuery;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Dashboard\InteractionActivity;
 use Konventix\Platform\Enums\CommentState;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\InteractionComment;
@@ -147,4 +148,20 @@ it('reads nothing for a person whose console scope is not resolved', function ()
 
     expect((new CommunityActivityQuery)->for(Actor::fromPrincipal($user), [$brand->getKey()])->count())->toBe(0)
         ->and((new CommunityActivityQuery)->for(Actor::system('test:community-activity'), [$brand->getKey()])->count())->toBe(1);
+});
+
+it('reads no interaction rows of a brand outside the reader\'s console scope, and a system actor reads them (#560)', function (): void {
+    $brand = Brand::factory()->create();
+    $at = CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC');
+    InteractionComment::factory()->create(['brand_id' => $brand->getKey(), 'module' => 'community', 'author_user_id' => User::factory()->create()->getKey(), 'state' => CommentState::Visible, 'created_at' => $at]);
+    // `brand_id` and `created_at` are not mass-assignable on a reaction.
+    InteractionReaction::factory()->make(['module' => 'community', 'user_id' => User::factory()->create()->getKey()])->forceFill(['brand_id' => $brand->getKey(), 'created_at' => $at])->save();
+    $interactions = app(InteractionActivity::class);
+    $person = Actor::fromPrincipal(User::factory()->create());
+    $system = Actor::system('community:test');
+
+    expect($interactions->visibleComments($person, $brand->getKey(), 'community')->count())->toBe(0)
+        ->and($interactions->reactions($person, $brand->getKey(), 'community')->count())->toBe(0)
+        ->and($interactions->visibleComments($system, $brand->getKey(), 'community')->count())->toBe(1)
+        ->and($interactions->reactions($system, $brand->getKey(), 'community')->count())->toBe(1);
 });

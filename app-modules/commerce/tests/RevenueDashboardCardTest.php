@@ -14,6 +14,8 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Queries\OpenDeferredRevenueQuery;
+use Konventix\Commerce\Queries\RefundedRevenueQuery;
 use Konventix\Commerce\Queries\RevenueQuery;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\BrandMailSettings;
@@ -204,4 +206,19 @@ it('reads and caches nothing when the endpoint runs on a guest console scope', f
     expect($eur['totalPaid'])->toBe('10.00')
         ->and($eur['totalRefunded'])->toBe('4.00')
         ->and($eur['open'])->toBe('9.00');
+});
+
+it('reads refunds and open deferred money only inside the console scope (#560)', function (): void {
+    $brand = Brand::factory()->create();
+    revenueRefund($brand, '4.00', 'EUR', '2026-10-16 10:00:00');
+    revenueRefund($brand, '30.00', 'EUR', '2026-10-16 11:00:00', IssueCreditNote::REASON_CANCELLATION);
+    revenuePayment($brand, '9.00', 'EUR', PaymentStatus::Pending, null, SettlementAccount::PROVIDER_BANK_TRANSFER, revenueOrder($brand, OrderStatus::Pending));
+    revenuePayment($brand, '40.00', 'EUR', PaymentStatus::Pending, null, SettlementAccount::PROVIDER_BANK_TRANSFER, revenueOrder($brand, OrderStatus::Cancelled));
+    $person = Actor::fromPrincipal(User::factory()->create());
+    $system = Actor::system('commerce:test');
+
+    expect((new RefundedRevenueQuery)->for($person, [$brand->getKey()])->count())->toBe(0)
+        ->and((new OpenDeferredRevenueQuery)->for($person, [$brand->getKey()])->count())->toBe(0)
+        ->and((new RefundedRevenueQuery)->for($system, [$brand->getKey()])->count())->toBe(1)
+        ->and((new OpenDeferredRevenueQuery)->for($system, [$brand->getKey()])->count())->toBe(1);
 });
