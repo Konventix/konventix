@@ -29,6 +29,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property int|null $mail_quota_per_hour
  * @property int|null $mail_quota_per_day
  * @property array<string, mixed>|null $transport
+ * @property array<string, mixed>|null $bounce
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -48,6 +49,7 @@ class BrandMailSettings extends Model
         'mail_quota_per_hour',
         'mail_quota_per_day',
         'transport',
+        'bounce',
     ];
 
     /**
@@ -60,6 +62,8 @@ class BrandMailSettings extends Model
             // not `json` — the stored value is Crypt-encrypted ciphertext, not
             // plain JSON.
             'transport' => 'encrypted:array',
+            // #562 D9: the brand's bounce mailbox, IMAP password included — like `transport`.
+            'bounce' => 'encrypted:array',
             'mail_quota_per_hour' => 'integer',
             'mail_quota_per_day' => 'integer',
         ];

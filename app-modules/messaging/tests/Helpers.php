@@ -199,3 +199,53 @@ function messagingSentDelivery(Brand $brand, string $address = 'erika@example.te
 
     return $record;
 }
+
+/**
+ * #562: an operator bounce mailbox from the environment (config), complete
+ * unless an override blanks a field. Shared by the mailbox, envelope,
+ * collector, console and end-to-end tests.
+ *
+ * @param  array<string, mixed>  $overrides  keys under `messaging.bounces`, dotted
+ */
+function messagingConfigureOperatorMailbox(array $overrides = []): void
+{
+    $values = [
+        'address' => 'bounces@mail.konventix.example',
+        'verp' => true,
+        'imap.host' => 'imap.konventix.example',
+        'imap.port' => 993,
+        'imap.encryption' => 'ssl',
+        'imap.username' => 'bounces',
+        'imap.password' => 'environment-secret',
+        'imap.folder' => 'INBOX',
+        ...$overrides,
+    ];
+
+    foreach ($values as $key => $value) {
+        config(['messaging.bounces.'.$key => $value]);
+    }
+
+    app()->forgetScopedInstances();
+}
+
+/**
+ * A complete brand bounce configuration as stored in
+ * `messaging_brand_settings.bounce`.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function messagingBrandBounce(array $overrides = []): array
+{
+    return [
+        'address' => 'bounces@brand.example',
+        'verp' => true,
+        'imap_host' => 'imap.brand.example',
+        'imap_port' => 993,
+        'imap_encryption' => 'ssl',
+        'imap_username' => 'brand-bounces',
+        'imap_password' => 'brand-secret',
+        'imap_folder' => 'INBOX',
+        ...$overrides,
+    ];
+}

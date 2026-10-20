@@ -13,6 +13,8 @@ use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Messaging\Bounces\BounceMailboxes;
+use Konventix\Messaging\Bounces\OperatorBounceMailboxSettings;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Channels\ChannelMap;
 use Konventix\Messaging\Channels\InAppChannel;
@@ -119,6 +121,11 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // sends mail for many brands over its lifetime, so this is scoped —
         // forgotten between requests/jobs, resolved fresh for the next one.
         $this->app->scoped(BrandMailIdentityResolver::class);
+
+        // #562: both read a settings row; forgotten between requests and jobs
+        // (Octane), resolved at call time by the channel and the collector.
+        $this->app->scoped(OperatorBounceMailboxSettings::class);
+        $this->app->scoped(BounceMailboxes::class);
 
         // Channel drivers resolve through the map (ADR-0041): adding a
         // channel is one register() line.

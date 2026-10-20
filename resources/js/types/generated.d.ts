@@ -3172,7 +3172,8 @@ declare namespace Konventix {
                 | 'failed'
                 | 'suppressed'
                 | 'skipped'
-                | 'withheld';
+                | 'withheld'
+                | 'bounced';
             export type Permission =
                 | 'messaging.view-message-log'
                 | 'messaging.view-message-content'
@@ -3180,6 +3181,7 @@ declare namespace Konventix {
                 | 'messaging.manage-message-templates'
                 | 'messaging.manage-sender-identity'
                 | 'messaging.manage-suppression-list';
+            export type SettingSource = 'database' | 'environment' | 'none';
             export type TopicAudience = 'participant' | 'operator';
         }
     }
