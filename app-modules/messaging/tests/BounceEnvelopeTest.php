@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Messaging\Actions\FlushHeldMessages;
@@ -15,7 +14,6 @@ use Konventix\Messaging\Data\ArrayPayloadData;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
-use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Sending\SendMessage;
@@ -237,19 +235,13 @@ it('gives a resent mail the token of the new delivery row, not the original', fu
     $original = app(SendMessage::class)->handle(bounceEnvelopeRequest($userId, 'One', urgent: true))[0]->messageId;
     $originalSender = bounceEnvelopeLast()->getEnvelope()->getSender()->getAddress();
 
-    // The queue is faked and the pushed job run by hand: a serialised
-    // ArrayPayloadData loses its array (Spatie's __sleep keeps public
-    // properties only), so the sync queue cannot carry a resend.
-    Queue::fake();
+    // Through the sync queue, which serialises the job (#564): the resend
+    // renders from the original payload array.
     $new = app(ResendMessage::class)->handle(MessageRecord::withoutBrandScope()->findOrFail($original), (string) Str::ulid());
-    Queue::assertPushed(SendQueuedMessage::class, function (SendQueuedMessage $job) use ($new): bool {
-        app()->call([$job, 'handle']);
-
-        return $job->message->messageId === $new->id;
-    });
     $newSender = bounceEnvelopeLast()->getEnvelope()->getSender()->getAddress();
 
-    expect($new->id)->not->toBe($original)
+    expect(bounceEnvelopeLast()->getOriginalMessage()->getSubject())->toBe('About One')
+        ->and($new->id)->not->toBe($original)
         ->and(app(VerpToken::class)->verify(Str::between($originalSender, '+', '@')))->toBe($original)
         ->and(app(VerpToken::class)->verify(Str::between($newSender, '+', '@')))->toBe($new->id);
 });
