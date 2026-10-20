@@ -18,6 +18,16 @@ use Konventix\Platform\Models\InteractionComment;
  */
 final class ModerationQueue
 {
+    public const string COMMENT_MODULE = InteractionComment::PLATFORM_MODULE;
+
+    public const string COMMENT_TYPE = InteractionComment::COMMENT_TYPE;
+
+    /** Whether a report's target is a comment (the console controller reads no model for this). */
+    public static function isCommentTarget(string $module, string $type): bool
+    {
+        return $module === InteractionComment::PLATFORM_MODULE && $type === InteractionComment::COMMENT_TYPE;
+    }
+
     /**
      * @param  list<string>  $brandIds
      * @return LengthAwarePaginator<int, object{brand_id: string, module: string, subject_type: string, subject_id: string, report_count: int|string, first_reported_at: string, reasons: string}>

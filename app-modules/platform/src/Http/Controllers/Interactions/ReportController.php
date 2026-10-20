@@ -6,7 +6,9 @@ namespace Konventix\Platform\Http\Controllers\Interactions;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportComment;
+use Konventix\Platform\Actions\Interactions\ReportSubject;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\Interactions\ReportInput;
 use Konventix\Platform\Http\Controllers\Interactions\Concerns\ResolvesComment;
 use Konventix\Platform\Interactions\InteractionRefused;
@@ -20,13 +22,13 @@ final class ReportController
 {
     use ResolvesComment;
 
-    public function subject(Request $request, string $module, string $type, string $id, Subjects $subjects, Report $report): Response
+    public function subject(Request $request, string $module, string $type, string $id, Subjects $subjects, ActionDispatcher $dispatcher): Response
     {
         $subject = $subjects->resolve($module, $type, $id, $request->user());
         $input = ReportInput::validateAndCreate($request->all());
 
         try {
-            $report->onSubject($subject, $request->user(), $input->reason, $input->note);
+            $dispatcher->dispatch(ReportSubject::class, $subject, $request->user(), $input->reason, $input->note);
         } catch (InteractionRefused $refusal) {
             throw $refusal->toValidationException($this->field($input));
         }
@@ -34,13 +36,13 @@ final class ReportController
         return response()->noContent();
     }
 
-    public function comment(Request $request, string $comment, Report $report): Response
+    public function comment(Request $request, string $comment, ActionDispatcher $dispatcher): Response
     {
         [$model, $subject] = $this->resolveComment($request, $comment);
         $input = ReportInput::validateAndCreate($request->all());
 
         try {
-            $report->onComment($model, $subject, $request->user(), $input->reason, $input->note);
+            $dispatcher->dispatch(ReportComment::class, $model, $subject, $request->user(), $input->reason, $input->note);
         } catch (InteractionRefused $refusal) {
             throw $refusal->toValidationException($this->field($input));
         }
@@ -50,6 +52,6 @@ final class ReportController
 
     private function field(ReportInput $input): string
     {
-        return $input->note !== null && mb_strlen($input->note) > Report::MAX_NOTE ? 'note' : 'reason';
+        return $input->note !== null && mb_strlen($input->note) > ReportInput::MAX_NOTE ? 'note' : 'reason';
     }
 }

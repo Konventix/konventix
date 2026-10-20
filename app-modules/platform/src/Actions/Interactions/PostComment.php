@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions\Interactions;
 
+use BackedEnum;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Interactions\Concerns\ActsAsTheParticipant;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\CommentState;
 use Konventix\Platform\Events\CommentPosted;
@@ -21,11 +27,23 @@ use Konventix\Platform\Models\InteractionComment;
  * the queue, `off` refuses. A reply to a reply attaches to the same thread
  * root; a reply needs a visible root on the same subject.
  */
-final class PostComment
+final class PostComment implements AuthorizesRows, AuthorizingAction
 {
+    use ActsAsTheParticipant;
+
     public const int MAX_BODY = 2000;
 
     public function __construct(private readonly Counters $counters) {}
+
+    public static function capability(): BackedEnum
+    {
+        return Capability::Authenticated;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->isTheParticipant($actor, $arguments[1] ?? null);
+    }
 
     public function handle(Subject $subject, Authenticatable $author, string $body, ?InteractionComment $replyTo = null): InteractionComment
     {

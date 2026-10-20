@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Konventix\Platform\Actions\Interactions\DeleteOwnComment;
 use Konventix\Platform\Actions\Interactions\PostComment;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\Interactions\PostCommentInput;
 use Konventix\Platform\Http\Controllers\Interactions\Concerns\ResolvesComment;
 use Konventix\Platform\Interactions\InteractionRefused;
@@ -23,13 +24,13 @@ final class CommentController
 {
     use ResolvesComment;
 
-    public function reply(Request $request, string $comment, PostComment $post, InteractionsReader $reader): JsonResponse
+    public function reply(Request $request, string $comment, InteractionsReader $reader, ActionDispatcher $dispatcher): JsonResponse
     {
         [$parent, $subject] = $this->resolveComment($request, $comment);
         $input = PostCommentInput::validateAndCreate($request->all());
 
         try {
-            $reply = $post->handle($subject, $request->user(), $input->body, $parent);
+            $reply = $dispatcher->dispatch(PostComment::class, $subject, $request->user(), $input->body, $parent);
         } catch (InteractionRefused $refusal) {
             throw $refusal->toValidationException('body');
         }
@@ -37,12 +38,12 @@ final class CommentController
         return response()->json($reader->presentComment($reply, $subject, $request->user()), 201);
     }
 
-    public function destroy(Request $request, string $comment, DeleteOwnComment $delete): Response
+    public function destroy(Request $request, string $comment, ActionDispatcher $dispatcher): Response
     {
         [$model, $subject] = $this->resolveComment($request, $comment);
 
         try {
-            $delete->handle($model, $subject, $request->user());
+            $dispatcher->dispatch(DeleteOwnComment::class, $model, $subject, $request->user());
         } catch (InteractionRefused) {
             abort(403);
         }

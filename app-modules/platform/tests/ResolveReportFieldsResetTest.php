@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\Interactions\PostComment;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportComment;
+use Konventix\Platform\Actions\Interactions\ReportSubject;
 use Konventix\Platform\Actions\Interactions\ResolveReport;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\ReportReason;
@@ -82,7 +83,7 @@ function fieldsResetScene(Brand $brand): array
     app(SubjectTypeRegistry::class)->register($type);
     $id = (string) Str::ulid();
     $subject = new Subject($type, $id, (string) $brand->getKey());
-    app(Report::class)->onSubject($subject, User::factory()->create(), ReportReason::Abuse, null);
+    app(ReportSubject::class)->handle($subject, User::factory()->create(), ReportReason::Abuse, null);
 
     return [$type, $id, (string) User::factory()->create()->getKey()];
 }
@@ -92,7 +93,7 @@ it('closes the reports and hands the chosen fields to the subject type', functio
 
     $closed = ($action = app(ResolveReport::class))->handle((string) $brand->getKey(), 'fixture', 'profile-like', $id, ReportState::Upheld, ReportResolution::FieldsReset, $moderator, 'Keep it friendly', ['tagline', 'avatar']);
 
-    expect($closed)->toBe(1)
+    expect($closed['closed'])->toBe(1)
         ->and($action->skippedFields)->toBe(['Avatar'])
         ->and($type->resets)->toBe([['id' => $id, 'fields' => ['tagline', 'avatar'], 'reason' => 'Keep it friendly', 'moderator' => $moderator, 'brand' => (string) $brand->getKey()]]);
 
@@ -120,10 +121,10 @@ it('refuses a reset on a comment target and on a type that does not offer it', f
     $subject = interactionsSubject((string) Str::ulid());
     $author = User::factory()->create();
     $comment = app(PostComment::class)->handle($subject, $author, 'Rude');
-    app(Report::class)->onComment($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
+    app(ReportComment::class)->handle($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
     $plainId = (string) Str::ulid();
     $plain = interactionsSubject($plainId);
-    app(Report::class)->onSubject($plain, User::factory()->create(), ReportReason::Spam, null);
+    app(ReportSubject::class)->handle($plain, User::factory()->create(), ReportReason::Spam, null);
     $moderator = (string) User::factory()->create()->getKey();
 
     expect(fn () => app(ResolveReport::class)->handle((string) $brand->getKey(), 'platform', 'comment', $comment->id, ReportState::Upheld, ReportResolution::FieldsReset, $moderator, null, ['tagline']))

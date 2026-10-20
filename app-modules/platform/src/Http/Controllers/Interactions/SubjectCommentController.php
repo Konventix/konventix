@@ -7,6 +7,7 @@ namespace Konventix\Platform\Http\Controllers\Interactions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Platform\Actions\Interactions\PostComment;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\Interactions\PostCommentInput;
 use Konventix\Platform\Interactions\InteractionRefused;
 use Konventix\Platform\Interactions\InteractionsReader;
@@ -27,13 +28,13 @@ final class SubjectCommentController
         return response()->json($reader->commentPage($subject, $request->user(), is_string($cursor) ? $cursor : null));
     }
 
-    public function store(Request $request, string $module, string $type, string $id, Subjects $subjects, PostComment $post, InteractionsReader $reader): JsonResponse
+    public function store(Request $request, string $module, string $type, string $id, Subjects $subjects, ActionDispatcher $dispatcher, InteractionsReader $reader): JsonResponse
     {
         $subject = $subjects->resolve($module, $type, $id, $request->user());
         $input = PostCommentInput::validateAndCreate($request->all());
 
         try {
-            $comment = $post->handle($subject, $request->user(), $input->body);
+            $comment = $dispatcher->dispatch(PostComment::class, $subject, $request->user(), $input->body);
         } catch (InteractionRefused $refusal) {
             throw $refusal->toValidationException('body');
         }

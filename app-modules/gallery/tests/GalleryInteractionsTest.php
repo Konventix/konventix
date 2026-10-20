@@ -9,7 +9,7 @@ use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportSubject;
 use Konventix\Platform\Actions\Interactions\ResolveReport;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\ReportReason;
@@ -68,11 +68,11 @@ it('removes the image when a moderator removes the subject', function (): void {
 it('upholds a report with the subject removed end to end, leaving no image, report or counter row', function (): void {
     $image = galleryReadyImage(Gallery::factory()->published()->create());
     $subject = app(Subjects::class)->resolve('gallery', 'image', $image->id, null);
-    app(Report::class)->onSubject($subject, User::factory()->create(), ReportReason::PersonalRights, null);
+    app(ReportSubject::class)->handle($subject, User::factory()->create(), ReportReason::PersonalRights, null);
 
     $closed = app(ResolveReport::class)->handle((string) $this->brand->getKey(), 'gallery', 'image', $image->id, ReportState::Upheld, ReportResolution::SubjectRemoved, (string) Str::ulid(), 'Personal rights');
 
-    expect($closed)->toBe(1)
+    expect($closed['closed'])->toBe(1)
         ->and(GalleryImage::withoutBrandScope()->find($image->id))->toBeNull()
         ->and(DB::table('interaction_subject_counters')->where('subject_id', $image->id)->count())->toBe(0)
         ->and(DB::table('interaction_reports')->where('subject_id', $image->id)->count())->toBe(0);
@@ -94,7 +94,7 @@ it('describes an image for the queue with a console thumbnail and the event', fu
 it('keeps the moderator, outcome, report reasons and reason text in the audit after a removal by moderation', function (): void {
     $image = galleryReadyImage(Gallery::factory()->published()->create());
     $subject = app(Subjects::class)->resolve('gallery', 'image', $image->id, null);
-    app(Report::class)->onSubject($subject, User::factory()->create(), ReportReason::PersonalRights, null);
+    app(ReportSubject::class)->handle($subject, User::factory()->create(), ReportReason::PersonalRights, null);
     $moderator = User::factory()->create();
 
     app(ResolveReport::class)->handle((string) $this->brand->getKey(), 'gallery', 'image', $image->id, ReportState::Upheld, ReportResolution::SubjectRemoved, (string) $moderator->getKey(), 'Shows a minor without consent');

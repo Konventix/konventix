@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\Interactions\PostComment;
-use Konventix\Platform\Actions\Interactions\Report;
+use Konventix\Platform\Actions\Interactions\ReportComment;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Models\Brand;
@@ -18,8 +18,8 @@ it('lists one row per reported target with reasons and count, and pending commen
     [$operator, $admin] = interactionsConsole($brand);
     $subject = interactionsSubject((string) Str::ulid());
     $comment = app(PostComment::class)->handle($subject, User::factory()->create(), 'Rude');
-    app(Report::class)->onComment($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
-    app(Report::class)->onComment($comment, $subject, User::factory()->create(), ReportReason::Spam, null);
+    app(ReportComment::class)->handle($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
+    app(ReportComment::class)->handle($comment, $subject, User::factory()->create(), ReportReason::Spam, null);
     $pending = interactionsSubject((string) Str::ulid(), CommentMode::Premoderated);
     app(PostComment::class)->handle($pending, User::factory()->create(), 'Waiting');
 
@@ -41,7 +41,7 @@ it('hides a reported comment and closes its reports in one decision', function (
     [$operator, $admin] = interactionsConsole($brand);
     $subject = interactionsSubject((string) Str::ulid());
     $comment = app(PostComment::class)->handle($subject, User::factory()->create(), 'Rude');
-    app(Report::class)->onComment($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
+    app(ReportComment::class)->handle($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
 
     $this->actingAs($admin)
         ->post("http://{$operator->admin_host}/admin/moderation/targets/platform/comment/{$comment->id}", [
@@ -57,7 +57,7 @@ it('rejects a blank reason, a misfitting resolution and an unknown decision', fu
     [$operator, $admin] = interactionsConsole($brand);
     $subject = interactionsSubject((string) Str::ulid());
     $comment = app(PostComment::class)->handle($subject, User::factory()->create(), 'Rude');
-    app(Report::class)->onComment($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
+    app(ReportComment::class)->handle($comment, $subject, User::factory()->create(), ReportReason::Abuse, null);
     $url = "http://{$operator->admin_host}/admin/moderation/targets/platform/comment/{$comment->id}";
 
     $this->actingAs($admin)->post($url, ['brand_id' => $brand->getKey(), 'decision' => 'upheld', 'resolution' => 'removed', 'reason' => '   '])
@@ -90,7 +90,7 @@ it('answers 404 for a foreign brand\'s report and does not list foreign reports 
     $this->withBrand($foreignBrand);
     $subject = interactionsSubject((string) Str::ulid());
     $foreign = app(PostComment::class)->handle($subject, User::factory()->create(), 'Elsewhere');
-    app(Report::class)->onComment($foreign, $subject, User::factory()->create(), ReportReason::Spam, null);
+    app(ReportComment::class)->handle($foreign, $subject, User::factory()->create(), ReportReason::Spam, null);
     $foreignPending = interactionsSubject((string) Str::ulid(), CommentMode::Premoderated);
     app(PostComment::class)->handle($foreignPending, User::factory()->create(), 'Foreign waiting');
     $this->withBrand($brand);
