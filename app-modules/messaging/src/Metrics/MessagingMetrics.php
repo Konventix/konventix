@@ -22,6 +22,7 @@ final class MessagingMetrics
         return [
             new MetricDefinition('messages_total', MetricKind::Counter, 'Message deliveries by channel and outcome: delivered, failed, retry, suppressed.', ['channel', 'outcome']),
             new MetricDefinition('mail_quota_held_total', MetricKind::Counter, 'Mail held because the sending quota for the window (hour, day) was exhausted.', ['brand', 'window']),
+            new MetricDefinition('mail_bounces_total', MetricKind::Counter, 'Bounces collected from a bounce mailbox and recorded for one of our deliveries, by brand and kind (hard, soft).', ['brand', 'kind']),
             new MetricDefinition('mail_quota_used', MetricKind::Gauge, 'Mail sent in the current window (hour, day) against the brand\'s quota; brands on the default mailer share one count.', ['brand', 'window']),
             new MetricDefinition('mail_quota_limit', MetricKind::Gauge, 'The brand\'s sending quota for the window (hour, day).', ['brand', 'window']),
         ];

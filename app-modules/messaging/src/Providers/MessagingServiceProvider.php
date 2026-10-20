@@ -24,11 +24,13 @@ use Konventix\Messaging\Console\GenerateVapidKeysCommand;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Events\MessageBounced;
 use Konventix\Messaging\Events\MessageDelivered;
 use Konventix\Messaging\Events\MessageFailed;
 use Konventix\Messaging\Events\MessageSuppressed;
 use Konventix\Messaging\Gdpr\MessagingGdprHandler;
 use Konventix\Messaging\Imports\MessagingImportSummary;
+use Konventix\Messaging\Listeners\Metrics\RecordBounceMetrics;
 use Konventix\Messaging\Listeners\Metrics\RecordMessageMetrics;
 use Konventix\Messaging\Listeners\MoveMessagingDataOnAccountsMerged;
 use Konventix\Messaging\Listeners\NotifyAuthorOfReply;
@@ -264,6 +266,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
 
         // ADR-0059: Messaging's own metrics, from its own events.
         Event::listen([MessageDelivered::class, MessageFailed::class, MessageSuppressed::class], RecordMessageMetrics::class);
+        Event::listen(MessageBounced::class, RecordBounceMetrics::class);
 
         // #285: inbox, delivery log, devices and preferences follow an
         // account merge, inside the merge transaction. Ungated.
