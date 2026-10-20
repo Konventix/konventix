@@ -144,7 +144,7 @@ const slugHint = computed(() =>
                 <CardHeader
                     ><CardTitle>{{ $t('Page') }}</CardTitle></CardHeader
                 >
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="page-title">{{ $t('Title') }}</Label>
                         <Input id="page-title" v-model="form.title" />

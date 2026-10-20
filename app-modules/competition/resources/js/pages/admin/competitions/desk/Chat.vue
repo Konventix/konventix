@@ -101,7 +101,7 @@ const filters = computed<{ value: InboxFilter; label: string }[]>(() => [
             }}</span>
         </nav>
 
-        <div class="grid gap-4 lg:grid-cols-[22rem_1fr]">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_1fr]">
             <section class="flex flex-col gap-3" :aria-label="$t('Rooms')">
                 <div
                     class="flex flex-wrap gap-2"

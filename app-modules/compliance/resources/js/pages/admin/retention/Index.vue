@@ -195,7 +195,7 @@ function toggleActive(rule: RuleRow): void {
                             </p>
                             <InputError :message="form.errors.data_category" />
                         </div>
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="rule-months">{{
                                     $t('Months')
@@ -267,7 +267,7 @@ function toggleActive(rule: RuleRow): void {
             }}
         </p>
 
-        <div class="grid gap-4 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card v-for="rule in props.rules" :key="rule.id">
                 <CardHeader>
                     <CardTitle>{{ rule.dataCategory }}</CardTitle>

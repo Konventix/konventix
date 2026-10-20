@@ -139,7 +139,7 @@ function submitUnlock(): void {
             <Badge v-if="user.twoFactor" variant="secondary">{{ '2FA' }}</Badge>
         </AdminPageHeader>
 
-        <div class="grid gap-6 xl:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <Card>
                 <CardHeader>
                     <CardTitle>{{ $t('Profile') }}</CardTitle>
@@ -187,7 +187,7 @@ function submitUnlock(): void {
                             </div>
                             <InputError :message="form.errors.email" />
                         </div>
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="user-locale">{{
                                     $t('Language')

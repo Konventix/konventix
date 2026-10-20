@@ -280,7 +280,7 @@ function promoteVenue(venueId: string): void {
                         </p>
                         <InputError :message="form.errors.ticketImageMediaId" />
                     </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <DateField
                             id="edit-starts-date"
                             v-model="startsOn"

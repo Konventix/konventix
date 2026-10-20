@@ -101,8 +101,8 @@ async function resend(): Promise<void> {
             {{ $t('Recipient is suppressed — lift the suppression first.') }}
         </p>
 
-        <div class="grid gap-6 xl:grid-cols-3">
-            <Card class="xl:col-span-2">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <Card class="min-w-0 xl:col-span-2">
                 <CardHeader>
                     <CardTitle>{{ $t('Delivery') }}</CardTitle>
                 </CardHeader>
@@ -195,7 +195,7 @@ async function resend(): Promise<void> {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card class="min-w-0">
                 <CardHeader>
                     <CardTitle>{{ $t('Attachments') }}</CardTitle>
                 </CardHeader>
