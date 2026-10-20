@@ -145,10 +145,7 @@ siehst du die Verbindung nur gelesen.
 - **Rollen ändern sich beim nächsten Einloggen.** Nimmst du jemanden aus
   der Gruppe, verliert die Person die Rolle bei ihrem nächsten
   Single-Sign-On-Login; offene Sitzungen behalten sie bis dahin. Rollen,
-  die du von Hand vergeben hast, fasst Single Sign-On nie an. Nimmst du
-  jemanden nur aus der Gruppe im Identity Provider, nimmt ihm das die
-  Konsolenrollen erst beim nächsten Single-Sign-On-Login; „Nur SSO“ verhindert
-  in der Zwischenzeit lediglich das Einloggen mit Passwort.
+  die du von Hand vergeben hast, fasst Single Sign-On nie an.
 - **Beim Identity Provider entfernt:** Löschst oder deaktivierst du jemanden
   nur im Identity Provider, merkt Konventix das erst beim nächsten
   Single-Sign-On-Login, und der kommt nicht mehr. Offene Sitzungen bleiben

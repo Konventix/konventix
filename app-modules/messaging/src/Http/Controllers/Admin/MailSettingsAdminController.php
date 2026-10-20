@@ -28,8 +28,9 @@ use Konventix\Platform\Operators\SelectionClass;
  * `platform.access-admin`; the capability (`messaging.manage-sender-identity`)
  * is checked by the Queries it reads through (a route-bound brand is
  * re-found through `MailSettingsBrandQuery`: 403 without the capability,
- * 404 out of reach) and the Actions it dispatches (ADR-0015). A brand without a row sends through the application's default
- * mailer — that is a legitimate state, shown as such rather than as an error.
+ * 404 out of reach) and the Actions it dispatches (ADR-0015). A brand
+ * without a row sends through the application's default mailer — that is a
+ * legitimate state, shown as such rather than as an error.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MailSettingsAdminController
