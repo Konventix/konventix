@@ -985,7 +985,7 @@ payer (`Actions/Concerns/ChecksPayer`) — a row that is not the buyer's is a
 404. Webhooks, sweeps, listeners and jobs dispatch as named system actors
 (`commerce:webhook-stripe`, `commerce:dunning`, …). Projection listeners,
 `MoveCommerceDataOnAccountsMerged` and the waiting-room store write directly
-by design. `tests/AuthorizationArchitectureTest.php` pins it.
+by design. `tests/Unit/ArchitectureTest.php` pins it.
 
 ## Activation
 

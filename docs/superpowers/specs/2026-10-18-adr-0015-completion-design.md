@@ -100,13 +100,14 @@ True when the resolved actor holds `$query::capability()`; false without an acto
 
 ## 5. The app-wide guard
 
-`tests/Unit/ArchitectureTest.php` gets an authorization section, built in step 1 over a list of converted modules; each step adds its modules. In 0.31.0 the list becomes every module and the per-module `AuthorizationArchitectureTest.php` copies (agenda, commerce, community, content, gallery, game-ops, sponsoring) are folded into it. It pins `app/` and `app-modules/*/src`, not tests:
+`tests/Unit/ArchitectureTest.php` has the authorization section, built in step 1 over a list of converted modules that each step extended. Since 0.32.0 the guard covers every module and `app/` with no list; the per-module `AuthorizationArchitectureTest.php` copies are folded in (step-5 addendum R67). It pins `app/` and `app-modules/*/src`, not tests:
 
 1. every file in `src/Actions` (except `Concerns/`) implements `AuthorizingAction`; every file in `src/Queries` implements `Query`;
-2. no file in `src/Http/Controllers` (webhooks included) contains `Gate::`, `->authorize(`, `->handle(`, or names a class from any module's `src/Models`;
+2. no file in `src/Http/Controllers` (webhooks included) or `app/Http/Controllers` contains `Gate::`, `->authorize(`, `->handle(`, or reaches a model statically (`Model::…`, `new Model`); naming a model as a type (route-model binding, a parameter, a Query result) is allowed (#507, step-5 R68);
 3. no file in `src/Jobs`, `src/Listeners` or `src/Console` calls an Action with `->handle(` (they dispatch);
 4. no file imports `Illuminate\Support\Facades\Gate` or `Illuminate\Contracts\Auth\Access\Gate`, calls `Gate::policy`, or calls `->can(` / `->cannot(` / `->hasPermissionTo(` on a user — except `platform/src/Authorization/Actor.php` and `app/Providers/ObservabilityServiceProvider.php`, each listed with its reason;
-5. `NavigationItem`, `HubCard` and `HubLink` carry no `permission` (0.31.0).
+5. `NavigationItem`, `HubCard` and `HubLink` carry no `permission` (0.32.0);
+6. every system actor a module names is `<module>:<what>`.
 
 Rule 3 covers Actions only; projection and merge listeners write their own tables and are not affected.
 
