@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\BrandThemeChoicesReset;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\UserThemeChoice;
@@ -18,10 +24,22 @@ use Konventix\Platform\Models\UserThemeChoice;
  * moment lands either before the reset (and is reset) or after it (in the
  * new generation). Audit-logged after commit.
  *
- * Capability: platform.manage-brand-theme (checked at the controller).
+ * Capability: platform.manage-brand-theme (checked by the dispatcher).
  */
-final class ResetBrandThemeChoices
+final class ResetBrandThemeChoices implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrandTheme;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function handle(Brand $brand, ?string $actorUserId): int
     {
         $removed = DB::transaction(function () use ($brand, $actorUserId): int {

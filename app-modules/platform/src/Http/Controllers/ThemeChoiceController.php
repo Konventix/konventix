@@ -7,6 +7,7 @@ namespace Konventix\Platform\Http\Controllers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Konventix\Platform\Actions\ChooseTheme;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\ThemeChoiceInput;
 
@@ -18,13 +19,13 @@ use Konventix\Platform\Data\ThemeChoiceInput;
  */
 final class ThemeChoiceController
 {
-    public function __invoke(Request $request, ThemeChoiceInput $data, ChooseTheme $chooseTheme, BrandContext $brands): RedirectResponse
+    public function __invoke(Request $request, ThemeChoiceInput $data, BrandContext $brands, ActionDispatcher $dispatcher): RedirectResponse
     {
         $brand = $brands->current();
 
         abort_if($brand === null || $request->user() === null, 404);
 
-        $chooseTheme->handle($brand, (string) $request->user()->getAuthIdentifier(), $data->themeId);
+        $dispatcher->dispatch(ChooseTheme::class, $brand, (string) $request->user()->getAuthIdentifier(), $data->themeId);
 
         return back();
     }

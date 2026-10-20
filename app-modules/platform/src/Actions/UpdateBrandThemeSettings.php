@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\BrandThemeSettingsData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\EnsureBrandTheme;
@@ -18,10 +24,22 @@ use Konventix\Platform\Theming\EnsureBrandTheme;
  * 13). The offered rows are locked so `DeleteCatalogueTheme` cannot remove
  * one between the check and the save.
  *
- * Capability: platform.manage-brand-theme (checked at the controller).
+ * Capability: platform.manage-brand-theme (checked by the dispatcher).
  */
-final class UpdateBrandThemeSettings
+final class UpdateBrandThemeSettings implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrandTheme;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function __construct(private readonly EnsureBrandTheme $ensureBrandTheme) {}
 
     public function handle(Brand $brand, BrandThemeSettingsData $data): Brand

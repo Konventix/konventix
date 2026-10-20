@@ -118,9 +118,11 @@ use Konventix\Platform\Pricing\NoCouponQuote;
 use Konventix\Platform\Pricing\NoEndPrices;
 use Konventix\Platform\Queries\BrandMenuQuery;
 use Konventix\Platform\Queries\BrandsQuery;
+use Konventix\Platform\Queries\CatalogueThemesQuery;
 use Konventix\Platform\Queries\FooterLinksQuery;
 use Konventix\Platform\Queries\OperatorQuery;
 use Konventix\Platform\Queries\StorageBrandsQuery;
+use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Rooms\NoRoomActivity;
@@ -709,7 +711,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/theme-catalogue',
                 icon: 'palette',
                 order: 17,
-                permission: Permission::ManageThemeCatalogue->value,
+                query: CatalogueThemesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'theming',
             ),
@@ -719,7 +721,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/theme-fonts',
                 icon: 'type',
                 order: 18,
-                permission: Permission::ManageThemeCatalogue->value,
+                query: ThemeFontsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'theming',
             ),

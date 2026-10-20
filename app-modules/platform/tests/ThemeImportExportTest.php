@@ -59,7 +59,7 @@ function themeIoDocument(array $overrides = []): string
 function themeIoExportOf(Brand $brand): array
 {
     /** @var array<string, mixed> $document */
-    $document = json_decode(app(ExportBrandTheme::class)->handle($brand), true, 512, JSON_THROW_ON_ERROR);
+    $document = json_decode(app(ExportBrandTheme::class)->export($brand), true, 512, JSON_THROW_ON_ERROR);
 
     return $document;
 }
@@ -78,7 +78,7 @@ it('exports the theme as a canonical JSON download', function (): void {
 
     $json = $response->streamedContent();
 
-    expect($json)->toBe(app(ExportBrandTheme::class)->handle($brand))
+    expect($json)->toBe(app(ExportBrandTheme::class)->export($brand))
         // Canonical: object keys sorted at every level, pretty printed, one
         // trailing newline — so `authoringGuide` heads the file and a reader
         // meets the explanation before the values.
@@ -159,10 +159,10 @@ it('writes two exports byte-identical apart from exportedAt', function (): void 
     $brand->update(['theme_tokens' => THEME_IO_LIGHT, 'theme_tokens_dark' => THEME_IO_DARK]);
 
     Carbon::setTestNow('2026-09-21 10:00:00');
-    $first = app(ExportBrandTheme::class)->handle($brand);
+    $first = app(ExportBrandTheme::class)->export($brand);
 
     Carbon::setTestNow('2026-09-22 11:30:00');
-    $second = app(ExportBrandTheme::class)->handle($brand);
+    $second = app(ExportBrandTheme::class)->export($brand);
 
     $withoutStamp = fn (string $json): string => (string) preg_replace('/^\s*"exportedAt": .*\n/m', '', $json);
 
@@ -182,7 +182,7 @@ it('imports the export of one brand into another', function (): void {
     // boundary falls between the two (pipeline #1945).
     Carbon::setTestNow('2026-09-21 10:00:00');
 
-    $export = app(ExportBrandTheme::class)->handle($source);
+    $export = app(ExportBrandTheme::class)->export($source);
 
     $this->actingAs($admin)
         ->post("http://admin.theme.test/admin/brands/{$target->getKey()}/theme/import", [
@@ -198,7 +198,7 @@ it('imports the export of one brand into another', function (): void {
     // default. The export is canonical, so they arrive key-sorted.
     expect($target->theme_tokens)->toEqualCanonicalizing($source->themeTokens())
         ->and($target->theme_tokens_dark)->toEqualCanonicalizing($source->darkThemeTokens())
-        ->and(app(ExportBrandTheme::class)->handle($target))
+        ->and(app(ExportBrandTheme::class)->export($target))
         ->toBe(str_replace("\"brand\": \"{$source->slug}\"", '"brand": "target-brand"', $export));
 });
 
@@ -208,7 +208,7 @@ it('round-trips a brand that follows the defaults without freezing them', functi
 
     $this->actingAs($admin)
         ->post("http://admin.theme.test/admin/brands/{$target->getKey()}/theme/import", [
-            'file' => themeIoUpload(app(ExportBrandTheme::class)->handle($source)),
+            'file' => themeIoUpload(app(ExportBrandTheme::class)->export($source)),
         ])
         ->assertSessionHasNoErrors();
 
@@ -371,7 +371,7 @@ it('carries shape and fonts through an export and an import', function (): void 
         fonts: new ThemeFontsData(heading: 'VT323'),
     ));
 
-    $export = app(ExportBrandTheme::class)->handle($source);
+    $export = app(ExportBrandTheme::class)->export($source);
 
     expect(json_decode($export, true)['fonts'])->toBe(['body' => null, 'heading' => 'VT323']);
 

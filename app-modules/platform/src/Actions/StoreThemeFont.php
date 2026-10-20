@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\ThemeFontUploadData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
@@ -20,10 +26,22 @@ use RuntimeException;
  * theme already names gains a face, so those themes' stylesheets are
  * compiled again in the same transaction.
  *
- * Capability: platform.manage-theme-catalogue (checked at the controller).
+ * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class StoreThemeFont
+final class StoreThemeFont implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageThemeCatalogue;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsOperator($actor);
+    }
+
     /** The first four bytes of every WOFF2 file (W3C WOFF2, section 3). */
     private const string WOFF2_SIGNATURE = 'wOF2';
 

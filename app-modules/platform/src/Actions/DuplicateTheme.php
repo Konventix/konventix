@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
 
@@ -14,10 +20,22 @@ use Konventix\Platform\Theming\CompileThemeStylesheet;
  * console shares a brand theme by export, then catalogue import. The source was valid when it was saved, so the copy is not
  * validated again.
  *
- * Capability: platform.manage-theme-catalogue (checked at the controller).
+ * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class DuplicateTheme
+final class DuplicateTheme implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageThemeCatalogue;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsOperator($actor);
+    }
+
     public function __construct(private readonly CompileThemeStylesheet $compile) {}
 
     public function handle(Theme $source, ?string $createdByUserId): Theme

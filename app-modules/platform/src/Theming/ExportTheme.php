@@ -14,7 +14,7 @@ use Konventix\Platform\Models\Theme;
  */
 final class ExportTheme
 {
-    public function handle(Theme $theme): string
+    public function export(Theme $theme): string
     {
         return ThemeCanonicalJson::encode(BrandThemeExportData::ofDocument($theme->document, name: $theme->name, brandSlug: null));
     }

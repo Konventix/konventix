@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Platform\Http\Controllers;
 
 use Illuminate\Http\Response;
-use Konventix\Platform\Models\ThemeFont;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Queries\PublicThemeFontsQuery;
 use Konventix\Platform\Storage\DiskResolver;
 
 /**
@@ -16,9 +18,9 @@ use Konventix\Platform\Storage\DiskResolver;
  */
 final class ThemeFontFileController
 {
-    public function __invoke(DiskResolver $disks, string $font, string $hash): Response
+    public function __invoke(DiskResolver $disks, ActionDispatcher $dispatcher, string $font, string $hash): Response
     {
-        $row = ThemeFont::query()->find($font);
+        $row = $dispatcher->as(Actor::system('platform:public'))->query(PublicThemeFontsQuery::class)->find($font);
 
         abort_if($row === null || $row->file_hash !== $hash, 404);
         abort_unless($disks->exists($row->disk), 404);

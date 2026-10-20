@@ -17,7 +17,7 @@ use Konventix\Platform\Models\Theme;
  */
 final class ExportBrandTheme
 {
-    public function handle(Brand $brand): string
+    public function export(Brand $brand): string
     {
         $document = Theme::query()->brandThemeOf((string) $brand->getKey())->first()->document
             ?? ThemeDocumentData::ofLegacyColumns($brand->themeTokens(), $brand->darkThemeTokens());

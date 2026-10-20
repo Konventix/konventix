@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\CatalogueThemeData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeDocumentValidator;
@@ -14,10 +20,22 @@ use Konventix\Platform\Theming\ThemeDocumentValidator;
  * Adds a theme to the operator's catalogue (D-THM-04): validated like every
  * theme (ADR-0008, ADR-0055) and compiled in the same transaction.
  *
- * Capability: platform.manage-theme-catalogue (checked at the controller).
+ * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class CreateCatalogueTheme
+final class CreateCatalogueTheme implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageThemeCatalogue;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActAsOperator($actor);
+    }
+
     public function __construct(
         private readonly ThemeDocumentValidator $validator,
         private readonly CompileThemeStylesheet $compile,

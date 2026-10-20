@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions;
 
+use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\BrandThemeData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
@@ -26,8 +32,20 @@ use Konventix\Platform\Theming\ThemeDocumentValidator;
  * Capability: platform.manage-brand-theme (checked at the controller, like
  * CreateBrand's).
  */
-final class UpdateBrandTheme
+final class UpdateBrandTheme implements AuthorizesRows, AuthorizingAction
 {
+    use ChecksConsoleScope;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageBrandTheme;
+    }
+
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, ...$arguments);
+    }
+
     public function __construct(
         private readonly ThemeDocumentValidator $validator,
         private readonly EnsureBrandTheme $ensureBrandTheme,

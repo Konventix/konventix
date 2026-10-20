@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Platform\Http\Controllers;
 
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Cache;
-use Konventix\Platform\Models\Theme;
-use Konventix\Platform\Theming\CompileThemeStylesheet;
-use Throwable;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Queries\PublicThemesQuery;
+use Konventix\Platform\Theming\StylesheetCache;
 
 /**
  * A theme's compiled stylesheet (ADR-0074, D-THM-05). Unauthenticated and
@@ -31,43 +31,17 @@ use Throwable;
  */
 final class ThemeStylesheetController
 {
-    public function __invoke(CompileThemeStylesheet $compile, string $theme, string $hash): Response
+    public function __invoke(ActionDispatcher $dispatcher, StylesheetCache $stylesheets, string $theme, string $hash): Response
     {
-        $row = Theme::query()->find($theme);
+        // A public read (step-5 R53/R65): the row through its Query, as the
+        // named public actor; an unknown theme or a stale hash is a 404.
+        $row = $dispatcher->as(Actor::system('platform:public'))->query(PublicThemesQuery::class)->find($theme);
 
         abort_if($row === null || $row->css_hash !== $hash, 404);
 
-        $css = Cache::rememberForever(
-            "theme-css:{$row->getKey()}:{$hash}",
-            fn (): string => $this->load($compile, $row, $hash),
-        );
-
-        return response($css, 200, [
+        return response($stylesheets->cssFor($row, $hash), 200, [
             'Content-Type' => 'text/css; charset=utf-8',
             'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
-    }
-
-    /**
-     * The row's bytes, compiled first when the row has none. Aborts with 404
-     * (nothing cached) when the compile fails or yields another hash.
-     */
-    private function load(CompileThemeStylesheet $compile, Theme $row, string $hash): string
-    {
-        if ($row->css !== null) {
-            return $row->css;
-        }
-
-        try {
-            $row = $compile->handle($row);
-        } catch (Throwable $e) {
-            report($e);
-
-            abort(404);
-        }
-
-        abort_if($row->css === null || $row->css_hash !== $hash, 404);
-
-        return $row->css;
     }
 }
