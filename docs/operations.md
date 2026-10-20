@@ -136,17 +136,18 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other sixteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other eighteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
 KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
-KonventixMailQuotaExhausted, KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
+KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
+KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
 reports, which is the acceptance in place of a live trigger. Two of those
-sixteen need more than the unit test to prove the *metric*, not just the
+eighteen need more than the unit test to prove the *metric*, not just the
 rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
 proven by running a sandbox payment flow — a Stripe test-mode webhook
 withheld, and a run of declined test cards. KonventixWalArchivingFailing,
@@ -2676,6 +2677,49 @@ transport, the override on its mail-settings row is the knob. An hourly
 alert that resolves itself within the hour on a publishing day is the
 system working; a daily one on a sale day means the confirmations of the
 last hours are queued until midnight and is worth a decision before then.
+
+### KonventixHardBounceSpike
+
+More than 20 hard bounces for one brand in 15 minutes (#562). Each one has
+already suppressed its address and, for an account, marked it undeliverable
+— nothing pauses automatically. Decide whether they are real:
+
+1. Console › Mail settings › the brand › "Letzte Bounces": is it one status
+   code across many addresses? `5.1.1` / `5.1.10` from many different
+   receiving domains after an import means the imported list held dead
+   addresses — the system working. The same code from one receiving domain,
+   or anything that is not "user unknown", points at our side: DNS, a
+   missing DKIM key, a blocklisted IP, an SPF record that lost the relay.
+2. If it is our side: fix the cause first (the mail server's log, the
+   DMARC reports), then lift the wrongly created suppressions on the
+   Sperrliste (Console › Sperrliste, filter by brand, "Sperre aufheben") —
+   a lift also clears the account mark. The soft list (D14 of the design)
+   already keeps 5.7.x policy refusals from suppressing, so a burst that
+   still fires here names "address does not exist" codes.
+3. Record what it was under this heading with the date.
+
+### KonventixBounceCollectorStale
+
+`messaging:collect-bounces` has not finished a clean pass of one bounce
+mailbox (`mailbox` label: `operator` or a brand slug) for 30 minutes (#562).
+Nothing is lost: unread bounces stay in the mailbox and are collected once
+the cause is fixed, but until then no address is suppressed.
+
+1. Why: the sale dashboard's "Messages" row, or
+   `konventix_mail_bounce_collector_failures_total{mailbox="…"}` by `reason`
+   — `connect` (DNS, firewall, egress policy: the IMAP host must be in
+   `networkPolicy.egress.to`), `auth` (password changed or expired), `folder`
+   (the folder does not exist, or the server refuses top-level `Processed`
+   / `Unrecognised` — servers with an `INBOX.` namespace), `move`, `other`.
+   The scheduler logs `messaging.bounces.mailbox-failed` with the same
+   reason under `kubernetes.container_name:scheduler`.
+2. Console › Mail settings › Operator (or the brand) › "Verbindung testen"
+   checks server, port, encryption, credentials and folder without
+   changing anything.
+3. Run it by hand: `kubectl -n <ns> exec deploy/konventix-scheduler -- php
+   artisan messaging:collect-bounces` prints one line per mailbox.
+4. If KonventixScheduleStale fires too, the scheduler itself is down — fix
+   that first.
 
 ### KonventixConsentGateBlocking
 
