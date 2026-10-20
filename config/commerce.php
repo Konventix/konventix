@@ -70,7 +70,10 @@ return [
     | Mollie or Unzer, whose hosted payments can stay open longer, should raise
     | it accordingly. Younger payments are checkouts still in progress or
     | abandoned, not broken delivery. A zero or non-numeric value falls back
-    | to 45 in code.
+    | to 45 in code. From that age a payment counts for another 75 minutes
+    | (`CommerceGauges::AWAITING_WEBHOOK_WINDOW_MINUTES`: the 60-minute
+    | checkout grace plus one 15-minute cart sweep, #560); raising this value
+    | moves that window, it does not shrink it.
     |
     */
 
