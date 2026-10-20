@@ -7,6 +7,8 @@ namespace Konventix\Messaging\Channels;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
 use Illuminate\Mail\Mailer;
 use Illuminate\Support\Facades\Route;
+use Konventix\Messaging\Bounces\BounceMailboxes;
+use Konventix\Messaging\Bounces\VerpToken;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Contracts\MessageChannel;
 use Konventix\Messaging\Data\BrandMailIdentityData;
@@ -19,6 +21,7 @@ use Konventix\Messaging\Templates\RenderedMessage;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Models\Brand;
+use Symfony\Component\Mime\Email;
 
 /**
  * Messaging's first channel implementation. Resolves the sending brand's
@@ -39,6 +42,9 @@ use Konventix\Platform\Models\Brand;
  * not `build()`, so tests can `Mail::fake()` this channel and assert on the
  * mailer name a message was sent through (`TemplatedMail::$mailer`) to prove
  * per-brand transport selection without touching a real transport.
+ *
+ * Every mail carries Konventix's own Message-ID and, when a bounce mailbox
+ * applies, its envelope sender (#562 §7.1).
  */
 final class MailChannel implements MessageChannel
 {
@@ -48,6 +54,7 @@ final class MailChannel implements MessageChannel
         private readonly BrandUrl $brandUrl,
         private readonly Locales $locales,
         private readonly SupportAddress $support,
+        private readonly VerpToken $tokens,
     ) {}
 
     public function send(SendMessageData $message, RenderedMessage $rendered): void
@@ -71,17 +78,21 @@ final class MailChannel implements MessageChannel
             $message->heroImageAlt,
         );
 
+        $fromAddress = $settings === null ? (string) config('mail.from.address') : $settings->from_address;
+
         $mailable = new TemplatedMail(
             messageSubject: $rendered->subject,
             htmlBody: $wrapped['html'],
             textBody: $wrapped['text'],
-            fromAddress: $settings === null ? (string) config('mail.from.address') : $settings->from_address,
+            fromAddress: $fromAddress,
             fromName: $settings === null ? config('mail.from.name') : $settings->from_name,
             replyToAddress: $this->support->forBrand($message->brandId),
             fileAttachments: $message->attachments === null
                 ? []
                 : array_values($message->attachments->toCollection()->all()),
         );
+
+        $this->signEnvelope($mailable, $message->messageId, $fromAddress, $settings);
 
         $mailer = $this->mail->mailer($this->resolveMailerName($settings));
 
@@ -96,6 +107,32 @@ final class MailChannel implements MessageChannel
         if ($sent === null && $mailer instanceof Mailer) {
             throw new DeliveryWithheld('The mail guard withheld the message.');
         }
+    }
+
+    /**
+     * #562 §7.1. Always: `Message-ID: <token@from-domain>` (D3), so a bounce
+     * that quotes our headers is attributable with or without VERP. When a
+     * complete bounce mailbox applies (D10): `Return-Path` — Laravel builds
+     * the SMTP envelope from `Sender:` > `Return-Path:` > `From:` (D2), and
+     * `Sender:` would read "on behalf of" in Outlook — set to the VERP
+     * address or the plain one. From and Reply-To stay as they are. The
+     * resolver is scoped, so it is resolved here, per send (Octane).
+     */
+    private function signEnvelope(TemplatedMail $mailable, string $messageId, string $fromAddress, ?BrandMailSettings $settings): void
+    {
+        $mailbox = app(BounceMailboxes::class)->forSending($settings);
+        $messageIdHeader = $this->tokens->messageIdHeader($messageId, $fromAddress);
+        $returnPath = $mailbox === null
+            ? null
+            : ($mailbox->verp ? $this->tokens->verpAddress($mailbox->address, $messageId) : $mailbox->address);
+
+        $mailable->withSymfonyMessage(function (Email $email) use ($messageIdHeader, $returnPath): void {
+            $email->getHeaders()->addIdHeader('Message-ID', $messageIdHeader);
+
+            if ($returnPath !== null) {
+                $email->returnPath($returnPath);
+            }
+        });
     }
 
     /**
