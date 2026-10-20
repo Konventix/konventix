@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Compliance\Http\Controllers\Admin;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Compliance\Queries\AuditLogQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -35,10 +35,8 @@ class AuditLogController
 {
     use HasDataTableQuery;
 
-    public function index(Request $request, ConsoleScope $scope, UserDirectory $users): Response
+    public function index(Request $request, ConsoleScope $scope, UserDirectory $users, ActionDispatcher $dispatcher): Response
     {
-        Gate::authorize(Permission::ViewAuditLog->value);
-
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['occurred_at', 'action'], default: 'occurred_at');
 
@@ -55,27 +53,16 @@ class AuditLogController
         // user never resolves someone who is not a member of their brands.
         $reach = $scope->allBrandsAllowed() ? null : $scope->brandIds();
 
-        $entries = AuditLogEntry::query()
-            ->when($brand !== null, fn ($query) => $query->where('brand_id', $brand))
-            ->when($request->filled('search'), function ($query) use ($request, $users, $reach): void {
-                $search = $request->string('search')->trim()->toString();
-                $term = '%'.$search.'%';
-                $personIds = array_column($users->search($search, $reach, 50), 'id');
+        $search = $request->filled('search') ? $request->string('search')->trim()->toString() : null;
+        $personIds = $search === null ? [] : array_column($users->search($search, $reach, 50), 'id');
 
-                $query->where(function ($inner) use ($term, $personIds): void {
-                    $inner->where('action', 'ilike', $term)
-                        ->orWhere('subject_id', 'ilike', $term)
-                        ->orWhere('actor_user_id', 'ilike', $term)
-                        ->orWhere('actor_id', 'ilike', $term)
-                        // No match means no extra legs, never "no filter":
-                        // the legs above stay inside the OR group.
-                        ->when($personIds !== [], fn ($people) => $people
-                            ->orWhereIn('actor_user_id', $personIds)
-                            ->orWhereIn('on_behalf_of_user_id', $personIds)
-                            ->orWhereIn('subject_id', $personIds));
-                });
-            })
-            ->when($request->filled('action'), fn ($query) => $query->where('action', $request->string('action')->toString()))
+        $entries = $dispatcher->query(
+            AuditLogQuery::class,
+            $brand,
+            $search,
+            $personIds,
+            $request->filled('action') ? $request->string('action')->toString() : null,
+        )
             ->orderBy($sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();
@@ -115,7 +102,7 @@ class AuditLogController
             ]),
             // The actions actually present, so the filter offers what the
             // trail contains rather than a catalogue nobody maintains.
-            'actions' => AuditLogEntry::query()
+            'actions' => $dispatcher->query(AuditLogQuery::class)
                 ->distinct()
                 ->orderBy('action')
                 ->pluck('action')
