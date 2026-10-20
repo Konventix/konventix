@@ -29,7 +29,7 @@ use Konventix\Platform\Theming\ThemeDocumentValidator;
  * the release renders the brand's colours from them, and they are dropped
  * in a later cleanup (plan "Resolved" 16).
  *
- * Capability: platform.manage-brand-theme (checked at the controller, like
+ * Capability: platform.manage-brand-theme (checked by the dispatcher, like
  * CreateBrand's).
  */
 final class UpdateBrandTheme implements AuthorizesRows, AuthorizingAction

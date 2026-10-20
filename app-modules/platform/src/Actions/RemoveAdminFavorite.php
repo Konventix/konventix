@@ -16,7 +16,7 @@ use Konventix\Platform\Models\AdminFavorite;
 
 /**
  * Unpins one of the person's own favourites (step-5 R52); somebody else's
- * is refused.
+ * is refused. A system actor (a seeder, a job) may unpin any.
  */
 final class RemoveAdminFavorite implements AuthorizesRows, AuthorizingAction
 {
@@ -31,10 +31,15 @@ final class RemoveAdminFavorite implements AuthorizesRows, AuthorizingAction
 
         $favorite = $arguments[1] ?? null;
 
-        return $favorite instanceof AdminFavorite
-            && (string) $favorite->user_id === $actor->id
-            && ($actor->type === ActorType::System
-                || ($actor->type === ActorType::User && $user instanceof Authenticatable && (string) $user->getAuthIdentifier() === $actor->id));
+        if (! $favorite instanceof AdminFavorite) {
+            return false;
+        }
+
+        return $actor->type === ActorType::System
+            || ($actor->type === ActorType::User
+                && (string) $favorite->user_id === $actor->id
+                && $user instanceof Authenticatable
+                && (string) $user->getAuthIdentifier() === $actor->id);
     }
 
     public function handle(Authenticatable $user, AdminFavorite $favorite): void

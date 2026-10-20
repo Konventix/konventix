@@ -87,3 +87,17 @@ it('resets profile fields under identity:profile-fields-reset', function (): voi
     expect($user->fresh()->tagline)->toBeNull()
         ->and($actors)->toBe(['identity:profile-fields-reset']);
 });
+
+it('records the person who links a provider from Linked accounts', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+
+    app(ActionDispatcher::class)->as(Actor::fromPrincipal($user))
+        ->dispatch(LinkSocialIdentity::class, $user, SocialIdentityData::from(identityPendingSteamSignup()));
+
+    $entry = DB::table('audit_log_entries')->where('action', 'identity.social-identity.linked')->sole();
+
+    expect($entry->actor_type)->toBe('user')
+        ->and($entry->actor_id)->toBe((string) $user->getKey())
+        ->and($entry->subject_id)->toBe((string) $user->getKey());
+});

@@ -28,6 +28,6 @@ final class StorageBrandsQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        return Brand::query()->whereIn('id', app(ConsoleScope::class)->brandIds());
+        return Brand::query()->whereIn('id', app(ConsoleScope::class)->brandIds())->orderBy('name');
     }
 }

@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Actions\Interactions\ApproveComment;
+use Konventix\Platform\Actions\Interactions\DeleteOwnComment;
 use Konventix\Platform\Actions\Interactions\HideComment;
 use Konventix\Platform\Actions\Interactions\PostComment;
+use Konventix\Platform\Actions\Interactions\ReactToComment;
 use Konventix\Platform\Actions\Interactions\ReactToSubject;
 use Konventix\Platform\Actions\Interactions\RemoveComment;
+use Konventix\Platform\Actions\Interactions\ReportComment;
 use Konventix\Platform\Actions\Interactions\ReportSubject;
 use Konventix\Platform\Actions\Interactions\ResolveReport;
+use Konventix\Platform\Actions\Interactions\UnreactToComment;
+use Konventix\Platform\Actions\Interactions\UnreactToSubject;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Enums\ReportReason;
 use Konventix\Platform\Enums\ReportResolution;
 use Konventix\Platform\Enums\ReportState;
+use Konventix\Platform\Models\InteractionComment;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Queries\ModerationCommentsQuery;
@@ -44,6 +50,11 @@ it('refuses a person acting as somebody else on a subject', function (string $ac
     'comment' => [PostComment::class, fn (User $victim): array => [interactionsSubject('s-1'), $victim, 'Hello']],
     'react' => [ReactToSubject::class, fn (User $victim): array => [interactionsSubject('s-1'), $victim]],
     'report' => [ReportSubject::class, fn (User $victim): array => [interactionsSubject('s-1'), $victim, ReportReason::Spam, null]],
+    'unreact' => [UnreactToSubject::class, fn (User $victim): array => [interactionsSubject('s-1'), $victim]],
+    'delete own comment' => [DeleteOwnComment::class, fn (User $victim): array => [new InteractionComment, interactionsSubject('s-1'), $victim]],
+    'react to comment' => [ReactToComment::class, fn (User $victim): array => [new InteractionComment, interactionsSubject('s-1'), $victim]],
+    'unreact to comment' => [UnreactToComment::class, fn (User $victim): array => [new InteractionComment, interactionsSubject('s-1'), $victim]],
+    'report comment' => [ReportComment::class, fn (User $victim): array => [new InteractionComment, interactionsSubject('s-1'), $victim, ReportReason::Spam, null]],
 ]);
 
 it('lets a person react as themselves through the dispatcher', function (): void {
