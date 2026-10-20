@@ -11,8 +11,18 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Messaging\Http\Controllers\Admin\MailSettingsAdminController;
+use Konventix\Messaging\Http\Controllers\Admin\OperatorMailSettingsController;
 
 Route::get('/mail-settings', [MailSettingsAdminController::class, 'index'])->name('admin.mail-settings.index');
+
+// #562 D23/D24: the operator's bounce mailbox. Declared before the brand
+// routes, and every `{brand}` is a ULID, so `operator` never binds as one.
+Route::get('/mail-settings/operator', [OperatorMailSettingsController::class, 'edit'])->name('admin.mail-settings.operator.edit');
+Route::put('/mail-settings/operator', [OperatorMailSettingsController::class, 'update'])->name('admin.mail-settings.operator.update');
+Route::delete('/mail-settings/operator/password', [OperatorMailSettingsController::class, 'destroyPassword'])->name('admin.mail-settings.operator.password.destroy');
+Route::post('/mail-settings/operator/test', [OperatorMailSettingsController::class, 'test'])
+    ->middleware('throttle:10,1')
+    ->name('admin.mail-settings.operator.test');
 Route::get('/mail-settings/{brand}/edit', [MailSettingsAdminController::class, 'edit'])->whereUlid('brand')->name('admin.mail-settings.edit');
 Route::put('/mail-settings/{brand}', [MailSettingsAdminController::class, 'update'])->whereUlid('brand')->name('admin.mail-settings.update');
 

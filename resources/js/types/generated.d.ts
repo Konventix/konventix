@@ -3150,6 +3150,22 @@ declare namespace Konventix {
                 readonly archivedAt: string | null;
                 readonly createdAt: string;
             };
+            export type OperatorBounceMailboxData = {
+                readonly address: string | null;
+                readonly verp: boolean | null;
+                readonly imapHost: string | null;
+                readonly imapPort: number | null;
+                readonly imapEncryption: string | null;
+                readonly imapUsername: string | null;
+                readonly imapFolder: string | null;
+                readonly hasDatabasePassword: boolean;
+                readonly sources: Record<string, string>;
+                readonly defaults: Record<
+                    string,
+                    string | number | boolean | null
+                >;
+                readonly configured: boolean;
+            };
             export type SaveTemplateOverrideData = {
                 readonly locale: string;
                 readonly subject: string;

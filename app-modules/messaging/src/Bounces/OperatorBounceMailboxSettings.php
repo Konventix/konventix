@@ -6,6 +6,8 @@ namespace Konventix\Messaging\Bounces;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Validation\ValidationException;
+use Konventix\Messaging\Data\BounceMailboxFormData;
 use Konventix\Messaging\Enums\SettingSource;
 use Konventix\Messaging\Models\OperatorMailSetting;
 
@@ -110,6 +112,42 @@ final class OperatorBounceMailboxSettings
     public function mailbox(): ?BounceMailbox
     {
         return BounceMailbox::fromConfig($this->effective(), BounceMailbox::OPERATOR, BounceMailbox::OPERATOR);
+    }
+
+    /**
+     * The mailbox the operator form describes, for "Verbindung testen": a
+     * typed value wins, a blank one leaves the value in effect; the password
+     * in effect (console or environment) is reused only for its own server
+     * and username (D11, R4). Null when the result is incomplete.
+     *
+     * @throws ValidationException
+     */
+    public function candidate(BounceMailboxFormData $data): ?BounceMailbox
+    {
+        $before = $this->effective();
+        $pick = static fn (?string $typed, mixed $current): mixed => $typed !== null && trim($typed) !== '' ? trim($typed) : $current;
+
+        $config = [
+            'address' => $pick($data->address, $before['address'] ?? null),
+            'verp' => $data->verp ?? $before['verp'] ?? true,
+            'imap_host' => $pick($data->imapHost, $before['imap_host'] ?? null),
+            'imap_port' => $data->imapPort ?? $before['imap_port'] ?? 993,
+            'imap_encryption' => $pick($data->imapEncryption, $before['imap_encryption'] ?? null),
+            'imap_username' => $pick($data->imapUsername, $before['imap_username'] ?? null),
+            'imap_folder' => $pick($data->imapFolder, $before['imap_folder'] ?? null),
+        ];
+
+        $config['imap_password'] = BounceMailboxForm::password(
+            $data->imapPassword,
+            is_string($config['imap_host']) ? $config['imap_host'] : null,
+            is_string($config['imap_username']) ? $config['imap_username'] : null,
+            $before['imap_password'] ?? null,
+            $before['imap_host'] ?? null,
+            $before['imap_username'] ?? null,
+            'imapPassword',
+        );
+
+        return BounceMailbox::fromConfig($config, BounceMailbox::OPERATOR, BounceMailbox::OPERATOR);
     }
 
     public function configured(): bool

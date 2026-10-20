@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Messaging\Actions\SaveOperatorBounceMailbox;
 use Konventix\Messaging\Actions\SendTestMail;
 use Konventix\Messaging\Actions\UpdateBrandMailSettings;
 use Konventix\Messaging\Bounces\BounceMailbox;
@@ -46,7 +47,7 @@ use Konventix\Platform\Operators\SelectionClass;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MailSettingsAdminController
 {
-    public function index(ConsoleScope $scope, ConsoleSelection $selection, ActionDispatcher $dispatcher): Response
+    public function index(ConsoleScope $scope, ConsoleSelection $selection, ActionDispatcher $dispatcher, OperatorBounceMailboxSettings $operatorMailbox): Response
     {
         // The Query first: it is the capability check, and its rows are already
         // narrowed to the brands of the console scope.
@@ -75,6 +76,10 @@ class MailSettingsAdminController
                 ->values()
                 ->all(),
             'quotaDefaults' => $this->quotaDefaults(),
+            // #562 D24: the way to the operator's bounce mailbox, for operator users only.
+            'operatorMailbox' => $dispatcher->can(SaveOperatorBounceMailbox::class)
+                ? ['configured' => $operatorMailbox->configured()]
+                : null,
         ]);
     }
 
