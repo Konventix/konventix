@@ -210,13 +210,14 @@ it('answers a duplicate that slips past the lookup with the winning row, not an 
     $record = recordBounceDelivery($brand);
     $winner = MailBounce::factory()->make(['message_id' => $record->getKey(), 'address' => 'gone@example.test', 'bounce_key' => 'raced-key']);
     $winner->brand_id = $brand->getKey();
+    $winner->save();
 
-    // The concurrent collector's insert lands after our lookup, before ours.
-    $raced = false;
-    MailBounce::creating(function () use ($winner, &$raced): void {
-        if (! $raced) {
-            $raced = true;
-            $winner->save();
+    // The lookup misses once (as if the winner committed just after it); the unique index then refuses our insert.
+    $missed = false;
+    MailBounce::addGlobalScope('lookup-misses-once', function ($query) use (&$missed): void {
+        if (! $missed) {
+            $missed = true;
+            $query->whereRaw('1 = 0');
         }
     });
 
