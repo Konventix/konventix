@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Bounces\OperatorBounceMailboxSettings;
 use Konventix\Messaging\Models\OperatorMailSetting;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -197,4 +198,34 @@ it('refuses a non-ASCII bounce address', function (): void {
 
     $this->actingAs($admin)->put(operatorBounceUrl(), operatorBouncePayload(['address' => 'bounces@münchen.example']))
         ->assertSessionHasErrors(['address']);
+});
+
+it('never pairs the environment password with a console host or username (R4)', function (string $column, string $value): void {
+    $admin = operatorBounceAdmin(operatorBounceOperator());
+    messagingConfigureOperatorMailbox();
+    $fake = messagingFakeInbox();
+    OperatorMailSetting::factory()->create([$column => $value, 'bounce_imap_password' => 'console-secret']);
+
+    $this->actingAs($admin)->delete(operatorBounceUrl('/password'))->assertRedirect(operatorBounceUrl());
+
+    expect(app(OperatorBounceMailboxSettings::class)->mailbox())->toBeNull()
+        ->and(app(OperatorBounceMailboxSettings::class)->configured())->toBeFalse();
+
+    $this->artisan('messaging:collect-bounces')->assertSuccessful();
+    $this->actingAs($admin)->postJson(operatorBounceUrl('/test'), operatorBouncePayload())->assertOk()->assertJson(['ok' => false]);
+
+    expect($fake->opens)->toBe([]);
+})->with([
+    'host' => ['bounce_imap_host', 'imap.attacker.example'],
+    'username' => ['bounce_imap_username', 'someone-else'],
+]);
+
+it('still uses the environment password when nothing or only the case of the host is overridden', function (): void {
+    messagingConfigureOperatorMailbox();
+    expect(app(OperatorBounceMailboxSettings::class)->mailbox())->not->toBeNull();
+
+    OperatorMailSetting::factory()->create(['bounce_imap_host' => ' IMAP.Konventix.Example ']);
+    app(OperatorBounceMailboxSettings::class)->forget();
+
+    expect(app(OperatorBounceMailboxSettings::class)->mailbox())->not->toBeNull();
 });

@@ -62,7 +62,29 @@ final class OperatorBounceMailboxSettings
     {
         $fromRow = $this->rowValue($column);
 
-        return self::filled($fromRow) ? $fromRow : $this->configValue($column);
+        if (self::filled($fromRow)) {
+            return $fromRow;
+        }
+
+        if ($column === 'bounce_imap_password' && ! $this->environmentPasswordApplies()) {
+            return null;
+        }
+
+        return $this->configValue($column);
+    }
+
+    /**
+     * R4: the environment's password (OpenBao) belongs to the environment's
+     * server and username. Once the console overrides either, there is no
+     * password in effect, so the mailbox is incomplete and nothing ever logs
+     * in to another server with it. Host compared trimmed and lowercased.
+     */
+    private function environmentPasswordApplies(): bool
+    {
+        $text = static fn (mixed $value): string => is_string($value) ? trim($value) : '';
+
+        return mb_strtolower($text($this->value('bounce_imap_host'))) === mb_strtolower($text($this->configValue('bounce_imap_host')))
+            && $text($this->value('bounce_imap_username')) === $text($this->configValue('bounce_imap_username'));
     }
 
     public function rowValue(string $column): mixed
@@ -83,6 +105,10 @@ final class OperatorBounceMailboxSettings
     {
         if (self::filled($this->rowValue($column))) {
             return SettingSource::Database;
+        }
+
+        if ($column === 'bounce_imap_password' && ! $this->environmentPasswordApplies()) {
+            return SettingSource::None;
         }
 
         return self::filled($this->configValue($column)) ? SettingSource::Environment : SettingSource::None;

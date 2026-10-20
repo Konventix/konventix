@@ -72,6 +72,7 @@ it('lets the console row win per field and reports where each value comes from',
     messagingConfigureOperatorMailbox(['imap.folder' => '']);
     OperatorMailSetting::factory()->create([
         'bounce_imap_host' => 'imap.console.example',
+        'bounce_imap_password' => 'console-secret',
         'bounce_verp' => false,
         'bounce_address' => '',
     ]);
