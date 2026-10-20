@@ -69,6 +69,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\ForgetAvatarUrl;
 use Konventix\Identity\Profile\MaskedEmail;
 use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
+use Konventix\Identity\Queries\NewMembersQuery;
 use Konventix\Identity\Queries\SocialProviderSettingsQuery;
 use Konventix\Identity\Queries\UsersAdminQuery;
 use Konventix\Identity\Sessions\CacheSessionIndex;
@@ -98,6 +99,8 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
@@ -423,6 +426,20 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /** Identity's card in the dashboard's community zone (step-5 §6). */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'identity.new-members',
+            module: 'identity',
+            zone: DashboardCard::ZONE_COMMUNITY,
+            component: 'identity/dashboard/NewMembersCard',
+            endpoint: 'admin.dashboard.identity.new-members',
+            query: NewMembersQuery::class,
+            order: 10,
+        ));
     }
 
     /**

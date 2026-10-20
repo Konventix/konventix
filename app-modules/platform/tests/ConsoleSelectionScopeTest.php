@@ -66,7 +66,8 @@ it('shares only the visible brands and the scope kind', function (): void {
             ->where('admin.selection.kind', 'brand')
             ->where('admin.selection.allBrandsAllowed', false)
             ->where('admin.selection.brands', [['id' => $a->getKey(), 'name' => 'Visible']])
-            ->where('counts', null));
+            ->missing('counts')
+            ->where('operatorUser', false));
 });
 
 it('shares an empty selection to a guest on the admin host', function (): void {

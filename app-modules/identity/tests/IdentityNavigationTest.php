@@ -24,8 +24,7 @@ function identityNavigationEntry(string $url): NavigationItem
 it('names the page Query of the Users entry and no permission', function (): void {
     $entry = identityNavigationEntry('/admin/users');
 
-    expect($entry->query)->toBe(UsersAdminQuery::class)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe(UsersAdminQuery::class);
 });
 
 it('names a Query, not a permission, on every Identity admin entry', function (): void {
@@ -35,8 +34,7 @@ it('names a Query, not a permission, on every Identity admin entry', function ()
     expect($admin)->not->toBeEmpty();
 
     foreach ($admin as $item) {
-        expect($item->query)->not->toBeNull("{$item->url} names no Query")
-            ->and($item->permission)->toBeNull("{$item->url} still names a permission");
+        expect($item->query)->not->toBeNull("{$item->url} names no Query");
     }
 });
 

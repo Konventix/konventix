@@ -65,6 +65,8 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Events\ActionAuthorizationDenied;
 use Konventix\Platform\Events\OperatorApiSwitched;
 use Konventix\Platform\Legal\PublicLegalTexts;
@@ -709,6 +711,20 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /** The operator zone's data-subject request card (step-5 §6). */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'compliance.subject-requests',
+            module: 'compliance',
+            zone: DashboardCard::ZONE_OPERATOR,
+            component: 'compliance/dashboard/SubjectRequestsCard',
+            endpoint: 'admin.dashboard.compliance.subject-requests',
+            query: SubjectRequestsQuery::class,
+            order: 20,
+        ));
     }
 
     /**

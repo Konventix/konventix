@@ -1,4 +1,5 @@
 {
+    ":count past their deadline": ":count über der Frist",
     ":name — Policies": ":name — Richtlinien",
     ":slug · :brand — every brand inherits this text unless it publishes its own": ":slug · :brand — jede Brand übernimmt diesen Text, solange sie keinen eigenen veröffentlicht",
     ":type request": "Antrag: :type",
@@ -11,6 +12,7 @@
     "Active": "Aktiv",
     "Actor": "Ausgeführt von",
     "API token": "API-Token",
+    "Next deadline: :date": "Nächste Frist: :date",
     "on behalf of :user": "im Auftrag von :user",
     "Add binding": "Zuordnung hinzufügen",
     "Age of each record": "Alter des jeweiligen Datensatzes",
@@ -125,6 +127,7 @@
     "Nothing recorded yet. Agreements you give appear here.": "Noch nichts erfasst. Zustimmungen, die du gibst, erscheinen hier.",
     "Only a ConsentWithdrawal request can be accepted this way.": "Nur ein Antrag auf Widerruf einer Einwilligung kann auf diesem Weg angenommen werden.",
     "Open in a new tab": "In neuem Tab öffnen",
+    "open requests": "offene Anfragen",
     "Opened :opened · answer due by :deadline": "Eröffnet :opened · Antwort fällig bis :deadline",
     "Opened:": "Eröffnet:",
     "Operator-wide": "Für den ganzen Betreiber",

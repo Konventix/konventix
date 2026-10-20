@@ -18,6 +18,5 @@ enum Permission: string
     case ResendMessage = 'messaging.resend-message';
     case ManageMessageTemplates = 'messaging.manage-message-templates';
     case ManageSenderIdentity = 'messaging.manage-sender-identity';
-    case ViewSuppressionList = 'messaging.view-suppression-list';
     case ManageSuppressionList = 'messaging.manage-suppression-list';
 }

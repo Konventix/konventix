@@ -17,6 +17,7 @@ use Konventix\Platform\Actions\SaveStaticPage;
 use Konventix\Platform\Actions\UpdateRole;
 use Konventix\Platform\Actions\UploadMediaItem;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Data\AdminFavoriteData;
 use Konventix\Platform\Data\CreateStaticPageData;
@@ -130,6 +131,19 @@ it('refuses removing and pinning for somebody else\'s favourites', function (): 
         ->and(fn () => $dispatcher->dispatch(AddAdminFavorite::class, $owner, AdminFavoriteData::from(['url' => '/admin/x', 'label' => 'X'])))->toThrow(AuthorizationDenied::class);
 });
 
+it('lets the system actor unpin any favourite and the owner their own', function (): void {
+    $owner = User::factory()->create();
+    $dispatcher = app(ActionDispatcher::class);
+    $first = AdminFavorite::query()->create(['user_id' => $owner->getKey(), 'url' => '/admin/brands', 'label' => 'Brands', 'position' => 1]);
+    $second = AdminFavorite::query()->create(['user_id' => $owner->getKey(), 'url' => '/admin/pages', 'label' => 'Pages', 'position' => 2]);
+
+    $dispatcher->as(Actor::system('test:favorites'))->dispatch(RemoveAdminFavorite::class, $owner, $first);
+    $this->actingAs($owner);
+    $dispatcher->dispatch(RemoveAdminFavorite::class, $owner, $second);
+
+    expect(AdminFavorite::query()->where('user_id', $owner->getKey())->count())->toBe(0);
+});
+
 it('lists only the brand user\'s own brands\' pages and files', function (): void {
     $operator = instanceOperator();
     $mine = Brand::factory()->create(['operator_id' => $operator->getKey()]);
@@ -152,8 +166,7 @@ it('lists only the brand user\'s own brands\' pages and files', function (): voi
 it('names the page Query of the Pages, Media and Roles entries and no permission', function (string $url, string $query): void {
     $entry = platformContentNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'pages' => ['/admin/pages', StaticPagesAdminQuery::class],
     'media' => ['/admin/media', MediaItemsQuery::class],

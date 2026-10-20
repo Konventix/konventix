@@ -755,5 +755,13 @@
     "The rest was handed out; remove the stock note": "Der Rest wurde ausgegeben; Bestandshinweis entfernen",
     "Stock updated.": "Bestand aktualisiert.",
     "Pick the lines to put back into stock, or say the rest was handed out.": "Wähle die Zeilen, die zurück in den Bestand sollen, oder gib an, dass der Rest ausgegeben wurde.",
-    "This order has no stock waiting to be put back.": "Zu dieser Bestellung wartet kein Bestand darauf, zurückgelegt zu werden."
+    "This order has no stock waiting to be put back.": "Zu dieser Bestellung wartet kein Bestand darauf, zurückgelegt zu werden.",
+    "Revenue": "Umsatz",
+    "No payments in this period.": "Keine Zahlungen in diesem Zeitraum.",
+    "Revenue in :currency": "Umsatz in :currency",
+    "Vorkasse past due: :brand": "Vorkasse überfällig: :brand",
+    "Payments pending: :brand": "Zahlungen ausstehend: :brand",
+    "Date": "Datum",
+    "Week of": "Woche ab",
+    "Show as table": "Als Tabelle anzeigen"
 }

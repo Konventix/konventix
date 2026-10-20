@@ -190,7 +190,6 @@ it('registers the account navigation entry', function (): void {
     expect($entry)->not->toBeNull()
         ->and($entry->module)->toBe('support')
         ->and($entry->label)->toBe('My support requests')
-        ->and($entry->permission)->toBeNull()
         ->and($entry->query)->toBe(MySupportRequestsQuery::class)
         ->and($entry->badgeCount())->toBeNull();
 });

@@ -446,40 +446,146 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
 | ADR-0015 everywhere: the authorization guard
 |--------------------------------------------------------------------------
 |
-| Umbrella spec 2026-10-18 §5. Every module that has been converted is listed
-| in authorizationConvertedModules(); each conversion step appends its
-| modules as its last task, and in 0.31.0 the list becomes every module and
-| the per-module AuthorizationArchitectureTest copies fold into this section.
+| Umbrella spec 2026-10-18 §5. Since 0.32.0 the guard covers every directory
+| under app-modules/ and the host's app/, with no list (step-5 R67); the
+| per-module AuthorizationArchitectureTest copies are folded in.
 | The rules read source text (no booted app) and pin `app-modules/<m>/src`:
 |
 |  1. every file in src/Actions (except Concerns/) is a final AuthorizingAction;
 |     every file in src/Queries is a Query;
-|  2. no controller (webhooks and Api/ included) uses Gate::, ->authorize(,
-|     ->handle(, or reaches a module's model statically (`Model::`, `new Model`);
+|  2. no controller (webhooks and Api/ included; app/Http/Controllers too) uses
+|     Gate::, ->authorize(, ->handle(, or reaches a module's model statically
+|     (`Model::`, `new Model`) — naming a model as a type is allowed (#507);
 |  3. no Job, Listener or Console class runs an authorizing Action with
 |     ->handle() — they dispatch as a named system actor (projection and merge
 |     listeners write their own tables and call no Action, so they are not
 |     affected);
 |  4. nothing imports the Gate facade or contract, registers a policy, or asks
 |     a user ->can( / ->cannot( / ->hasPermissionTo( — except the files in
-|     authorizationGateAllowlist().
+|     authorizationGateAllowlist();
+|  5. NavigationItem, HubCard and HubLink declare no permission (an entry is
+|     shown by the Query of its page);
+|  6. a module's system actors are named '<module>:<what>'.
 |
 | The rules are pure functions over `path => contents`, so the planted
 | fixtures under tests/Fixtures/AuthorizationGuard prove each one fails.
 */
 
 /**
- * The modules the guard covers. Append a module as the last step of the task
- * that converts it.
+ * Every module (umbrella §5 since 0.32.0): no list to keep — a module is
+ * covered the moment its directory exists.
  *
  * @return list<string>
  */
-function authorizationConvertedModules(): array
+function authorizationModules(): array
 {
-    return [
-        'agenda', 'commerce', 'community', 'content', 'gallery', 'game-ops', 'sponsoring', 'messaging', 'support', 'staffing',
-        'faq', 'extensibility', 'registration', 'admission', 'resources', 'event', 'competition', 'identity', 'compliance', 'platform',
-    ];
+    $modules = array_map(basename(...), glob(projectPath('app-modules/*'), GLOB_ONLYDIR) ?: []);
+    sort($modules);
+
+    return $modules;
+}
+
+/**
+ * Every PHP file below `app/<relative>`, recursive — the host's share of the
+ * guard (rules 2–4).
+ *
+ * @return array<string, string> relative path => contents
+ */
+function authorizationHostSources(string $relative): array
+{
+    $path = projectPath("app/{$relative}");
+
+    if (! is_dir($path)) {
+        return [];
+    }
+
+    $files = [];
+
+    foreach (Finder::create()->files()->in($path)->name('*.php') as $file) {
+        $files[str_replace(projectPath().'/', '', (string) $file->getRealPath())] = $file->getContents();
+    }
+
+    ksort($files);
+
+    return $files;
+}
+
+/**
+ * Rule 5: the navigation and hub entries carry no permission string — an
+ * entry is shown by the Query of its page (umbrella §4.3).
+ *
+ * @param  array<string, string>  $sources
+ * @return list<string>
+ */
+function authorizationNavigationViolations(array $sources): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        if (preg_match('/\$permission\b/', authorizationCode($source)) === 1) {
+            $violations[] = "{$path} declares a permission on a navigation or hub entry";
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Rule 6: a module's system actors are named `<module>:<what>` — a literal
+ * `Actor::system('…')` or an `ACTOR = '…'` constant.
+ *
+ * @param  array<string, string>  $sources
+ * @return list<string>
+ */
+function authorizationActorNameViolations(string $module, array $sources): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        preg_match_all("/Actor::system\(\s*'([^']*)'|\bACTOR\s*=\s*'([^']*)'/", authorizationCode($source), $matches, PREG_SET_ORDER);
+
+        foreach ($matches as $match) {
+            $name = ($match[1] ?? '') !== '' ? $match[1] : ($match[2] ?? '');
+
+            if (preg_match('/^'.preg_quote($module, '/').':[a-z0-9-]+$/', $name) !== 1) {
+                $violations[] = "{$path} names the system actor '{$name}' outside '{$module}:<what>'";
+            }
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Modules whose every Action has a row rule (their former per-module
+ * copies pinned it): Agenda, Content, Gallery, Sponsoring.
+ *
+ * @return list<string>
+ */
+function authorizationRowRuleModules(): array
+{
+    return ['agenda', 'content', 'gallery', 'sponsoring'];
+}
+
+/**
+ * @param  array<string, string>  $sources
+ * @return list<string>
+ */
+function authorizationRowRuleViolations(array $sources): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        if (str_contains($path, '/Concerns/')) {
+            continue;
+        }
+
+        if (preg_match('/^final\s+class\s+\w+[^{]*\bimplements\b(?=[^{]*\bAuthorizesRows\b)(?=[^{]*\bAuthorizingAction\b)/m', $source) !== 1) {
+            $violations[] = "{$path} is an Action of a row-rule module without AuthorizesRows";
+        }
+    }
+
+    return $violations;
 }
 
 /**
@@ -732,8 +838,11 @@ it('authorization guard: rule 2 fails on a planted controller that checks a gate
         ->toContain('uses ->handle(')
         ->toContain('reaches the Order model directly')
         ->and(authorizationControllerViolations([
-            'app-modules/x/src/Http/Controllers/Ok.php' => "<?php\nuse Konventix\\Commerce\\Models\\Order;\nfinal class Ok\n{\n    // Gate::authorize was here\n    public function show(Order \$order, ModuleGate \$gate): mixed\n    {\n        return \$gate->x(ModuleGate::class);\n    }\n}\n",
-        ]))->toBe([]);
+            'app-modules/x/src/Http/Controllers/Ok.php' => "<?php\nuse Konventix\\Commerce\\Models\\Order;\nfinal class Ok\n{\n    // Gate::authorize was here\n    public function show(Order \$order, ModuleGate \$gate, ActionDispatcher \$dispatcher): mixed\n    {\n        \$dispatcher->assertAllowed(Cap::X);\n\n        return \$gate->x(ModuleGate::class);\n    }\n}\n",
+        ]))->toBe([])
+        ->and(authorizationControllerViolations([
+            'app-modules/x/src/Http/Controllers/Bad.php' => "<?php\nfinal class Bad\n{\n    public function show(\$dispatcher): void\n    {\n        \$dispatcher->authorize(Cap::X);\n    }\n}\n",
+        ]))->toHaveCount(1);
 });
 
 it('authorization guard: rule 3 fails on a planted listener that runs an authorizing Action with ->handle()', function (): void {
@@ -797,21 +906,67 @@ it('authorization guard: every allowlisted file exists and still needs its excep
     }
 });
 
-it('authorization guard: every converted module keeps its Actions, Queries, controllers, jobs and permission checks on the pattern', function (): void {
+it('authorization guard: rule 5 fails on a planted navigation entry with a permission, and passes the real three', function (): void {
+    expect(authorizationNavigationViolations(authorizationFixture('Navigation/PlantedNavigationItem.php.stub')))->toHaveCount(1)
+        ->and(authorizationNavigationViolations(authorizationEntryClasses()))->toBe([]);
+});
+
+it('authorization guard: rule 6 fails on an actor named for another module and on an unprefixed constant', function (): void {
+    $violations = authorizationActorNameViolations('x', authorizationFixture('Actors/PlantedActor.php.stub'));
+
+    expect($violations)->toHaveCount(2)
+        ->and(implode("\n", $violations))->toContain("'other:thing'")->toContain("'no-prefix'")
+        ->and(authorizationActorNameViolations('x', ['app-modules/x/src/Ok.php' => "<?php\n// Actor::system('<module>:<what>')\n\$a = Actor::system('x:fine-1');\n"]))->toBe([]);
+});
+
+it('authorization guard: the row-rule pin fails on a planted Action without AuthorizesRows', function (): void {
+    expect(authorizationRowRuleViolations(authorizationFixture('Actions/PlantedRowlessAction.php.stub')))->toHaveCount(1);
+});
+
+it('authorization guard: the module list is the app-modules directory listing', function (): void {
+    expect(authorizationModules())->toContain('identity', 'compliance', 'platform', 'competition', 'newsletter')
+        ->and(count(authorizationModules()))->toBe(count(glob(projectPath('app-modules/*'), GLOB_ONLYDIR) ?: []));
+});
+
+/**
+ * The three entry classes rule 5 reads.
+ *
+ * @return array<string, string> relative path => contents
+ */
+function authorizationEntryClasses(): array
+{
+    $files = [];
+
+    foreach (['Navigation/NavigationItem.php', 'Hub/HubCard.php', 'Hub/HubLink.php'] as $relative) {
+        $path = "app-modules/platform/src/{$relative}";
+        $files[$path] = (string) file_get_contents(projectPath($path));
+    }
+
+    return $files;
+}
+
+it('authorization guard: every module and the host keep their Actions, Queries, controllers, jobs, permission checks, entries and actors on the pattern', function (): void {
     $actions = authorizingActionClasses();
     $violations = [];
-    $inspected = ['actions' => 0, 'queries' => 0, 'controllers' => 0, 'dispatching' => 0];
+    $inspected = ['actions' => 0, 'queries' => 0, 'controllers' => 0, 'dispatching' => 0, 'actors' => 0];
+    $rowRuleActions = [];
 
-    foreach (authorizationConvertedModules() as $module) {
+    foreach (authorizationModules() as $module) {
         $actionFiles = authorizationSources($module, 'Actions');
         $queryFiles = authorizationSources($module, 'Queries');
         $controllerFiles = authorizationSources($module, 'Http/Controllers');
         $dispatchingFiles = [...authorizationSources($module, 'Jobs'), ...authorizationSources($module, 'Listeners'), ...authorizationSources($module, 'Console')];
+        $moduleFiles = is_dir(projectPath("app-modules/{$module}/src")) ? phpSources("app-modules/{$module}/src") : [];
 
         $inspected['actions'] += count($actionFiles);
         $inspected['queries'] += count($queryFiles);
         $inspected['controllers'] += count($controllerFiles);
         $inspected['dispatching'] += count($dispatchingFiles);
+        $inspected['actors'] += count($moduleFiles);
+
+        if (in_array($module, authorizationRowRuleModules(), true)) {
+            $rowRuleActions[$module] = count($actionFiles);
+        }
 
         $violations = [
             ...$violations,
@@ -819,16 +974,84 @@ it('authorization guard: every converted module keeps its Actions, Queries, cont
             ...authorizationQueryViolations($queryFiles),
             ...authorizationControllerViolations($controllerFiles),
             ...authorizationDispatchViolations($dispatchingFiles, $actions),
-            ...authorizationGateViolations(phpSources("app-modules/{$module}/src"), array_keys(authorizationGateAllowlist())),
+            ...authorizationGateViolations($moduleFiles, array_keys(authorizationGateAllowlist())),
+            ...authorizationActorNameViolations($module, $moduleFiles),
+            ...(in_array($module, authorizationRowRuleModules(), true) ? authorizationRowRuleViolations($actionFiles) : []),
         ];
     }
 
+    // The host: its controllers, its commands, and every file for rule 4.
+    $violations = [
+        ...$violations,
+        ...authorizationControllerViolations(authorizationHostSources('Http/Controllers')),
+        ...authorizationDispatchViolations(authorizationHostSources('Console'), $actions),
+        ...authorizationGateViolations(phpSources('app'), array_keys(authorizationGateAllowlist())),
+        ...authorizationNavigationViolations(authorizationEntryClasses()),
+    ];
+
     // A guard that iterates nothing passes forever.
-    expect($inspected['actions'])->toBeGreaterThan(0)
-        ->and($inspected['queries'])->toBeGreaterThan(0)
-        ->and($inspected['controllers'])->toBeGreaterThan(0)
-        ->and($inspected['dispatching'])->toBeGreaterThan(0)
-        ->and($violations)->toBe([], implode("\n", ['ADR-0015: a converted module slipped off the pattern.', ...$violations]));
+    // Floors, measured at 21 modules / 565 Actions / 269 Queries / 261
+    // controllers / 271 jobs, listeners and commands / 3531 files (0.32.1):
+    // a renamed directory or an empty glob cannot pass silently, a few
+    // percent below today so ordinary growth never trips them.
+    expect(count(authorizationModules()))->toBeGreaterThanOrEqual(21)
+        ->and($inspected['actions'])->toBeGreaterThanOrEqual(500)
+        ->and($inspected['queries'])->toBeGreaterThanOrEqual(240)
+        ->and($inspected['controllers'])->toBeGreaterThanOrEqual(230)
+        ->and($inspected['dispatching'])->toBeGreaterThanOrEqual(240)
+        ->and($inspected['actors'])->toBeGreaterThanOrEqual(3000)
+        ->and(array_keys($rowRuleActions))->toBe(authorizationRowRuleModules())
+        ->and(array_filter($rowRuleActions, fn (int $count): bool => $count === 0))->toBe([], 'A row-rule module with no Actions pins nothing.')
+        ->and(authorizationHostSources('Http/Controllers'))->not->toBeEmpty()
+        ->and(authorizationHostSources('Console'))->not->toBeEmpty()
+        ->and(authorizationEntryClasses())->toHaveCount(3)
+        ->and($violations)->toBe([], implode("\n", ['ADR-0015: a module or the host slipped off the pattern.', ...$violations]));
+});
+
+it('keeps the unchecked OpenCart doorway closed in Commerce (#436)', function (): void {
+    // The needle is assembled so this file does not match itself.
+    $needle = 'OpenCart::'.'for(';
+    $violations = [];
+    $inspected = 0;
+
+    foreach (['src', 'tests'] as $dir) {
+        foreach (Finder::create()->files()->in(projectPath('app-modules/commerce/'.$dir))->name('*.php') as $file) {
+            $inspected++;
+
+            if (str_contains(authorizationCode($file->getContents()), $needle)) {
+                $violations[] = $file->getRelativePathname();
+            }
+        }
+    }
+
+    expect($inspected)->toBeGreaterThan(0)
+        ->and($violations)->toBe([], "OpenCart has no static doorway; use the dispatcher or app(OpenCart::class)->handle():\n".implode("\n", $violations));
+});
+
+it('dispatches Gallery\'s moderation removal as gallery:moderation, never with ->handle()', function (): void {
+    $source = authorizationCode((string) file_get_contents(projectPath('app-modules/gallery/src/Interactions/GalleryImageSubjectType.php')));
+
+    expect($source)->toContain("Actor::system('gallery:moderation')")
+        ->and($source)->not->toContain('->handle(');
+});
+
+it('lets Community listeners, commands and subject types reach Actions only as a named community: system actor', function (): void {
+    $violations = [];
+    $inspected = 0;
+
+    foreach (['Listeners', 'Console', 'Interactions', 'Hub', 'Rooms'] as $directory) {
+        foreach (authorizationSources('community', $directory) as $path => $source) {
+            $inspected++;
+            $code = authorizationCode($source);
+
+            if (str_contains($code, '->dispatch(') && ! str_contains($code, "Actor::system('community:")) {
+                $violations[] = "{$path} dispatches without Actor::system('community:…')";
+            }
+        }
+    }
+
+    expect($inspected)->toBeGreaterThan(0)
+        ->and($violations)->toBe([], implode("\n", $violations));
 });
 
 it('keeps SendMessage the single funnel to the wire: no direct Mail, Notification or notify() outside Messaging', function (): void {
@@ -990,4 +1213,113 @@ it('never builds a library media URL in Competition, so a proof can only be reac
     }
 
     expect($violations)->toBe([], "A proof is protected media: Competition links it through competition.proofs.show / admin.competitions.proofs.show only (#322, ADR-0077):\n".implode("\n", $violations));
+});
+
+/**
+ * #516 / step-5 R69: every capability a module declares is checked
+ * somewhere. A capability nobody checks is a promise the role editor makes
+ * and the code never keeps. A consumer is a file under app-modules/x/src or
+ * app/ — not the enum, not a `defaultRoles()` grant list — naming the case
+ * (`<Alias>::<Case>`) or its string value.
+ *
+ * @return array<string, string> capability => why it may stay unchecked
+ */
+function capabilitiesDeclaredAhead(): array
+{
+    return [
+        'competition.view-entrant-contacts' => 'declared ahead so Competition\'s default roles are complete before the contact view exists (its enum docblock, design §11/§14)',
+    ];
+}
+
+/**
+ * The `Permission` cases a source names, as "<enum FQCN>::<Case>": the enum
+ * is resolved through the file's `use` lines (alias included) or written out,
+ * so `ManageEntries` checked in one module never satisfies another module's
+ * case of the same name (#516).
+ *
+ * @return list<string>
+ */
+function permissionCasesNamed(string $source, string $code): array
+{
+    $aliases = [];
+
+    if (preg_match_all('/^use\s+(Konventix\\\\\w+\\\\Enums\\\\Permission)(?:\s+as\s+(\w+))?;/m', $code, $uses, PREG_SET_ORDER) !== false) {
+        foreach ($uses as $use) {
+            $aliases[$use[2] ?? 'Permission'] = $use[1];
+        }
+    }
+
+    $named = [];
+
+    preg_match_all('/(\\\\?Konventix\\\\\w+\\\\Enums\\\\Permission|\b\w*Permission)::(\w+)\b/', $code, $matches, PREG_SET_ORDER);
+
+    foreach ($matches as [, $class, $case]) {
+        $class = ltrim($class, '\\');
+        $class = $aliases[$class] ?? $class;
+
+        if (str_starts_with($class, 'Konventix\\')) {
+            $named[] = "{$class}::{$case}";
+        }
+    }
+
+    return $named;
+}
+
+it('names every capability somewhere it is checked, not only in its enum or a default role (#516)', function (): void {
+    $code = '';
+    $named = [];
+
+    foreach (phpSources('app-modules', 'app') as $path => $source) {
+        if (str_contains($path, '/tests/') || str_contains($path, '/database/') || str_ends_with($path, '/src/Enums/Permission.php')) {
+            continue;
+        }
+
+        if (! str_starts_with($path, 'app/') && ! str_contains($path, '/src/')) {
+            continue;
+        }
+
+        $stripped = authorizationCode($source);
+        // A default role's grant list is not a check.
+        $withoutRoles = preg_replace('/function\s+defaultRoles\s*\(\s*\)\s*:\s*array\s*\{.*?\n    \}/s', '', $stripped) ?? $stripped;
+        $code .= "\n".$withoutRoles;
+        $named = [...$named, ...permissionCasesNamed($source, $withoutRoles)];
+    }
+
+    $named = array_flip($named);
+    $unchecked = [];
+    $enums = glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [];
+
+    foreach ($enums as $enum) {
+        $enumSource = (string) file_get_contents($enum);
+        preg_match('/^namespace\s+([\w\\\\]+);/m', $enumSource, $namespace);
+        preg_match_all("/case\s+(\w+)\s*=\s*'([^']+)'/", $enumSource, $cases, PREG_SET_ORDER);
+
+        foreach ($cases as [, $case, $value]) {
+            if (array_key_exists($value, capabilitiesDeclaredAhead())) {
+                continue;
+            }
+
+            if (! isset($named["{$namespace[1]}\\Permission::{$case}"]) && ! str_contains($code, "'{$value}'")) {
+                $unchecked[] = $value;
+            }
+        }
+    }
+
+    // A glob that finds no enum passes forever.
+    expect($enums)->not->toBeEmpty()
+        ->and($named)->not->toBeEmpty()
+        ->and($unchecked)->toBe([], implode("\n", ['Capabilities nothing checks (#516): remove them, or check them.', ...$unchecked]));
+});
+
+it('keeps every declared-ahead capability declared', function (): void {
+    $declared = '';
+
+    foreach (glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [] as $enum) {
+        $declared .= (string) file_get_contents($enum);
+    }
+
+    foreach (capabilitiesDeclaredAhead() as $capability => $reason) {
+        expect($reason)->not->toBe('')
+            ->and($declared)->toContain("'{$capability}'");
+    }
 });

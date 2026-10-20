@@ -141,7 +141,6 @@ it('registers the API tokens entry with ApiTokensQuery and no permission, shown 
     [$plain] = tokenAuthzPerson(['platform.access-admin'], 'Plain');
 
     expect($entry->query)->toBe(ApiTokensQuery::class)
-        ->and($entry->permission)->toBeNull()
         ->and($entry->operatorLevel)->toBeTrue();
 
     $this->actingAs($holder);

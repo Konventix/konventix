@@ -45,6 +45,7 @@ use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
+use Konventix\Sponsoring\Queries\SponsorsQuery;
 use Konventix\Sponsoring\Support\PublicSponsors;
 use Konventix\Sponsoring\Support\SponsoringSponsorDisplay;
 use Konventix\Sponsoring\Support\VisibleSponsors;
@@ -112,7 +113,7 @@ class SponsoringServiceProvider extends ModuleServiceProvider
                 url: '/admin/sponsors',
                 icon: 'handshake',
                 order: 26,
-                permission: Permission::ManageSponsors->value,
+                query: SponsorsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

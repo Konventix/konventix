@@ -13,7 +13,11 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Messaging\Http\Controllers\Admin\MailQuotaCardController;
 use Konventix\Messaging\Http\Controllers\Admin\MailsSentCardController;
 
 Route::get('/dashboard/messaging/mails-sent', MailsSentCardController::class)
     ->name('admin.dashboard.messaging.mails-sent');
+
+Route::get('/dashboard/messaging/mail-quota', MailQuotaCardController::class)
+    ->name('admin.dashboard.messaging.mail-quota');

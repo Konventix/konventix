@@ -18,7 +18,7 @@
 - [ ] `UserAnonymized` is still unconsumed by the recipient read model — it
       lands with Identity's GDPR handler.
 - [ ] Suppression-list operator screen: `AddSuppression`/`LiftSuppression`
-      exist with `ViewSuppressionList`/`ManageSuppressionList` catalogued, but
+      exist with `ManageSuppressionList` catalogued, but
       lifting still means tinker (a lift also clears Identity's hard-bounce
       mark, #529). (The delivery-log half of this item is done
       — see Done below.)
@@ -121,7 +121,7 @@
       read model item under Next above; that item is the minimum slice —
       email/locale — needed to drop the temporary `SendMessageRequest` fields.)
 - [ ] The `src/Gdpr/` handler that exports and purges inbox and log rows
-      (`ManageMessageTemplates`/`ViewSuppressionList`/
+      (`ManageMessageTemplates`/
       `ManageSuppressionList` are the remaining capabilities with no UI yet;
       `ManageSenderIdentity` gates the mail-settings console and
       `ViewMessageLog`/`ViewMessageContent`/`ResendMessage` gate the delivery

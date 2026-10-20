@@ -33,6 +33,8 @@ use Konventix\Commerce\Console\VerifyInvoiceDocuments;
 use Konventix\Commerce\Console\WaitingRoomTick;
 use Konventix\Commerce\Coupons\CommerceCouponQuote;
 use Konventix\Commerce\Coupons\RegistrationCouponOffer;
+use Konventix\Commerce\Dashboard\OverdueSettlementAttention;
+use Konventix\Commerce\Dashboard\PendingSettlementAttention;
 use Konventix\Commerce\Data\CommerceBrandSettingsData;
 use Konventix\Commerce\Data\RegistrationCartSettlementData;
 use Konventix\Commerce\Data\RegistrationSettlementData;
@@ -99,7 +101,13 @@ use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
+use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
+use Konventix\Commerce\Queries\CouponsQuery;
+use Konventix\Commerce\Queries\OrdersQuery;
+use Konventix\Commerce\Queries\ProductsQuery;
+use Konventix\Commerce\Queries\RevenueQuery;
+use Konventix\Commerce\Queries\SettlementAccountsQuery;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
@@ -143,6 +151,9 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookieRegistry;
+use Konventix\Platform\Dashboard\AttentionRegistry;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Features\BrandFeatureRegistry;
@@ -263,6 +274,27 @@ class CommerceServiceProvider extends ModuleServiceProvider
             Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
             Limit::perMinute(120)->by('coupon-apply:ip:'.(string) $request->ip()),
         ]);
+    }
+
+    /** Commerce's revenue card in the dashboard's trends zone (step-5 §6). */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'commerce.revenue',
+            module: 'commerce',
+            zone: DashboardCard::ZONE_TRENDS,
+            component: 'commerce/dashboard/RevenueCard',
+            endpoint: 'admin.dashboard.commerce.revenue',
+            query: RevenueQuery::class,
+            order: 10,
+        ));
+    }
+
+    /** Commerce's "needs attention" items (step-5 §6): overdue Vorkasse, payments pending. */
+    protected function registerAttentionProviders(AttentionRegistry $registry): void
+    {
+        $registry->add(new OverdueSettlementAttention);
+        $registry->add(new PendingSettlementAttention);
     }
 
     /**
@@ -1995,7 +2027,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/products',
                 icon: 'package',
                 order: 24,
-                permission: Permission::ViewProducts->value,
+                query: ProductsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2007,7 +2039,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/orders',
                 icon: 'receipt',
                 order: 25,
-                permission: Permission::ViewOrders->value,
+                query: OrdersQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2019,7 +2051,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/settlement-accounts',
                 icon: 'landmark',
                 order: 26,
-                permission: Permission::ManageSettlementAccount->value,
+                query: SettlementAccountsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2031,7 +2063,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/bookkeeping',
                 icon: 'book-open-check',
                 order: 27,
-                permission: Permission::ExportBookkeeping->value,
+                query: BookkeepingSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -2043,7 +2075,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 url: '/admin/coupons',
                 icon: 'ticket-percent',
                 order: 28,
-                permission: Permission::ManageCoupons->value,
+                query: CouponsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

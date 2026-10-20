@@ -244,9 +244,6 @@ class SupportServiceProvider extends ModuleServiceProvider
                 url: '/admin/support-requests',
                 icon: 'life-buoy',
                 order: 40,
-                // `permission` is removed with the field in 0.31.0; the shell
-                // shows the entry when the person may run the page's Query.
-                permission: Permission::ViewRequests->value,
                 query: SupportRequestsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 badge: fn (): int => app(ActionDispatcher::class)->query(SupportRequestsQuery::class)->open()->count(),
@@ -262,7 +259,6 @@ class SupportServiceProvider extends ModuleServiceProvider
                 url: '/admin/support/escalation',
                 icon: 'bell-ring',
                 order: 41,
-                permission: Permission::ManageEscalation->value,
                 query: EscalationSettingsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),

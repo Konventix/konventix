@@ -45,7 +45,7 @@ use Konventix\Platform\Operators\SelectionClass;
  * the event lookup in one), every write an Action whose capability and row
  * rule the dispatcher checks. One capability covers items, tracks and places
  * (design §8). Nothing here checks a gate or names a model's query builder —
- * `tests/AuthorizationArchitectureTest.php` reads this file for exactly that.
+ * `tests/Unit/ArchitectureTest.php` reads this file for exactly that.
  *
  * The module gate cannot be route middleware, because the admin host
  * resolves no brand to gate on: `summary()` asks

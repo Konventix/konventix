@@ -328,15 +328,11 @@ declare namespace Konventix {
                 'day_ended' | 'concluded' | 'cancelled' | 'revoked';
             export type Permission =
                 | 'admission.view-admissions'
-                | 'admission.issue-admissions'
-                | 'admission.revoke-admissions'
                 | 'admission.assign-holder'
                 | 'admission.reassign-holder'
                 | 'admission.manage-checkpoints'
                 | 'admission.view-check-in-log'
-                | 'admission.scan-check-in'
                 | 'admission.print-badge'
-                | 'admission.manage-badge-templates'
                 | 'admission.check-in-attendees';
             export type ReentryPolicy =
                 'once_only' | 'once_per_day' | 'unlimited';
@@ -887,6 +883,28 @@ declare namespace Konventix {
                 readonly quantity: number;
                 readonly url: string | null;
             };
+            export type RevenueBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly paid: string;
+                readonly refunded: string;
+                readonly open: string;
+            };
+            export type RevenueCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly currencies: Konventix.Commerce.Data.RevenueCurrencyData[];
+            };
+            export type RevenueCurrencyData = {
+                readonly currency: string;
+                readonly paid: number[];
+                readonly refunded: number[];
+                readonly totalPaid: string;
+                readonly totalRefunded: string;
+                readonly open: string;
+                readonly breakdown: Konventix.Commerce.Data.RevenueBrandData[];
+            };
             export type SaveCouponData = {
                 readonly name: string;
                 readonly kind: Konventix.Commerce.Enums.CouponKind;
@@ -1038,7 +1056,6 @@ declare namespace Konventix {
                 | 'commerce.view-orders'
                 | 'commerce.view-invoices'
                 | 'commerce.issue-invoices'
-                | 'commerce.cancel-invoices'
                 | 'commerce.book-manual-payment'
                 | 'commerce.issue-refunds'
                 | 'commerce.issue-credit-notes'
@@ -2048,6 +2065,12 @@ declare namespace Konventix {
                 readonly lawfulBasis: string;
                 readonly effectiveAt: string | null;
             };
+            export type SubjectRequestsCardData = {
+                readonly open: number;
+                readonly overdue: number;
+                readonly nearestDeadline: string | null;
+                readonly url: string;
+            };
         }
         namespace Enums {
             export type DataSubjectRequestState =
@@ -2254,7 +2277,6 @@ declare namespace Konventix {
                 | 'event.create-event'
                 | 'event.update-event'
                 | 'event.publish-event'
-                | 'event.reschedule-event'
                 | 'event.cancel-event'
                 | 'event.archive-event'
                 | 'event.view-venues'
@@ -2961,11 +2983,7 @@ declare namespace Konventix {
                 | 'identity.manage-users'
                 | 'identity.lock-user'
                 | 'identity.unlock-user'
-                | 'identity.reset-user-two-factor'
-                | 'identity.view-user-sessions'
-                | 'identity.revoke-user-sessions'
                 | 'identity.manage-social-providers'
-                | 'identity.impersonate-user'
                 | 'identity.manage-console-sso';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
             export type SocialAction = 'signup' | 'login' | 'link';
@@ -2996,6 +3014,9 @@ declare namespace Konventix {
                 readonly dayUsed: number;
                 readonly dayLimit: number;
                 readonly timezone: string;
+            };
+            export type MailQuotaCardData = {
+                readonly budgets: Konventix.Messaging.Data.MailQuotaBudgetData[];
             };
             export type MailSettingsData = {
                 fromName: string;
@@ -3158,7 +3179,6 @@ declare namespace Konventix {
                 | 'messaging.resend-message'
                 | 'messaging.manage-message-templates'
                 | 'messaging.manage-sender-identity'
-                | 'messaging.view-suppression-list'
                 | 'messaging.manage-suppression-list';
             export type TopicAudience = 'participant' | 'operator';
         }
@@ -3325,6 +3345,25 @@ declare namespace Konventix {
                 readonly component: string;
                 readonly url: string;
                 readonly live: boolean;
+            };
+            export type DashboardCountBrandData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly count: number;
+                readonly extra: number | null;
+            };
+            export type DashboardCountSeriesData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly values: number[];
+            };
+            export type DashboardCountsCardData = {
+                readonly timezone: string;
+                readonly bucket: string;
+                readonly buckets: string[];
+                readonly total: number;
+                readonly series: Konventix.Platform.Data.DashboardCountSeriesData[];
+                readonly breakdown: Konventix.Platform.Data.DashboardCountBrandData[];
             };
             export type DashboardPeriodData = {
                 readonly key: string;
@@ -3755,13 +3794,11 @@ declare namespace Konventix {
                 | 'platform.access-admin'
                 | 'platform.view-brands'
                 | 'platform.manage-brands'
-                | 'platform.manage-brand-domains'
                 | 'platform.manage-brand-theme'
                 | 'platform.manage-module-activation'
                 | 'platform.view-static-pages'
                 | 'platform.manage-static-pages'
                 | 'platform.manage-roles'
-                | 'platform.view-cross-brand'
                 | 'platform.view-media'
                 | 'platform.manage-media'
                 | 'platform.manage-storage-settings'
@@ -4024,7 +4061,6 @@ declare namespace Konventix {
                 | 'registration.reduce-registration-quantity'
                 | 'registration.manage-entry-conditions'
                 | 'registration.verify-entry-conditions'
-                | 'registration.issue-invitation-tokens'
                 | 'registration.export-registrations';
             export type PriceDisplay = 'net' | 'gross';
             export type PublicOfferStatus =
@@ -4375,7 +4411,6 @@ declare namespace Konventix {
             export type Permission =
                 | 'resources.view-resources'
                 | 'resources.manage-resource-types'
-                | 'resources.manage-resources'
                 | 'resources.manage-plans'
                 | 'resources.book-on-behalf'
                 | 'resources.release-bookings';

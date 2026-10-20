@@ -30,7 +30,7 @@ final class NoPaymentSettlementAdapter implements SettlementAdapter
 {
     /**
      * `SettlementAccount::PROVIDER_NONE`, reachable for controllers, which
-     * may not name a model class (AuthorizationArchitectureTest).
+     * may not name a model class (the authorization guard in tests/Unit/ArchitectureTest.php).
      */
     public const string PROVIDER = SettlementAccount::PROVIDER_NONE;
 

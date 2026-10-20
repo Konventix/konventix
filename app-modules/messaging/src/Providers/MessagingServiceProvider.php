@@ -209,7 +209,9 @@ class MessagingServiceProvider extends ModuleServiceProvider
 
     /**
      * "Mails versendet" in the console dashboard's community zone (#504):
-     * offered to whoever may run `MailsSentQuery` (`messaging.view-message-log`).
+     * offered to whoever may run `MailsSentQuery` (`messaging.view-message-log`);
+     * "Mail budgets" in the operator zone, for operator users who may run
+     * `MailSettingsQuery`.
      */
     protected function registerDashboardCards(DashboardCards $cards): void
     {
@@ -221,6 +223,17 @@ class MessagingServiceProvider extends ModuleServiceProvider
             endpoint: 'admin.dashboard.messaging.mails-sent',
             query: MailsSentQuery::class,
             order: 30,
+        ));
+
+        // Step 5 (R70): the operator-wide budget plus one per own transport.
+        $cards->add(new DashboardCard(
+            key: 'messaging.mail-quota',
+            module: 'messaging',
+            zone: DashboardCard::ZONE_OPERATOR,
+            component: 'messaging/dashboard/MailQuotaCard',
+            endpoint: 'admin.dashboard.messaging.mail-quota',
+            query: MailSettingsQuery::class,
+            order: 10,
         ));
     }
 

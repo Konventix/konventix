@@ -29,8 +29,7 @@ function eventNavigationEntry(string $url): NavigationItem
 it('names the page Query of each admin entry and no permission', function (string $url, string $query): void {
     $entry = eventNavigationEntry($url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'events' => ['/admin/events', EventsAdminQuery::class],
     'venues' => ['/admin/venues', VenuesAdminQuery::class],
@@ -39,7 +38,7 @@ it('names the page Query of each admin entry and no permission', function (strin
 it('keeps the public Events entry permission-less', function (): void {
     $entry = eventNavigationEntry('/events');
 
-    expect($entry->query)->toBeNull()->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBeNull();
 });
 
 it('offers an admin entry with the capability its old permission named and hides it without', function (string $url, string $capability): void {

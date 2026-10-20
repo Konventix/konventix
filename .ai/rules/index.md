@@ -22,3 +22,4 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app-modules/*/routes/api/v1/**, app-modules/*/src/Http/Controllers/Api/** | .ai/rules/src.md (the token API section) |
 | app-modules/** | .ai/rules/src.md |
 | app-modules/*/tests/**, tests/** | .ai/rules/tests.md |
+| tests/Unit/ArchitectureTest.php | .ai/rules/src.md (the authorization guard section) |

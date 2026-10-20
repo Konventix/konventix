@@ -51,6 +51,10 @@ None yet.
 |---|---|---|
 | `EventCreated`, `EventDetailsUpdated`, `EventRescheduled` | Event | The event read model |
 
+## Dashboard
+
+`gallery.uploads` (community zone, `GalleryImagesQuery`, capability `gallery.manage-galleries`): uploaded images per bucket and brand, on Platform's shared count-trend card.
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`: `gallery.manage-galleries`. Default

@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Navigation;
+
+/**
+ * Planted violation of guard rule 5: a navigation entry that carries a
+ * permission string again.
+ */
+final class NavigationItem
+{
+    public function __construct(
+        public readonly string $label,
+        public readonly ?string $permission = null,
+    ) {}
+}

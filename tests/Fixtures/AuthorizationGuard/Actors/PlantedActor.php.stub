@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Listeners;
+
+/**
+ * Planted violations of guard rule 6 for the module `x`: one system actor
+ * named for another module, one constant without a prefix.
+ */
+final class PlantedActor
+{
+    public const string ACTOR = 'no-prefix';
+
+    public function handle(object $dispatcher): void
+    {
+        $dispatcher->as(Actor::system('other:thing'));
+        $dispatcher->as(Actor::system('x:fine'));
+    }
+}

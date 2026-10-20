@@ -19,11 +19,7 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ManageUsers = 'identity.manage-users';
     case LockUser = 'identity.lock-user';
     case UnlockUser = 'identity.unlock-user';
-    case ResetUserTwoFactor = 'identity.reset-user-two-factor';
-    case ViewUserSessions = 'identity.view-user-sessions';
-    case RevokeUserSessions = 'identity.revoke-user-sessions';
     case ManageSocialProviders = 'identity.manage-social-providers';
-    case ImpersonateUser = 'identity.impersonate-user';
     case ManageConsoleSso = 'identity.manage-console-sso';
 
     /**
@@ -33,8 +29,8 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     public static function operatorOnly(): array
     {
         return [
-            self::ManageUsers, self::LockUser, self::UnlockUser, self::ResetUserTwoFactor, self::ViewUserSessions,
-            self::RevokeUserSessions, self::ManageSocialProviders, self::ImpersonateUser, self::ManageConsoleSso,
+            self::ManageUsers, self::LockUser, self::UnlockUser,
+            self::ManageSocialProviders, self::ManageConsoleSso,
         ];
     }
 }

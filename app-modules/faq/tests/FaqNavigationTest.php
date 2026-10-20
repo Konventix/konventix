@@ -23,8 +23,7 @@ function faqNavigationEntry(): NavigationItem
 it('names the categories query and no permission', function (): void {
     $entry = faqNavigationEntry();
 
-    expect($entry->query)->toBe(FaqCategoriesQuery::class)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe(FaqCategoriesQuery::class);
 });
 
 it('is offered to a person who may manage entries and hidden from one who may not', function (): void {

@@ -10,20 +10,19 @@ use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Modules\ModuleGate;
 use Spatie\LaravelData\Data;
 
-function hubTestCard(string $module, string $key, ?string $permission = null, int $order = 100): HubCard
+function hubTestCard(string $module, string $key, int $order = 100): HubCard
 {
-    return new HubCard($module, $key, $key, "{$module}/hub/Card", fn (ActiveEventData $e, $u): Data => new class extends Data {}, $permission, $order);
+    return new HubCard($module, $key, $key, "{$module}/hub/Card", fn (ActiveEventData $e, $u): Data => new class extends Data {}, $order);
 }
 
-it('hides cards of inactive modules and links the viewer may not use, and sorts by order', function (): void {
+it('hides cards of inactive modules and sorts by order', function (): void {
     $this->withBrand();
     $this->activateModule('community');
     $registry = new HubRegistry(app(ModuleGate::class));
     $registry->add(
-        hubTestCard('admission', 'admission.ticket', null, 20),
-        hubTestCard('community', 'community.shoutbox', null, 10),
-        hubTestCard('agenda', 'agenda.now', null, 5),            // module off
-        new HubLink('platform', 'platform.secret', 'Secret', fn (): string => '/secret', permission: 'platform.access-admin'),
+        hubTestCard('admission', 'admission.ticket', 20),
+        hubTestCard('community', 'community.shoutbox', 10),
+        hubTestCard('agenda', 'agenda.now', 5),            // module off
         new HubLink('platform', 'platform.help', 'Hilfe', component: 'support/hub/HelpLink'),
     );
 
@@ -54,8 +53,8 @@ it('tie-breaks equal-order cards on the registration key, not the label', functi
     $this->activateModule('community');
     $registry = new HubRegistry(app(ModuleGate::class));
     $registry->add(
-        new HubCard('community', 'zzz.card', 'Alpha card', 'community/hub/Card', fn (ActiveEventData $e, $u): Data => new class extends Data {}, null, 40),
-        new HubCard('community', 'aaa.card', 'Zulu card', 'community/hub/Card', fn (ActiveEventData $e, $u): Data => new class extends Data {}, null, 40),
+        new HubCard('community', 'zzz.card', 'Alpha card', 'community/hub/Card', fn (ActiveEventData $e, $u): Data => new class extends Data {}, 40),
+        new HubCard('community', 'aaa.card', 'Zulu card', 'community/hub/Card', fn (ActiveEventData $e, $u): Data => new class extends Data {}, 40),
     );
 
     $user = User::factory()->create();

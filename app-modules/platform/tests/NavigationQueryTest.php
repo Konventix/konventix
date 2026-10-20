@@ -14,7 +14,7 @@ use Spatie\Permission\PermissionRegistrar;
 /**
  * ADR-0015 for navigation (umbrella §4.3): an entry names the Query of its
  * target page and is shown when the signed-in person holds that Query's
- * capability. An entry without a `query` keeps its `permission` until 0.31.0.
+ * capability. An entry without a `query` has no capability of its own.
  *
  * Helpers are prefixed `navigationQuery`: Pest helpers are process-global
  * (.ai/rules/tests.md).
@@ -51,13 +51,12 @@ function navigationQueryLabels(NavigationItem ...$items): array
     return $registry->visible(NavigationItem::AREA_ADMIN)->pluck('label')->all();
 }
 
-function navigationQueryProbe(string $label, ?string $query = null, ?string $permission = null): NavigationItem
+function navigationQueryProbe(string $label, ?string $query = null): NavigationItem
 {
     return new NavigationItem(
         module: 'platform',
         label: $label,
         url: '/admin/probe',
-        permission: $permission,
         query: $query,
         area: NavigationItem::AREA_ADMIN,
         operatorLevel: true,
@@ -78,23 +77,7 @@ it('hides an entry with a query from nobody signed in', function (): void {
     expect(navigationQueryLabels(navigationQueryProbe('Brands probe', query: QueryFixture::class)))->toBe([]);
 });
 
-it('lets the query decide when an entry names both a query and a permission', function (): void {
-    $this->actingAs(navigationQueryUser(['platform.view-brands']));
-
-    expect(navigationQueryLabels(navigationQueryProbe('Both', query: QueryFixture::class, permission: 'platform.manage-brands')))->toBe(['Both']);
-});
-
-it('keeps checking the permission of an entry without a query', function (): void {
-    $entry = navigationQueryProbe('Permission probe', permission: 'platform.manage-brands');
-
-    $this->actingAs(navigationQueryUser(['platform.view-brands']));
-    expect(navigationQueryLabels($entry))->toBe([]);
-
-    $this->actingAs(navigationQueryUser(['platform.manage-brands']));
-    expect(navigationQueryLabels($entry))->toBe(['Permission probe']);
-});
-
-it('shows an entry with neither a query nor a permission to any signed-in person', function (): void {
+it('shows an entry without a query to any signed-in person', function (): void {
     $this->actingAs(navigationQueryUser([]));
 
     expect(navigationQueryLabels(navigationQueryProbe('Open probe')))->toBe(['Open probe']);

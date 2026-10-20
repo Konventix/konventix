@@ -201,8 +201,7 @@ it('names the page Query of each console entry and no permission', function (str
     $items = (new ReflectionProperty(NavigationRegistry::class, 'items'))->getValue(app(NavigationRegistry::class));
     $entry = collect($items)->first(fn (NavigationItem $item): bool => $item->module === 'competition' && $item->url === $url);
 
-    expect($entry->query)->toBe($query)
-        ->and($entry->permission)->toBeNull();
+    expect($entry->query)->toBe($query);
 })->with([
     'competitions' => ['/admin/competitions', CompetitionsAdminQuery::class],
     'board' => ['/admin/competitions/board', CompetitionsAdminQuery::class],

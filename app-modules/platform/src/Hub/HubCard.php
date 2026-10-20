@@ -30,7 +30,6 @@ final class HubCard
      * @param  string  $label  translation key or literal label
      * @param  string  $component  the Vue component that renders the card — 'content/hub/AnnouncementsCard'
      * @param  Closure(ActiveEventData, Authenticatable): ?Data  $payload  the card's props for this member at this event; a closure returning null withdraws the card for this viewer (nothing to show)
-     * @param  string|null  $permission  capability required to see the card (ADR-0013)
      * @param  int  $order  lower sorts first
      */
     public function __construct(
@@ -39,7 +38,6 @@ final class HubCard
         public readonly string $label,
         public readonly string $component,
         public readonly Closure $payload,
-        public readonly ?string $permission = null,
         public readonly int $order = 100,
     ) {}
 }

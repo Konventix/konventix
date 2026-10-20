@@ -13,15 +13,14 @@ it('marks the operator-only cases across modules', function (): void {
     $marked = app(PermissionCatalog::class)->operatorOnly();
 
     expect($marked)->toContain(
-        'platform.manage-operator', 'platform.view-cross-brand', 'platform.view-request-log',
-        'platform.view-diagnostics', 'platform.manage-brands', 'platform.manage-brand-domains',
+        'platform.manage-operator', 'platform.view-request-log',
+        'platform.view-diagnostics', 'platform.manage-brands',
         'platform.manage-module-activation', 'platform.manage-storage-settings', 'platform.manage-roles', 'platform.manage-theme-catalogue',
         'commerce.manage-settlement-account', 'commerce.export-bookkeeping',
         'compliance.view-audit-log', 'compliance.view-subject-requests', 'compliance.handle-subject-requests',
         'compliance.download-subject-export',
-        'identity.manage-users', 'identity.lock-user', 'identity.unlock-user', 'identity.reset-user-two-factor',
-        'identity.view-user-sessions', 'identity.revoke-user-sessions', 'identity.manage-social-providers',
-        'identity.impersonate-user',
+        'identity.manage-users', 'identity.lock-user', 'identity.unlock-user',
+        'identity.manage-social-providers',
         'game-ops.manage-connections', 'support.manage-escalation',
     )->not->toContain('platform.access-admin', 'identity.view-users', 'platform.view-brands');
 

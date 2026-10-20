@@ -39,7 +39,6 @@ it('counts nothing at boot', function (): void {
 
     expect($entry)->not->toBeNull()
         ->and($entry->url)->toBe('/admin/support-requests')
-        ->and($entry->permission)->toBe('support.view-requests')
         ->and($entry->query)->toBe(SupportRequestsQuery::class)
         ->and($entry->area)->toBe(NavigationItem::AREA_ADMIN)
         // A closure, not a number: the count belongs to a request.

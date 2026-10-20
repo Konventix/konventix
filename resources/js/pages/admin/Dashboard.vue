@@ -20,8 +20,9 @@ import { dashboard } from '@/routes/admin';
  * name (`lib/moduleComponents.ts`) that fetch their own figures, so this
  * page never imports a module's card.
  *
- * The operator zone keeps today's count tiles and the `admin.dashboard`
- * slot contributions (`DiagnosticsCard`) until 0.31.0 (addendum §7).
+ * The operator zone holds the operator's cards (operator users only,
+ * step-5 R70) and the `admin.dashboard` slot contributions
+ * (`DiagnosticsCard`, the system links).
  */
 type SlotContribution = {
     module: string;
@@ -35,8 +36,8 @@ const props = defineProps<{
     operator: { name: string | null };
     // The active brand's name for a brand user (#163), null for an operator user.
     brandName: string | null;
-    // null for a brand user (#163): operator-wide counts are not theirs.
-    counts: { brands: number; pages: number } | null;
+    // An operator user, whatever cards they may read: the system links are theirs.
+    operatorUser: boolean;
     slots: SlotContribution[];
     period: Konventix.Platform.Data.DashboardPeriodData;
     cards: Card[];
@@ -59,7 +60,7 @@ const showsPeriod = computed(() =>
     ),
 );
 const showsOperatorZone = computed(
-    () => props.counts !== null || cardsIn('operator').length > 0,
+    () => props.operatorUser || cardsIn('operator').length > 0,
 );
 
 function changePeriod(query: DashboardPeriodQuery): void {
@@ -97,26 +98,6 @@ function changePeriod(query: DashboardPeriodQuery): void {
             >
                 {{ $t('Operator') }}
             </h2>
-
-            <div
-                v-if="counts"
-                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-xl"
-            >
-                <div class="rounded-xl border border-border p-4">
-                    <div class="text-3xl font-semibold">
-                        {{ counts.brands }}
-                    </div>
-                    <div class="text-sm text-text-muted">
-                        {{ $t('Brands') }}
-                    </div>
-                </div>
-                <div class="rounded-xl border border-border p-4">
-                    <div class="text-3xl font-semibold">{{ counts.pages }}</div>
-                    <div class="text-sm text-text-muted">
-                        {{ $t('Static pages (all brands)') }}
-                    </div>
-                </div>
-            </div>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <template v-for="card in cardsIn('operator')" :key="card.key">
