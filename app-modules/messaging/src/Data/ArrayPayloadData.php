@@ -15,7 +15,7 @@ use Spatie\LaravelData\Data;
  * runs, and Messaging may not import it anyway, ADR-0004). Both places that
  * ever read a request's `payload` — `TemplateRenderer::render()` and
  * `SendMessage::log()` — only ever call `toArray()`, so this is a safe
- * stand-in for exactly that path.
+ * stand-in for exactly that path. It survives queue serialisation (#564).
  *
  * Never construct this for an original send: `SendMessageRequest::$payload`
  * exists so a module hands over its own typed Data class (ADR-0009); this
@@ -34,5 +34,24 @@ final class ArrayPayloadData extends Data
     public function toArray(): array
     {
         return $this->data;
+    }
+
+    /**
+     * A resend travels the queue (#564): Spatie's `__sleep` keeps the public
+     * Data properties only, so the private array would arrive uninitialised.
+     *
+     * @return array{data: array<string, mixed>}
+     */
+    public function __serialize(): array
+    {
+        return ['data' => $this->data];
+    }
+
+    /**
+     * @param  array{data?: array<string, mixed>}  $serialized
+     */
+    public function __unserialize(array $serialized): void
+    {
+        $this->data = $serialized['data'] ?? [];
     }
 }

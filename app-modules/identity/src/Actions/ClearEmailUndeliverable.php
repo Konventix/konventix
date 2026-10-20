@@ -21,8 +21,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * account stays unverified - `email_verified_at` is not restored; the person
  * confirms the address again like any unverified account.
  * `$onlyIfReason` makes the clear conditional on the stored reason, which is
- * how a lifted suppression clears a `hard_bounce` mark and leaves an
- * `operator` mark alone. Returns true when it cleared something; a new
+ * how a lifted suppression clears a bounce mark (`hard_bounce` or
+ * `soft_bounce_repeated`) and leaves an `operator` mark alone. Returns true when it cleared something; a new
  * address clears the state silently through `User::booted()` instead.
  */
 final class ClearEmailUndeliverable implements AuthorizesRows, AuthorizingAction

@@ -1,0 +1,11 @@
+From: Erika Muster <{{ADDRESS}}>
+To: bounces+{{TOKEN}}@mail.konventix.example
+Subject: =?utf-8?Q?Automatische_Antwort:_Deine_Bestellung?=
+X-Auto-Response-Suppress: All
+Date: Mon, 26 Oct 2026 10:16:30 +0100
+Message-ID: <auto-2@recipient.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: base64
+
+SWNoIGJpbiBkZXJ6ZWl0IG5pY2h0IGVycmVpY2hiYXIu

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\UndeliverableReason;
 use Konventix\Messaging\Actions\AddSuppression;
 use Konventix\Messaging\Actions\LiftSuppression;
 use Konventix\Messaging\Enums\Channel;
@@ -223,4 +224,42 @@ it('marks and unmarks through the real suppression Actions, and a re-add is a fr
 
     expect($user->fresh()->isEmailUndeliverable())->toBeTrue()
         ->and(inflowNotices($user))->toBe(2);
+});
+
+// --- Both bounce reasons (#562, D7) -----------------------------------------
+
+it('marks the account for repeated soft bounces with that reason, one notice across both bounce reasons', function (): void {
+    $brand = $this->withBrand();
+    $user = identityProjectRecipient(User::factory()->create(['email' => 'soft@example.test']), (string) $brand->getKey());
+
+    event(inflowAdded((string) $brand->getKey(), 'soft@example.test', ['reasonCode' => 'soft_bounce_repeated']));
+
+    $user->refresh();
+    expect($user->isEmailUndeliverable())->toBeTrue()
+        ->and($user->email_undeliverable_reason)->toBe('soft_bounce_repeated')
+        ->and(inflowNotices($user))->toBe(1);
+
+    // A later hard bounce on the marked address is not a new transition (U7).
+    event(inflowAdded((string) $brand->getKey(), 'soft@example.test'));
+
+    expect($user->fresh()->email_undeliverable_reason)->toBe('soft_bounce_repeated')
+        ->and(inflowNotices($user))->toBe(1);
+});
+
+it('clears a repeated-soft-bounce mark when the suppression is lifted', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->undeliverable('soft_bounce_repeated')->create(['email' => 'soft@example.test']);
+
+    event(inflowLifted((string) $brand->getKey(), 'Soft@Example.test'));
+
+    expect($user->fresh()->isEmailUndeliverable())->toBeFalse();
+
+    $entry = AuditLogEntry::query()->where('action', 'identity.email.undeliverable-cleared')->sole();
+    expect($entry->context)->toBe(['previous_reason_code' => 'soft_bounce_repeated']);
+});
+
+it('names exactly the two bounce reasons', function (): void {
+    expect(UndeliverableReason::bounceReasonValues())->toBe(['hard_bounce', 'soft_bounce_repeated'])
+        ->and(UndeliverableReason::bounceReason('operator'))->toBeNull()
+        ->and(UndeliverableReason::bounceReason('complaint'))->toBeNull();
 });

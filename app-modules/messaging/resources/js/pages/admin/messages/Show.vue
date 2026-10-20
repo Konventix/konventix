@@ -14,6 +14,7 @@ import {
     show as showMessage,
     resend as resendMessage,
 } from '@/routes/admin/messages';
+import MessageBouncePanel from '../../../components/MessageBouncePanel.vue';
 import MessageRecipient from '../../../components/MessageRecipient.vue';
 import {
     channelLabel,
@@ -32,7 +33,9 @@ function statusVariant(
         return 'default';
     }
 
-    return status === 'failed' ? 'destructive' : 'secondary';
+    return status === 'failed' || status === 'bounced'
+        ? 'destructive'
+        : 'secondary';
 }
 
 /**
@@ -214,6 +217,12 @@ async function resend(): Promise<void> {
                 </CardContent>
             </Card>
         </div>
+
+        <MessageBouncePanel
+            v-if="message.bounces.length > 0"
+            :bounces="message.bounces"
+            :can-open-suppression-list="message.canOpenSuppressionList"
+        />
 
         <Card>
             <CardHeader>

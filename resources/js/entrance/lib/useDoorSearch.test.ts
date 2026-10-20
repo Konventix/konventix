@@ -57,6 +57,9 @@ function setup() {
         soundOn: ref(true),
         onCode: vi.fn().mockResolvedValue(undefined),
         releasePendingScan: vi.fn().mockResolvedValue(undefined),
+        // A recorded check-in reloads the history ref (#563: missing, it
+        // threw into the console on every accepted search verdict).
+        reloadHistory: vi.fn().mockResolvedValue(undefined),
     } as unknown as ScanPipeline;
     const lists = {
         nameTag: ref({ user_id: 'u1', label: 'Kim' }),
@@ -107,6 +110,7 @@ describe('useDoorSearch', () => {
             accepted: true,
             synced: true,
         });
+        expect(pipeline.reloadHistory).toHaveBeenCalledOnce();
     });
 
     it('stamps the history row and the day key with the sent time, not the answer time', async () => {

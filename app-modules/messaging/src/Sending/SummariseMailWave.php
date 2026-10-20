@@ -52,7 +52,7 @@ final class SummariseMailWave
         $queued = $count(MessageStatus::Queued);
 
         return new MailWaveSummaryData(
-            sent: $count(MessageStatus::Sent),
+            sent: $count(MessageStatus::Sent) + $count(MessageStatus::Bounced),
             queued: $queued,
             held: $held,
             failed: $count(MessageStatus::Failed),

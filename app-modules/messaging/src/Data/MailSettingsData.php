@@ -32,6 +32,9 @@ class MailSettingsData extends Data
         public ?string $smtpScheme = null,
         public ?int $mailQuotaPerHour = null,
         public ?int $mailQuotaPerDay = null,
+        // #562 R5: the brand's own bounce mailbox, only with its own transport.
+        public bool $useBounceMailbox = false,
+        public ?BounceMailboxFormData $bounce = null,
     ) {}
 
     /**
@@ -52,6 +55,8 @@ class MailSettingsData extends Data
             'smtpScheme' => ['nullable', 'in:smtp,smtps'],
             'mailQuotaPerHour' => ['nullable', 'integer', 'min:1'],
             'mailQuotaPerDay' => ['nullable', 'integer', 'min:1'],
+            'useBounceMailbox' => ['boolean'],
+            'bounce' => ['nullable', 'array'],
         ];
     }
 }

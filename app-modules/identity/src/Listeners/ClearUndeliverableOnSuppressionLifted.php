@@ -14,8 +14,9 @@ use Konventix\Platform\Authorization\Actor;
 use Throwable;
 
 /**
- * #529: a lifted mail suppression clears the `hard_bounce` mark of the
- * account holding that address, and only that mark. `RecipientSuppressionLifted`
+ * #529, #562: a lifted mail suppression clears the bounce mark - `hard_bounce`
+ * or `soft_bounce_repeated` - of the account holding that address, and only
+ * that mark. `RecipientSuppressionLifted`
  * carries no reason, so the stored mark decides (`ClearEmailUndeliverable`'s
  * `$onlyIfReason`): an `operator` mark stays. Any account state is cleared -
  * a mark must not outlive an unlock. A recipient-bound lift (no address) is
@@ -34,16 +35,18 @@ final class ClearUndeliverableOnSuppressionLifted
 
         $accounts = User::query()
             ->whereNotNull('email_undeliverable_at')
-            ->where('email_undeliverable_reason', UndeliverableReason::HardBounce->value)
+            ->whereIn('email_undeliverable_reason', UndeliverableReason::bounceReasonValues())
             ->whereRaw('lower(email) = ?', [mb_strtolower(trim($event->email))])
             ->get();
 
         foreach ($accounts as $user) {
             // Same as the Added listener: Messaging's row is already saved.
+            // The account's own stored reason is the condition, so a mark
+            // that changed in between (to `operator`) is left alone.
             try {
                 app(ActionDispatcher::class)
                     ->as(Actor::system(MarkUndeliverableOnSuppression::ACTOR))
-                    ->dispatch(ClearEmailUndeliverable::class, $user, UndeliverableReason::HardBounce->value);
+                    ->dispatch(ClearEmailUndeliverable::class, $user, (string) $user->email_undeliverable_reason);
             } catch (Throwable $e) {
                 report($e);
             }

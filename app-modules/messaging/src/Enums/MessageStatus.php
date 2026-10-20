@@ -7,8 +7,9 @@ namespace Konventix\Messaging\Enums;
 /**
  * A delivery-log row's lifecycle (ADR-0041). `Held` is the digest/quiet-
  * hours state — visible in the log, never silently swallowed; the sweep
- * moves it on. `Sent` means the transport accepted the message; provider
- * callbacks may refine that later, they never rewrite it.
+ * moves it on. `Sent` means the transport accepted the message; a collected
+ * bounce refines it to `Bounced` (#562 D30), nothing ever rewrites it to
+ * anything else.
  */
 enum MessageStatus: string
 {
@@ -43,4 +44,14 @@ enum MessageStatus: string
      * not happen. `status_reason` is `mail_allowlist`.
      */
     case Withheld = 'withheld';
+
+    /**
+     * Sent, then bounced (#562 D30): a refinement of `Sent`, set only on a
+     * `sent` row by `RecordBounce`, keeping `sent_at`. `status_reason` is
+     * `hard_bounce` or `soft_bounce` and never goes from hard back to soft.
+     * Everything that counts mail sent counts these rows too
+     * (`MailsSentQuery`, `SummariseMailWave`); quota and `messages_total`
+     * already counted them at transport acceptance.
+     */
+    case Bounced = 'bounced';
 }

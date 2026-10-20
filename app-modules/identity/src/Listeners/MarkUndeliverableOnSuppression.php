@@ -15,12 +15,14 @@ use Konventix\Platform\Authorization\Actor;
 use Throwable;
 
 /**
- * #529: a hard bounce on the mail channel for the address an active account
- * holds right now marks that account's address undeliverable. Everything it
+ * #529, #562: a hard bounce or repeated soft bounces on the mail channel
+ * for the address an active account holds right now marks that account's
+ * address undeliverable. Everything it
  * needs is in the event and in Identity's own `users` table - it never reads
  * Messaging's suppression table (ADR-0004).
  *
- * Ignored: another channel or reason, a recipient-bound suppression (no
+ * Ignored: another channel or any reason but the two bounce reasons
+ * (`UndeliverableReason::bounceReasons()`), a recipient-bound suppression (no
  * address), an account that is not Active (U5), and an address the account
  * no longer has (a bounce on an old address changes nothing). The address is
  * compared case-insensitively - the operator types the suppression, the
@@ -44,8 +46,10 @@ final class MarkUndeliverableOnSuppression
 
     public function handle(RecipientSuppressionAdded $event): void
     {
+        $reason = UndeliverableReason::bounceReason($event->reasonCode);
+
         if ($event->channel !== Channel::Mail->value
-            || $event->reasonCode !== UndeliverableReason::HardBounce->value
+            || $reason === null
             || $event->email === null
             || trim($event->email) === '') {
             return;
@@ -63,7 +67,7 @@ final class MarkUndeliverableOnSuppression
             try {
                 app(ActionDispatcher::class)
                     ->as(Actor::system(self::ACTOR))
-                    ->dispatch(MarkEmailUndeliverable::class, $user, UndeliverableReason::HardBounce->value);
+                    ->dispatch(MarkEmailUndeliverable::class, $user, $reason->value);
             } catch (Throwable $e) {
                 report($e);
             }

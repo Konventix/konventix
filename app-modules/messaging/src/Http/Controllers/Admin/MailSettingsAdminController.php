@@ -4,17 +4,29 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Http\Controllers\Admin;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Messaging\Actions\SaveOperatorBounceMailbox;
 use Konventix\Messaging\Actions\SendTestMail;
 use Konventix\Messaging\Actions\UpdateBrandMailSettings;
+use Konventix\Messaging\Bounces\BounceMailbox;
+use Konventix\Messaging\Bounces\BounceMailboxForm;
+use Konventix\Messaging\Bounces\BounceMailboxProbe;
+use Konventix\Messaging\Bounces\OperatorBounceMailboxSettings;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
+use Konventix\Messaging\Data\BounceMailboxFormData;
+use Konventix\Messaging\Data\BounceMailboxTestData;
+use Konventix\Messaging\Data\MailBounceRowData;
 use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Models\MailBounce;
+use Konventix\Messaging\Queries\MailBouncesQuery;
 use Konventix\Messaging\Queries\MailSettingsBrandQuery;
 use Konventix\Messaging\Queries\MailSettingsQuery;
+use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -35,7 +47,7 @@ use Konventix\Platform\Operators\SelectionClass;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MailSettingsAdminController
 {
-    public function index(ConsoleScope $scope, ConsoleSelection $selection, ActionDispatcher $dispatcher): Response
+    public function index(ConsoleScope $scope, ConsoleSelection $selection, ActionDispatcher $dispatcher, OperatorBounceMailboxSettings $operatorMailbox): Response
     {
         // The Query first: it is the capability check, and its rows are already
         // narrowed to the brands of the console scope.
@@ -64,6 +76,10 @@ class MailSettingsAdminController
                 ->values()
                 ->all(),
             'quotaDefaults' => $this->quotaDefaults(),
+            // #562 D24: the way to the operator's bounce mailbox, for operator users only.
+            'operatorMailbox' => $dispatcher->can(SaveOperatorBounceMailbox::class)
+                ? ['configured' => $operatorMailbox->configured()]
+                : null,
         ]);
     }
 
@@ -81,7 +97,7 @@ class MailSettingsAdminController
         ];
     }
 
-    public function edit(Brand $brand, BrandMailIdentityResolver $identity, ActionDispatcher $dispatcher): Response
+    public function edit(Brand $brand, BrandMailIdentityResolver $identity, ActionDispatcher $dispatcher, OperatorBounceMailboxSettings $operatorMailbox): Response
     {
         $brand = $this->brand($dispatcher, $brand);
 
@@ -89,6 +105,7 @@ class MailSettingsAdminController
         $settings = $dispatcher->query(MailSettingsQuery::class)->where('brand_id', $brand->getKey())->first();
 
         $transport = $settings?->transport;
+        $bounce = BounceMailboxForm::storedBounce($settings);
 
         return Inertia::render('admin/mail-settings/Edit', [
             'brand' => [
@@ -112,8 +129,27 @@ class MailSettingsAdminController
                 'hasSmtpPassword' => ($transport['password'] ?? null) !== null,
                 'mailQuotaPerHour' => $settings?->mail_quota_per_hour,
                 'mailQuotaPerDay' => $settings?->mail_quota_per_day,
+                // #562: the bounce mailbox; its password never travels back.
+                'useBounceMailbox' => $bounce !== null,
+                'bounce' => [
+                    'address' => $bounce['address'] ?? null,
+                    'verp' => $bounce['verp'] ?? true,
+                    'imapHost' => $bounce['imap_host'] ?? null,
+                    'imapPort' => $bounce['imap_port'] ?? null,
+                    'imapEncryption' => $bounce['imap_encryption'] ?? null,
+                    'imapUsername' => $bounce['imap_username'] ?? null,
+                    'imapPassword' => null,
+                    'imapFolder' => $bounce['imap_folder'] ?? null,
+                ],
+                'hasBounceImapPassword' => ($bounce['imap_password'] ?? null) !== null,
             ],
             'quotaDefaults' => $this->quotaDefaults(),
+            // A brand on the default transport is collected by the operator's mailbox.
+            'operatorMailboxConfigured' => $operatorMailbox->configured(),
+            // D17: bounce rows carry addresses — the message log's capability.
+            'recentBounces' => $this->recentBounces($dispatcher, (string) $brand->getKey()),
+            'canOpenSuppressionList' => $dispatcher->canQuery(SuppressionsQuery::class),
+            'allowUnencrypted' => app()->environment('local'),
         ]);
     }
 
@@ -150,6 +186,50 @@ class MailSettingsAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Test mail queued to :email.', ['email' => $email])]);
 
         return back();
+    }
+
+    /**
+     * "Letzte Bounces" (§8.3): the 50 newest of the last 30 days, or null
+     * for a reader without the message log.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    private function recentBounces(ActionDispatcher $dispatcher, string $brandId): ?array
+    {
+        if (! $dispatcher->canQuery(MailBouncesQuery::class)) {
+            return null;
+        }
+
+        return array_values($dispatcher->query(MailBouncesQuery::class, [$brandId])
+            ->where('messaging_mail_bounces.received_at', '>=', now()->subDays(30))
+            ->orderByDesc('messaging_mail_bounces.received_at')
+            ->limit(50)
+            ->get()
+            ->map(fn (MailBounce $bounce): array => MailBounceRowData::ofModel($bounce)->toArray())
+            ->all());
+    }
+
+    /**
+     * "Verbindung testen" for the brand's bounce mailbox (#562 A6): 403
+     * without the capability and 404 out of reach before anything is
+     * validated (no existence oracle), the save's own row rule, then the
+     * typed values — a blank password reuses the stored one only for the
+     * same server and username (D11), so the probe never sees the stored
+     * password for another server. Every probe failure reads the same (§10.4).
+     */
+    public function testBounceMailbox(Request $request, Brand $brand, ActionDispatcher $dispatcher, BounceMailboxProbe $probe): JsonResponse
+    {
+        $brand = $this->brand($dispatcher, $brand);
+        $dispatcher->assertAllowed(UpdateBrandMailSettings::class, (string) $brand->getKey());
+
+        $data = BounceMailboxFormData::validateAndCreate($request->all());
+
+        /** @var BrandMailSettings|null $settings */
+        $settings = $dispatcher->query(MailSettingsQuery::class)->where('brand_id', $brand->getKey())->first();
+        $config = BounceMailboxForm::complete($data, BounceMailboxForm::storedBounce($settings), '');
+        $mailbox = BounceMailbox::fromConfig($config, (string) $brand->getKey(), (string) $brand->slug);
+
+        return response()->json($mailbox === null ? BounceMailboxTestData::failed() : $probe->test($mailbox));
     }
 
     /**

@@ -348,5 +348,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'token',
             'rconPassword',
             'serverPassword',
+            // #562: the brand mail settings' SMTP and bounce-mailbox IMAP
+            // passwords (the operator page posts the same nested key).
+            'smtpPassword',
+            'imapPassword',
+            'bounce.imapPassword',
         ]);
     })->create();

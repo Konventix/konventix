@@ -14,10 +14,12 @@ export type MessageRow = Konventix.Messaging.Data.MessageLogRowData;
  * as muted rather than as an error, since they are deliberate refusals
  * (preferences, the suppression list, an address that can never receive
  * mail, #354, or the off-production allowlist, #226), not failures.
+ * `bounced` is a sent mail the receiving side returned (#562).
  */
 const statusVariants: Record<string, BadgeVariants['variant']> = {
     sent: 'secondary',
     failed: 'destructive',
+    bounced: 'destructive',
     queued: 'default',
     held: 'default',
     suppressed: 'outline',

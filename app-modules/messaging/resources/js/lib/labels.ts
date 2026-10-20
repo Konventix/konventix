@@ -15,6 +15,7 @@ export function messageStatusLabel(status: string): string {
         held: trans('Held'),
         sent: trans('Sent'),
         failed: trans('Failed'),
+        bounced: trans('Bounced'),
         suppressed: trans('Suppressed'),
         skipped: trans('Skipped'),
         withheld: trans('Withheld'),
@@ -34,6 +35,8 @@ export function messageStatusReasonLabel(reason: string): string {
         preferences: trans('Opted out'),
         suppression_list: trans('On the suppression list'),
         mail_allowlist: trans('Not on the mail allowlist'),
+        hard_bounce: trans('Hard bounce'),
+        soft_bounce: trans('Soft bounce'),
     };
 
     return labels[reason] ?? reason;
@@ -47,4 +50,36 @@ export function channelLabel(channel: string): string {
     };
 
     return labels[channel] ?? channel;
+}
+
+/**
+ * Why an address is on the suppression list (#562). Codes Konventix writes
+ * itself get a label; anything else (a code entered by hand) shows raw.
+ */
+export function suppressionReasonLabel(reason: string): string {
+    const labels: Record<string, string> = {
+        hard_bounce: trans('Hard bounce'),
+        soft_bounce_repeated: trans('Repeated soft bounces'),
+    };
+
+    return labels[reason] ?? reason;
+}
+
+/** A collected bounce's kind (#562): `hard` or `soft`. */
+export function bounceKindLabel(kind: string): string {
+    const labels: Record<string, string> = {
+        hard: trans('Hard'),
+        soft: trans('Soft'),
+    };
+
+    return labels[kind] ?? kind;
+}
+
+/** The state of the suppression a bounce caused or met: `live`, `lifted` or none. */
+export function bounceSuppressionLabel(state: string | null): string {
+    if (state === 'live') {
+        return trans('Suppressed');
+    }
+
+    return state === 'lifted' ? trans('Lifted') : '—';
 }

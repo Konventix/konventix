@@ -13,6 +13,15 @@ import {
     test as sendTestMail,
     update as updateMailSettings,
 } from '@/routes/admin/mail-settings';
+import BrandBounceSection from '../../../components/mail-settings/BrandBounceSection.vue';
+import MailPreviewCard from '../../../components/mail-settings/MailPreviewCard.vue';
+import RecentBouncesCard from '../../../components/mail-settings/RecentBouncesCard.vue';
+import SendingQuotaCard from '../../../components/mail-settings/SendingQuotaCard.vue';
+import {
+    bounceFormDefaults,
+    bouncePayload,
+} from '../../../lib/useBounceMailboxForm';
+import type { BounceSettingsProps } from '../../../lib/useBounceMailboxForm';
 
 /**
  * One brand's sender identity, quiet-hours timezone (ADR-0041), sending
@@ -21,7 +30,7 @@ import {
  * transport keeps the stored secret. A blank quota field keeps the
  * configured default, which the placeholder shows.
  */
-type Props = {
+type Props = BounceSettingsProps & {
     brand: { id: string; name: string };
     identity: Konventix.Messaging.Data.BrandMailIdentityData;
     quotaDefaults: { perHour: number; perDay: number };
@@ -60,6 +69,7 @@ const form = useForm({
     smtpScheme: props.settings.smtpScheme,
     mailQuotaPerHour: props.settings.mailQuotaPerHour,
     mailQuotaPerDay: props.settings.mailQuotaPerDay,
+    ...bounceFormDefaults(props.settings),
 });
 
 useUnsavedChanges(() => form.isDirty);
@@ -71,6 +81,7 @@ function submit(): void {
         // A cleared number input reads as '' — that is "back to the default".
         mailQuotaPerHour: blankToNull(data.mailQuotaPerHour),
         mailQuotaPerDay: blankToNull(data.mailQuotaPerDay),
+        bounce: bouncePayload(data),
     })).put(updateMailSettings(props.brand.id).url, { preserveScroll: true });
 }
 
@@ -270,56 +281,24 @@ function blankToNull(value: number | string | null): number | null {
                     </CardContent>
                 </Card>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Sending quota') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div class="grid gap-2">
-                                <Label for="mail-quota-per-hour">{{
-                                    $t('Mail per hour')
-                                }}</Label>
-                                <Input
-                                    id="mail-quota-per-hour"
-                                    v-model="form.mailQuotaPerHour"
-                                    type="number"
-                                    min="1"
-                                    :placeholder="String(quotaDefaults.perHour)"
-                                />
-                                <InputError
-                                    :message="form.errors.mailQuotaPerHour"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="mail-quota-per-day">{{
-                                    $t('Mail per day')
-                                }}</Label>
-                                <Input
-                                    id="mail-quota-per-day"
-                                    v-model="form.mailQuotaPerDay"
-                                    type="number"
-                                    min="1"
-                                    :placeholder="String(quotaDefaults.perDay)"
-                                />
-                                <InputError
-                                    :message="form.errors.mailQuotaPerDay"
-                                />
-                            </div>
-                        </div>
-                        <p class="text-xs text-text-muted">
-                            {{
-                                $t(
-                                    'Blank means the configured default (:perHour per hour, :perDay per day). Mail over the quota is held and released automatically when the next hour or day begins; urgent mail is never held. Brands without their own SMTP server share one budget, since they send through one account.',
-                                    {
-                                        perHour: String(quotaDefaults.perHour),
-                                        perDay: String(quotaDefaults.perDay),
-                                    },
-                                )
-                            }}
-                        </p>
-                    </CardContent>
-                </Card>
+                <BrandBounceSection
+                    v-model="form.bounce"
+                    v-model:enabled="form.useBounceMailbox"
+                    :brand-id="brand.id"
+                    :custom-transport="form.useCustomTransport"
+                    :from-address="form.fromAddress"
+                    :errors="form.errors"
+                    :settings="settings"
+                    :operator-mailbox-configured="operatorMailboxConfigured"
+                    :allow-unencrypted="allowUnencrypted"
+                />
+
+                <SendingQuotaCard
+                    v-model:per-hour="form.mailQuotaPerHour"
+                    v-model:per-day="form.mailQuotaPerDay"
+                    :defaults="quotaDefaults"
+                    :errors="form.errors"
+                />
             </div>
 
             <div class="flex items-center gap-3">
@@ -336,56 +315,12 @@ function blankToNull(value: number | string | null): number | null {
             </div>
         </form>
 
-        <Card>
-            <CardHeader>
-                <CardTitle>{{ $t('How your mail looks') }}</CardTitle>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-4">
-                <div class="flex items-center gap-3">
-                    <img
-                        v-if="identity.logoUrl"
-                        :src="identity.logoUrl"
-                        :alt="identity.logoAlt ?? identity.brandName"
-                        class="h-10"
-                    />
-                    <span v-else class="text-lg font-semibold">{{
-                        identity.brandName
-                    }}</span>
-                </div>
-                <div class="flex items-center gap-2 text-sm">
-                    <span
-                        class="size-5 shrink-0 rounded-full border border-border"
-                        :style="{ backgroundColor: identity.accentColor }"
-                        aria-hidden="true"
-                    />
-                    <span class="text-text-muted">{{
-                        $t('Accent colour')
-                    }}</span>
-                    <span class="font-mono">{{ identity.accentColor }}</span>
-                </div>
-                <p class="text-sm text-text-muted">
-                    {{ identity.sellerLine }}
-                </p>
-                <div class="flex gap-3 text-xs">
-                    <a
-                        v-if="identity.imprintUrl"
-                        :href="identity.imprintUrl"
-                        class="underline-offset-4 hover:underline"
-                        >{{ $t('Imprint') }}</a
-                    >
-                    <a
-                        v-if="identity.privacyUrl"
-                        :href="identity.privacyUrl"
-                        class="underline-offset-4 hover:underline"
-                        >{{ $t('Privacy') }}</a
-                    >
-                </div>
-                <div>
-                    <Button type="button" variant="outline" @click="sendTest">
-                        {{ $t('Send test mail to me') }}
-                    </Button>
-                </div>
-            </CardContent>
-        </Card>
+        <RecentBouncesCard
+            v-if="recentBounces !== null"
+            :bounces="recentBounces"
+            :can-open-suppression-list="canOpenSuppressionList"
+        />
+
+        <MailPreviewCard :identity="identity" @test="sendTest" />
     </div>
 </template>
