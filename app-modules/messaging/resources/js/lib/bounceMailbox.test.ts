@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     bounceDomainMismatch,
+    blankFields,
     bounceErrors,
     localPart,
     BOUNCE_FIELDS,
@@ -72,5 +73,28 @@ describe('bounceMailbox', () => {
                 'bounce.',
             ),
         ).toEqual({ address: 'bad', imapPassword: 'again' });
+    });
+});
+
+describe('blankFields', () => {
+    const base = {
+        address: 'b@x.example',
+        verp: true,
+        imapHost: 'imap.x.example',
+        imapPort: '993' as number | string | null,
+        imapEncryption: 'ssl',
+        imapUsername: 'u',
+        imapPassword: '' as string | null,
+        imapFolder: '',
+    };
+
+    it('turns cleared inputs into null and the port into a number', () => {
+        expect(blankFields(base)).toEqual({
+            ...base,
+            imapPort: 993,
+            imapPassword: null,
+            imapFolder: null,
+        });
+        expect(blankFields({ ...base, imapPort: '' }).imapPort).toBeNull();
     });
 });

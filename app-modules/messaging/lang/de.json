@@ -263,5 +263,14 @@
     "messages": "Nachrichten",
     "templates": "Vorlagen",
     "{0} Notifications|{1} Notifications, :count unread|[2,*] Notifications, :count unread": "{0} Benachrichtigungen|{1} Benachrichtigungen, :count ungelesen|[2,*] Benachrichtigungen, :count ungelesen",
-    "{1} :count unread|[2,*] :count unread": "{1} :count ungelesen|[2,*] :count ungelesen"
+    "{1} :count unread|[2,*] :count unread": "{1} :count ungelesen|[2,*] :count ungelesen",
+    "Choose SSL/TLS or STARTTLS.": "Wähle SSL/TLS oder STARTTLS.",
+    "Enter a server name without a port or a scheme.": "Gib einen Servernamen ohne Port und ohne Schema ein.",
+    "Enter the IMAP password.": "Gib das IMAP-Passwort ein.",
+    "Enter the password again when you change the server or the username.": "Gib das Passwort erneut ein, wenn du Server oder Benutzername änderst.",
+    "Required for the bounce mailbox.": "Für das Bounce-Postfach erforderlich.",
+    "The folder name may contain printable ASCII characters only, no quotes and no backslash.": "Der Ordnername darf nur druckbare ASCII-Zeichen enthalten, keine Anführungszeichen und keinen Backslash.",
+    "This brand sends through the default transport. Bounces are collected by the operator’s bounce mailbox (:status).": "Diese Brand sendet über den Standardversand. Bounces sammelt das Bounce-Postfach des Betreibers (:status).",
+    "not set up": "nicht eingerichtet",
+    "set up": "eingerichtet"
 }

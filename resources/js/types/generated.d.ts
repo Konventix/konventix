@@ -2993,6 +2993,16 @@ declare namespace Konventix {
     }
     namespace Messaging {
         namespace Data {
+            export type BounceMailboxFormData = {
+                address: string | null;
+                verp: boolean | null;
+                imapHost: string | null;
+                imapPort: number | null;
+                imapEncryption: string | null;
+                imapUsername: string | null;
+                imapPassword: string | null;
+                imapFolder: string | null;
+            };
             export type BounceMailboxTestData = {
                 readonly ok: boolean;
                 readonly message: string;
@@ -3045,6 +3055,8 @@ declare namespace Konventix {
                 smtpScheme: string | null;
                 mailQuotaPerHour: number | null;
                 mailQuotaPerDay: number | null;
+                useBounceMailbox: boolean;
+                bounce: Konventix.Messaging.Data.BounceMailboxFormData | null;
             };
             export type MailWaveSummaryData = {
                 readonly sent: number;

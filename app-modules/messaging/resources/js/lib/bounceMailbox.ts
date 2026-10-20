@@ -90,3 +90,26 @@ export function bounceErrors(
 
     return picked;
 }
+
+/**
+ * The bounce fields as the server expects them (the one "blank → null"
+ * helper of the bounce forms): a cleared input reads as `''`, which means
+ * "keep the stored value / use the default", and the port is a number.
+ * A blank password stays null so the stored one is kept (D11).
+ */
+export function blankFields(fields: BounceMailboxFields): BounceMailboxFields {
+    const blank = (value: string | null): string | null =>
+        value === '' ? null : value;
+    const port = fields.imapPort === '' ? null : fields.imapPort;
+
+    return {
+        address: blank(fields.address),
+        verp: fields.verp,
+        imapHost: blank(fields.imapHost),
+        imapPort: port === null ? null : Number(port),
+        imapEncryption: blank(fields.imapEncryption),
+        imapUsername: blank(fields.imapUsername),
+        imapPassword: blank(fields.imapPassword),
+        imapFolder: blank(fields.imapFolder),
+    };
+}

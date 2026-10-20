@@ -10,10 +10,19 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
+    bounceTest,
     test as sendTestMail,
     update as updateMailSettings,
 } from '@/routes/admin/mail-settings';
+import BounceMailboxCard from '../../../components/mail-settings/BounceMailboxCard.vue';
 import MailPreviewCard from '../../../components/mail-settings/MailPreviewCard.vue';
+import RecentBouncesCard from '../../../components/mail-settings/RecentBouncesCard.vue';
+import { bounceErrors } from '../../../lib/bounceMailbox';
+import type { BounceMailboxFields } from '../../../lib/bounceMailbox';
+import {
+    bounceFormDefaults,
+    bouncePayload,
+} from '../../../lib/useBounceMailboxForm';
 
 /**
  * One brand's sender identity, quiet-hours timezone (ADR-0041), sending
@@ -39,7 +48,14 @@ type Props = {
         hasSmtpPassword: boolean;
         mailQuotaPerHour: number | null;
         mailQuotaPerDay: number | null;
+        useBounceMailbox: boolean;
+        bounce: BounceMailboxFields;
+        hasBounceImapPassword: boolean;
     };
+    operatorMailboxConfigured: boolean;
+    recentBounces: Konventix.Messaging.Data.MailBounceRowData[] | null;
+    canOpenSuppressionList: boolean;
+    allowUnencrypted: boolean;
 };
 
 const props = defineProps<Props>();
@@ -61,6 +77,7 @@ const form = useForm({
     smtpScheme: props.settings.smtpScheme,
     mailQuotaPerHour: props.settings.mailQuotaPerHour,
     mailQuotaPerDay: props.settings.mailQuotaPerDay,
+    ...bounceFormDefaults(props.settings),
 });
 
 useUnsavedChanges(() => form.isDirty);
@@ -72,6 +89,7 @@ function submit(): void {
         // A cleared number input reads as '' — that is "back to the default".
         mailQuotaPerHour: blankToNull(data.mailQuotaPerHour),
         mailQuotaPerDay: blankToNull(data.mailQuotaPerDay),
+        bounce: bouncePayload(data),
     })).put(updateMailSettings(props.brand.id).url, { preserveScroll: true });
 }
 
@@ -271,6 +289,35 @@ function blankToNull(value: number | string | null): number | null {
                     </CardContent>
                 </Card>
 
+                <BounceMailboxCard
+                    v-if="form.useCustomTransport"
+                    v-model="form.bounce"
+                    v-model:enabled="form.useBounceMailbox"
+                    mode="brand"
+                    :has-password="settings.hasBounceImapPassword"
+                    :from-address="form.fromAddress"
+                    :test-url="bounceTest(brand.id).url"
+                    :errors="bounceErrors(form.errors, 'bounce.')"
+                    :allow-unencrypted="allowUnencrypted"
+                />
+                <Card v-else>
+                    <CardHeader>
+                        <CardTitle>{{ $t('Bounce mailbox') }}</CardTitle>
+                    </CardHeader>
+                    <CardContent class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'This brand sends through the default transport. Bounces are collected by the operator’s bounce mailbox (:status).',
+                                {
+                                    status: operatorMailboxConfigured
+                                        ? $t('set up')
+                                        : $t('not set up'),
+                                },
+                            )
+                        }}
+                    </CardContent>
+                </Card>
+
                 <Card>
                     <CardHeader>
                         <CardTitle>{{ $t('Sending quota') }}</CardTitle>
@@ -336,6 +383,12 @@ function blankToNull(value: number | string | null): number | null {
                 </span>
             </div>
         </form>
+
+        <RecentBouncesCard
+            v-if="recentBounces !== null"
+            :bounces="recentBounces"
+            :can-open-suppression-list="canOpenSuppressionList"
+        />
 
         <MailPreviewCard :identity="identity" @test="sendTest" />
     </div>
