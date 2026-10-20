@@ -37,7 +37,8 @@ use Konventix\Platform\Authorization\SystemOnly;
  * 2. Outside it (D16), unless the row already links a suppression: a hard
  *    bounce suppresses the address; a soft one does when it is the
  *    `soft_threshold`-th distinct delivery with a soft bounce for that
- *    address within `soft_window_days` before this bounce's arrival. The
+ *    address within `soft_window_days` before this bounce's arrival and
+ *    after the latest lift of a suppression for it. The
  *    suppression `AddSuppression` answers (new, or the live one it met) is
  *    linked on the row. `AddSuppression` fires its event with plain
  *    `event()` and Identity's listener writes and mails synchronously, which
@@ -164,17 +165,30 @@ final class RecordBounce implements AuthorizesRows, AuthorizingAction
         $bounce->forceFill(['suppression_id' => (string) $suppression->getKey()])->save();
     }
 
-    /** Distinct deliveries with a soft bounce for this address in the window ending at this bounce (R8). */
+    /**
+     * Distinct deliveries with a soft bounce for this address in the window
+     * ending at this bounce (R8). The window starts no earlier than the
+     * latest lift of a suppression for this brand and address: the bounces
+     * that led to a lifted suppression are spent, so the first soft bounce
+     * after "Sperre aufheben" does not suppress again on its own.
+     */
     private function softBouncesWithinWindow(MailBounce $bounce): int
     {
         $until = CarbonImmutable::instance($bounce->received_at);
         $from = $until->subDays((int) config('messaging.bounces.soft_window_days', 7));
+        $liftedAt = Suppression::withoutBrandScope()
+            ->where('brand_id', $bounce->brand_id)
+            ->where('channel', Channel::Mail)
+            ->where('email', $bounce->address)
+            ->whereNotNull('lifted_at')
+            ->max('lifted_at');
 
         return MailBounce::withoutBrandScope()
             ->where('brand_id', $bounce->brand_id)
             ->where('address', $bounce->address)
             ->where('kind', BounceKind::Soft->value)
             ->whereBetween('received_at', [$from, $until])
+            ->when($liftedAt !== null, fn ($query) => $query->where('received_at', '>', $liftedAt))
             ->distinct()
             ->count('message_id');
     }

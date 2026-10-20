@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
+use Konventix\Compliance\Enums\DeletionMode;
+use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Messaging\Actions\AddSuppression;
 use Konventix\Messaging\Bounces\BounceEffectFailed;
 use Konventix\Messaging\Bounces\BounceKind;
@@ -10,6 +13,7 @@ use Konventix\Messaging\Bounces\BounceOutcome;
 use Konventix\Messaging\Bounces\BounceProcessor;
 use Konventix\Messaging\Bounces\ProcessedBounce;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Gdpr\MessagingGdprHandler;
 use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Suppression;
@@ -135,3 +139,16 @@ it('surfaces a failing recording as BounceEffectFailed with the cause preserved'
             ->and($failure->getPrevious()->getMessage())->toBe('suppression list down');
     }
 });
+
+it('treats a bounce for an erased delivery as unattributed: no bounce row, no suppression', function (string $subject): void {
+    $userId = (string) Str::ulid();
+    $record = messagingSentDelivery(Brand::factory()->create());
+    $record->forceFill(['recipient_id' => $subject === 'account' ? $userId : null])->save();
+    $raw = bounceProcessorRaw('rfc3464-postfix-5.1.1.eml', $record);
+
+    (new MessagingGdprHandler)->delete($subject === 'account' ? SubjectRef::forUser($userId) : SubjectRef::forEmail('erika@example.test'), DeletionMode::Erase);
+
+    expect(bounceProcessorRun($raw)->outcome)->toBe(BounceOutcome::Unattributed)
+        ->and(MailBounce::withoutBrandScope()->count())->toBe(0)
+        ->and(Suppression::withoutBrandScope()->count())->toBe(0);
+})->with(['account', 'address']);

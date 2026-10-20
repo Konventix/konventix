@@ -35,7 +35,8 @@ use Konventix\Messaging\Models\Suppression;
  *   address and any rendered body.
  * - Bounce rows (#562) are **deleted**: they are the delivery log's record of
  *   an address that bounced; the suppression they caused stays and loses only
- *   its back-reference.
+ *   its back-reference. A bounce arriving after the erasure finds only the
+ *   placeholder (`AnonymisedAddress`) and records nothing.
  * - Suppressions are deliberately **not** cleared: a suppression exists
  *   because mail to that address bounced or was complained about, and
  *   forgetting that would start sending again to an address that already said
@@ -141,7 +142,7 @@ final class MessagingGdprHandler implements GdprHandler
             MessageRecord::withoutBrandScope()
                 ->where('recipient_email', $subject->email)
                 ->update([
-                    'recipient_email' => 'anonymized-'.md5((string) $subject->email).'@invalid',
+                    'recipient_email' => AnonymisedAddress::forAddress((string) $subject->email),
                     'rendered_subject' => null,
                     'rendered_body' => null,
                 ]);
@@ -159,16 +160,31 @@ final class MessagingGdprHandler implements GdprHandler
             ->where('recipient_id', $subjectId)
             ->delete();
 
+        /** @var Recipient|null $recipient */
+        $recipient = Recipient::query()->find($subjectId);
+
         MessageRecord::withoutBrandScope()
             ->where('recipient_id', $subjectId)
             ->update([
-                'recipient_email' => 'anonymized-'.$subjectId.'@invalid',
+                'recipient_email' => AnonymisedAddress::forAccount((string) $subjectId),
                 'rendered_subject' => null,
                 'rendered_body' => null,
             ]);
 
-        // #562: the bounces go; the suppression they caused stays (below).
-        MailBounce::withoutBrandScope()->where('recipient_id', $subjectId)->delete();
+        // #562: the bounces go — those linked to the account and those that
+        // carry only its address (a guest send before the account existed);
+        // the suppression they caused stays (below).
+        MailBounce::withoutBrandScope()
+            ->where(function (Builder $query) use ($subjectId, $recipient): void {
+                $query->where('recipient_id', $subjectId);
+
+                if ($recipient !== null && ! AnonymisedAddress::matches($recipient->email)) {
+                    $query->orWhere(fn (Builder $byAddress) => $byAddress
+                        ->whereNull('recipient_id')
+                        ->whereRaw('lower(address) = ?', [mb_strtolower((string) $recipient->email)]));
+                }
+            })
+            ->delete();
 
         // Kept as a suppression, stripped of the account link: the address
         // itself is the key that stops a future send.
@@ -177,7 +193,7 @@ final class MessagingGdprHandler implements GdprHandler
             ->update(['recipient_id' => null]);
 
         Recipient::query()->whereKey($subjectId)->update([
-            'email' => 'anonymized-'.$subjectId.'@invalid',
+            'email' => AnonymisedAddress::forAccount((string) $subjectId),
             'display_name' => 'Deleted account',
         ]);
     }

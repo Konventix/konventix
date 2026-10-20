@@ -9,6 +9,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Messaging\Gdpr\MessagingGdprHandler;
 use Konventix\Messaging\Listeners\PruneDeliveryLog;
 use Konventix\Messaging\Models\MailBounce;
+use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
 use Konventix\Platform\Models\Brand;
 
@@ -59,6 +60,18 @@ it('deletes the bounces on erasure and keeps the suppression', function (): void
 
     expect(MailBounce::withoutBrandScope()->pluck('id')->all())->toBe([$kept->getKey()])
         ->and($suppression->fresh())->not->toBeNull();
+});
+
+it('erases an account\'s bounces that carry only its address, not its id', function (): void {
+    $brand = Brand::factory()->create();
+    $userId = (string) Str::ulid();
+    Recipient::query()->create(['id' => $userId, 'email' => 'Erika@Example.test', 'display_name' => 'Erika', 'locale' => 'de']);
+    bouncePrivacyRow($brand, ['recipient_id' => null, 'address' => 'erika@example.test']);
+    $kept = bouncePrivacyRow($brand, ['recipient_id' => null, 'address' => 'someone@example.test']);
+
+    (new MessagingGdprHandler)->delete(SubjectRef::forUser($userId), DeletionMode::Erase);
+
+    expect(MailBounce::withoutBrandScope()->pluck('id')->all())->toBe([$kept->getKey()]);
 });
 
 it('prunes bounces past the delivery log\'s retention, per brand when the rule names one', function (): void {

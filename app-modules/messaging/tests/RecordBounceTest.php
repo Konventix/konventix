@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Messaging\Actions\RecordBounce;
@@ -126,6 +127,28 @@ it('suppresses on the third soft bounce of three deliveries within seven days', 
         ->and($third->bounce->suppression_id)->toBe($suppression->getKey());
 });
 
+it('counts soft bounces only from after the latest lift of that address', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-27 12:00:00', 'UTC'));
+    $brand = Brand::factory()->create();
+    $soft = function () use ($brand): void {
+        recordBounceRun(recordBounceDelivery($brand), BounceKind::Soft);
+        $this->travel(1)->minutes();
+    };
+
+    $soft();
+    $soft();
+    $soft();
+    Suppression::withoutBrandScope()->sole()->forceFill(['lifted_at' => now()])->save();
+    $this->travel(1)->minutes();
+
+    $soft();
+    expect(Suppression::withoutBrandScope()->whereNull('lifted_at')->count())->toBe(0);
+
+    $soft();
+    $soft();
+    expect(Suppression::withoutBrandScope()->whereNull('lifted_at')->sole()->reason_code)->toBe('soft_bounce_repeated');
+});
+
 it('counts two soft bounces for one delivery once', function (): void {
     $brand = Brand::factory()->create();
     [$a, $b] = [recordBounceDelivery($brand), recordBounceDelivery($brand)];
@@ -221,9 +244,17 @@ it('answers a duplicate that slips past the lookup with the winning row, not an 
         }
     });
 
-    $result = recordBounceRun($record, BounceKind::Hard, 'raced-key');
+    try {
+        $result = recordBounceRun($record, BounceKind::Hard, 'raced-key');
+    } finally {
+        // Global scopes are static: leave none behind for the next test.
+        $scopes = Model::getAllGlobalScopes();
+        unset($scopes[MailBounce::class]['lookup-misses-once']);
+        Model::setAllGlobalScopes($scopes);
+    }
 
-    expect($result->inserted)->toBeFalse()
+    expect(MailBounce::hasGlobalScope('lookup-misses-once'))->toBeFalse()
+        ->and($result->inserted)->toBeFalse()
         ->and($result->bounce->getKey())->toBe($winner->getKey())
         ->and(MailBounce::withoutBrandScope()->count())->toBe(1);
     Event::assertNotDispatched(MessageBounced::class);
