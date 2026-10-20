@@ -295,6 +295,11 @@ final class MessagingFakeBounceInboxFactory implements BounceInboxFactory
         }
 
         $inbox = $this->inbox($mailbox);
+
+        if (! isset($inbox->folders[$mailbox->folder])) {
+            throw new BounceInboxUnavailable('folder');
+        }
+
         $inbox->folder = $mailbox->folder;
         $inbox->readOnly = $readOnly;
         $inbox->closed = false;
@@ -368,13 +373,17 @@ final class MessagingFakeBounceInbox implements BounceInbox
             ($this->onRaw)($message);
         }
 
-        return $this->folders[$this->folder][$message->uid]['raw'];
+        return $this->folders[$this->folder][$message->uid]['raw'] ?? throw new BounceInboxUnavailable('other');
     }
 
     public function move(InboxMessage $message, string $folder): void
     {
         if ($this->failMovesWith !== null) {
             throw new BounceInboxUnavailable($this->failMovesWith);
+        }
+
+        if ($this->readOnly || ! isset($this->folders[$folder], $this->folders[$this->folder][$message->uid])) {
+            throw new BounceInboxUnavailable('move');
         }
 
         $this->folders[$folder][$message->uid] = $this->folders[$this->folder][$message->uid];

@@ -19,8 +19,8 @@ use Webklex\PHPIMAP\IMAP;
  * expunges the folder, and `moveMessage()`'s own COPY fallback is never
  * reached (a `BAD` throws) and would be a folder-wide EXPUNGE. So: CAPABILITY
  * decides — `UID MOVE`; else `UID COPY` + `\Deleted` + `UID EXPUNGE` of that
- * one uid (UIDPLUS); else `EXPUNGE` as the RFC 3501 last resort, acceptable
- * in a mailbox used for nothing but bounces.
+ * one uid (UIDPLUS); else refuse (`move`): a folder-wide
+ * `EXPUNGE` could remove mails Konventix did not flag.
  */
 final class WebklexBounceInbox implements BounceInbox
 {
@@ -52,7 +52,7 @@ final class WebklexBounceInbox implements BounceInbox
     public function messages(int $limit): array
     {
         try {
-            $uids = array_map('intval', (array) $this->connection->search(['ALL'], IMAP::ST_UID)->validatedData());
+            $uids = array_values(array_filter(array_map('intval', (array) $this->connection->search(['ALL'], IMAP::ST_UID)->validatedData()), static fn (int $uid): bool => $uid > 0));
             sort($uids);
             $uids = array_slice($uids, 0, $limit);
 
@@ -75,7 +75,7 @@ final class WebklexBounceInbox implements BounceInbox
                 continue;
             }
 
-            $messages[] = new InboxMessage($uid, (int) ($item['RFC822.SIZE'] ?? 0), self::date($item['INTERNALDATE'] ?? null));
+            $messages[] = new InboxMessage($uid, (int) ($item['RFC822.SIZE'] ?? 0), self::date(self::internalDate($item)));
         }
 
         return $messages;
@@ -100,23 +100,25 @@ final class WebklexBounceInbox implements BounceInbox
 
     public function move(InboxMessage $message, string $folder): void
     {
+        $canMove = in_array('MOVE', $this->capabilities, true);
+
+        // Neither MOVE nor UIDPLUS: the only way out is a folder-wide EXPUNGE,
+        // which would take other people's \Deleted mails with it. Refuse
+        // before anything is copied or flagged (#562 R2).
+        if (! $canMove && ! in_array('UIDPLUS', $this->capabilities, true)) {
+            throw new BounceInboxUnavailable('move');
+        }
+
         try {
-            if (in_array('MOVE', $this->capabilities, true)) {
+            if ($canMove) {
                 $this->connection->moveMessage($folder, $message->uid, null, IMAP::ST_UID)->validatedData();
 
                 return;
             }
 
             $this->connection->copyMessage($folder, $message->uid, null, IMAP::ST_UID)->validatedData();
-            $this->connection->store(['\Deleted'], $message->uid, null, '+', true, IMAP::ST_UID)->validatedData();
-
-            if (in_array('UIDPLUS', $this->capabilities, true)) {
-                $this->connection->requestAndResponse('UID EXPUNGE', [(string) $message->uid], true)->validatedData();
-
-                return;
-            }
-
-            $this->connection->expunge()->validatedData();
+            $this->connection->store(['\\Deleted'], $message->uid, null, '+', true, IMAP::ST_UID)->validatedData();
+            $this->connection->requestAndResponse('UID EXPUNGE', [(string) $message->uid], true)->validatedData();
         } catch (Throwable) {
             throw new BounceInboxUnavailable('move');
         }
@@ -134,6 +136,55 @@ final class WebklexBounceInbox implements BounceInbox
         } catch (Throwable) {
             // The session is over either way.
         }
+    }
+
+    /**
+     * webklex splits the quoted INTERNALDATE ("20-Oct-2026 10:00:00 +0000") at
+     * its spaces and pairs the pieces as further key/value entries; put it
+     * back together.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private static function internalDate(array $item): ?string
+    {
+        $value = $item['INTERNALDATE'] ?? null;
+
+        if (! is_string($value)) {
+            return null;
+        }
+
+        if (str_starts_with($value, '"') && ! str_ends_with($value, '"')) {
+            $parts = [$value];
+            $after = false;
+
+            foreach ($item as $key => $piece) {
+                if ($key === 'INTERNALDATE') {
+                    $after = true;
+
+                    continue;
+                }
+
+                if (! $after) {
+                    continue;
+                }
+
+                $parts[] = (string) $key;
+
+                if (str_ends_with($parts[array_key_last($parts)], '"')) {
+                    break;
+                }
+
+                $parts[] = is_string($piece) ? $piece : '';
+
+                if (str_ends_with($parts[array_key_last($parts)], '"')) {
+                    break;
+                }
+            }
+
+            $value = implode(' ', $parts);
+        }
+
+        return trim($value, '"');
     }
 
     private static function date(mixed $value): ?CarbonImmutable

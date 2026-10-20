@@ -26,19 +26,19 @@ final class WebklexBounceInboxFactory implements BounceInboxFactory
 {
     public function open(BounceMailbox $mailbox, bool $readOnly = false): BounceInbox
     {
-        $client = (new ClientManager)->make([
-            'host' => $mailbox->host,
-            'port' => $mailbox->port,
-            'protocol' => 'imap',
-            'encryption' => $mailbox->encryption === 'none' ? 'notls' : $mailbox->encryption,
-            'validate_cert' => true,
-            'username' => $mailbox->username,
-            'password' => $mailbox->password,
-            'authentication' => null,
-            'timeout' => (int) config('messaging.bounces.timeout', 15),
-        ]);
-
         try {
+            $client = (new ClientManager)->make([
+                'host' => $mailbox->host,
+                'port' => $mailbox->port,
+                'protocol' => 'imap',
+                'encryption' => $mailbox->encryption === 'none' ? 'notls' : $mailbox->encryption,
+                'validate_cert' => true,
+                'username' => $mailbox->username,
+                'password' => $mailbox->password,
+                'authentication' => null,
+                'timeout' => (int) config('messaging.bounces.timeout', 15),
+            ]);
+
             $client->connect();
         } catch (AuthFailedException|ImapServerErrorException|ImapBadRequestException|ResponseException) {
             throw new BounceInboxUnavailable('auth');

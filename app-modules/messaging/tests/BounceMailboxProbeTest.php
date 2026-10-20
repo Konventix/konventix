@@ -6,6 +6,7 @@ use Konventix\Messaging\Bounces\BounceInboxUnavailable;
 use Konventix\Messaging\Bounces\BounceMailbox;
 use Konventix\Messaging\Bounces\BounceMailboxProbe;
 use Konventix\Messaging\Bounces\Imap\WebklexBounceInboxFactory;
+use Konventix\Messaging\Bounces\InboxMessage;
 use Konventix\Messaging\Contracts\BounceInbox;
 use Konventix\Messaging\Contracts\BounceInboxFactory;
 
@@ -72,4 +73,32 @@ it('maps a refused connection to the connect reason without leaking the host', f
         expect($unavailable->reason)->toBe('connect')
             ->and($unavailable->getMessage())->not->toContain('127.0.0.1');
     }
+});
+
+it('is as strict as a real server in the fake inbox', function (): void {
+    $fake = messagingFakeInbox();
+    $mailbox = bounceProbeMailbox();
+    $inbox = $fake->inbox($mailbox);
+    $uid = $inbox->deliver('one');
+    $fake->open($mailbox);
+
+    $attempt = static function (Closure $call): ?string {
+        try {
+            $call();
+        } catch (BounceInboxUnavailable $unavailable) {
+            return $unavailable->reason;
+        }
+
+        return null;
+    };
+
+    expect($attempt(fn () => $inbox->move(new InboxMessage($uid, 3), 'Nowhere')))->toBe('move')
+        ->and($attempt(fn () => $inbox->move(new InboxMessage(99, 3), 'Processed')))->toBe('move')
+        ->and($attempt(fn () => $inbox->raw(new InboxMessage(99, 3))))->toBe('other')
+        ->and($attempt(fn () => $fake->open(bounceProbeMailbox(['imap_folder' => 'Gone']))))->toBe('folder');
+
+    $inbox->ensureFolders(['Processed']);
+    $fake->open($mailbox, readOnly: true);
+
+    expect($attempt(fn () => $inbox->move(new InboxMessage($uid, 3), 'Processed')))->toBe('move');
 });
