@@ -11,16 +11,20 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Messaging\Actions\ResendMessage;
+use Konventix\Messaging\Data\MailBounceRowData;
 use Konventix\Messaging\Data\MessageLogDetailData;
 use Konventix\Messaging\Data\MessageLogRowData;
 use Konventix\Messaging\Data\MessageResendRowData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
+use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Queries\MailBouncesQuery;
 use Konventix\Messaging\Queries\MessageContentQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
 use Konventix\Messaging\Queries\MessageQuery;
 use Konventix\Messaging\Queries\MessageToResendQuery;
+use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -135,15 +139,27 @@ class MessageLogAdminController
             ? route('admin.users.edit', ['user' => $record->recipient_id], false)
             : null;
 
+        // #562 §8.5: the panel reads under this page's own capability; the
+        // diagnostic is server text, not the mail body.
+        $bounces = array_values($dispatcher->query(MailBouncesQuery::class)
+            ->where('messaging_mail_bounces.message_id', $record->getKey())
+            ->orderByDesc('messaging_mail_bounces.received_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (MailBounce $bounce): MailBounceRowData => MailBounceRowData::ofModel($bounce))
+            ->all());
+
         return Inertia::render('admin/messages/Show', [
             'message' => MessageLogDetailData::ofModel(
-                $record,
-                $brandName,
-                $canViewContent,
-                $resends,
-                $recipient['name'] ?? null,
-                ($recipient['username'] ?? '') !== '' ? $recipient['username'] : null,
-                $recipientUrl,
+                record: $record,
+                brandName: $brandName,
+                canViewContent: $canViewContent,
+                resends: $resends,
+                recipientName: $recipient['name'] ?? null,
+                recipientUsername: ($recipient['username'] ?? '') !== '' ? $recipient['username'] : null,
+                recipientUrl: $recipientUrl,
+                bounces: $bounces,
+                canOpenSuppressionList: $dispatcher->canQuery(SuppressionsQuery::class),
             )->toArray(),
         ]);
     }

@@ -17,7 +17,7 @@ use Konventix\Platform\Concerns\NarrowsToConsoleScope;
 /**
  * The mail that left the transport, for the console dashboard's "Mails
  * versendet" card (#504): delivery-log rows on the mail channel with
- * status `sent` (a `sent_at` is written exactly then), for the brands in
+ * status `sent` or `bounced` (#562 D30; a `sent_at` is written exactly then), for the brands in
  * argument `[0]` — never beyond the console scope, whatever a caller
  * passes (fail-closed: a person whose scope is not resolved reads nothing). Whoever reads the message log may read how much was sent.
  *
@@ -43,7 +43,8 @@ final class MailsSentQuery implements Query
         return MessageRecord::withoutBrandScope()
             ->whereIn('brand_id', $brandIds)
             ->where('channel', Channel::Mail)
-            ->where('status', MessageStatus::Sent)
+            // #562 D30: a bounced mail left the transport; it stays counted.
+            ->whereIn('status', [MessageStatus::Sent->value, MessageStatus::Bounced->value])
             ->whereNotNull('sent_at');
     }
 }

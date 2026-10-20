@@ -3008,6 +3008,16 @@ declare namespace Konventix {
                 readonly imprintUrl: string | null;
                 readonly privacyUrl: string | null;
             };
+            export type MailBounceRowData = {
+                readonly id: string;
+                readonly messageId: string;
+                readonly address: string;
+                readonly kind: string;
+                readonly statusCode: string | null;
+                readonly diagnostic: string | null;
+                readonly receivedAt: string;
+                readonly suppression: string | null;
+            };
             export type MailQuotaBudgetData = {
                 readonly key: string;
                 readonly label: string;
@@ -3094,6 +3104,8 @@ declare namespace Konventix {
                 readonly recipientName: string | null;
                 readonly recipientUsername: string | null;
                 readonly recipientUrl: string | null;
+                readonly bounces: Konventix.Messaging.Data.MailBounceRowData[];
+                readonly canOpenSuppressionList: boolean;
             };
             export type MessageLogRowData = {
                 readonly id: string;
