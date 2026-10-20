@@ -2043,6 +2043,12 @@ declare namespace Konventix {
                 readonly lawfulBasis: string;
                 readonly effectiveAt: string | null;
             };
+            export type SubjectRequestsCardData = {
+                readonly open: number;
+                readonly overdue: number;
+                readonly nearestDeadline: string | null;
+                readonly url: string;
+            };
         }
         namespace Enums {
             export type DataSubjectRequestState =
@@ -2986,6 +2992,9 @@ declare namespace Konventix {
                 readonly dayUsed: number;
                 readonly dayLimit: number;
                 readonly timezone: string;
+            };
+            export type MailQuotaCardData = {
+                readonly budgets: Konventix.Messaging.Data.MailQuotaBudgetData[];
             };
             export type MailSettingsData = {
                 fromName: string;

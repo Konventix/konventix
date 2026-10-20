@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\Actor;
-use Konventix\Platform\Brands\BrandConsoleReader;
 use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\DashboardPeriod;
@@ -24,13 +23,11 @@ use Konventix\Platform\Slots\SlotRegistry;
 
 /**
  * Operator console entry point (ADR-0029), since #503 the console
- * dashboard: today's operator counts and the `admin.dashboard` slot (the
- * operator zone, kept until 0.31.0), the period every trend card reads, the
- * module cards the viewer may read, and the "needs attention" list as a
- * deferred prop.
+ * dashboard: the `admin.dashboard` slot (the operator zone's system
+ * links), the period every trend card reads, the module cards the viewer may
+ * read (operator-zone cards for operator users only, R70), and the "needs
+ * attention" list as a deferred prop.
  *
- * Cross-brand counts use the explicit withoutBrandScope() escape hatch —
- * the hardened BrandScope returns nothing on this host otherwise, by design.
  * The cards fetch their own figures from their modules' endpoints; this
  * controller never learns what they are (ADR-0003, ADR-0004).
  *
@@ -67,12 +64,6 @@ class AdminDashboardController
             // A brand user's console is their one active brand, not the
             // operator's whole estate: the page says so (#370).
             'brandName' => $scope->isOperatorUser() ? null : array_values($scope->brandNames())[0] ?? null,
-            // Operator-wide counts are an operator user's view; a brand
-            // user's dashboard is the slots alone (#163).
-            'counts' => $scope->isOperatorUser() ? [
-                'brands' => count($scope->brandIds()),
-                'pages' => app(BrandConsoleReader::class)->pageCount($scope->brandIds()),
-            ] : null,
             'slots' => $this->slots->for('admin.dashboard', ['user' => $user])
                 ->map(fn (array $entry): array => [
                     'module' => $entry['module'],
