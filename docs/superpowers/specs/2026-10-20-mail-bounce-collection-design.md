@@ -421,7 +421,7 @@ Catalogue (`Metrics/MessagingMetrics.php`):
 | `mail_bounces_total` | counter | `brand`, `kind` (`hard`, `soft`) | `Listeners/Metrics/RecordBounceMetrics` on `MessageBounced` |
 | `mail_bounce_messages_total` | counter | `mailbox`, `outcome` (`recorded`, `duplicate`, `ignored`, `unrecognised`, `unattributed`, `malformed`, `oversized`) | `CollectBounces` |
 | `mail_bounce_collector_failures_total` | counter | `mailbox`, `reason` (`connect`, `auth`, `folder`, `move`, `other`) | `CollectBounces` |
-| `mail_bounce_collector_last_success_timestamp_seconds` | gauge, live closure | `mailbox` | cache entry written per mailbox after a clean pass; the closure emits rows only for currently configured mailboxes, so an instance without one emits nothing |
+| `mail_bounce_collector_last_success_timestamp_seconds` | gauge, live closure | `mailbox` | cache entry written per mailbox after a clean pass; the closure emits one row per entry of the single cache map (not filtered to currently configured mailboxes), so an instance that never collected emits nothing |
 
 Dashboard (`contrib/observability/src/sale.mjs`, next to "Mail quota used"): "Bounces per hour by kind" (`sum by (brand, kind) (increase(konventix_mail_bounces_total[1h]))`), "Bounce mailbox: mail handled" (`sum by (mailbox, outcome) (increase(konventix_mail_bounce_messages_total[1h]))`), "Bounce collector: minutes since last clean pass" (`(time() - konventix_mail_bounce_collector_last_success_timestamp_seconds) / 60`). `npm run observability:build`; `ObservabilityCoverageTest` covers the catalogue.
 

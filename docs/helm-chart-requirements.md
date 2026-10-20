@@ -519,6 +519,8 @@ FILESYSTEM_DISK AWS_DEFAULT_REGION AWS_ENDPOINT AWS_USE_PATH_STYLE_ENDPOINT
 AWS_MEDIA_BUCKET AWS_MEDIA_URL AWS_MEDIA_PUBLIC_DIRECT AWS_INVOICES_BUCKET
 AWS_EXPORTS_BUCKET MAIL_MAILER MAIL_HOST MAIL_PORT MAIL_SCHEME
 MAIL_FROM_ADDRESS MAIL_FROM_NAME MAIL_ALLOWLIST MAIL_TAG_SUBJECTS HORIZON_PATH
+MAIL_BOUNCE_ADDRESS MAIL_BOUNCE_VERP MAIL_BOUNCE_IMAP_HOST MAIL_BOUNCE_IMAP_PORT
+MAIL_BOUNCE_IMAP_ENCRYPTION MAIL_BOUNCE_IMAP_USERNAME MAIL_BOUNCE_IMAP_FOLDER
 PULSE_PATH HEALTH_TO_ADDRESS
 BACKUP_DESTINATION_DISK BACKUP_NOTIFICATION_EMAIL SENTRY_ENVIRONMENT
 SENTRY_RELEASE SENTRY_TRACES_SAMPLE_RATE VAPID_SUBJECT INERTIA_SSR_ENABLED
@@ -586,6 +588,8 @@ back to `MAIL_ALLOWLIST` (addresses, `@domain` suffixes, or `*` behind a
 mailcatcher; empty sends nothing). A non-production values file is not
 complete without that list.
 
+The bounce mailbox (#562, ADR-0084) is optional and off while address, IMAP host, username and password are not all set; each `MAIL_BOUNCE_*` is rendered only when set (`konventix.optionalEnv`), so the application defaults (VERP on, port 993, `ssl`, folder `INBOX`) apply otherwise. Values `mail.bounces.address`, `.verp`, `.imap.host|port|encryption|username|folder`.
+
 ### Secrets (OpenBao → ESO → `Secret`, referenced by name)
 
 | Secret (values key) | Keys | Notes |
@@ -594,7 +598,7 @@ complete without that list.
 | `database` | CNPG `<cluster>-app`: `username password dbname host port uri`, plus `direct_host` when `host` names a pooler (key name from `database.directHostKey`) | mapped to `DB_HOST DB_PORT DB_DATABASE DB_USERNAME DB_PASSWORD` via `secretKeyRef`, or `uri` → `DB_URL` (append `?sslmode=verify-full&sslrootcert=…` with the CNPG CA mounted) |
 | `redis` | `REDIS_PASSWORD` (`REDIS_USERNAME` for ACL users) | one credential for every instance (B6) |
 | `storage` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (+ per-purpose `AWS_MEDIA_*`, `AWS_INVOICES_*`, `AWS_EXPORTS_*` overrides) | |
-| `mail` | `MAIL_USERNAME`, `MAIL_PASSWORD` | operator fallback transport only; brand transports are DB rows |
+| `mail` | `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_BOUNCE_IMAP_PASSWORD` | operator fallback transport and its bounce mailbox (optional, #562); brand transports and brand bounce mailboxes are DB rows |
 | `payments` | `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET` | this instance's own Stripe account (ADR-0058); overridable in the console; Mollie/Unzer keys are brand data |
 | `push` | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | generated once with `messaging:vapid-keys`; rotation invalidates subscriptions |
 | `social` | `STEAM_API_KEY`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `CONSOLE_OIDC_CLIENT_SECRET` | all optional; Discord sign-in needs the pair (here or in the console, where only the client secret is stored encrypted, #533); the console OIDC client secret (#534) |
@@ -680,6 +684,7 @@ brand without a second account.
 | Redis / Valkey | 7+, each instance a **standalone endpoint** (B6), AUTH with one shared credential; `default` (+ `persistent` DB) and `waiting-room` instances `noeviction` with AOF; the `cache` instance may run `allkeys-lru` without persistence; the `metrics` instance `noeviction`; a single shared instance must be `noeviction`; the ACL user this application connects as needs `+@scripting` (promphp's registry, `config/prometheus.php` → `metrics` connection, writes through `EVAL`) and a key pattern covering `konventix:metrics:*` — that connection carries no `OPT_PREFIX`, so the app's own key-prefix pattern does not cover it |
 | Object storage | S3-compatible (Hetzner Object Storage, Garage): public bucket for media (anonymous read; `AWS_MEDIA_PUBLIC_DIRECT=true` only when verified), private bucket for invoices + exports (Object Lock/versioning where the provider offers it, ADR-0043 point 8), a **separate** backup destination if spatie backups stay on |
 | SMTP | operator fallback relay (`MAIL_*`) |
+| IMAP | the operator's bounce mailbox (optional, #562); with egress policies on, allow its host on 993 (or 143 for STARTTLS) |
 | OpenBao + ESO | KV v2 mount, a `ClusterSecretStore`/`SecretStore` with the `vault` provider, Kubernetes auth for the chart's ServiceAccount or a token |
 | Ingress | websocket-capable controller, cert-manager (or on-demand TLS via `/caddy/ask`), forwarded headers as above |
 | Optional | Sentry (self-hosted or DPA, `send_default_pii=false`), Stripe webhooks reaching the brand host, an external monitor for `/health-json` |

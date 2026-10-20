@@ -252,7 +252,7 @@ they are not authorizing Actions; the console and participant operations stay in
   refusal for an address that can never receive mail (a reserved-TLD
   placeholder, #293) is logged `skipped`, not `suppressed`: it is neither a
   choice nor a list entry, and nothing about it changes by waiting; the other
-  two refusals stay `suppressed`.
+  two refusals stay `suppressed`. Since #562 (ADR-0084) bounces are collected from a bounce mailbox (`messaging:collect-bounces`, `messaging:ingest-bounce`): each attributed bounce is a `messaging_mail_bounces` row (address, kind, status code, diagnostic, delivery id, linked suppression; 12-month retention with the log), a hard bounce or the third soft one within seven days suppresses the address (`hard_bounce`, `soft_bounce_repeated`), and the delivery row moves `sent` → `bounced` (still counted as sent; `status_reason` `hard_bounce`/`soft_bounce`). Every mail carries Konventix's own `Message-ID` and, with a bounce mailbox, a VERP envelope sender. The console's Sperrliste (`/admin/suppressions`, `ManageSuppressionList`) lists and lifts mail suppressions.
   The operator console (ADR-0048 decision 6, `/admin/messages`, gated
   `ViewMessageLog`) is the screen this exists for: an index filtered by
   brand/status/channel/template and searched by recipient email, and a detail
@@ -330,10 +330,10 @@ one.
 | `MessageQueued` | A message is accepted for delivery | `message_id`, `brand_id`, `recipient_id`, `channel`, `template_key` | implemented |
 | `MessageDelivered` | The transport accepts the message (provider callbacks may refine later) | `message_id`, `channel`, `provider_message_id`, `delivered_at` | implemented |
 | `MessageFailed` | An attempt fails and will or will not be retried | `message_id`, `channel`, `failure_code`, `attempt`, `will_retry` | implemented |
-| `MessageBounced` | A provider reports a bounce | `message_id`, `recipient_id`, `bounce_type`, `bounced_at` | proposed |
+| `MessageBounced` | A collected bounce was recorded for one of our deliveries (#562; after commit, once per bounce) | `message_id`, `brand_id`, `recipient_id`, `bounce_type` (`hard`/`soft`), `status_code`, `bounced_at` | implemented |
 | `MessageSuppressed` | A channel's send is refused before dispatch (preferences or suppression list) | `message_id`, `brand_id`, `recipient_id`, `template_key`, `channel`, `reason_code` | implemented |
-| `RecipientSuppressionAdded` | An address or recipient joins the brand's suppression list (consumed by Identity, #529: a `mail` / `hard_bounce` entry on an active account's address marks the account undeliverable) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `reason_code`, `suppressed_at` | implemented |
-| `RecipientSuppressionLifted` | A suppression is lifted (consumed by Identity, #529: clears a `hard_bounce` mark) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `lifted_at` | implemented |
+| `RecipientSuppressionAdded` | An address or recipient joins the brand's suppression list (consumed by Identity, #529: a `mail` entry with reason `hard_bounce` or `soft_bounce_repeated` on an active account's address marks the account undeliverable) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `reason_code`, `suppressed_at` | implemented |
+| `RecipientSuppressionLifted` | A suppression is lifted (consumed by Identity, #529: clears a `hard_bounce` or `soft_bounce_repeated` mark) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `lifted_at` | implemented |
 | `NotificationRead` | An in-app notification is marked read (first read only — re-reads emit nothing) | `notification_id`, `recipient_id`, `read_at` | implemented |
 | `NotificationArchived` | An in-app notification is archived (first time only) | `notification_id`, `recipient_id`, `archived_at` | implemented |
 
@@ -375,6 +375,7 @@ Proposed catalogue: `ViewMessageLog`, `ViewMessageContent`, `ResendMessage`,
 `ManageMessageTemplates`, `ManageSenderIdentity`,
 `ManageSuppressionList`. Seeing that a message was sent and reading its rendered
 body are separate capabilities, since the body usually contains personal data.
+`ManageSuppressionList` reads and lifts the Sperrliste and is granted to Operator Admin by migration (#562).
 
 **Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The send API moved out of `Actions` into `Konventix\Messaging\Sending` in 0.27.0, because it is a service every module calls, not an operation for an actor. The held-mail sweep dispatches `FlushHeldMessages` as the system actor `messaging:flush-held`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
