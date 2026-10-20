@@ -127,6 +127,11 @@ it('shows a newly published required version on the next request', function (): 
 });
 
 it('asks the database for outstanding consent once per request and sees a consent given in it', function (): void {
+    // The answer is memoised per brand, subject and *second*
+    // (`OutstandingConsents::memoised()`): a measured block that straddles a
+    // second boundary asks again and reads three times. That happened once on
+    // a loaded CI runner (#561). The budget is measured on a frozen clock.
+    $this->freezeSecond();
     $brand = $this->withBrand();
     $version = policyCacheRequired('terms');
     $outstanding = app(OutstandingConsents::class);
@@ -175,4 +180,26 @@ it('bumps the policies scope on a real change but not on a no-op save', function
 
     $policy->update(['name' => 'Terms v2']);
     expect($version())->toBeGreaterThan($before);
+});
+
+it('asks again once the clock has moved on a second, so an effective date that passed in between counts (#561)', function (): void {
+    $this->freezeSecond();
+    $brand = $this->withBrand();
+    policyCacheRequired('terms');
+    $outstanding = app(OutstandingConsents::class);
+    // Warm the brand's policy cache; queryBudgetQueries() forgets the scoped instances.
+    queryBudgetQueries(function () use ($outstanding, $brand): void {
+        $this->withBrand($brand);
+        $outstanding->subjectHasOutstanding('s1');
+    });
+
+    $queries = queryBudgetQueries(function () use ($outstanding, $brand): void {
+        $this->withBrand($brand);
+        $outstanding->subjectHasOutstanding('s1');
+        $outstanding->subjectHasOutstanding('s1');
+        $this->travel(1)->seconds();
+        $outstanding->subjectHasOutstanding('s1');
+    });
+
+    expect(count(array_filter($queries, fn (string $sql): bool => str_contains($sql, '"policy_versions"'))))->toBe(2);
 });
