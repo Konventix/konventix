@@ -65,6 +65,31 @@ it('counts a reacting person as active', function (): void {
         ->and(collect($response->json('breakdown'))->firstWhere('brandId', $brand->getKey())['extra'])->toBe(1);
 });
 
+it('counts neither post nor activity for deleted lines, held comments or rows outside the period', function (): void {
+    [$operator, $moderator] = dashboardConsoleOperator(['community.moderate-community'], 'admin.dash-community.test');
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $this->activateModule('community', $brand);
+    $room = Room::factory()->create(['brand_id' => $brand->getKey()]);
+    $inside = CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC');
+    $outside = CarbonImmutable::parse('2026-06-01 10:00:00', 'UTC');
+    $deleter = User::factory()->create();
+    $holder = User::factory()->create();
+    $early = User::factory()->create();
+
+    // (a) the only line of this person is deleted
+    Message::factory()->create(['room_id' => $room->getKey(), 'brand_id' => $brand->getKey(), 'author_user_id' => $deleter->getKey(), 'created_at' => $inside, 'deleted_at' => $inside]);
+    // (b) a held comment
+    InteractionComment::factory()->create(['brand_id' => $brand->getKey(), 'module' => 'community', 'author_user_id' => $holder->getKey(), 'state' => CommentState::Pending, 'created_at' => $inside]);
+    // (c) a line and a comment before the period
+    Message::factory()->create(['room_id' => $room->getKey(), 'brand_id' => $brand->getKey(), 'author_user_id' => $early->getKey(), 'created_at' => $outside]);
+    InteractionComment::factory()->create(['brand_id' => $brand->getKey(), 'module' => 'community', 'author_user_id' => $early->getKey(), 'state' => CommentState::Visible, 'created_at' => $outside]);
+
+    $response = dashboardCardResponse($moderator, communityActivityCardUrl())->assertOk();
+
+    expect($response->json('total'))->toBe(0)
+        ->and(collect($response->json('breakdown'))->firstWhere('brandId', $brand->getKey())['extra'])->toBe(0);
+});
+
 it('refuses the figures without the moderation capability', function (): void {
     Log::spy();
     [$operator, $other] = dashboardConsoleOperator([], 'admin.dash-community.test');

@@ -3,13 +3,18 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Konventix\Gallery\Http\Controllers\Admin\GalleryUploadsCardController;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Gallery\Queries\GalleryImagesQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Dashboard\DashboardCache;
 use Konventix\Platform\Dashboard\DashboardSelection;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Gallery's uploads card (step-5 §6): images uploaded per bucket, per brand.
@@ -44,11 +49,22 @@ it('refuses the figures without the gallery capability', function (): void {
     assertAuthorizationDeniedLogged(GalleryImagesQuery::class);
 });
 
-it('reaches no brand for a person whose console scope is not resolved', function (): void {
-    // The card passes DashboardSelection's brand ids to GalleryImagesQuery:
-    // an unresolved scope selects none, so the card reads nothing (fail closed).
-    Brand::factory()->create();
+it('reads no uploads for a person whose console scope is not resolved', function (): void {
+    // The controller runs without the console middleware, so the scope stays
+    // unresolved for a signed-in person who holds the capability: the card
+    // must answer with nothing, not with every brand's images.
+    [$operator, $curator] = dashboardConsoleOperator(['gallery.manage-galleries'], 'admin.dash-gallery.test');
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $gallery = Gallery::factory()->create(['brand_id' => $brand->getKey()]);
+    GalleryImage::factory()->create(['gallery_id' => $gallery->getKey(), 'brand_id' => $brand->getKey(), 'created_at' => CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC')]);
+    $this->actingAs($curator);
+    // The capability is held on the operator's team; the scope stays unresolved.
+    app(PermissionRegistrar::class)->setPermissionsTeamId($operator->getKey());
 
-    expect(app(ConsoleScope::class)->isResolved())->toBeFalse()
-        ->and(app(DashboardSelection::class)->brandIds())->toBe([]);
+    expect(app(ConsoleScope::class)->isResolved())->toBeFalse();
+
+    $response = app(GalleryUploadsCardController::class)(Request::create('/', 'GET', ['period' => '30d']), app(ActionDispatcher::class), app(DashboardSelection::class), app(DashboardCache::class), app(ConsoleScope::class));
+
+    expect($response->getData(true)['total'])->toBe(0)
+        ->and($response->getData(true)['breakdown'])->toBe([]);
 });
