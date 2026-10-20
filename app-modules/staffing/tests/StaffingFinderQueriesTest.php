@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -93,10 +94,10 @@ it('narrows brand ids the caller passes to the resolved console scope, itself', 
     $foreignOperator = Operator::factory()->create();
     $foreignBrand = Brand::factory()->create(['operator_id' => $foreignOperator->getKey(), 'slug' => 'fq-foreign']);
     [$foreignOperator, $foreigner] = staffingConsoleOperator($foreignBrand, null, $foreignOperator, 'admin.foreign-fq.test');
-    $dispatcher = app(ActionDispatcher::class);
     $event = EventSummary::withoutBrandScope()->sole();
 
-    $read = function () use ($dispatcher, $brand, $event): array {
+    $read = function (?ActionDispatcher $dispatcher = null) use ($brand, $event): array {
+        $dispatcher ??= app(ActionDispatcher::class);
         $ids = [$brand->getKey()];
 
         return [
@@ -109,11 +110,16 @@ it('narrows brand ids the caller passes to the resolved console scope, itself', 
         ];
     };
 
+    // The rows exist: the system actor reads every one of them.
+    $system = $read(app(ActionDispatcher::class)->as(Actor::system('staffing:test')));
+
+    // Fail closed: a person whose console scope was never resolved reads nothing.
     staffingConsoleSignIn($foreignOperator, $foreigner, resolveScope: false);
     $unscoped = $read();
 
     staffingConsoleSignIn($foreignOperator, $foreigner);
 
-    expect($unscoped)->each->toBeGreaterThan(0)
+    expect($system)->each->toBeGreaterThan(0)
+        ->and($unscoped)->each->toBe(0)
         ->and($read())->each->toBe(0);
 });
