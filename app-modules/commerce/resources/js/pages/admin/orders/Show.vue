@@ -519,8 +519,8 @@ const refundOpen = ref(false);
             </AlertDescription>
         </Alert>
 
-        <div class="grid gap-6 xl:grid-cols-3">
-            <Card class="xl:col-span-2">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <Card class="min-w-0 xl:col-span-2">
                 <CardHeader>
                     <CardTitle>{{ $t('Lines') }}</CardTitle>
                 </CardHeader>
@@ -659,17 +659,20 @@ const refundOpen = ref(false);
                 </CardContent>
             </Card>
 
-            <div class="flex flex-col gap-6">
+            <div class="flex min-w-0 flex-col gap-6">
                 <Card>
                     <CardHeader>
                         <CardTitle>{{ $t('Invoice') }}</CardTitle>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-3 text-sm">
                         <template v-if="invoice">
-                            <div class="flex items-center justify-between">
-                                <span class="font-medium">{{
-                                    invoice.number
-                                }}</span>
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <span
+                                    class="min-w-0 font-medium wrap-anywhere"
+                                    >{{ invoice.number }}</span
+                                >
                                 <Button
                                     v-if="
                                         canDownloadDocuments &&
@@ -711,7 +714,7 @@ const refundOpen = ref(false);
                                     {{ $t('Billing party') }}
                                 </span>
                                 <p>{{ invoice.billingParty.name }}</p>
-                                <p class="text-text-muted">
+                                <p class="wrap-anywhere text-text-muted">
                                     {{ invoice.billingParty.email ?? '—' }}
                                 </p>
                                 <p class="text-text-muted">

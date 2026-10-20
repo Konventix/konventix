@@ -97,7 +97,7 @@ function submit(): void {
                 <CardHeader>
                     <CardTitle>{{ $t('Identity') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="name">{{ $t('Display name') }}</Label>
                         <Input id="name" v-model="form.name" required />
@@ -146,7 +146,7 @@ function submit(): void {
                 <CardHeader>
                     <CardTitle>{{ $t('Registered address') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2 sm:col-span-2">
                         <Label for="addressLine">{{
                             $t('Street and number')
@@ -193,7 +193,7 @@ function submit(): void {
                 <CardHeader>
                     <CardTitle>{{ $t('Tax') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="vatId">{{
                             $t('VAT identification number')
@@ -327,7 +327,7 @@ function submit(): void {
                 <CardHeader>
                     <CardTitle>{{ $t('Dates and times') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <p class="text-xs text-text-muted sm:col-span-2">
                         {{
                             $t(

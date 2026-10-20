@@ -160,8 +160,8 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
             :static-servers="staticServers"
         />
 
-        <div class="grid gap-4 lg:grid-cols-2">
-            <Card>
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card class="min-w-0">
                 <CardHeader>
                     <CardTitle>{{ $t('Sides') }}</CardTitle>
                 </CardHeader>
@@ -192,7 +192,7 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card class="min-w-0">
                 <CardHeader>
                     <CardTitle>{{ $t('Timeline') }}</CardTitle>
                 </CardHeader>

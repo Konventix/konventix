@@ -131,7 +131,7 @@ const alwaysOnModuleNames = computed(() =>
             </Button>
         </AdminPageHeader>
 
-        <div class="grid gap-6 xl:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <Card>
                 <CardHeader>
                     <CardTitle>{{ $t('Details') }}</CardTitle>
@@ -146,7 +146,7 @@ const alwaysOnModuleNames = computed(() =>
                             <Input id="brand-name" v-model="form.name" />
                             <InputError :message="form.errors.name" />
                         </div>
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
                                 <Label for="brand-slug">{{ $t('Slug') }}</Label>
                                 <Input id="brand-slug" v-model="form.slug" />

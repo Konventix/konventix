@@ -245,7 +245,7 @@ watchDebounced(
             </button>
         </div>
 
-        <div class="grid gap-6 xl:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <Card>
                 <CardHeader>
                     <CardTitle>{{ $t('Default') }}</CardTitle>

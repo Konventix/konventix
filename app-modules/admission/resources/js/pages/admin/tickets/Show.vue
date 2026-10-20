@@ -91,7 +91,7 @@ const validity = computed(() => {
             </Button>
         </AdminPageHeader>
 
-        <section class="grid gap-4 md:grid-cols-2">
+        <section class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <dl
                 class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm wrap-anywhere"
             >

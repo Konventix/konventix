@@ -269,7 +269,7 @@ function toggle(): void {
                 <CardHeader>
                     <CardTitle>{{ $t('Discount') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2 sm:col-span-2">
                         <Label for="coupon-name">{{
                             $t('Name (shown to buyers)')
@@ -343,7 +343,7 @@ function toggle(): void {
                 <CardHeader>
                     <CardTitle>{{ $t('Validity and limits') }}</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 sm:grid-cols-2">
+                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <DateTimeField
                         id="coupon-starts-at"
                         v-model="form.startsAt"

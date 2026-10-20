@@ -167,7 +167,9 @@ function submit(): void {
 
                 <Card v-for="(check, index) in form.checks" :key="check.uid">
                     <CardContent class="flex flex-col gap-4 pt-6">
-                        <div class="grid gap-4 md:grid-cols-[1fr_16rem]">
+                        <div
+                            class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_16rem]"
+                        >
                             <div class="grid gap-2">
                                 <Label :for="fieldFor(index, 'label').id">{{
                                     $t('Check :position', {
