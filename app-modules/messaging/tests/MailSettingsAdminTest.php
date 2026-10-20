@@ -5,10 +5,14 @@ declare(strict_types=1);
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Queries\MailSettingsBrandQuery;
+use Konventix\Messaging\Queries\MailSettingsQuery;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -273,4 +277,31 @@ it('404s a sibling brand\'s mail settings update before validating the payload (
     $this->actingAs($user)
         ->put("http://admin.mailset.test/admin/mail-settings/{$a->getKey()}", ['fromAddress' => 'not-an-address'])
         ->assertSessionHasErrors('fromAddress');
+});
+
+it('reads no mail settings and no brand on a guest console scope, and everything as a system actor (#560)', function (): void {
+    mailSettingsOperator();
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ms-guest']);
+    BrandMailSettings::factory()->create(['brand_id' => $brand->getKey()]);
+    $person = Actor::fromPrincipal(User::factory()->create());
+    $system = Actor::system('messaging:test');
+
+    // A guest scope (the admin login page) reaches every brand of the
+    // operator through ConsoleScope::brandIds(); a Query must not.
+    app(ConsoleScope::class)->resolve($operator, null);
+
+    expect((new MailSettingsQuery)->for($person)->count())->toBe(0)
+        ->and((new MailSettingsBrandQuery)->for($person)->count())->toBe(0)
+        ->and((new MailSettingsQuery)->for($system)->where('brand_id', $brand->getKey())->count())->toBe(1)
+        ->and((new MailSettingsBrandQuery)->for($system)->whereKey($brand->getKey())->count())->toBe(1);
+});
+
+it('refuses the edit page and the save without the capability before it looks at the brand', function (): void {
+    $admin = mailSettingsOperator(permissions: ['platform.access-admin']);
+    $operator = Operator::query()->where('admin_host', 'admin.mailset.test')->sole();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ms-nocap']);
+
+    $this->actingAs($admin)->get("http://admin.mailset.test/admin/mail-settings/{$brand->getKey()}/edit")->assertForbidden();
+    $this->actingAs($admin)->put("http://admin.mailset.test/admin/mail-settings/{$brand->getKey()}", ['fromAddress' => 'not-an-address'])->assertForbidden();
 });

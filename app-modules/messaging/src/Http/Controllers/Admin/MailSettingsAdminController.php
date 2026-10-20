@@ -13,9 +13,9 @@ use Konventix\Messaging\Actions\UpdateBrandMailSettings;
 use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Queries\MailSettingsBrandQuery;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Http\Controllers\Admin\Concerns\EnsuresBrandVisible;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -26,15 +26,13 @@ use Konventix\Platform\Operators\SelectionClass;
  * Operator console: each brand's sender identity and transport (ADR-0028).
  * Route middleware already requires the admin host, auth and
  * `platform.access-admin`; the capability (`messaging.manage-sender-identity`)
- * is checked by the Query it reads through and the Actions it dispatches
+ * is checked by the Queries it reads through (a route-bound brand is re-found through `MailSettingsBrandQuery`: 403 without the capability, 404 out of reach) and the Actions it dispatches
  * (ADR-0015). A brand without a row sends through the application's default
  * mailer — that is a legitimate state, shown as such rather than as an error.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class MailSettingsAdminController
 {
-    use EnsuresBrandVisible;
-
     public function index(ConsoleScope $scope, ConsoleSelection $selection, ActionDispatcher $dispatcher): Response
     {
         // The Query first: it is the capability check, and its rows are already
@@ -83,11 +81,10 @@ class MailSettingsAdminController
 
     public function edit(Brand $brand, BrandMailIdentityResolver $identity, ActionDispatcher $dispatcher): Response
     {
-        $rows = $dispatcher->query(MailSettingsQuery::class);
-        $this->ensureBrandVisible($brand);
+        $brand = $this->brand($dispatcher, $brand);
 
         /** @var BrandMailSettings|null $settings */
-        $settings = $rows->where('brand_id', $brand->getKey())->first();
+        $settings = $dispatcher->query(MailSettingsQuery::class)->where('brand_id', $brand->getKey())->first();
 
         $transport = $settings?->transport;
 
@@ -121,9 +118,8 @@ class MailSettingsAdminController
     public function update(Request $request, Brand $brand, ActionDispatcher $dispatcher): RedirectResponse
     {
         // Capability (403), then brand visibility (404), then validation (422):
-        // the probe runs no read — the Query call is the capability check.
-        $dispatcher->query(MailSettingsQuery::class);
-        $this->ensureBrandVisible($brand);
+        // the brand Query asks the capability and re-finds the brand.
+        $brand = $this->brand($dispatcher, $brand);
 
         // Validated only after the brand check: a data parameter would be
         // validated first, and a sibling brand would answer a validation
@@ -152,5 +148,11 @@ class MailSettingsAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Test mail queued to :email.', ['email' => $email])]);
 
         return back();
+    }
+
+    /** The route-bound brand re-found through the console scope: 403 without the capability, 404 out of reach (#163, #370, #560). */
+    private function brand(ActionDispatcher $dispatcher, Brand $brand): Brand
+    {
+        return $dispatcher->query(MailSettingsBrandQuery::class)->whereKey($brand->getKey())->firstOrFail();
     }
 }
