@@ -13,8 +13,8 @@ use Konventix\Platform\Operators\ConsoleScope;
  * A Query is the only line of defence of a read (`query()` has no brand
  * guard), so it narrows the brand ids a caller passes to the resolved
  * console scope itself, the way Registration's console Queries do (step 3
- * addendum §3.2). A system actor, and a request whose scope is not resolved,
- * read what they ask for.
+ * addendum §3.2). A system actor reads what it asks for; a person whose
+ * scope is not resolved reads nothing.
  */
 // @phpstan-ignore trait.unused
 trait NarrowsToConsoleScope
@@ -27,8 +27,13 @@ trait NarrowsToConsoleScope
     {
         $scope = app(ConsoleScope::class);
 
-        if ($actor->type === ActorType::System || ! $scope->isResolved()) {
+        if ($actor->type === ActorType::System) {
             return $brandIds;
+        }
+
+        // Fail closed: a person whose scope is not resolved reads nothing.
+        if (! $scope->isResolved()) {
+            return [];
         }
 
         return array_values(array_filter($brandIds, fn (string $brandId): bool => $scope->allows($brandId)));
@@ -51,6 +56,11 @@ trait NarrowsToConsoleScope
 
         $scope = app(ConsoleScope::class);
 
-        return ($actor->type === ActorType::System || ! $scope->isResolved()) ? null : $scope->brandIds();
+        if ($actor->type === ActorType::System) {
+            return null;
+        }
+
+        // Fail closed: an unresolved scope reads no brand (an empty list here is "nothing", not "all").
+        return $scope->isResolved() ? $scope->brandIds() : [];
     }
 }
