@@ -266,3 +266,25 @@ it('refuses a non-ASCII bounce address as a field error', function (): void {
     $this->actingAs($admin)->put(brandBounceUrl($brand), brandBouncePayload(['address' => 'bounces@exämple.de']))
         ->assertSessionHasErrors(['bounce.address']);
 });
+
+it('never flashes a typed IMAP or SMTP password into the session when the save is refused', function (): void {
+    $operator = brandBounceOperator();
+    $brand = Brand::factory()->for($operator)->create();
+    $admin = messagingConsoleUser($operator, ['platform.access-admin', 'messaging.manage-sender-identity']);
+
+    $this->actingAs($admin)
+        ->put(brandBounceUrl($brand), brandBouncePayload(['imapPassword' => 'imap-never-flash-me', 'imapFolder' => 'bad"folder'], ['smtpPassword' => 'smtp-never-flash-me']))
+        ->assertSessionHasErrors(['bounce.imapFolder']);
+
+    expect(json_encode(session()->all()))->not->toContain('imap-never-flash-me')
+        ->and(json_encode(session()->all()))->not->toContain('smtp-never-flash-me');
+});
+
+it('refuses the toggle on without any mailbox values instead of silently dropping the mailbox', function (): void {
+    $operator = brandBounceOperator();
+    $brand = Brand::factory()->for($operator)->create();
+    $admin = messagingConsoleUser($operator, ['platform.access-admin', 'messaging.manage-sender-identity']);
+
+    $this->actingAs($admin)->put(brandBounceUrl($brand), [...brandBouncePayload(), 'bounce' => null])
+        ->assertSessionHasErrors(['bounce.address']);
+});

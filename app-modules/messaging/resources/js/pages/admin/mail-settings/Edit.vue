@@ -10,19 +10,18 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
-    bounceTest,
     test as sendTestMail,
     update as updateMailSettings,
 } from '@/routes/admin/mail-settings';
-import BounceMailboxCard from '../../../components/mail-settings/BounceMailboxCard.vue';
+import BrandBounceSection from '../../../components/mail-settings/BrandBounceSection.vue';
 import MailPreviewCard from '../../../components/mail-settings/MailPreviewCard.vue';
 import RecentBouncesCard from '../../../components/mail-settings/RecentBouncesCard.vue';
-import { bounceErrors } from '../../../lib/bounceMailbox';
-import type { BounceMailboxFields } from '../../../lib/bounceMailbox';
+import SendingQuotaCard from '../../../components/mail-settings/SendingQuotaCard.vue';
 import {
     bounceFormDefaults,
     bouncePayload,
 } from '../../../lib/useBounceMailboxForm';
+import type { BounceSettingsProps } from '../../../lib/useBounceMailboxForm';
 
 /**
  * One brand's sender identity, quiet-hours timezone (ADR-0041), sending
@@ -31,7 +30,7 @@ import {
  * transport keeps the stored secret. A blank quota field keeps the
  * configured default, which the placeholder shows.
  */
-type Props = {
+type Props = BounceSettingsProps & {
     brand: { id: string; name: string };
     identity: Konventix.Messaging.Data.BrandMailIdentityData;
     quotaDefaults: { perHour: number; perDay: number };
@@ -48,14 +47,7 @@ type Props = {
         hasSmtpPassword: boolean;
         mailQuotaPerHour: number | null;
         mailQuotaPerDay: number | null;
-        useBounceMailbox: boolean;
-        bounce: BounceMailboxFields;
-        hasBounceImapPassword: boolean;
     };
-    operatorMailboxConfigured: boolean;
-    recentBounces: Konventix.Messaging.Data.MailBounceRowData[] | null;
-    canOpenSuppressionList: boolean;
-    allowUnencrypted: boolean;
 };
 
 const props = defineProps<Props>();
@@ -289,85 +281,24 @@ function blankToNull(value: number | string | null): number | null {
                     </CardContent>
                 </Card>
 
-                <BounceMailboxCard
-                    v-if="form.useCustomTransport"
+                <BrandBounceSection
                     v-model="form.bounce"
                     v-model:enabled="form.useBounceMailbox"
-                    mode="brand"
-                    :has-password="settings.hasBounceImapPassword"
+                    :brand-id="brand.id"
+                    :custom-transport="form.useCustomTransport"
                     :from-address="form.fromAddress"
-                    :test-url="bounceTest(brand.id).url"
-                    :errors="bounceErrors(form.errors, 'bounce.')"
+                    :errors="form.errors"
+                    :settings="settings"
+                    :operator-mailbox-configured="operatorMailboxConfigured"
                     :allow-unencrypted="allowUnencrypted"
                 />
-                <Card v-else>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Bounce mailbox') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="text-sm text-text-muted">
-                        {{
-                            $t(
-                                'This brand sends through the default transport. Bounces are collected by the operator’s bounce mailbox (:status).',
-                                {
-                                    status: operatorMailboxConfigured
-                                        ? $t('set up')
-                                        : $t('not set up'),
-                                },
-                            )
-                        }}
-                    </CardContent>
-                </Card>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Sending quota') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div class="grid gap-2">
-                                <Label for="mail-quota-per-hour">{{
-                                    $t('Mail per hour')
-                                }}</Label>
-                                <Input
-                                    id="mail-quota-per-hour"
-                                    v-model="form.mailQuotaPerHour"
-                                    type="number"
-                                    min="1"
-                                    :placeholder="String(quotaDefaults.perHour)"
-                                />
-                                <InputError
-                                    :message="form.errors.mailQuotaPerHour"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="mail-quota-per-day">{{
-                                    $t('Mail per day')
-                                }}</Label>
-                                <Input
-                                    id="mail-quota-per-day"
-                                    v-model="form.mailQuotaPerDay"
-                                    type="number"
-                                    min="1"
-                                    :placeholder="String(quotaDefaults.perDay)"
-                                />
-                                <InputError
-                                    :message="form.errors.mailQuotaPerDay"
-                                />
-                            </div>
-                        </div>
-                        <p class="text-xs text-text-muted">
-                            {{
-                                $t(
-                                    'Blank means the configured default (:perHour per hour, :perDay per day). Mail over the quota is held and released automatically when the next hour or day begins; urgent mail is never held. Brands without their own SMTP server share one budget, since they send through one account.',
-                                    {
-                                        perHour: String(quotaDefaults.perHour),
-                                        perDay: String(quotaDefaults.perDay),
-                                    },
-                                )
-                            }}
-                        </p>
-                    </CardContent>
-                </Card>
+                <SendingQuotaCard
+                    v-model:per-hour="form.mailQuotaPerHour"
+                    v-model:per-day="form.mailQuotaPerDay"
+                    :defaults="quotaDefaults"
+                    :errors="form.errors"
+                />
             </div>
 
             <div class="flex items-center gap-3">

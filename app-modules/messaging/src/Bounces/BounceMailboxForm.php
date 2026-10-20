@@ -37,8 +37,12 @@ final class BounceMailboxForm
      */
     public static function brandConfig(bool $useCustomTransport, bool $useBounceMailbox, ?BounceMailboxFormData $data, ?array $stored, string $prefix = 'bounce.'): ?array
     {
-        if (! $useCustomTransport || ! $useBounceMailbox || $data === null) {
+        if (! $useCustomTransport || ! $useBounceMailbox) {
             return null;
+        }
+
+        if ($data === null) {
+            throw ValidationException::withMessages([$prefix.'address' => __('Required for the bounce mailbox.')]);
         }
 
         return self::complete($data, $stored, $prefix);

@@ -12,6 +12,15 @@ type BounceSettings = {
     bounce: BounceMailboxFields;
 };
 
+/** The bounce-related page props of `Edit.vue`, added to its own. */
+export type BounceSettingsProps = {
+    settings: BounceSettings & { hasBounceImapPassword: boolean };
+    operatorMailboxConfigured: boolean;
+    recentBounces: Konventix.Messaging.Data.MailBounceRowData[] | null;
+    canOpenSuppressionList: boolean;
+    allowUnencrypted: boolean;
+};
+
 export function bounceFormDefaults(settings: BounceSettings): {
     useBounceMailbox: boolean;
     bounce: BounceMailboxFields;
