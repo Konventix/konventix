@@ -328,15 +328,11 @@ declare namespace Konventix {
                 'day_ended' | 'concluded' | 'cancelled' | 'revoked';
             export type Permission =
                 | 'admission.view-admissions'
-                | 'admission.issue-admissions'
-                | 'admission.revoke-admissions'
                 | 'admission.assign-holder'
                 | 'admission.reassign-holder'
                 | 'admission.manage-checkpoints'
                 | 'admission.view-check-in-log'
-                | 'admission.scan-check-in'
                 | 'admission.print-badge'
-                | 'admission.manage-badge-templates'
                 | 'admission.check-in-attendees';
             export type ReentryPolicy =
                 'once_only' | 'once_per_day' | 'unlimited';
@@ -1038,7 +1034,6 @@ declare namespace Konventix {
                 | 'commerce.view-orders'
                 | 'commerce.view-invoices'
                 | 'commerce.issue-invoices'
-                | 'commerce.cancel-invoices'
                 | 'commerce.book-manual-payment'
                 | 'commerce.issue-refunds'
                 | 'commerce.issue-credit-notes'
@@ -2254,7 +2249,6 @@ declare namespace Konventix {
                 | 'event.create-event'
                 | 'event.update-event'
                 | 'event.publish-event'
-                | 'event.reschedule-event'
                 | 'event.cancel-event'
                 | 'event.archive-event'
                 | 'event.view-venues'
@@ -2961,11 +2955,7 @@ declare namespace Konventix {
                 | 'identity.manage-users'
                 | 'identity.lock-user'
                 | 'identity.unlock-user'
-                | 'identity.reset-user-two-factor'
-                | 'identity.view-user-sessions'
-                | 'identity.revoke-user-sessions'
                 | 'identity.manage-social-providers'
-                | 'identity.impersonate-user'
                 | 'identity.manage-console-sso';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
             export type SocialAction = 'signup' | 'login' | 'link';
@@ -3158,7 +3148,6 @@ declare namespace Konventix {
                 | 'messaging.resend-message'
                 | 'messaging.manage-message-templates'
                 | 'messaging.manage-sender-identity'
-                | 'messaging.view-suppression-list'
                 | 'messaging.manage-suppression-list';
             export type TopicAudience = 'participant' | 'operator';
         }
@@ -3755,13 +3744,11 @@ declare namespace Konventix {
                 | 'platform.access-admin'
                 | 'platform.view-brands'
                 | 'platform.manage-brands'
-                | 'platform.manage-brand-domains'
                 | 'platform.manage-brand-theme'
                 | 'platform.manage-module-activation'
                 | 'platform.view-static-pages'
                 | 'platform.manage-static-pages'
                 | 'platform.manage-roles'
-                | 'platform.view-cross-brand'
                 | 'platform.view-media'
                 | 'platform.manage-media'
                 | 'platform.manage-storage-settings'
@@ -4024,7 +4011,6 @@ declare namespace Konventix {
                 | 'registration.reduce-registration-quantity'
                 | 'registration.manage-entry-conditions'
                 | 'registration.verify-entry-conditions'
-                | 'registration.issue-invitation-tokens'
                 | 'registration.export-registrations';
             export type PriceDisplay = 'net' | 'gross';
             export type PublicOfferStatus =
@@ -4375,7 +4361,6 @@ declare namespace Konventix {
             export type Permission =
                 | 'resources.view-resources'
                 | 'resources.manage-resource-types'
-                | 'resources.manage-resources'
                 | 'resources.manage-plans'
                 | 'resources.book-on-behalf'
                 | 'resources.release-bookings';

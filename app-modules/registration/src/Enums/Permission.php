@@ -46,6 +46,5 @@ enum Permission: string
      */
     case VerifyEntryConditions = 'registration.verify-entry-conditions';
 
-    case IssueInvitationTokens = 'registration.issue-invitation-tokens';
     case ExportRegistrations = 'registration.export-registrations';
 }

@@ -18,13 +18,11 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case AccessAdmin = 'platform.access-admin';
     case ViewBrands = 'platform.view-brands';
     case ManageBrands = 'platform.manage-brands';
-    case ManageBrandDomains = 'platform.manage-brand-domains';
     case ManageBrandTheme = 'platform.manage-brand-theme';
     case ManageModuleActivation = 'platform.manage-module-activation';
     case ViewStaticPages = 'platform.view-static-pages';
     case ManageStaticPages = 'platform.manage-static-pages';
     case ManageRoles = 'platform.manage-roles';
-    case ViewCrossBrand = 'platform.view-cross-brand';
     case ViewMedia = 'platform.view-media';
     case ManageMedia = 'platform.manage-media';
     case ManageStorageSettings = 'platform.manage-storage-settings';
@@ -72,8 +70,8 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     public static function operatorOnly(): array
     {
         return [
-            self::ManageOperator, self::ViewCrossBrand, self::ViewRequestLog, self::ViewDiagnostics,
-            self::ManageBrands, self::ManageBrandDomains, self::ManageModuleActivation,
+            self::ManageOperator, self::ViewRequestLog, self::ViewDiagnostics,
+            self::ManageBrands, self::ManageModuleActivation,
             self::ManageStorageSettings, self::ManageRoles, self::ImportData,
             self::ManageThemeCatalogue,
         ];

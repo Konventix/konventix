@@ -29,7 +29,6 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ViewOrders = 'commerce.view-orders';
     case ViewInvoices = 'commerce.view-invoices';
     case IssueInvoices = 'commerce.issue-invoices';
-    case CancelInvoices = 'commerce.cancel-invoices';
     case BookPayment = 'commerce.book-manual-payment';
     case IssueRefunds = 'commerce.issue-refunds';
     case IssueCreditNotes = 'commerce.issue-credit-notes';

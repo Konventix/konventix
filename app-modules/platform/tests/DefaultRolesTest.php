@@ -48,7 +48,7 @@ it('materializes Brand Admin with every brand-grantable capability and console e
     expect($report->created)->toContain('Brand Admin')
         ->and($granted)->toBe(collect(app(PermissionCatalog::class)->forBrandRoles())->sort()->values()->all())
         ->and($granted)->toContain('platform.access-admin')
-        ->and($granted)->not->toContain('platform.manage-operator', 'platform.view-request-log', 'identity.impersonate-user')
+        ->and($granted)->not->toContain('platform.manage-operator', 'platform.view-request-log')
         ->and($role->customized_at)->toBeNull();
 });
 

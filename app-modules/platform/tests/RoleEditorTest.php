@@ -91,7 +91,7 @@ it('renders the grant screen from the discovered catalogue', function (): void {
                 ->toContain('platform.access-admin')
                 ->not->toContain('platform.manage-roles')
                 ->and($catalog->firstWhere('module', 'admission')['permissions'])
-                ->toContain('admission.scan-check-in');
+                ->toContain('admission.print-badge');
         });
 });
 
@@ -104,14 +104,14 @@ it('renames a role and syncs its grants, refusing undeclared capabilities', func
     $this->actingAs($admin)
         ->put("http://admin.roleedit.test/admin/roles/{$role->getKey()}", [
             'name' => 'Entrance Team',
-            'permissions' => ['admission.scan-check-in', 'commerce.view-orders'],
+            'permissions' => ['admission.print-badge', 'commerce.view-orders'],
         ])
         ->assertRedirect();
 
     $role->refresh();
     expect($role->name)->toBe('Entrance Team')
         ->and($role->permissions->pluck('name')->sort()->values()->all())
-        ->toBe(['admission.scan-check-in', 'commerce.view-orders']);
+        ->toBe(['admission.print-badge', 'commerce.view-orders']);
 
     // A grant no module declares is refused — the catalogue is the law.
     $this->actingAs($admin)
@@ -144,7 +144,7 @@ it('stamps a role as customized the moment the operator edits it', function (): 
     $this->actingAs($admin)
         ->put("http://admin.roleedit.test/admin/roles/{$role->getKey()}", [
             'name' => 'Door Crew',
-            'permissions' => ['admission.scan-check-in'],
+            'permissions' => ['admission.print-badge'],
         ])
         ->assertRedirect();
 

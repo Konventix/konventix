@@ -177,7 +177,6 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 'Planner',
                 Permission::ViewResources,
                 Permission::ManageResourceTypes,
-                Permission::ManageResources,
                 Permission::ManagePlans,
                 Permission::BookOnBehalf,
                 Permission::ReleaseBookings,

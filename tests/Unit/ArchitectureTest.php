@@ -991,3 +991,71 @@ it('never builds a library media URL in Competition, so a proof can only be reac
 
     expect($violations)->toBe([], "A proof is protected media: Competition links it through competition.proofs.show / admin.competitions.proofs.show only (#322, ADR-0077):\n".implode("\n", $violations));
 });
+
+/**
+ * #516 / step-5 R69: every capability a module declares is checked
+ * somewhere. A capability nobody checks is a promise the role editor makes
+ * and the code never keeps. A consumer is a file under app-modules/x/src or
+ * app/ — not the enum, not a `defaultRoles()` grant list — naming the case
+ * (`<Alias>::<Case>`) or its string value.
+ *
+ * @return array<string, string> capability => why it may stay unchecked
+ */
+function capabilitiesDeclaredAhead(): array
+{
+    return [
+        'competition.view-entrant-contacts' => 'declared ahead so Competition\'s default roles are complete before the contact view exists (its enum docblock, design §11/§14)',
+    ];
+}
+
+it('names every capability somewhere it is checked, not only in its enum or a default role (#516)', function (): void {
+    $code = '';
+
+    foreach (phpSources('app-modules', 'app') as $path => $source) {
+        if (str_contains($path, '/tests/') || str_contains($path, '/database/') || str_ends_with($path, '/src/Enums/Permission.php')) {
+            continue;
+        }
+
+        if (! str_starts_with($path, 'app/') && ! str_contains($path, '/src/')) {
+            continue;
+        }
+
+        $stripped = authorizationCode($source);
+        // A default role's grant list is not a check.
+        $code .= "\n".(preg_replace('/function\s+defaultRoles\s*\(\s*\)\s*:\s*array\s*\{.*?\n    \}/s', '', $stripped) ?? $stripped);
+    }
+
+    $unchecked = [];
+    $enums = glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [];
+
+    foreach ($enums as $enum) {
+        preg_match_all("/case\s+(\w+)\s*=\s*'([^']+)'/", (string) file_get_contents($enum), $cases, PREG_SET_ORDER);
+
+        foreach ($cases as [, $case, $value]) {
+            if (array_key_exists($value, capabilitiesDeclaredAhead())) {
+                continue;
+            }
+
+            if (preg_match('/\w*Permission::'.$case.'\b/', $code) !== 1 && ! str_contains($code, "'{$value}'")) {
+                $unchecked[] = $value;
+            }
+        }
+    }
+
+    // A glob that finds no enum passes forever.
+    expect($enums)->not->toBeEmpty()
+        ->and($unchecked)->toBe([], implode("\n", ['Capabilities nothing checks (#516): remove them, or check them.', ...$unchecked]));
+});
+
+it('keeps every declared-ahead capability declared', function (): void {
+    $declared = '';
+
+    foreach (glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [] as $enum) {
+        $declared .= (string) file_get_contents($enum);
+    }
+
+    foreach (capabilitiesDeclaredAhead() as $capability => $reason) {
+        expect($reason)->not->toBe('')
+            ->and($declared)->toContain("'{$capability}'");
+    }
+});
