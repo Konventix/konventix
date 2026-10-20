@@ -230,7 +230,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 module: 'messaging',
                 label: 'Suppression list',
                 url: '/admin/suppressions',
-                icon: 'ban',
+                icon: 'mail-x',
                 order: 43,
                 query: SuppressionsQuery::class,
                 area: NavigationItem::AREA_ADMIN,

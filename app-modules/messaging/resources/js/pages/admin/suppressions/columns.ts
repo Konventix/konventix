@@ -21,7 +21,7 @@ function actionsFor(row: SuppressionRow): RowAction[] {
             ariaLabel: trans('Lift the suppression of :address', {
                 address: row.email,
             }),
-            destructive: true,
+            // Risky but reversible, so not styled as destructive; it asks first.
             confirm: {
                 title: trans('Lift suppression?'),
                 body: trans(

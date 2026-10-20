@@ -26,6 +26,7 @@ use Konventix\Messaging\Queries\InboxQuery;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
 use Konventix\Messaging\Queries\NotificationPreferencesQuery;
+use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
@@ -326,6 +327,7 @@ it('names a Query on each Messaging console entry instead of a permission', func
         'Mail settings' => MailSettingsQuery::class,
         'Messages' => MessageLogQuery::class,
         'Message templates' => TemplateOverridesQuery::class,
+        'Suppression list' => SuppressionsQuery::class,
     ]);
 });
 

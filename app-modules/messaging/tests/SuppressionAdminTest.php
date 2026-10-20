@@ -9,6 +9,8 @@ use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Events\RecipientSuppressionLifted;
 use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Messaging\Queries\SuppressionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 
@@ -84,6 +86,29 @@ it('searches by address', function (): void {
 
     $this->actingAs($admin)->get(SUPPRESSION_ADMIN_URL.'?search=gone')
         ->assertInertia(fn (AssertableInertia $page) => $page->has('suppressions.data', 1)->where('suppressions.data.0.email', 'gone@example.test'));
+});
+
+it('takes % and _ in the search literally', function (): void {
+    $operator = suppressionAdminOperator();
+    $brand = Brand::factory()->for($operator)->create();
+    suppressionAdminRow($brand, ['email' => 'a_b@example.test']);
+    suppressionAdminRow($brand, ['email' => 'axb@example.test']);
+    $admin = messagingConsoleUser($operator, ['platform.access-admin', 'messaging.manage-suppression-list']);
+
+    $this->actingAs($admin)->get(SUPPRESSION_ADMIN_URL.'?search=a_b')
+        ->assertInertia(fn (AssertableInertia $page) => $page->has('suppressions.data', 1)->where('suppressions.data.0.email', 'a_b@example.test'));
+
+    $this->actingAs($admin)->get(SUPPRESSION_ADMIN_URL.'?search=%25')
+        ->assertInertia(fn (AssertableInertia $page) => $page->has('suppressions.data', 0));
+});
+
+it('reads nothing without a resolved console scope', function (): void {
+    $operator = instanceOperator();
+    suppressionAdminRow(Brand::factory()->for($operator)->create());
+    $admin = messagingConsoleUser($operator, ['platform.access-admin', 'messaging.manage-suppression-list']);
+    messagingConsoleSignIn($operator, $admin, resolveScope: false);
+
+    expect(app(ActionDispatcher::class)->query(SuppressionsQuery::class)->count())->toBe(0);
 });
 
 it('links the bounced mail only for a reader of the message log, and only when a bounce exists', function (): void {

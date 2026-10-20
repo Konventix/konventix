@@ -57,7 +57,8 @@ final class SuppressionAdminController
             ->when($brandId !== null, fn ($query) => $query->where('messaging_suppressions.brand_id', $brandId))
             ->when($state === 'active', fn ($query) => $query->whereNull('messaging_suppressions.lifted_at'))
             ->when($state === 'lifted', fn ($query) => $query->whereNotNull('messaging_suppressions.lifted_at'))
-            ->when($request->filled('search'), fn ($query) => $query->where('messaging_suppressions.email', 'ilike', '%'.$request->string('search')->trim()->toString().'%'))
+            // % and _ are taken literally: a search for "a_b" finds that address only.
+            ->when($request->filled('search'), fn ($query) => $query->where('messaging_suppressions.email', 'ilike', '%'.addcslashes($request->string('search')->trim()->toString(), '\\%_').'%'))
             ->orderBy('messaging_suppressions.'.$sort['column'], $sort['direction'])
             ->paginate($perPage)
             ->withQueryString();

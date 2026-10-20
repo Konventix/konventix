@@ -22,8 +22,9 @@ use Konventix\Platform\Caching\BrandCache;
  * overrides (Task 14) and transport (ADR-0028), and the brand's own bounce
  * mailbox (#562: only with its own transport — switching that off drops the
  * mailbox and its IMAP password; a stored IMAP password is reused only for
- * the same server and username, D11; a change is audited by field name). Runs on the admin host where BrandScope hardens to zero rows,
- * so every query escapes the scope and the brand id is stamped explicitly.
+ * the same server and username, D11; a change is audited by field name).
+ * Runs on the admin host where BrandScope hardens to zero rows, so every
+ * query escapes the scope and the brand id is stamped explicitly.
  *
  * The stored transport keeps its password when the form submits none — a
  * secret is entered once, never echoed back for re-submission.

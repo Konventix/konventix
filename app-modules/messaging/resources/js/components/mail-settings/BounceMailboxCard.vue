@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
+import { useFormField } from '@/composables/useFormField';
 import { bounceDomainMismatch, verpTooLong } from '../../lib/bounceMailbox';
 import type {
     BounceMailboxFields,
@@ -21,7 +22,7 @@ import type {
  * edit page while "own SMTP" is on. The stored IMAP password never comes
  * back: a blank field keeps it — unless server or username change (D11).
  * "Verbindung testen" posts the values in the form to `testUrl`; every
- * failure reads the same.
+ * failure reads the same, in a live region that is always there.
  */
 const props = defineProps<{
     mode: 'brand' | 'operator';
@@ -37,6 +38,29 @@ const props = defineProps<{
 }>();
 
 const model = defineModel<BounceMailboxFields>({ required: true });
+
+/** Error wiring per field (ADR-0055, `useFormField`): ids `bounce-<field>`. */
+const fields = {
+    address: useFormField('address', { scope: 'bounce' }),
+    verp: useFormField('verp', { scope: 'bounce' }),
+    imapHost: useFormField('imap-host', { scope: 'bounce' }),
+    imapPort: useFormField('imap-port', { scope: 'bounce' }),
+    imapEncryption: useFormField('imap-encryption', { scope: 'bounce' }),
+    imapUsername: useFormField('imap-username', { scope: 'bounce' }),
+    imapPassword: useFormField('imap-password', { scope: 'bounce' }),
+    imapFolder: useFormField('imap-folder', { scope: 'bounce' }),
+} satisfies Record<keyof BounceMailboxFields, ReturnType<typeof useFormField>>;
+
+/** `ssl` → "SSL/TLS": the select and its default speak the same words. */
+function encryptionLabel(value: string): string {
+    const labels: Record<string, string> = {
+        ssl: 'SSL/TLS',
+        starttls: 'STARTTLS',
+        none: trans('No encryption'),
+    };
+
+    return labels[value] ?? value;
+}
 const enabled = defineModel<boolean>('enabled', { default: true });
 
 const showFields = computed(() => props.mode === 'operator' || enabled.value);
@@ -156,11 +180,11 @@ async function testConnection(): Promise<void> {
 
             <template v-if="showFields">
                 <div class="grid gap-2">
-                    <Label for="bounce-address">{{
+                    <Label :for="fields.address.id">{{
                         $t('Bounce address')
                     }}</Label>
                     <Input
-                        id="bounce-address"
+                        v-bind="fields.address.inputAttrs(errors.address)"
                         v-model="model.address"
                         type="email"
                         :placeholder="stringDefault('address') ?? ''"
@@ -200,7 +224,10 @@ async function testConnection(): Promise<void> {
                             )
                         }}
                     </p>
-                    <InputError :message="errors.address" />
+                    <InputError
+                        :id="fields.address.errorId"
+                        :message="errors.address"
+                    />
                 </div>
 
                 <div class="grid gap-2">
@@ -209,7 +236,7 @@ async function testConnection(): Promise<void> {
                         class="flex items-center gap-2"
                     >
                         <Checkbox
-                            id="bounce-verp"
+                            v-bind="fields.verp.inputAttrs(errors.verp)"
                             :model-value="model.verp !== false"
                             @update:model-value="
                                 (value: boolean | 'indeterminate') => {
@@ -217,15 +244,18 @@ async function testConnection(): Promise<void> {
                                 }
                             "
                         />
-                        <Label for="bounce-verp">
+                        <Label :for="fields.verp.id">
                             {{ $t('A signed reference per mail (VERP)') }}
                         </Label>
                     </div>
                     <template v-else>
-                        <Label for="bounce-verp">
+                        <Label :for="fields.verp.id">
                             {{ $t('A signed reference per mail (VERP)') }}
                         </Label>
-                        <NativeSelect id="bounce-verp" v-model="model.verp">
+                        <NativeSelect
+                            v-bind="fields.verp.inputAttrs(errors.verp)"
+                            v-model="model.verp"
+                        >
                             <option :value="null">
                                 {{
                                     $t('Default (:value)', {
@@ -253,16 +283,19 @@ async function testConnection(): Promise<void> {
                             )
                         }}
                     </p>
-                    <InputError :message="errors.verp" />
+                    <InputError
+                        :id="fields.verp.errorId"
+                        :message="errors.verp"
+                    />
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
-                        <Label for="bounce-imap-host">{{
+                        <Label :for="fields.imapHost.id">{{
                             $t('IMAP server')
                         }}</Label>
                         <Input
-                            id="bounce-imap-host"
+                            v-bind="fields.imapHost.inputAttrs(errors.imapHost)"
                             v-model="model.imapHost"
                             :placeholder="stringDefault('imapHost') ?? ''"
                         />
@@ -272,54 +305,78 @@ async function testConnection(): Promise<void> {
                         >
                             {{ sourceHint('imapHost') }}
                         </p>
-                        <InputError :message="errors.imapHost" />
+                        <InputError
+                            :id="fields.imapHost.errorId"
+                            :message="errors.imapHost"
+                        />
                     </div>
                     <div class="grid gap-2">
-                        <Label for="bounce-imap-port">{{ $t('Port') }}</Label>
+                        <Label :for="fields.imapPort.id">{{
+                            $t('Port')
+                        }}</Label>
                         <Input
-                            id="bounce-imap-port"
+                            v-bind="fields.imapPort.inputAttrs(errors.imapPort)"
                             v-model="model.imapPort"
                             type="number"
                             min="1"
                             :placeholder="stringDefault('imapPort') ?? '993'"
                         />
-                        <InputError :message="errors.imapPort" />
+                        <InputError
+                            :id="fields.imapPort.errorId"
+                            :message="errors.imapPort"
+                        />
                     </div>
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="bounce-imap-encryption">{{
+                    <Label :for="fields.imapEncryption.id">{{
                         $t('Encryption')
                     }}</Label>
                     <NativeSelect
-                        id="bounce-imap-encryption"
+                        v-bind="
+                            fields.imapEncryption.inputAttrs(
+                                errors.imapEncryption,
+                            )
+                        "
                         v-model="model.imapEncryption"
                     >
                         <option :value="null">
                             {{
                                 $t('Default (:value)', {
-                                    value:
+                                    value: encryptionLabel(
                                         stringDefault('imapEncryption') ??
-                                        'ssl',
+                                            'ssl',
+                                    ),
                                 })
                             }}
                         </option>
-                        <option value="ssl">{{ 'SSL/TLS' }}</option>
-                        <option value="starttls">{{ 'STARTTLS' }}</option>
+                        <option value="ssl">
+                            {{ encryptionLabel('ssl') }}
+                        </option>
+                        <option value="starttls">
+                            {{ encryptionLabel('starttls') }}
+                        </option>
                         <option v-if="allowUnencrypted" value="none">
-                            {{ 'none' }}
+                            {{ encryptionLabel('none') }}
                         </option>
                     </NativeSelect>
-                    <InputError :message="errors.imapEncryption" />
+                    <InputError
+                        :id="fields.imapEncryption.errorId"
+                        :message="errors.imapEncryption"
+                    />
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
-                        <Label for="bounce-imap-username">{{
+                        <Label :for="fields.imapUsername.id">{{
                             $t('Username')
                         }}</Label>
                         <Input
-                            id="bounce-imap-username"
+                            v-bind="
+                                fields.imapUsername.inputAttrs(
+                                    errors.imapUsername,
+                                )
+                            "
                             v-model="model.imapUsername"
                             autocomplete="off"
                             :placeholder="stringDefault('imapUsername') ?? ''"
@@ -330,14 +387,21 @@ async function testConnection(): Promise<void> {
                         >
                             {{ sourceHint('imapUsername') }}
                         </p>
-                        <InputError :message="errors.imapUsername" />
+                        <InputError
+                            :id="fields.imapUsername.errorId"
+                            :message="errors.imapUsername"
+                        />
                     </div>
                     <div class="grid gap-2">
-                        <Label for="bounce-imap-password">{{
+                        <Label :for="fields.imapPassword.id">{{
                             $t('Password')
                         }}</Label>
                         <Input
-                            id="bounce-imap-password"
+                            v-bind="
+                                fields.imapPassword.inputAttrs(
+                                    errors.imapPassword,
+                                )
+                            "
                             v-model="model.imapPassword"
                             type="password"
                             autocomplete="new-password"
@@ -353,18 +417,26 @@ async function testConnection(): Promise<void> {
                         >
                             {{ sourceHint('imapPassword') }}
                         </p>
-                        <InputError :message="errors.imapPassword" />
+                        <InputError
+                            :id="fields.imapPassword.errorId"
+                            :message="errors.imapPassword"
+                        />
                     </div>
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="bounce-imap-folder">{{ $t('Folder') }}</Label>
+                    <Label :for="fields.imapFolder.id">{{
+                        $t('Folder')
+                    }}</Label>
                     <Input
-                        id="bounce-imap-folder"
+                        v-bind="fields.imapFolder.inputAttrs(errors.imapFolder)"
                         v-model="model.imapFolder"
                         :placeholder="stringDefault('imapFolder') ?? 'INBOX'"
                     />
-                    <InputError :message="errors.imapFolder" />
+                    <InputError
+                        :id="fields.imapFolder.errorId"
+                        :message="errors.imapFolder"
+                    />
                 </div>
 
                 <div class="grid gap-2">
@@ -380,19 +452,15 @@ async function testConnection(): Promise<void> {
                         {{ $t('Test connection') }}
                     </Button>
                     <p
-                        v-if="result"
                         role="status"
+                        aria-live="polite"
+                        data-test="bounce-mailbox-result"
                         class="text-sm"
-                        :class="result.ok ? 'text-success' : 'text-danger'"
+                        :class="
+                            result?.ok === true ? 'text-success' : 'text-danger'
+                        "
                     >
-                        {{ result.message }}
-                    </p>
-                    <p
-                        v-else-if="failure"
-                        role="status"
-                        class="text-sm text-danger"
-                    >
-                        {{ failure }}
+                        {{ result?.message ?? failure ?? '' }}
                     </p>
                 </div>
             </template>

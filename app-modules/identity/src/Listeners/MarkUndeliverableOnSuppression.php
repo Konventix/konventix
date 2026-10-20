@@ -15,8 +15,9 @@ use Konventix\Platform\Authorization\Actor;
 use Throwable;
 
 /**
- * #529, #562: a hard bounce or repeated soft bounces on the mail channel for the address an active account
- * holds right now marks that account's address undeliverable. Everything it
+ * #529, #562: a hard bounce or repeated soft bounces on the mail channel
+ * for the address an active account holds right now marks that account's
+ * address undeliverable. Everything it
  * needs is in the event and in Identity's own `users` table - it never reads
  * Messaging's suppression table (ADR-0004).
  *

@@ -9,8 +9,8 @@ use Konventix\Compliance\Audit\AuditEntry;
 
 /**
  * Contract event (SPEC.md): the undeliverable mark was lifted explicitly
- * (#529) - by an operator or because the suppression behind a `hard_bounce`
- * mark was lifted. A new address ends the state silently instead
+ * (#529) - by an operator or because the suppression behind a bounce mark
+ * (`hard_bounce` or `soft_bounce_repeated`, #562) was lifted. A new address ends the state silently instead
  * (`User::booted()`; `UserProfileUpdated` announces that). Scalars only
  * (ADR-0004). Auditable.
  */
