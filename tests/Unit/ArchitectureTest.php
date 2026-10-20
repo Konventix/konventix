@@ -706,7 +706,7 @@ function authorizationQueryViolations(array $sources): array
  * Rule 2: a controller neither checks a gate, nor runs an Action itself, nor
  * reaches past a Query to a model. `ModuleGate::` is the module switch, not
  * the Gate facade; a model imported only as a type hint is fine, a static
- * call or `new` on it is not.
+ * call or `new` on it is not — under its own name, an alias or a group import (#560).
  *
  * @param  array<string, string>  $sources
  * @return list<string>
@@ -728,11 +728,21 @@ function authorizationControllerViolations(array $sources): array
             }
         }
 
-        if (preg_match_all('/Konventix\\\\\w+\\\\Models\\\\(\w+)/', $code, $models) > 0) {
-            foreach (array_unique($models[1]) as $model) {
-                if (preg_match('/\b'.$model.'::(?!class\b)|new\s+'.$model.'\b/', $code) === 1) {
-                    $violations[] = "{$path} reaches the {$model} model directly instead of through a Query";
-                }
+        // A model by its own name (imported or written out inline) and by
+        // whatever local name an alias or a group import gives it (#560).
+        // Exactly one segment after `Models`: `Models\Scopes\*` and
+        // `Models\Concerns\*` are mechanism, not models.
+        $models = preg_match_all('/Konventix\\\\\w+\\\\Models\\\\(\w+)/', $code, $named) > 0 ? $named[1] : [];
+
+        foreach (authorizationImports($code) as $local => $class) {
+            if (preg_match('/^Konventix\\\\\w+\\\\Models\\\\\w+$/', $class) === 1) {
+                $models[] = $local;
+            }
+        }
+
+        foreach (array_unique($models) as $model) {
+            if (preg_match('/\b'.$model.'::(?!class\b)|new\s+'.$model.'\b/', $code) === 1) {
+                $violations[] = "{$path} reaches the {$model} model directly instead of through a Query";
             }
         }
     }
@@ -1232,42 +1242,145 @@ function capabilitiesDeclaredAhead(): array
 }
 
 /**
+ * The classes a source imports, as local name => fully-qualified class
+ * (#560): single imports, aliases (`use A\B as C;`), group imports
+ * (`use A\{B, C as D};`, `use A\{Sub\B};`, multi-line, trailing comma).
+ * `use function` and `use const` import no class; a trait `use` inside a
+ * class body is indented and never matches the line start.
+ *
+ * @return array<string, string>
+ */
+function authorizationImports(string $code): array
+{
+    $imports = [];
+
+    preg_match_all('/^use\s+(?!function\b|const\b)([^;]+);/m', $code, $statements);
+
+    foreach ($statements[1] as $statement) {
+        $statement = trim((string) preg_replace('/\s+/', ' ', $statement));
+        $prefix = '';
+        $members = explode(',', $statement);
+
+        if (preg_match('/^\\\\?([\w\\\\]+)\\\\\{(.*)\}$/', $statement, $group) === 1) {
+            $prefix = $group[1].'\\';
+            $members = explode(',', $group[2]);
+        }
+
+        foreach ($members as $member) {
+            if (preg_match('/^\\\\?([\w\\\\]+)(?:\s+as\s+(\w+))?$/i', trim($member), $parts) !== 1) {
+                continue;
+            }
+
+            $class = $prefix.$parts[1];
+            $segments = explode('\\', $class);
+            $imports[$parts[2] ?? end($segments)] = $class;
+        }
+    }
+
+    return $imports;
+}
+
+/**
+ * A class name as PHP resolves it in a file (#560): `\A\B` fully qualified,
+ * a `Konventix\…` name as written (the guard's shorthand for an inline
+ * reference), an imported or aliased first segment through the `use` lines,
+ * anything else relative to the file's namespace.
+ *
+ * @param  array<string, string>  $imports  local name => class (`authorizationImports()`)
+ */
+function authorizationResolveClass(string $class, array $imports, string $namespace): string
+{
+    if (str_starts_with($class, '\\')) {
+        return ltrim($class, '\\');
+    }
+
+    if (str_starts_with($class, 'Konventix\\')) {
+        return $class;
+    }
+
+    $segments = explode('\\', $class);
+    $first = array_shift($segments);
+
+    if (isset($imports[$first])) {
+        return implode('\\', [$imports[$first], ...$segments]);
+    }
+
+    return ltrim($namespace.'\\'.$class, '\\');
+}
+
+/**
  * The `Permission` cases a source names, as "<enum FQCN>::<Case>": the enum
- * is resolved through the file's `use` lines (alias included) or written out,
- * so `ManageEntries` checked in one module never satisfies another module's
- * case of the same name (#516).
+ * is resolved the way PHP resolves it — through the file's `use` lines (alias and group imports included, `authorizationImports()`), written out, or relative to the file's namespace — so `ManageEntries` checked in one module never satisfies another module's case of the same name (#516, #560).
  *
  * @return list<string>
  */
 function permissionCasesNamed(string $source, string $code): array
 {
-    $aliases = [];
-
-    if (preg_match_all('/^use\s+(Konventix\\\\\w+\\\\Enums\\\\Permission)(?:\s+as\s+(\w+))?;/m', $code, $uses, PREG_SET_ORDER) !== false) {
-        foreach ($uses as $use) {
-            $aliases[$use[2] ?? 'Permission'] = $use[1];
-        }
-    }
-
+    $namespace = preg_match('/^namespace\s+([\w\\\\]+);/m', $code, $declared) === 1 ? $declared[1] : '';
+    $imports = authorizationImports($code);
     $named = [];
 
-    preg_match_all('/(\\\\?Konventix\\\\\w+\\\\Enums\\\\Permission|\b\w*Permission)::(\w+)\b/', $code, $matches, PREG_SET_ORDER);
+    preg_match_all('/(?<![\w\\\\$])(\\\\?\w+(?:\\\\\w+)*)::(\w+)\b/', $code, $matches, PREG_SET_ORDER);
 
     foreach ($matches as [, $class, $case]) {
-        $class = ltrim($class, '\\');
-        $class = $aliases[$class] ?? $class;
+        $resolved = authorizationResolveClass($class, $imports, $namespace);
 
-        if (str_starts_with($class, 'Konventix\\')) {
-            $named[] = "{$class}::{$case}";
+        if (preg_match('/^Konventix\\\\\w+\\\\Enums\\\\Permission$/', $resolved) === 1) {
+            $named[] = "{$resolved}::{$case}";
         }
     }
 
     return $named;
 }
 
-it('names every capability somewhere it is checked, not only in its enum or a default role (#516)', function (): void {
+/**
+ * The capabilities nothing checks (#516), given the consumer sources (path =>
+ * source: files under app-modules/x/src or app/, not the enums, not tests)
+ * and the modules' `Enums/Permission.php` sources (path => source). A case
+ * counts as checked when a consumer names it (`permissionCasesNamed()`) or
+ * its string value; a `defaultRoles()` grant list is not a check, and a
+ * declared-ahead capability is skipped.
+ *
+ * @param  array<string, string>  $consumers
+ * @param  array<string, string>  $enums
+ * @return array{named: list<string>, unchecked: list<string>}
+ */
+function capabilitiesUnchecked(array $consumers, array $enums): array
+{
     $code = '';
     $named = [];
+
+    foreach ($consumers as $source) {
+        $stripped = authorizationCode($source);
+        // A default role's grant list is not a check.
+        $withoutRoles = preg_replace('/function\s+defaultRoles\s*\(\s*\)\s*:\s*array\s*\{.*?\n    \}/s', '', $stripped) ?? $stripped;
+        $code .= "\n".$withoutRoles;
+        $named = [...$named, ...permissionCasesNamed($source, $withoutRoles)];
+    }
+
+    $lookup = array_flip($named);
+    $unchecked = [];
+
+    foreach ($enums as $enumSource) {
+        $enumNamespace = preg_match('/^namespace\s+([\w\\\\]+);/m', $enumSource, $namespace) === 1 ? $namespace[1] : '';
+        preg_match_all("/case\s+(\w+)\s*=\s*'([^']+)'/", $enumSource, $cases, PREG_SET_ORDER);
+
+        foreach ($cases as [, $case, $value]) {
+            if (array_key_exists($value, capabilitiesDeclaredAhead())) {
+                continue;
+            }
+
+            if (! isset($lookup["{$enumNamespace}\\Permission::{$case}"]) && ! str_contains($code, "'{$value}'")) {
+                $unchecked[] = $value;
+            }
+        }
+    }
+
+    return ['named' => $named, 'unchecked' => $unchecked];
+}
+
+it('names every capability somewhere it is checked, not only in its enum or a default role (#516)', function (): void {
+    $consumers = [];
 
     foreach (phpSources('app-modules', 'app') as $path => $source) {
         if (str_contains($path, '/tests/') || str_contains($path, '/database/') || str_ends_with($path, '/src/Enums/Permission.php')) {
@@ -1278,37 +1391,21 @@ it('names every capability somewhere it is checked, not only in its enum or a de
             continue;
         }
 
-        $stripped = authorizationCode($source);
-        // A default role's grant list is not a check.
-        $withoutRoles = preg_replace('/function\s+defaultRoles\s*\(\s*\)\s*:\s*array\s*\{.*?\n    \}/s', '', $stripped) ?? $stripped;
-        $code .= "\n".$withoutRoles;
-        $named = [...$named, ...permissionCasesNamed($source, $withoutRoles)];
+        $consumers[$path] = $source;
     }
 
-    $named = array_flip($named);
-    $unchecked = [];
-    $enums = glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [];
+    $enums = [];
 
-    foreach ($enums as $enum) {
-        $enumSource = (string) file_get_contents($enum);
-        preg_match('/^namespace\s+([\w\\\\]+);/m', $enumSource, $namespace);
-        preg_match_all("/case\s+(\w+)\s*=\s*'([^']+)'/", $enumSource, $cases, PREG_SET_ORDER);
-
-        foreach ($cases as [, $case, $value]) {
-            if (array_key_exists($value, capabilitiesDeclaredAhead())) {
-                continue;
-            }
-
-            if (! isset($named["{$namespace[1]}\\Permission::{$case}"]) && ! str_contains($code, "'{$value}'")) {
-                $unchecked[] = $value;
-            }
-        }
+    foreach (glob(projectPath('app-modules/*/src/Enums/Permission.php')) ?: [] as $enum) {
+        $enums[$enum] = (string) file_get_contents($enum);
     }
+
+    $result = capabilitiesUnchecked($consumers, $enums);
 
     // A glob that finds no enum passes forever.
     expect($enums)->not->toBeEmpty()
-        ->and($named)->not->toBeEmpty()
-        ->and($unchecked)->toBe([], implode("\n", ['Capabilities nothing checks (#516): remove them, or check them.', ...$unchecked]));
+        ->and($result['named'])->not->toBeEmpty()
+        ->and($result['unchecked'])->toBe([], implode("\n", ['Capabilities nothing checks (#516): remove them, or check them.', ...$result['unchecked']]));
 });
 
 it('keeps every declared-ahead capability declared', function (): void {
@@ -1322,4 +1419,48 @@ it('keeps every declared-ahead capability declared', function (): void {
         expect($reason)->not->toBe('')
             ->and($declared)->toContain("'{$capability}'");
     }
+});
+
+it('authorization guard: rule 2 sees a model behind an alias or a group import (#560)', function (): void {
+    $violations = implode("\n", authorizationControllerViolations([
+        'app-modules/x/src/Http/Controllers/Aliased.php' => "<?php\nuse Konventix\\Commerce\\Models\\Order as PaidOrder;\nfinal class Aliased\n{\n    public function show(): mixed\n    {\n        return PaidOrder::query()->first();\n    }\n}\n",
+        'app-modules/x/src/Http/Controllers/Grouped.php' => "<?php\nuse Konventix\\Commerce\\Models\\{Order, Payment as Money};\nfinal class Grouped\n{\n    public function show(): mixed\n    {\n        return [new Order, Money::query()->first()];\n    }\n}\n",
+        'app-modules/x/src/Http/Controllers/Nested.php' => "<?php\nuse Konventix\\Commerce\\{Models\\Order};\nfinal class Nested\n{\n    public function show(): mixed\n    {\n        return Order::query()->first();\n    }\n}\n",
+    ]));
+
+    expect($violations)->toContain('Aliased.php reaches the PaidOrder model directly')
+        ->toContain('Grouped.php reaches the Order model directly')
+        ->toContain('Grouped.php reaches the Money model directly')
+        ->toContain('Nested.php reaches the Order model directly')
+        ->and(authorizationControllerViolations([
+            'app-modules/x/src/Http/Controllers/TypeOnly.php' => "<?php\nuse Konventix\\Commerce\\Models\\{Order, Payment as Money};\nuse Konventix\\Platform\\Models\\Scopes\\BrandScope;\nfinal class TypeOnly\n{\n    public function show(Order \$order, Money \$money): array\n    {\n        return [Money::class, BrandScope::class];\n    }\n}\n",
+        ]))->toBe([]);
+});
+
+it('resolves a Permission case through group imports, aliases and the file\'s own namespace, and nowhere else (#560)', function (): void {
+    $content = 'Konventix\\Content\\Enums\\Permission::ManageEntries';
+    $grouped = "<?php\nnamespace Konventix\\Gallery\\Http;\nuse Konventix\\Content\\Enums\\{Permission, EntryState};\nfinal class A\n{\n    public function x(): mixed\n    {\n        return Permission::ManageEntries;\n    }\n}\n";
+    $nested = "<?php\nnamespace Konventix\\Gallery\\Http;\nuse Konventix\\Content\\{\n    Enums\\Permission as ContentPermission,\n};\nfinal class B\n{\n    public function x(): mixed\n    {\n        return ContentPermission::ManageEntries;\n    }\n}\n";
+    $shortAlias = "<?php\nnamespace Konventix\\Gallery\\Http;\nuse Konventix\\Content\\Enums\\Permission as P;\nfinal class C\n{\n    public function x(): mixed\n    {\n        return P::ManageEntries;\n    }\n}\n";
+    $sameNamespace = "<?php\nnamespace Konventix\\Content\\Enums;\nenum Role: string\n{\n    public function x(): mixed\n    {\n        return Permission::ManageEntries;\n    }\n}\n";
+    $unimported = "<?php\nnamespace Konventix\\Gallery\\Http;\nfinal class D\n{\n    public function x(): mixed\n    {\n        return Permission::ManageEntries;\n    }\n}\n";
+
+    expect(permissionCasesNamed($grouped, $grouped))->toBe([$content])
+        ->and(permissionCasesNamed($nested, $nested))->toBe([$content])
+        ->and(permissionCasesNamed($shortAlias, $shortAlias))->toBe([$content])
+        ->and(permissionCasesNamed($sameNamespace, $sameNamespace))->toBe([$content])
+        // Konventix\Gallery\Http\Permission is no Permission enum.
+        ->and(permissionCasesNamed($unimported, $unimported))->toBe([]);
+});
+
+it('tells two modules\' Permission cases of the same name apart (#516, #560)', function (): void {
+    $enums = [
+        'app-modules/alpha/src/Enums/Permission.php' => "<?php\nnamespace Konventix\\Alpha\\Enums;\nenum Permission: string\n{\n    case ManageEntries = 'alpha.manage-entries';\n}\n",
+        'app-modules/beta/src/Enums/Permission.php' => "<?php\nnamespace Konventix\\Beta\\Enums;\nenum Permission: string\n{\n    case ManageEntries = 'beta.manage-entries';\n}\n",
+    ];
+    $consumers = [
+        'app-modules/alpha/src/Queries/EntriesQuery.php' => "<?php\nnamespace Konventix\\Alpha\\Queries;\nuse Konventix\\Alpha\\Enums\\{Permission, EntryState};\nfinal class EntriesQuery\n{\n    public static function capability(): mixed\n    {\n        return Permission::ManageEntries;\n    }\n}\n",
+    ];
+
+    expect(capabilitiesUnchecked($consumers, $enums)['unchecked'])->toBe(['beta.manage-entries']);
 });
