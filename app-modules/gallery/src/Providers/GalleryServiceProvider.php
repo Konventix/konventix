@@ -21,7 +21,10 @@ use Konventix\Gallery\Listeners\Metrics\RecordGalleryMetrics;
 use Konventix\Gallery\Listeners\ProjectEventSummary;
 use Konventix\Gallery\Metrics\GalleryMetrics;
 use Konventix\Gallery\Queries\GalleriesQuery;
+use Konventix\Gallery\Queries\GalleryImagesQuery;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -71,6 +74,20 @@ class GalleryServiceProvider extends ModuleServiceProvider
             new NavigationItem(module: 'gallery', label: 'Galleries', url: '/admin/galleries', icon: 'images', order: 27, query: GalleriesQuery::class, area: NavigationItem::AREA_ADMIN),
             new NavigationItem(module: 'gallery', label: 'Gallery', url: '/gallery', icon: 'images', order: 30, area: NavigationItem::AREA_BRAND),
         );
+    }
+
+    /** Gallery's card in the dashboard's community zone (step-5 §6). */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'gallery.uploads',
+            module: 'gallery',
+            zone: DashboardCard::ZONE_COMMUNITY,
+            component: 'gallery/dashboard/GalleryUploadsCard',
+            endpoint: 'admin.dashboard.gallery.uploads',
+            query: GalleryImagesQuery::class,
+            order: 40,
+        ));
     }
 
     /**

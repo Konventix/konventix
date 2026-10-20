@@ -46,6 +46,7 @@ use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Presence\RoomPresence;
 use Konventix\Community\Profiles\CommunityProfileLinks;
+use Konventix\Community\Queries\CommunityActivityQuery;
 use Konventix\Community\Queries\HiddenProfilesQuery;
 use Konventix\Community\Queries\OwnMembershipQuery;
 use Konventix\Community\Rooms\AnnounceRoomStateChanges;
@@ -73,6 +74,8 @@ use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Dashboard\DashboardCard;
+use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
@@ -479,6 +482,20 @@ class CommunityServiceProvider extends ModuleServiceProvider
             'fieldsDe' => 'Motto, Status-Emoji',
             'fieldsEn' => 'Tagline, Status emoji',
         ];
+    }
+
+    /** Community's card in the dashboard's community zone (step-5 §6, R72). */
+    protected function registerDashboardCards(DashboardCards $cards): void
+    {
+        $cards->add(new DashboardCard(
+            key: 'community.activity',
+            module: 'community',
+            zone: DashboardCard::ZONE_COMMUNITY,
+            component: 'community/dashboard/CommunityActivityCard',
+            endpoint: 'admin.dashboard.community.activity',
+            query: CommunityActivityQuery::class,
+            order: 20,
+        ));
     }
 
     /**
