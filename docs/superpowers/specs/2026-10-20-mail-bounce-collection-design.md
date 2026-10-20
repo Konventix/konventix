@@ -1,6 +1,6 @@
 # Collect bounces from a dedicated mailbox — design
 
-Date: 2026-10-20. Status: design approved in conversation 2026-10-20 (variant A); open questions Q1, Q2, Q3, Q5 and Q6 answered the same day (§15). **Release target: 0.32.3** (GitLab issue #562, milestone 0.32.3). Branch `feat/mail-bounces` from develop 5401eb5a. Modules: Messaging; Identity (its two suppression listeners, one enum case, the console badge).
+Date: 2026-10-20. Status: design approved in conversation 2026-10-20 (variant A); open questions Q1, Q2, Q3, Q5 and Q6 answered the same day (§15). **Release target: 0.33.0** (GitLab issue #562, milestone 0.33.0 — renamed from 0.32.3 on 2026-10-20). Branch `feat/mail-bounces` from develop 5401eb5a. Modules: Messaging; Identity (its two suppression listeners, one enum case, the console badge).
 
 ## 1. Context and problem
 
@@ -91,7 +91,7 @@ Each is binding for the plan.
 - **D25 — `admin/mail-settings/Edit.vue` (391 lines) does not grow.** The bounce mailbox card and the recent bounces card are components (`resources/js/components/mail-settings/BounceMailboxCard.vue`, `RecentBouncesCard.vue`) used by both pages. — why: the 300-line page rule.
 - **D26 — `MoveMessagingDataOnAccountsMerged` moves `mail_bounces.recipient_id`** to the surviving account. — why: the GDPR export of the survivor must include them, as it includes the delivery log.
 - **D27 — The command exits non-zero when any mailbox failed**, after processing the others. — why: the `schedule.task` record then shows the failure in the logs; one broken brand mailbox must not stop the operator's.
-- **D28 — The suppression list reuses `messaging.manage-suppression-list` for reading and lifting.** — why: it is the only suppression capability in the enum, it already gates `AddSuppression`/`LiftSuppression`, and a list whose only purpose is lifting needs no separate read capability; a new `view-suppression-list` would be a role-editor checkbox nobody asked for. Operators grant it through the role editor (Messaging ships no default roles).
+- **D28 — The suppression list reuses `messaging.manage-suppression-list` for reading and lifting.** — why: it is the only suppression capability in the enum, it already gates `AddSuppression`/`LiftSuppression`, and a list whose only purpose is lifting needs no separate read capability; a new `view-suppression-list` would be a role-editor checkbox nobody asked for. Operators grant it through the role editor (Messaging ships no default roles). *Amended 2026-10-20 (user decision): a migration grants it to the Operator Admin role; brand roles get it only by hand (§16).*
 - **D29 — The list shows mail suppressions only** (`channel = mail`). — why: nothing creates push or in-app suppressions (recipient-bound) today; a row without an address would be a ULID nobody can read. The Query filters the channel, so such rows stay untouched and invisible.
 - **D30 — `MessageStatus::Bounced = 'bounced'` refines `Sent`, it does not replace it** (A10). `RecordBounce` sets it on the delivery row on insert, only when the row is `sent`, keeps `sent_at`, and writes `status_reason` `hard_bounce` or `soft_bounce`. Everything that counts mail sent counts `bounced` too (`MailsSentQuery`, `SummariseMailWave`; the message log's status filter lists `bounced` on its own); quota and `messages_total` are untouched (they count at transport acceptance). A later soft bounce never downgrades a hard one: `status_reason` moves from `soft_bounce` to `hard_bounce`, never back. — why: a bounced mail was sent; dropping it from "Mails versendet" and wave summaries would make the dashboards lie. The enum's docblock ("callbacks may refine, never rewrite") is updated to name this refinement.
 - **D31 — The spike alert labels by `brand` only** (A11): `mail_bounces_total{brand, kind}` already carries the brand slug, and brands sharing the operator transport are still distinct series. — why: no per-transport label exists without adding the mailbox to the counter; the brand slug is the bounded, PII-free label the rule asks for.
@@ -470,7 +470,7 @@ All in `app-modules/messaging/tests/` unless stated; no test touches a network.
 
 ## 14. Rollout
 
-1. **Release 0.32.3** (#562) with app and chart in lockstep; dev and staging roll automatically, production only after the user's explicit go on staging. With no `MAIL_BOUNCE_*` set and no console values the release changes one thing on the wire: the Message-ID format (D3).
+1. **Release 0.33.0** (#562) with app and chart in lockstep; dev and staging roll automatically, production only after the user's explicit go on staging. With no `MAIL_BOUNCE_*` set and no console values the release changes one thing on the wire: the Message-ID format (D3).
 2. **Operator steps per mailbox** (operator default first, on staging):
    1. Create a mailbox used for nothing else (e.g. `bounces@<domain>`), IMAP over TLS reachable from the cluster.
    2. With VERP: enable plus-addressing on that mail server so `bounces+anything@` lands in the same mailbox (Postfix `recipient_delimiter = +`; Mailcow on by default; Microsoft 365 "plus addressing" switched on).
@@ -480,7 +480,7 @@ All in `app-modules/messaging/tests/` unless stated; no test touches a network.
    6. Store the password in OpenBao at the `mail` group path as `MAIL_BOUNCE_IMAP_PASSWORD`; set `mail.bounces.*` in the fleet values (or enter everything in the console); with egress policies on, allow the IMAP host.
    7. Console: "Verbindung testen", then "Testmail an mich": the received mail's `Return-Path` shows `bounces+…@`.
    8. Off production, add a known-dead address to `MAIL_ALLOWLIST` and send one mail to it; within 5 minutes the brand page lists the bounce, the message log shows "Unzustellbar (Bounce)", and the Sperrliste shows the entry; lift it there and check that an account with that address loses its mark.
-3. **Roles:** grant `messaging.manage-suppression-list` to the operator roles that should lift suppressions (role editor; no default role carries it).
+3. **Roles:** `messaging.manage-suppression-list` is granted to Operator Admin by migration (§16); grant it to brand roles that should lift suppressions in the role editor.
 4. **Watch** the first runs: the dashboard panels and `messaging.bounces.collected` records under `kubernetes.container_name:scheduler`; a stream of `unattributed` means the relay rewrites the envelope sender or strips the `+` detail.
 5. **Brands with their own SMTP** are configured afterwards, one by one, the same way.
 6. **Limits stated in operations.md:** relays that rewrite `MAIL FROM` for their own bounce handling (SES, Mailgun, Brevo) never deliver bounces to this mailbox; mail sent before this release carries no signed Message-ID, so its bounces are `unattributed`.
@@ -490,4 +490,13 @@ All in `app-modules/messaging/tests/` unless stated; no test touches a network.
 
 Answered 2026-10-20 (now A8–A12): Q1 → A9/D7, Q2 → A8/D28/D29/D32, Q3 → A10/D30, Q5 → A11/D31, Q6 → A12.
 
-- **Q4 — The production relay.** Which SMTP relay do dev, staging and production use for the operator fallback, does it keep the envelope sender, and does the mail server deliver plus-addresses? The design holds either way: without plus-addressing the operator mailbox runs with VERP off and attribution uses the signed Message-ID (D3); a relay that rewrites `MAIL FROM` needs another relay for bounces to arrive at all (§14 step 6).
+- ~~**Q4 — The production relay.**~~ Answered 2026-10-20, see §16.
+
+## 16. Amendments after approval (2026-10-20)
+
+- **Release number:** 0.33.0 (the milestone was renamed from 0.32.3; #562 unchanged).
+- **Default grant (user decision):** `messaging.manage-suppression-list` is granted to the operator's Operator Admin role by a migration (customised or not; the way `grant_manage_brand_settings` did it). Brand roles get it only by hand. Replaces D28's last sentence and §14 step 3.
+- **Q4 answered (user):** dev and staging send through Mailpit (it captures everything: no real bounces, no IMAP). Production keeps its current relay until after 1.0 and then moves to Mailcow (Postfix + Dovecot: keeps the envelope sender, supports plus addressing). Consequences:
+  - The feature is **off by default**: no bounce configuration ⇒ no envelope change (only the Message-ID format, D3) and no collection; config defaults and Helm values keep it off unless configured.
+  - **Controller ruling:** an artisan command `messaging:ingest-bounce {path}` reads one `.eml` file and runs it through the same classify + act pipeline as the IMAP collector (no IMAP), as a system actor — for staging verification and support. The collector is structured as IMAP source → shared processor (`BounceProcessor`), which both use.
+  - Operator docs and rollout: on Mailcow, set the bounce mailbox's "Tagged mail handling" to "Do nothing" (or "In subject"), otherwise every `+token` mail lands in its own subfolder Konventix never reads; recipient delimiter `+`.
