@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Konventix\Community\Dashboard\ActivityPerBucket;
 use Konventix\Community\Queries\CommunityActivityQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Dashboard\DashboardCache;
 use Konventix\Platform\Dashboard\DashboardPeriod;
 use Konventix\Platform\Dashboard\DashboardSelection;
@@ -29,6 +30,7 @@ final class CommunityActivityCardController
     {
         $brandIds = $selection->brandIds();
         $messages = $dispatcher->query(CommunityActivityQuery::class, $brandIds);
+        $actor = Actor::fromPrincipal($request->user() ?? abort(401));
         $period = DashboardPeriod::fromRequest($request, $selection->timezone());
 
         $perBrand = $cache->remember(
@@ -36,7 +38,7 @@ final class CommunityActivityCardController
             'activity',
             $brandIds,
             $period,
-            fn (string $brandId): array => $activity->forBrand($messages, $brandId, $period),
+            fn (string $brandId): array => $activity->forBrand($messages, $actor, $brandId, $period),
         );
 
         return response()->json(DashboardCountsCardData::of(

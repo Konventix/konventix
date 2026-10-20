@@ -839,7 +839,7 @@ maintains from them.
 
 ## Dashboard
 
-`commerce.revenue` (trends zone, `RevenueQuery`, capability `commerce.view-invoices`): paid revenue, refunds (credit notes, counted once on their issue day in the brand's zone) and the open deferred amount (today's outstanding Vorkasse/Abendkasse, not the period's), per currency, never summed across currencies or brands. Two "needs attention" items per brand: `OverdueSettlementAttention` (Vorkasse past due) and `PendingSettlementAttention` (payments pending).
+`commerce.revenue` (trends zone, `RevenueQuery`, `RefundedRevenueQuery` and `OpenDeferredRevenueQuery`, capability `commerce.view-invoices`): paid revenue, refunds (credit notes, counted once on their issue day in the brand's zone) and the open deferred amount (today's outstanding Vorkasse/Abendkasse, not the period's), per currency, never summed across currencies or brands. Two "needs attention" items per brand: `OverdueSettlementAttention` (Vorkasse past due) and `PendingSettlementAttention` (payments pending).
 
 ## Capabilities
 

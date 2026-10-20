@@ -137,10 +137,13 @@ read-only for you.
   administrator has to sort it out.
 - **Roles change at the next sign-in.** Take someone out of the group and
   they lose the role at their next single sign-on; open sessions keep it
-  until then. Roles you assigned by hand are never touched. Removing someone from the
-  group at the provider takes their console roles away only at their next
-  single sign-on; in the meantime SSO only merely stops them from using a
-  password.
+  until then. Roles you assigned by hand are never touched.
+- **Removed at the provider:** if you delete or deactivate someone only at
+  the identity provider, Konventix notices at their next single sign-on,
+  which never comes. Open sessions therefore stay valid until they expire.
+  With **SSO only** switched on, they cannot log in with a password either;
+  without it, they still can. To end their access at once, also lock the
+  account under **Users**.
 - **No second factor from Konventix:** after single sign-on the console asks
   for no two-factor code of its own. The provider handles that.
 - **SSO only:** password, passkey and "forgot password" on the console are

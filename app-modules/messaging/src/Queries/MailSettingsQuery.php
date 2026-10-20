@@ -10,19 +10,21 @@ use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
-use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Concerns\NarrowsToConsoleScope;
 
 /**
  * The mail-settings rows of the brands of the console scope (the overview and
  * the edit page read through here). The brand list *is* the row
- * authorization (ADR-0015 "Reads"): without a resolved scope the list is
- * empty. Escapes `BrandScope`: the admin host resolves no brand (ADR-0029).
- * The overview used to load every row and filter in PHP.
+ * authorization (ADR-0015 "Reads"), fail-closed: an unresolved or guest
+ * scope reads no row, a system actor reads every row (#560). Escapes
+ * `BrandScope`: the admin host resolves no brand (ADR-0029).
  *
  * @implements Query<BrandMailSettings>
  */
 final class MailSettingsQuery implements Query
 {
+    use NarrowsToConsoleScope;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageSenderIdentity;
@@ -30,7 +32,9 @@ final class MailSettingsQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
-        return BrandMailSettings::withoutBrandScope()
-            ->whereIn('brand_id', app(ConsoleScope::class)->brandIds());
+        $brandIds = $this->brandsToRead($actor, []);
+        $rows = BrandMailSettings::withoutBrandScope();
+
+        return $brandIds === null ? $rows : $rows->whereIn('brand_id', $brandIds);
     }
 }

@@ -7,6 +7,7 @@ namespace Konventix\Community\Dashboard;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Konventix\Community\Models\Message;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Dashboard\CountsPerBucket;
 use Konventix\Platform\Dashboard\DashboardPeriod;
 use Konventix\Platform\Dashboard\InteractionActivity;
@@ -22,15 +23,20 @@ final class ActivityPerBucket
 {
     public const string MODULE = 'community';
 
+    public function __construct(private readonly InteractionActivity $interactions) {}
+
     /**
      * @param  Builder<Message>  $messages  CommunityActivityQuery's builder
+     * @param  Actor  $actor  the reader the Query was asked for; Platform
+     *                        narrows the interaction rows to their console
+     *                        scope (#560)
      * @return array{posts: array<string, int>, active: int}
      */
-    public function forBrand(Builder $messages, string $brandId, DashboardPeriod $period): array
+    public function forBrand(Builder $messages, Actor $actor, string $brandId, DashboardPeriod $period): array
     {
         $lines = (clone $messages)->where('community_messages.brand_id', $brandId);
-        $comments = InteractionActivity::visibleComments($brandId, self::MODULE);
-        $reactions = InteractionActivity::reactions($brandId, self::MODULE);
+        $comments = $this->interactions->visibleComments($actor, $brandId, self::MODULE);
+        $reactions = $this->interactions->reactions($actor, $brandId, self::MODULE);
 
         $posts = CountsPerBucket::of($lines, 'created_at', $period);
 
