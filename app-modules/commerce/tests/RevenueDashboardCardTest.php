@@ -222,3 +222,25 @@ it('reads refunds and open deferred money only inside the console scope (#560)',
         ->and((new RefundedRevenueQuery)->for($system, [$brand->getKey()])->count())->toBe(1)
         ->and((new OpenDeferredRevenueQuery)->for($system, [$brand->getKey()])->count())->toBe(1);
 });
+
+it('keeps a sibling brand\'s refunds and open deferred money from a brand user\'s resolved scope (#560)', function (): void {
+    [$operator] = dashboardConsoleOperator([], 'admin.dash-revenue.test');
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'currency' => 'EUR']);
+    $sibling = Brand::factory()->create(['operator_id' => $operator->getKey(), 'currency' => 'EUR']);
+
+    foreach ([$mine, $sibling] as $brand) {
+        revenueRefund($brand, '4.00', 'EUR', '2026-10-16 10:00:00');
+        revenuePayment($brand, '9.00', 'EUR', PaymentStatus::Pending, null, SettlementAccount::PROVIDER_BANK_TRANSFER, revenueOrder($brand, OrderStatus::Pending));
+    }
+
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'commerce.view-invoices']);
+    app(ConsoleScope::class)->resolve($operator, $user);
+    app(ConsoleScope::class)->activate($mine->getKey());
+    $person = Actor::fromPrincipal($user);
+    $both = [$mine->getKey(), $sibling->getKey()];
+
+    expect((new RefundedRevenueQuery)->for($person, $both)->pluck('credit_notes.brand_id')->all())->toBe([$mine->getKey()])
+        ->and((new OpenDeferredRevenueQuery)->for($person, $both)->pluck('payments.brand_id')->all())->toBe([$mine->getKey()]);
+
+    app()->forgetScopedInstances();
+});

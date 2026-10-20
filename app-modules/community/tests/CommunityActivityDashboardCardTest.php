@@ -15,6 +15,7 @@ use Konventix\Platform\Enums\CommentState;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\InteractionComment;
 use Konventix\Platform\Models\InteractionReaction;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * Community's activity card (step-5 §6, R72): posts per bucket (lines and
@@ -164,4 +165,29 @@ it('reads no interaction rows of a brand outside the reader\'s console scope, an
         ->and($interactions->reactions($person, $brand->getKey(), 'community')->count())->toBe(0)
         ->and($interactions->visibleComments($system, $brand->getKey(), 'community')->count())->toBe(1)
         ->and($interactions->reactions($system, $brand->getKey(), 'community')->count())->toBe(1);
+});
+
+it('keeps a sibling brand\'s interaction rows from a brand user\'s resolved scope (#560)', function (): void {
+    [$operator] = dashboardConsoleOperator([], 'admin.dash-community.test');
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $sibling = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $at = CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC');
+
+    foreach ([$mine, $sibling] as $brand) {
+        InteractionComment::factory()->create(['brand_id' => $brand->getKey(), 'module' => 'community', 'author_user_id' => User::factory()->create()->getKey(), 'state' => CommentState::Visible, 'created_at' => $at]);
+        InteractionReaction::factory()->make(['module' => 'community', 'user_id' => User::factory()->create()->getKey()])->forceFill(['brand_id' => $brand->getKey(), 'created_at' => $at])->save();
+    }
+
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'community.moderate-community']);
+    app(ConsoleScope::class)->resolve($operator, $user);
+    app(ConsoleScope::class)->activate($mine->getKey());
+    $interactions = app(InteractionActivity::class);
+    $person = Actor::fromPrincipal($user);
+
+    expect($interactions->visibleComments($person, $mine->getKey(), 'community')->count())->toBe(1)
+        ->and($interactions->visibleComments($person, $sibling->getKey(), 'community')->count())->toBe(0)
+        ->and($interactions->reactions($person, $mine->getKey(), 'community')->count())->toBe(1)
+        ->and($interactions->reactions($person, $sibling->getKey(), 'community')->count())->toBe(0);
+
+    app()->forgetScopedInstances();
 });
