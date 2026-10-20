@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Listeners;
 
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
+use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
 
 /**
@@ -38,6 +39,12 @@ final class PruneDeliveryLog
             ->when($event->brandId !== null, fn ($query) => $query->where('brand_id', $event->brandId))
             ->where('queued_at', '<', $event->cutoffAt)
             ->where(fn ($query) => $query->whereNotNull('sent_at')->orWhereNotNull('failed_at'))
+            ->delete();
+
+        // #562 D18: bounces are part of the delivery log, by arrival.
+        MailBounce::withoutBrandScope()
+            ->when($event->brandId !== null, fn ($query) => $query->where('brand_id', $event->brandId))
+            ->where('received_at', '<', $event->cutoffAt)
             ->delete();
     }
 }

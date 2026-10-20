@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Gdpr;
 
+use Illuminate\Database\Eloquent\Builder;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\NotificationPreference;
 use Konventix\Messaging\Models\PushSubscription;
@@ -31,6 +33,9 @@ use Konventix\Messaging\Models\Suppression;
  * - Delivery-log rows keep their shape — they are the record that something
  *   was sent, subject to its own 12-month retention (D-CPL-01) — but lose the
  *   address and any rendered body.
+ * - Bounce rows (#562) are **deleted**: they are the delivery log's record of
+ *   an address that bounced; the suppression they caused stays and loses only
+ *   its back-reference.
  * - Suppressions are deliberately **not** cleared: a suppression exists
  *   because mail to that address bounced or was complained about, and
  *   forgetting that would start sending again to an address that already said
@@ -71,6 +76,7 @@ final class MessagingGdprHandler implements GdprHandler
                         'queued_at' => $r->queued_at->toIso8601String(),
                     ])
                     ->all(),
+                'bounces' => self::bounceExport(MailBounce::withoutBrandScope()->whereRaw('lower(address) = ?', [mb_strtolower((string) $subject->email)])),
             ];
         }
 
@@ -107,7 +113,23 @@ final class MessagingGdprHandler implements GdprHandler
                     'sent_at' => $record->sent_at?->toIso8601String(),
                 ])
                 ->all(),
+            'bounces' => self::bounceExport(MailBounce::withoutBrandScope()->where('recipient_id', $subjectId)),
         ];
+    }
+
+    /**
+     * @param  Builder<MailBounce>  $bounces
+     * @return list<array{received_at: string, kind: string, status_code: ?string, diagnostic: ?string, address: string}>
+     */
+    private static function bounceExport(Builder $bounces): array
+    {
+        return array_values($bounces->orderBy('received_at')->get()->map(fn (MailBounce $bounce): array => [
+            'received_at' => $bounce->received_at->toIso8601String(),
+            'kind' => $bounce->kind,
+            'status_code' => $bounce->status_code,
+            'diagnostic' => $bounce->diagnostic,
+            'address' => $bounce->address,
+        ])->all());
     }
 
     public function delete(SubjectRef $subject, DeletionMode $mode): void
@@ -123,6 +145,8 @@ final class MessagingGdprHandler implements GdprHandler
                     'rendered_subject' => null,
                     'rendered_body' => null,
                 ]);
+
+            MailBounce::withoutBrandScope()->whereRaw('lower(address) = ?', [mb_strtolower((string) $subject->email)])->delete();
 
             return;
         }
@@ -142,6 +166,9 @@ final class MessagingGdprHandler implements GdprHandler
                 'rendered_subject' => null,
                 'rendered_body' => null,
             ]);
+
+        // #562: the bounces go; the suppression they caused stays (below).
+        MailBounce::withoutBrandScope()->where('recipient_id', $subjectId)->delete();
 
         // Kept as a suppression, stripped of the account link: the address
         // itself is the key that stops a future send.
