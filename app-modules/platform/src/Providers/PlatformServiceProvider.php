@@ -121,6 +121,7 @@ use Konventix\Platform\Queries\BrandsQuery;
 use Konventix\Platform\Queries\CatalogueThemesQuery;
 use Konventix\Platform\Queries\FooterLinksQuery;
 use Konventix\Platform\Queries\OperatorQuery;
+use Konventix\Platform\Queries\RolesQuery;
 use Konventix\Platform\Queries\StorageBrandsQuery;
 use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
@@ -776,7 +777,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 url: '/admin/roles',
                 icon: 'shield',
                 order: 14,
-                permission: Permission::ManageRoles->value,
+                query: RolesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 group: 'identity',
             ),
