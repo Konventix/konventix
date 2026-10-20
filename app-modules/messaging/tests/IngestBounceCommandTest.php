@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Konventix\Messaging\Actions\AddSuppression;
 use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\Suppression;
 use Konventix\Platform\Models\Brand;
@@ -46,5 +47,21 @@ it('refuses an unreadable path and does not read an oversized file', function ()
 
     $this->artisan('messaging:ingest-bounce', ['path' => $path])
         ->expectsOutput('Outcome: oversized')
-        ->assertSuccessful();
+        ->assertFailed();
+
+    $this->artisan('messaging:ingest-bounce', ['path' => sys_get_temp_dir()])
+        ->expectsOutput('The file cannot be read.')
+        ->doesntExpectOutput('Outcome: malformed')
+        ->assertFailed();
+});
+
+it('reports a failed recording without the cause\'s message and exits non-zero', function (): void {
+    $record = messagingSentDelivery(Brand::factory()->create());
+    $path = ingestBounceFile(messagingBounceFixture('rfc3464-postfix-5.1.1.eml', messagingBounceValues((string) $record->getKey(), 'erika@example.test')));
+    $this->app->bind(AddSuppression::class, fn () => throw new RuntimeException('SQLSTATE[23505]: insert erika@example.test failed'));
+
+    $this->artisan('messaging:ingest-bounce', ['path' => $path])
+        ->expectsOutput('Outcome: effect failed (RuntimeException)')
+        ->doesntExpectOutputToContain('erika@example.test')
+        ->assertFailed();
 });

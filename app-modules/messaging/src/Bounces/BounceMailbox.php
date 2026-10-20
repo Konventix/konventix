@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Bounces;
 
+use JsonSerializable;
 use LogicException;
 use SensitiveParameter;
+use WeakMap;
 
 /**
  * One complete bounce mailbox (#562 §5.1): the address the envelope sender
@@ -13,34 +15,56 @@ use SensitiveParameter;
  * the brand id, `label` is `operator` or the brand slug (metrics, logs),
  * `key` identifies the server account so two configurations pointing at the
  * same mailbox are collected once. It carries a password: never serialised,
- * never dumped, never sent to a page or a log.
+ * never dumped, never sent to a page or a log. The password is not a
+ * property at all but an entry of a weak map keyed by the instance (gone
+ * with it), so `json_encode`, an array cast, `var_export` and `print_r` see
+ * nothing of it; `password()` is the one way out.
  */
-final readonly class BounceMailbox
+final class BounceMailbox implements JsonSerializable
 {
     public const string OPERATOR = 'operator';
 
-    public string $key;
+    public readonly string $key;
+
+    /** @var WeakMap<self, string>|null */
+    private static ?WeakMap $passwords = null;
 
     public function __construct(
-        public string $owner,
-        public string $label,
-        public string $address,
-        public bool $verp,
-        public string $host,
-        public int $port,
-        public string $encryption,
-        public string $username,
-        #[SensitiveParameter] public string $password,
-        public string $folder,
+        public readonly string $owner,
+        public readonly string $label,
+        public readonly string $address,
+        public readonly bool $verp,
+        public readonly string $host,
+        public readonly int $port,
+        public readonly string $encryption,
+        public readonly string $username,
+        #[SensitiveParameter] string $password,
+        public readonly string $folder,
     ) {
         $this->key = hash('sha256', mb_strtolower($host).'|'.$port.'|'.mb_strtolower($username).'|'.$folder);
+        self::passwords()[$this] = $password;
+    }
+
+    public function password(): string
+    {
+        return self::passwords()[$this] ?? throw new LogicException('This bounce mailbox has no password (a clone?).');
+    }
+
+    /**
+     * @return WeakMap<self, string>
+     */
+    private static function passwords(): WeakMap
+    {
+        /** @var WeakMap<self, string> */
+        return self::$passwords ??= new WeakMap;
     }
 
     /**
      * A complete mailbox from a configuration in the shape of
      * `messaging_brand_settings.bounce`, or null (D10: address, host,
-     * username and password must all resolve; D21: `ssl` or `starttls`, and
-     * `none` only with APP_ENV=local).
+     * username and password must all resolve, the address a plain ASCII
+     * e-mail address — anything else fails every send at the transport; D21:
+     * `ssl` or `starttls`, and `none` only with APP_ENV=local).
      *
      * @param  array<string, mixed>  $config
      */
@@ -54,7 +78,7 @@ final readonly class BounceMailbox
         $encryption = strtolower($text('imap_encryption') ?? 'ssl');
         $port = (int) ($config['imap_port'] ?? 993);
 
-        if ($address === null || ! str_contains($address, '@') || $host === null || $username === null || $password === null || ! self::encryptionAllowed($encryption)) {
+        if ($address === null || ! self::isAsciiAddress($address) || $host === null || $username === null || $password === null || ! self::encryptionAllowed($encryption)) {
             return null;
         }
 
@@ -78,6 +102,12 @@ final readonly class BounceMailbox
             || ($encryption === 'none' && app()->environment('local'));
     }
 
+    public static function isAsciiAddress(string $address): bool
+    {
+        return preg_match('/^[\x21-\x7E]+$/', $address) === 1
+            && filter_var($address, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
     /** `operator` or `brand` — the `mailbox` column of a bounce row. */
     public function kind(): string
     {
@@ -90,6 +120,14 @@ final readonly class BounceMailbox
     public function __serialize(): array
     {
         throw new LogicException('A bounce mailbox carries a password and is never serialised.');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function jsonSerialize(): array
+    {
+        return ['label' => $this->label, 'key' => $this->key];
     }
 
     /**

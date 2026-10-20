@@ -34,7 +34,7 @@ final class WebklexBounceInboxFactory implements BounceInboxFactory
                 'encryption' => $mailbox->encryption === 'none' ? 'notls' : $mailbox->encryption,
                 'validate_cert' => true,
                 'username' => $mailbox->username,
-                'password' => $mailbox->password,
+                'password' => $mailbox->password(),
                 'authentication' => null,
                 'timeout' => (int) config('messaging.bounces.timeout', 15),
             ]);

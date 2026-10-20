@@ -65,7 +65,8 @@ return [
 
     'bounces' => [
         'address' => env('MAIL_BOUNCE_ADDRESS'),
-        'verp' => (bool) env('MAIL_BOUNCE_VERP', true),
+        // on/off, yes/no, true/false, 1/0; anything else keeps VERP on.
+        'verp' => filter_var(env('MAIL_BOUNCE_VERP', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'imap' => [
             'host' => env('MAIL_BOUNCE_IMAP_HOST'),
             'port' => (int) env('MAIL_BOUNCE_IMAP_PORT', 993),

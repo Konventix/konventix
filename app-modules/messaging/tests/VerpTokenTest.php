@@ -63,6 +63,38 @@ it('verifies a token signed with a previous APP_KEY, and not one with an unknown
     expect(app(VerpToken::class)->verify($token))->toBeNull();
 });
 
+it('refuses to sign without an APP_KEY', function (): void {
+    config(['app.key' => '']);
+
+    expect(fn () => app(VerpToken::class)->forMessage(verpTokenId()))->toThrow(RuntimeException::class);
+});
+
+it('skips a blank or malformed previous key instead of failing the verification', function (): void {
+    $id = verpTokenId();
+    $token = app(VerpToken::class)->forMessage($id);
+
+    config(['app.previous_keys' => ['', '   ', 'base64:', 'base64:not*valid*base64']]);
+
+    expect(app(VerpToken::class)->verify($token))->toBe($id)
+        ->and(app(VerpToken::class)->verify(strtolower(verpTokenId()).substr($token, 26)))->toBeNull();
+});
+
+it('refuses a VERP base without an @', function (): void {
+    expect(fn () => app(VerpToken::class)->verpAddress('bounces', verpTokenId()))->toThrow(InvalidArgumentException::class);
+});
+
+it('reads MAIL_BOUNCE_VERP as a yes/no word', function (string $value, bool $verp): void {
+    $_SERVER['MAIL_BOUNCE_VERP'] = $_ENV['MAIL_BOUNCE_VERP'] = $value;
+
+    try {
+        $config = require config_path('messaging.php');
+    } finally {
+        unset($_SERVER['MAIL_BOUNCE_VERP'], $_ENV['MAIL_BOUNCE_VERP']);
+    }
+
+    expect($config['bounces']['verp'])->toBe($verp);
+})->with([['off', false], ['no', false], ['false', false], ['0', false], ['on', true], ['yes', true], ['true', true], ['1', true]]);
+
 it('builds the VERP address and the Message-ID value from the token', function (): void {
     $id = verpTokenId();
     $token = app(VerpToken::class)->forMessage($id);

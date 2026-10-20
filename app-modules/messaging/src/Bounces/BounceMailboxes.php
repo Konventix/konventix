@@ -84,7 +84,7 @@ final class BounceMailboxes
     /** The server account plus a hash of the password: what makes two configurations the same. */
     private static function configuration(BounceMailbox $mailbox): string
     {
-        return $mailbox->key.'|'.hash('sha256', $mailbox->password);
+        return $mailbox->key.'|'.hash('sha256', $mailbox->password());
     }
 
     private static function hasOwnTransport(BrandMailSettings $settings): bool

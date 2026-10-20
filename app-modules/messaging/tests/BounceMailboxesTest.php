@@ -99,7 +99,7 @@ it('treats a console password that no longer decrypts as unset', function (): vo
 
     expect($settings->hasDatabasePassword())->toBeFalse()
         ->and($settings->source('bounce_imap_password'))->toBe(SettingSource::Environment)
-        ->and($settings->mailbox()?->password)->toBe('environment-secret');
+        ->and($settings->mailbox()?->password())->toBe('environment-secret');
 });
 
 it('refuses unencrypted IMAP outside local development', function (): void {
@@ -148,3 +148,20 @@ it('never serialises a mailbox', function (): void {
     expect(fn () => serialize(app(BounceMailboxes::class)->forSending(null)))->toThrow(LogicException::class)
         ->and(print_r(app(BounceMailboxes::class)->forSending(null), true))->not->toContain('environment-secret');
 });
+
+it('never hands its password to json_encode, an array cast or var_export', function (): void {
+    messagingConfigureOperatorMailbox();
+    $mailbox = app(BounceMailboxes::class)->forSending(null) ?? throw new LogicException('operator mailbox incomplete');
+
+    expect((string) json_encode($mailbox))->not->toContain('environment-secret')
+        ->and(print_r((array) $mailbox, true))->not->toContain('environment-secret')
+        ->and(var_export($mailbox, true))->not->toContain('environment-secret')
+        ->and($mailbox->password())->toBe('environment-secret');
+});
+
+it('counts a bounce address that is not a plain ASCII e-mail address as missing', function (string $address): void {
+    messagingConfigureOperatorMailbox(['address' => $address]);
+
+    expect(app(BounceMailboxes::class)->forSending(null))->toBeNull()
+        ->and(BounceMailbox::fromConfig(messagingBrandBounce(['address' => $address]), 'brand', 'bm-brand'))->toBeNull();
+})->with(['bounces@', '@mail.konventix.example', 'bounces mail@konventix.example', 'bounçes@mail.konventix.example', 'bounces@mäil.konventix.example']);
