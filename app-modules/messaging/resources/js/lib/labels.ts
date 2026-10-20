@@ -48,3 +48,16 @@ export function channelLabel(channel: string): string {
 
     return labels[channel] ?? channel;
 }
+
+/**
+ * Why an address is on the suppression list (#562). Codes Konventix writes
+ * itself get a label; anything else (a code entered by hand) shows raw.
+ */
+export function suppressionReasonLabel(reason: string): string {
+    const labels: Record<string, string> = {
+        hard_bounce: trans('Hard bounce'),
+        soft_bounce_repeated: trans('Repeated soft bounces'),
+    };
+
+    return labels[reason] ?? reason;
+}

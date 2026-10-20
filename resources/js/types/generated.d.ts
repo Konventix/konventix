@@ -3131,6 +3131,15 @@ declare namespace Konventix {
                 readonly subject: string;
                 readonly body: string;
             };
+            export type SuppressionRowData = {
+                readonly id: string;
+                readonly email: string;
+                readonly brandName: string;
+                readonly reasonCode: string;
+                readonly bounceMessageId: string | null;
+                readonly suppressedAt: string;
+                readonly liftedAt: string | null;
+            };
             export type TemplateEditData = {
                 readonly key: string;
                 readonly module: string;

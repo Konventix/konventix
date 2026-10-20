@@ -49,6 +49,7 @@ use Konventix\Messaging\Metrics\MessagingMetrics;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Messaging\Queries\MailsSentQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
+use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Templates\MessageTemplate;
@@ -218,6 +219,20 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 icon: 'layout-template',
                 order: 42,
                 query: TemplateOverridesQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        // #562 A8: the Sperrliste — listing and lifting suppressions is one
+        // capability (D28).
+        $registry->add(
+            new NavigationItem(
+                module: 'messaging',
+                label: 'Suppression list',
+                url: '/admin/suppressions',
+                icon: 'ban',
+                order: 43,
+                query: SuppressionsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
