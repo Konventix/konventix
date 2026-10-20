@@ -203,7 +203,6 @@ data (ADR-0013), with the module's defaults in
 
 - `ViewResources` — view the booking list of an event, including holder ids.
 - `ManageResourceTypes` — categories and their booking rules.
-- `ManageResources` — create, publish and withdraw plan-less resources.
 - `ManagePlans` — plans, the editor, import, export, publish.
 - `BookOnBehalf` — pick or reserve for somebody else (operator reservations,
   `resources:assign-place`, the reseat in the console).

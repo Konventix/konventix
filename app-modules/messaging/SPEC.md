@@ -372,7 +372,7 @@ Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
 data, not code (ADR-0013).
 
 Proposed catalogue: `ViewMessageLog`, `ViewMessageContent`, `ResendMessage`,
-`ManageMessageTemplates`, `ManageSenderIdentity`, `ViewSuppressionList`,
+`ManageMessageTemplates`, `ManageSenderIdentity`,
 `ManageSuppressionList`. Seeing that a message was sent and reading its rendered
 body are separate capabilities, since the body usually contains personal data.
 

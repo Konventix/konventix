@@ -356,8 +356,7 @@ Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
 data, not code (ADR-0013).
 
 Proposed catalogue: `ViewUsers`, `ManageUsers`, `LockUser`, `UnlockUser`,
-`ResetUserTwoFactor`, `ViewUserSessions`, `RevokeUserSessions`,
-`ManageSocialProviders`, `ImpersonateUser`, `ManageConsoleSso` (operator-only,
+`ManageSocialProviders`, `ManageConsoleSso` (operator-only,
 #534: the Console sign-in page and "Verbindung lösen"). Acting on one's own account is a
 policy question, not a capability.
 

@@ -391,7 +391,7 @@ management ones.
 
 `CheckInAttendees` (`admission.check-in-attendees`, #329) is the console
 desk: the attendee list, the ticket page and checking a ticket in or out by
-hand. It is apart from `ScanCheckIn` because the door never sees a name
+hand. It is apart from the door, which checks no user capability, because the door never sees a name
 (ADR-0033) and the desk does. The **Einlass** default role grants only it
 (D-ATT-06): #334 is closed by #163 (Einlass default role
 `admission.entrance-desk`). Brand roles resolve on the admin host (ADR-0029

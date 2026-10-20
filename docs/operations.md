@@ -174,6 +174,15 @@ user's role on another brand does not count here. `permissions:sync` strips
 operator-only grants from brand roles (customised or not) and lists them, one
 `Revoked operator-only grants from [role] on [brand]: …` line per role.
 
+### Rolling back past the removal of fifteen unused capabilities (0.32.1, #516)
+
+The migration `2026_10_26_100000_remove_unused_capabilities` deletes fifteen
+capability rows and every grant of them, and its `down()` restores nothing. A
+rollback to 0.32.0 followed by `permissions:sync` declares the fifteen again
+as rows **without grants**. That is harmless: no code in 0.32.0 checked them
+either (the release removed them for exactly that reason), so there is
+nothing to re-grant. Do not hand-restore grants to roles.
+
 ## Console sign-in through OIDC
 
 Staff log in to the console with the operator's identity provider (#534,

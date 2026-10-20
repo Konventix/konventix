@@ -307,7 +307,7 @@ Platform-owned read model from another module's public event is a design error.
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand
 data, not code (ADR-0013).
 
-Proposed catalogue: `ViewBrands`, `ManageBrands`, `ManageBrandDomains`,
+Proposed catalogue: `ViewBrands`, `ManageBrands`,
 `ManageBrandTheme`, `ManageModuleActivation`, `ViewStaticPages`,
 `ManageStaticPages`, `ManageBrandMenu`, `ManageThemeCatalogue` (operator-only: the catalogue and
 the font list), `ManageRoles`, `ViewOperator`,
