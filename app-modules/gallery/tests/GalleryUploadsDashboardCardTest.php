@@ -68,3 +68,24 @@ it('reads no uploads for a person whose console scope is not resolved', function
     expect($response->getData(true)['total'])->toBe(0)
         ->and($response->getData(true)['breakdown'])->toBe([]);
 });
+
+it('shows a brand user only their brand', function (): void {
+    [$operator] = dashboardConsoleOperator([], 'admin.dash-gallery.test');
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Mine']);
+    $sibling = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Sibling']);
+    $this->activateModule('gallery', $mine);
+    $this->activateModule('gallery', $sibling);
+    $at = CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC');
+
+    foreach ([[$mine, 1], [$sibling, 3]] as [$brand, $images]) {
+        $gallery = Gallery::factory()->create(['brand_id' => $brand->getKey()]);
+        GalleryImage::factory()->count($images)->create(['gallery_id' => $gallery->getKey(), 'brand_id' => $brand->getKey(), 'created_at' => $at]);
+    }
+
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'gallery.manage-galleries']);
+
+    $response = dashboardCardResponse($user, galleryUploadsCardUrl())->assertOk();
+
+    expect($response->json('total'))->toBe(1)
+        ->and(collect($response->json('breakdown'))->pluck('brandId')->all())->toBe([$mine->getKey()]);
+});

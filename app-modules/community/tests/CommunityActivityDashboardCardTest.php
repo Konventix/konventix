@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Konventix\Community\Enums\MessageSource;
 use Konventix\Community\Models\Message;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Queries\CommunityActivityQuery;
@@ -88,6 +89,46 @@ it('counts neither post nor activity for deleted lines, held comments or rows ou
 
     expect($response->json('total'))->toBe(0)
         ->and(collect($response->json('breakdown'))->firstWhere('brandId', $brand->getKey())['extra'])->toBe(0);
+});
+
+it('counts only what people typed, not match-timeline or game-server lines', function (): void {
+    [$operator, $moderator] = dashboardConsoleOperator(['community.moderate-community'], 'admin.dash-community.test');
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey()]);
+    $this->activateModule('community', $brand);
+    $room = Room::factory()->create(['brand_id' => $brand->getKey()]);
+    $at = CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC');
+    $ada = User::factory()->create();
+
+    Message::factory()->create(['room_id' => $room->getKey(), 'brand_id' => $brand->getKey(), 'author_user_id' => $ada->getKey(), 'created_at' => $at]);
+    Message::factory()->system('match.started')->create(['room_id' => $room->getKey(), 'brand_id' => $brand->getKey(), 'created_at' => $at]);
+    Message::factory()->create(['room_id' => $room->getKey(), 'brand_id' => $brand->getKey(), 'source' => MessageSource::Game, 'author_user_id' => User::factory()->create()->getKey(), 'created_at' => $at]);
+
+    $response = dashboardCardResponse($moderator, communityActivityCardUrl())->assertOk();
+
+    expect($response->json('total'))->toBe(1)
+        ->and(collect($response->json('breakdown'))->firstWhere('brandId', $brand->getKey())['extra'])->toBe(1);
+});
+
+it('shows a brand user only their brand', function (): void {
+    [$operator] = dashboardConsoleOperator([], 'admin.dash-community.test');
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Mine']);
+    $sibling = Brand::factory()->create(['operator_id' => $operator->getKey(), 'name' => 'Sibling']);
+    $this->activateModule('community', $mine);
+    $this->activateModule('community', $sibling);
+    $at = CarbonImmutable::parse('2026-10-16 10:00:00', 'UTC');
+
+    foreach ([$mine, $sibling] as $brand) {
+        $room = Room::factory()->create(['brand_id' => $brand->getKey()]);
+        Message::factory()->create(['room_id' => $room->getKey(), 'brand_id' => $brand->getKey(), 'created_at' => $at]);
+    }
+
+    Message::factory()->create(['room_id' => Room::query()->withoutGlobalScopes()->where('brand_id', $sibling->getKey())->value('id'), 'brand_id' => $sibling->getKey(), 'created_at' => $at]);
+    $user = brandConsoleUser($mine, ['platform.access-admin', 'community.moderate-community']);
+
+    $response = dashboardCardResponse($user, communityActivityCardUrl())->assertOk();
+
+    expect($response->json('total'))->toBe(1)
+        ->and(collect($response->json('breakdown'))->pluck('brandId')->all())->toBe([$mine->getKey()]);
 });
 
 it('refuses the figures without the moderation capability', function (): void {

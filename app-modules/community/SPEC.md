@@ -188,7 +188,7 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 
 ## Dashboard
 
-`community.activity` (community zone, `CommunityActivityQuery`, capability `community.moderate-community`): posts per bucket and brand with their active members, on Platform's shared count-trend card.
+`community.activity` (community zone, `CommunityActivityQuery`, capability `community.moderate-community`): posts per bucket and brand with their active members (lines typed on the web only — match-timeline system lines and game-server lines are automated and not counted), on Platform's shared count-trend card.
 
 ## Capabilities
 
