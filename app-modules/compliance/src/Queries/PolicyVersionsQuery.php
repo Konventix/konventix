@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\Query;
+use Konventix\Platform\Operators\ConsoleScope;
 
 /**
  * The finder of the console's version writes (step-5 Task 6
@@ -29,6 +31,12 @@ final class PolicyVersionsQuery implements Query
 
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
+        // Fail closed: the hatch narrows only a brand user, so a person whose
+        // scope is not resolved would otherwise read every row.
+        if ($actor->type !== ActorType::System && ! app(ConsoleScope::class)->isResolved()) {
+            return PolicyVersion::withoutBrandScope()->whereRaw('false');
+        }
+
         return PolicyVersion::withoutBrandScope();
     }
 }

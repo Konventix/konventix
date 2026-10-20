@@ -36,11 +36,13 @@ final class PoliciesAdminQuery implements Query
         $brandFilter = $arguments[0] ?? null;
         $search = $arguments[1] ?? null;
         $scope = app(ConsoleScope::class);
-        $narrow = $actor->type !== ActorType::System && $scope->isResolved() && ! $scope->allBrandsAllowed();
+        $narrow = $actor->type !== ActorType::System && ! $scope->allBrandsAllowed();
+        // An unresolved scope reaches no brand: only the operator-wide rows remain.
+        $brandIds = $scope->isResolved() ? $scope->brandIds() : [];
 
         return Policy::query()->withoutGlobalScope(BrandScope::class)
             ->when($narrow, fn (Builder $query) => $query->where(
-                fn (Builder $inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+                fn (Builder $inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $brandIds),
             ))
             ->when(is_string($brandFilter) && $brandFilter !== '', fn (Builder $query) => $query->where(
                 fn (Builder $inner) => $inner->whereNull('brand_id')->orWhere('brand_id', $brandFilter),

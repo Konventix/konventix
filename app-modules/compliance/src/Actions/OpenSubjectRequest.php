@@ -49,9 +49,9 @@ final class OpenSubjectRequest implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * Step 5 (R62): a person files only for themselves. The public form's
-     * confirmation, the withdrawal path inside `WithdrawConsent` and the
-     * seeder run as system actors.
+     * Step 5 (R62): a person files only for themselves. Called directly as
+     * an inner Action (the public form's confirmation, the withdrawal path
+     * inside `WithdrawConsent`) or by the seeder, it runs as a system actor.
      */
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {

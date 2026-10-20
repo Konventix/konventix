@@ -46,15 +46,6 @@ final class ResolveReport implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleScope;
 
-    /**
-     * Labels of the fields the last `handle()` could not reset (the person is
-     * out of the moderator's reach for them); the controller tells the
-     * moderator. The action is resolved per call, so this is not shared state.
-     *
-     * @var list<string>
-     */
-    public array $skippedFields = [];
-
     public static function capability(): BackedEnum
     {
         return Permission::ModerateInteractions;
@@ -100,7 +91,9 @@ final class ResolveReport implements AuthorizesRows, AuthorizingAction
             throw new InvalidArgumentException("Resolution [{$resolution->value}] does not fit a [{$decision->value}] decision on [{$module}/{$type}].");
         }
 
-        $closed = DB::transaction(function () use ($brandId, $module, $type, $id, $decision, $resolution, $moderatorUserId, $reason, $isComment, $fields, $resettable): int {
+        /** @var list<string> $skippedFields Labels the subject could not reset (out of the moderator's reach); the controller tells the moderator. */
+        $skippedFields = [];
+        $closed = DB::transaction(function () use (&$skippedFields, $brandId, $module, $type, $id, $decision, $resolution, $moderatorUserId, $reason, $isComment, $fields, $resettable): int {
             $open = InteractionReport::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->forTarget($module, $type, $id)
@@ -143,12 +136,12 @@ final class ResolveReport implements AuthorizesRows, AuthorizingAction
             }
 
             if ($resolution === ReportResolution::FieldsReset) {
-                $this->skippedFields = $resettable?->resetFields($fields, $reason ?? __('Changed after a report.'), $moderatorUserId) ?? [];
+                $skippedFields = $resettable?->resetFields($fields, $reason ?? __('Changed after a report.'), $moderatorUserId) ?? [];
             }
 
             return $open->count();
         });
 
-        return ['closed' => $closed, 'skippedFields' => $this->skippedFields];
+        return ['closed' => $closed, 'skippedFields' => $skippedFields];
     }
 }

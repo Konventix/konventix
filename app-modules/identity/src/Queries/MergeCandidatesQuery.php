@@ -37,8 +37,12 @@ final class MergeCandidatesQuery implements Query
         $scope = app(ConsoleScope::class);
         $users = User::query()->whereIn('id', $ids);
 
-        if ($actor->type === ActorType::System || ! $scope->isResolved()) {
+        if ($actor->type === ActorType::System) {
             return $users;
+        }
+
+        if (! $scope->isResolved()) {
+            return $users->whereRaw('false');
         }
 
         return $this->whereAccountInScope($users, $scope);

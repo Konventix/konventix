@@ -191,11 +191,13 @@ class PolicyAdminController
         // every brand inherits until it publishes its own (GitLab #76). Only
         // reachable from the operator host in the first place (ADR-0029),
         // which is where writing for the whole operator belongs.
-        $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', new VisibleBrand]])['brand_id'] ?? null;
         // A brand user may not write the operator's copy (#163): `CreatePolicy`'s
-        // row rule answers 403 (step-5 R60), before the body is validated, as
-        // the capability gate did.
-        $dispatcher->assertAllowed(CreatePolicy::class, $brandId);
+        // row rule answers 403 (step-5 R60), before anything is validated, as
+        // the capability gate did. A non-string input counts as no brand, so
+        // the operator-only row rule applies to it.
+        $input = $request->input('brand_id');
+        $dispatcher->assertAllowed(CreatePolicy::class, is_string($input) && $input !== '' ? $input : null);
+        $brandId = $request->validate(['brand_id' => ['nullable', 'ulid', new VisibleBrand]])['brand_id'] ?? null;
         $policy = $dispatcher->dispatch(CreatePolicy::class, $brandId, PolicyData::validateAndCreate($request->all()));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Policy created.')]);

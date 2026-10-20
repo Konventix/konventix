@@ -91,10 +91,10 @@ function fieldsResetScene(Brand $brand): array
 it('closes the reports and hands the chosen fields to the subject type', function (): void {
     [$type, $id, $moderator] = fieldsResetScene($brand = $this->withBrand());
 
-    $closed = ($action = app(ResolveReport::class))->handle((string) $brand->getKey(), 'fixture', 'profile-like', $id, ReportState::Upheld, ReportResolution::FieldsReset, $moderator, 'Keep it friendly', ['tagline', 'avatar']);
+    $closed = app(ResolveReport::class)->handle((string) $brand->getKey(), 'fixture', 'profile-like', $id, ReportState::Upheld, ReportResolution::FieldsReset, $moderator, 'Keep it friendly', ['tagline', 'avatar']);
 
     expect($closed['closed'])->toBe(1)
-        ->and($action->skippedFields)->toBe(['Avatar'])
+        ->and($closed['skippedFields'])->toBe(['Avatar'])
         ->and($type->resets)->toBe([['id' => $id, 'fields' => ['tagline', 'avatar'], 'reason' => 'Keep it friendly', 'moderator' => $moderator, 'brand' => (string) $brand->getKey()]]);
 
     $audit = DB::table('audit_log_entries')->where('action', 'platform.interactions.report-resolved')->where('subject_id', $id)->sole();

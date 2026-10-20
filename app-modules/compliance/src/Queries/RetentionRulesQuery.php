@@ -33,13 +33,15 @@ final class RetentionRulesQuery implements Query
         $brandFilter = $arguments[0] ?? null;
         $writableOnly = (bool) ($arguments[1] ?? false);
         $scope = app(ConsoleScope::class);
-        $narrow = $actor->type !== ActorType::System && $scope->isResolved() && ! $scope->allBrandsAllowed();
+        $narrow = $actor->type !== ActorType::System && ! $scope->allBrandsAllowed();
+        // An unresolved scope reaches no brand: only the operator-wide rules remain.
+        $brandIds = $scope->isResolved() ? $scope->brandIds() : [];
 
         return RetentionRule::query()
             ->when($narrow && ! $writableOnly, fn (Builder $query) => $query->where(
-                fn (Builder $inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $scope->brandIds()),
+                fn (Builder $inner) => $inner->whereNull('brand_id')->orWhereIn('brand_id', $brandIds),
             ))
-            ->when($narrow && $writableOnly, fn (Builder $query) => $query->whereIn('brand_id', $scope->brandIds()))
+            ->when($narrow && $writableOnly, fn (Builder $query) => $query->whereIn('brand_id', $brandIds))
             ->when(is_string($brandFilter) && $brandFilter !== '', fn (Builder $query) => $query->where(
                 fn (Builder $inner) => $inner->whereNull('brand_id')->orWhere('brand_id', $brandFilter),
             ));

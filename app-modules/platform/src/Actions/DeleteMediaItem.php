@@ -30,7 +30,7 @@ final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction
         return Permission::ManageMedia;
     }
 
-    /** Step 5 (R64): the page's brand (a new page's brand) is in the console scope. */
+    /** Step 5 (R64): the media item's brand is in the console scope. */
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
         return $this->mayActOnRows($actor, ...$arguments);

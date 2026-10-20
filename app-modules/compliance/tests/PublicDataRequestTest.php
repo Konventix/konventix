@@ -8,6 +8,7 @@ use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Models\DataSubjectRequest;
 use Konventix\Compliance\Models\DataSubjectRequestVerification;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Authorization\ActorContext;
 
 it('answers identically whether or not the address is known', function (): void {
     $this->withBrand();
@@ -105,4 +106,35 @@ it('throttles repeated submissions for one address', function (): void {
     // sender mail one victim repeatedly (ADR-0050 §5).
     $this->post('/privacy/request', ['email' => 'victim@example.de', 'type' => 'export'])
         ->assertStatus(429);
+});
+
+it('runs the public form, its confirmation and the archive download as their named system actors', function (): void {
+    $brand = $this->withBrand();
+    Storage::fake('exports');
+    $actors = [];
+    $record = function (string $step) use (&$actors): Closure {
+        return function () use (&$actors, $step): void {
+            $actors[$step] = app(ActorContext::class)->current()?->id;
+        };
+    };
+    DataSubjectRequestVerification::creating($record('requested'));
+    DataSubjectRequest::creating($record('confirmed'));
+    DataSubjectRequest::updating($record('archive'));
+
+    $this->post('/privacy/request', ['email' => 'someone@example.de', 'type' => 'export'])->assertRedirect();
+    $actors = array_diff_key($actors, ['archive' => 1]);
+    $form = $actors['requested'] ?? null;
+    [, $plain] = DataSubjectRequestVerification::issue('other@example.de', DataSubjectRequestType::Export, $brand->getKey());
+    $this->get("/privacy/request/{$plain}")->assertOk();
+
+    $request = DataSubjectRequest::query()->firstOrFail();
+    $request->forceFill(['archive_path' => 'subject-exports/a.json', 'archive_disk' => 'exports', 'archive_expires_at' => now()->addDays(14)])->saveQuietly();
+    Storage::disk('exports')->put('subject-exports/a.json', '{"modules":{}}');
+    $token = $request->issueArchiveToken();
+    $actors = array_diff_key($actors, ['archive' => 1]);
+    $this->get("/privacy/request/archive/{$token}")->assertOk();
+
+    expect($form)->toBe('compliance:public-request')
+        ->and($actors['confirmed'])->toBe('compliance:public-request')
+        ->and($actors['archive'])->toBe('compliance:archive-token');
 });
