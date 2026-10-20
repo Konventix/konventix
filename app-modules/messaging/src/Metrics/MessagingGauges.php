@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Metrics;
 
+use Konventix\Messaging\Bounces\CollectorHeartbeat;
 use Konventix\Messaging\Mail\MailQuota;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Observability\GaugeSnapshots;
@@ -42,6 +43,14 @@ final class MessagingGauges implements Collector
             ->label('window')
             ->helpText('The brand\'s sending quota for the window (hour, day).')
             ->value($snapshots->reader('messaging', 'mail_quota_limit'));
+
+        // #562 R9: a live heartbeat read from the cache map the collector
+        // writes — no database at scrape; no configured mailbox, no row.
+        Prometheus::addGauge('Bounce collector heartbeat')
+            ->name('mail_bounce_collector_last_success_timestamp_seconds')
+            ->label('mailbox')
+            ->helpText('When the collector last finished a clean pass of the bounce mailbox.')
+            ->value(fn (): array => app(CollectorHeartbeat::class)->rows());
     }
 
     /**

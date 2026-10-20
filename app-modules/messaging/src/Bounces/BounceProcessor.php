@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Konventix\Messaging\Actions\RecordBounce;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Throwable;
 
 /**
  * The one bounce pipeline (#562 §7.2 step 3, amendment 3): parse → classify
@@ -17,7 +18,7 @@ use Konventix\Platform\Authorization\Actor;
  *
  * `RecordBounce` is dispatched as the system actor `messaging:bounces`
  * through the dispatcher (R3: a service never resolves an Action itself).
- * Anything recording or suppressing throws propagates, so the caller leaves
+ * Anything recording or suppressing throws surfaces as `BounceEffectFailed`, so the caller leaves
  * the mail where it is and the next run re-reads it (D15/D16 keep that
  * harmless).
  */
@@ -56,17 +57,21 @@ final class BounceProcessor
             return self::notABounce($classification);
         }
 
-        /** @var RecordedBounce $recorded */
-        $recorded = app(ActionDispatcher::class)
-            ->as(Actor::system('messaging:bounces'))
-            ->dispatch(
-                RecordBounce::class,
-                $record,
-                $classification,
-                self::bounceKey($classification->bounceMessageId, $raw),
-                $mailbox,
-                $classification->receivedAt ?? $internalDate ?? CarbonImmutable::now(),
-            );
+        try {
+            /** @var RecordedBounce $recorded */
+            $recorded = app(ActionDispatcher::class)
+                ->as(Actor::system('messaging:bounces'))
+                ->dispatch(
+                    RecordBounce::class,
+                    $record,
+                    $classification,
+                    self::bounceKey($classification->bounceMessageId, $raw),
+                    $mailbox,
+                    $classification->receivedAt ?? $internalDate ?? CarbonImmutable::now(),
+                );
+        } catch (Throwable $failure) {
+            throw new BounceEffectFailed($failure);
+        }
 
         return new ProcessedBounce($recorded->inserted ? BounceOutcome::Recorded : BounceOutcome::Duplicate, $classification->kind);
     }

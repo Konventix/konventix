@@ -22,6 +22,7 @@ use Konventix\Messaging\Channels\InAppChannel;
 use Konventix\Messaging\Channels\MailChannel;
 use Konventix\Messaging\Channels\PushChannel;
 use Konventix\Messaging\Channels\WebPushSender;
+use Konventix\Messaging\Console\CollectBouncesCommand;
 use Konventix\Messaging\Console\FlushHeldMessagesCommand;
 use Konventix\Messaging\Console\GenerateVapidKeysCommand;
 use Konventix\Messaging\Console\IngestBounceCommand;
@@ -542,11 +543,16 @@ class MessagingServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class, IngestBounceCommand::class]);
+            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class, IngestBounceCommand::class, CollectBouncesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(FlushHeldMessagesCommand::class)->everyMinute();
+
+            // #562 D20: the lock expires after 15 minutes, not the default
+            // 24 hours, so a killed run cannot stop collection for a day; the
+            // run itself stops taking mail after `run_budget_seconds`.
+            $schedule->command(CollectBouncesCommand::class)->everyFiveMinutes()->withoutOverlapping(15);
         });
     }
 

@@ -329,6 +329,48 @@ export default dashboard({
                         'Bounces collected from the bounce mailbox and attributed to one of our deliveries (#562). A hard bounce suppresses the address at once, the third soft one within seven days too. KonventixHardBounceSpike fires above 20 hard bounces in 15 minutes for one brand.',
                 },
             ),
+            timeseries(
+                'Bounce mailbox: mail handled per hour',
+                [
+                    prom(
+                        `sum by (mailbox, outcome) (increase(konventix_mail_bounce_messages_total{${J}}[1h]))`,
+                        '{{mailbox}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Every mail the collector read, by what became of it (#562). A steady unattributed line means a relay rewrites the envelope sender or strips the +token (docs/operations.md "Bounce collection").',
+                },
+            ),
+            timeseries(
+                'Bounce collector: minutes since last clean pass',
+                [
+                    prom(
+                        `(time() - konventix_mail_bounce_collector_last_success_timestamp_seconds{${J}}) / 60`,
+                        '{{mailbox}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'The collector runs every 5 minutes. KonventixBounceCollectorStale fires after 30 minutes; konventix_mail_bounce_collector_failures_total says why.',
+                },
+            ),
+            timeseries(
+                'Bounce collector: failures per hour by reason',
+                [
+                    prom(
+                        `sum by (mailbox, reason) (increase(konventix_mail_bounce_collector_failures_total{${J}}[1h]))`,
+                        '{{mailbox}} {{reason}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Why a pass ended early (connect, auth, folder, move) or a single mail could not be handled (other) (#562). Reasons only, never an address or a message.',
+                },
+            ),
         ]),
         row('Waiting room and stock', [
             timeseries('Waiting room depth', [

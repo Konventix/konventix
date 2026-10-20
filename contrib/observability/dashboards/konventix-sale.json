@@ -1685,13 +1685,178 @@
       "id": 34
     },
     {
-      "id": 35,
+      "type": "timeseries",
+      "title": "Bounce mailbox: mail handled per hour",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 94
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (mailbox, outcome) (increase(konventix_mail_bounce_messages_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{mailbox}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Every mail the collector read, by what became of it (#562). A steady unattributed line means a relay rewrites the envelope sender or strips the +token (docs/operations.md \"Bounce collection\").",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 35
+    },
+    {
+      "type": "timeseries",
+      "title": "Bounce collector: minutes since last clean pass",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 102
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "(time() - konventix_mail_bounce_collector_last_success_timestamp_seconds{job=\"$release\", namespace=\"$namespace\"}) / 60",
+          "legendFormat": "{{mailbox}}",
+          "range": true
+        }
+      ],
+      "description": "The collector runs every 5 minutes. KonventixBounceCollectorStale fires after 30 minutes; konventix_mail_bounce_collector_failures_total says why.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 36
+    },
+    {
+      "type": "timeseries",
+      "title": "Bounce collector: failures per hour by reason",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 102
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (mailbox, reason) (increase(konventix_mail_bounce_collector_failures_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{mailbox}} {{reason}}",
+          "range": true
+        }
+      ],
+      "description": "Why a pass ended early (connect, auth, folder, move) or a single mail could not be handled (other) (#562). Reasons only, never an address or a message.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 37
+    },
+    {
+      "id": 38,
       "type": "row",
       "title": "Waiting room and stock",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 102,
+        "y": 110,
         "w": 24,
         "h": 1
       },
@@ -1704,7 +1869,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1749,7 +1914,7 @@
           "sort": "desc"
         }
       },
-      "id": 36
+      "id": 39
     },
     {
       "type": "timeseries",
@@ -1758,7 +1923,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 103
+        "y": 111
       },
       "targets": [
         {
@@ -1803,7 +1968,7 @@
           "sort": "desc"
         }
       },
-      "id": 37
+      "id": 40
     },
     {
       "type": "timeseries",
@@ -1812,7 +1977,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 111
+        "y": 119
       },
       "targets": [
         {
@@ -1858,7 +2023,7 @@
           "sort": "desc"
         }
       },
-      "id": 38
+      "id": 41
     },
     {
       "type": "timeseries",
@@ -1867,7 +2032,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 111
+        "y": 119
       },
       "targets": [
         {
@@ -1913,7 +2078,7 @@
           "sort": "desc"
         }
       },
-      "id": 39
+      "id": 42
     },
     {
       "type": "timeseries",
@@ -1922,7 +2087,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 119
+        "y": 127
       },
       "targets": [
         {
@@ -1977,7 +2142,7 @@
           "sort": "desc"
         }
       },
-      "id": 40
+      "id": 43
     },
     {
       "type": "stat",
@@ -1986,7 +2151,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 119
+        "y": 127
       },
       "targets": [
         {
@@ -2036,7 +2201,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 41
+      "id": 44
     },
     {
       "type": "timeseries",
@@ -2045,7 +2210,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 127
+        "y": 135
       },
       "targets": [
         {
@@ -2091,16 +2256,16 @@
           "sort": "desc"
         }
       },
-      "id": 42
+      "id": 45
     },
     {
-      "id": 43,
+      "id": 46,
       "type": "row",
       "title": "Seating",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 135,
+        "y": 143,
         "w": 24,
         "h": 1
       },
@@ -2113,7 +2278,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2167,7 +2332,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 44
+      "id": 47
     },
     {
       "type": "stat",
@@ -2176,7 +2341,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2222,7 +2387,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 45
+      "id": 48
     },
     {
       "type": "stat",
@@ -2231,7 +2396,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2277,7 +2442,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 46
+      "id": 49
     },
     {
       "type": "stat",
@@ -2286,7 +2451,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2339,7 +2504,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 47
+      "id": 50
     },
     {
       "type": "stat",
@@ -2348,7 +2513,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 136
+        "y": 144
       },
       "targets": [
         {
@@ -2402,7 +2567,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 48
+      "id": 51
     },
     {
       "type": "timeseries",
@@ -2411,7 +2576,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 140
+        "y": 148
       },
       "targets": [
         {
@@ -2456,7 +2621,7 @@
           "sort": "desc"
         }
       },
-      "id": 49
+      "id": 52
     },
     {
       "type": "timeseries",
@@ -2465,7 +2630,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 140
+        "y": 148
       },
       "targets": [
         {
@@ -2510,7 +2675,7 @@
           "sort": "desc"
         }
       },
-      "id": 50
+      "id": 53
     },
     {
       "type": "timeseries",
@@ -2519,7 +2684,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 140
+        "y": 148
       },
       "targets": [
         {
@@ -2565,7 +2730,7 @@
           "sort": "desc"
         }
       },
-      "id": 51
+      "id": 54
     },
     {
       "type": "stat",
@@ -2574,7 +2739,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 148
+        "y": 156
       },
       "targets": [
         {
@@ -2620,7 +2785,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 52
+      "id": 55
     },
     {
       "type": "timeseries",
@@ -2629,7 +2794,7 @@
         "w": 8,
         "h": 8,
         "x": 4,
-        "y": 148
+        "y": 156
       },
       "targets": [
         {
@@ -2674,16 +2839,16 @@
           "sort": "desc"
         }
       },
-      "id": 53
+      "id": 56
     },
     {
-      "id": 54,
+      "id": 57,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 156,
+        "y": 164,
         "w": 24,
         "h": 1
       },
@@ -2696,7 +2861,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 157
+        "y": 165
       },
       "targets": [
         {
@@ -2742,7 +2907,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 55
+      "id": 58
     },
     {
       "type": "stat",
@@ -2751,7 +2916,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 157
+        "y": 165
       },
       "targets": [
         {
@@ -2797,7 +2962,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 56
+      "id": 59
     },
     {
       "type": "stat",
@@ -2806,7 +2971,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 157
+        "y": 165
       },
       "targets": [
         {
@@ -2852,7 +3017,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 57
+      "id": 60
     },
     {
       "type": "stat",
@@ -2861,7 +3026,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 157
+        "y": 165
       },
       "targets": [
         {
@@ -2906,7 +3071,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 58
+      "id": 61
     },
     {
       "type": "stat",
@@ -2915,7 +3080,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 157
+        "y": 165
       },
       "targets": [
         {
@@ -2960,7 +3125,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 59
+      "id": 62
     },
     {
       "type": "stat",
@@ -2969,7 +3134,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 157
+        "y": 165
       },
       "targets": [
         {
@@ -3019,7 +3184,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 60
+      "id": 63
     },
     {
       "type": "timeseries",
@@ -3028,7 +3193,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 161
+        "y": 169
       },
       "targets": [
         {
@@ -3073,7 +3238,7 @@
           "sort": "desc"
         }
       },
-      "id": 61
+      "id": 64
     },
     {
       "type": "timeseries",
@@ -3082,7 +3247,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 161
+        "y": 169
       },
       "targets": [
         {
@@ -3127,7 +3292,7 @@
           "sort": "desc"
         }
       },
-      "id": 62
+      "id": 65
     },
     {
       "type": "timeseries",
@@ -3136,7 +3301,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 169
+        "y": 177
       },
       "targets": [
         {
@@ -3181,7 +3346,7 @@
           "sort": "desc"
         }
       },
-      "id": 63
+      "id": 66
     },
     {
       "type": "stat",
@@ -3190,7 +3355,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 169
+        "y": 177
       },
       "targets": [
         {
@@ -3236,7 +3401,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 64
+      "id": 67
     },
     {
       "type": "timeseries",
@@ -3245,7 +3410,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 169
+        "y": 177
       },
       "targets": [
         {
@@ -3291,7 +3456,7 @@
           "sort": "desc"
         }
       },
-      "id": 65
+      "id": 68
     },
     {
       "type": "stat",
@@ -3300,7 +3465,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 177
+        "y": 185
       },
       "targets": [
         {
@@ -3346,7 +3511,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 66
+      "id": 69
     },
     {
       "type": "timeseries",
@@ -3355,7 +3520,7 @@
         "w": 12,
         "h": 8,
         "x": 4,
-        "y": 177
+        "y": 185
       },
       "targets": [
         {
@@ -3400,16 +3565,16 @@
           "sort": "desc"
         }
       },
-      "id": 67
+      "id": 70
     },
     {
-      "id": 68,
+      "id": 71,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 185,
+        "y": 193,
         "w": 24,
         "h": 1
       },
@@ -3422,7 +3587,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -3468,7 +3633,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 69
+      "id": 72
     },
     {
       "type": "stat",
@@ -3477,7 +3642,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -3522,7 +3687,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 70
+      "id": 73
     },
     {
       "type": "stat",
@@ -3531,7 +3696,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -3577,7 +3742,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 71
+      "id": 74
     },
     {
       "type": "timeseries",
@@ -3586,7 +3751,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -3641,7 +3806,7 @@
           "sort": "desc"
         }
       },
-      "id": 72
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3650,7 +3815,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -3695,7 +3860,7 @@
           "sort": "desc"
         }
       },
-      "id": 73
+      "id": 76
     }
   ]
 }
