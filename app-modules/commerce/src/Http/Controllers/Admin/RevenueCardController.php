@@ -22,9 +22,10 @@ use Konventix\Platform\Operators\SelectionClass;
 /**
  * `GET /admin/dashboard/commerce/revenue` (step-5 §6, R71): paid and
  * refunded money per bucket and currency, and today's open deferred money,
- * per brand of the selection (cached five minutes per brand). The three Queries
- * (paid, refunded, open) are dispatched first, so a person without `commerce.view-invoices` gets 403
- * even when another reader has warmed the cache.
+ * per brand of the selection (cached five minutes per brand). The three
+ * Queries (paid, refunded, open) are dispatched first, so a person without
+ * `commerce.view-invoices` gets 403 even when another reader has warmed the
+ * cache.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class RevenueCardController

@@ -27,7 +27,9 @@ final class ActivityPerBucket
 
     /**
      * @param  Builder<Message>  $messages  CommunityActivityQuery's builder
-     * @param  Actor  $actor  the reader the Query was asked for; Platform narrows the interaction rows to their console scope (#560)
+     * @param  Actor  $actor  the reader the Query was asked for; Platform
+     *                        narrows the interaction rows to their console
+     *                        scope (#560)
      * @return array{posts: array<string, int>, active: int}
      */
     public function forBrand(Builder $messages, Actor $actor, string $brandId, DashboardPeriod $period): array

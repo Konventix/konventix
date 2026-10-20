@@ -144,8 +144,8 @@ read-only for you.
 - **Removed at the provider:** if you delete or deactivate someone only at
   the identity provider, Konventix notices at their next single sign-on,
   which never comes. Open sessions therefore stay valid until they expire.
-  With SSO only the password is closed anyway; without it the person can
-  still sign in with their password. To end their access at once, also lock
+  With **SSO only** switched on, password log-in is closed anyway; without
+  it the person can still log in with their password. To end their access at once, also lock
   the account under **Users**.
 - **No second factor from Konventix:** after single sign-on the console asks
   for no two-factor code of its own. The provider handles that.

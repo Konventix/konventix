@@ -26,8 +26,9 @@ use Konventix\Platform\Operators\SelectionClass;
  * Operator console: each brand's sender identity and transport (ADR-0028).
  * Route middleware already requires the admin host, auth and
  * `platform.access-admin`; the capability (`messaging.manage-sender-identity`)
- * is checked by the Queries it reads through (a route-bound brand is re-found through `MailSettingsBrandQuery`: 403 without the capability, 404 out of reach) and the Actions it dispatches
- * (ADR-0015). A brand without a row sends through the application's default
+ * is checked by the Queries it reads through (a route-bound brand is
+ * re-found through `MailSettingsBrandQuery`: 403 without the capability,
+ * 404 out of reach) and the Actions it dispatches (ADR-0015). A brand without a row sends through the application's default
  * mailer — that is a legitimate state, shown as such rather than as an error.
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
@@ -150,7 +151,10 @@ class MailSettingsAdminController
         return back();
     }
 
-    /** The route-bound brand re-found through the console scope: 403 without the capability, 404 out of reach (#163, #370, #560). */
+    /**
+     * The route-bound brand re-found through the console scope: 403 without
+     * the capability, 404 out of reach (#163, #370, #560).
+     */
     private function brand(ActionDispatcher $dispatcher, Brand $brand): Brand
     {
         return $dispatcher->query(MailSettingsBrandQuery::class)->whereKey($brand->getKey())->firstOrFail();
