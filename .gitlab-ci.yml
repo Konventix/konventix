@@ -662,6 +662,15 @@ build:test-assets:
     # tests is first seen on develop. Every branch of this logs a
     # `test selection:` line, and the shards repeat the answer.
     #
+    # Which of a merge request's two pipelines this is matters too (#583):
+    # the selection script reads `PIPELINE_ROLE` and `REVIEW_PIPELINE_DEPTH`
+    # from the pipeline's variables and, in a light review, never answers
+    # `full` — the merge train runs the whole suite. The release shortcut
+    # below follows the same contract: it does less only when the role is
+    # exactly `review` and the depth is not `full`, so a release merge
+    # request's review gets the bounded selection and its train the whole
+    # suite. It never branches on `merge_train`.
+    #
     # The diff is `CI_MERGE_REQUEST_DIFF_BASE_SHA` (the merge base) against
     # HEAD. The shallow clone usually holds the base already; when it does not,
     # fetching that one commit by sha is cheaper than `GIT_DEPTH: "0"`, which
@@ -670,10 +679,14 @@ build:test-assets:
     # it left would not be tested.
     - |
       selection=full
+      light_review=
+      if [ "${PIPELINE_ROLE:-}" = review ] && [ "${REVIEW_PIPELINE_DEPTH:-light}" != full ]; then
+        light_review=yes
+      fi
       if [ "$CI_PIPELINE_SOURCE" != "merge_request_event" ]; then
         echo "test selection: full suite (a push to develop or main runs everything)"
-      elif [ "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" = "main" ]; then
-        echo "test selection: full suite (merge request into main)"
+      elif [ "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" = "main" ] && [ -z "$light_review" ]; then
+        echo "test selection: full suite (merge request into main, pipeline role ${PIPELINE_ROLE:-unset})"
       else
         base="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
         echo "test selection: merge request diff against ${base:-<no base sha>}"
