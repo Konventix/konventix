@@ -10,6 +10,7 @@ import { elementKindLabel, elementKindPluralLabel } from '../labels';
 import type { DraftElement } from './document';
 import PlanInspectorKindFields from './PlanInspectorKindFields.vue';
 import PlanInspectorReservation from './PlanInspectorReservation.vue';
+import PlanInspectorStation from './PlanInspectorStation.vue';
 import type { PlanStore } from './usePlanStore';
 
 /**
@@ -133,6 +134,7 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                         'place',
                         'fixture',
                         'annotation',
+                        'station',
                     ]"
                     :key="kind"
                 >
@@ -160,7 +162,9 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
             </h2>
 
             <div class="grid gap-1">
-                <Label for="inspector-label">{{ $t('Label') }}</Label>
+                <Label for="inspector-label">{{
+                    single.kind === 'station' ? $t('Name') : $t('Label')
+                }}</Label>
                 <Input
                     id="inspector-label"
                     :model-value="single.label"
@@ -194,7 +198,12 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                 />
             </div>
 
-            <div class="grid grid-cols-3 gap-2">
+            <div
+                class="grid gap-2"
+                :class="
+                    single.kind === 'station' ? 'grid-cols-2' : 'grid-cols-3'
+                "
+            >
                 <div class="grid gap-1">
                     <Label for="inspector-x">{{ $t('X (mm)') }}</Label>
                     <Input
@@ -213,7 +222,7 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                         @update:model-value="(value) => patchNumber('y', value)"
                     />
                 </div>
-                <div class="grid gap-1">
+                <div v-if="single.kind !== 'station'" class="grid gap-1">
                     <Label for="inspector-rotation">{{
                         $t('Rotation (°)')
                     }}</Label>
@@ -298,6 +307,12 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                 :element="single"
                 :categories="categories"
                 @regenerate="(id) => emit('regenerate', id)"
+            />
+
+            <PlanInspectorStation
+                v-if="single.kind === 'station'"
+                :store="store"
+                :element="single"
             />
 
             <PlanInspectorReservation

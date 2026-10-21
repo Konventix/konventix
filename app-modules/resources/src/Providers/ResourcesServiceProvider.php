@@ -47,6 +47,7 @@ use Konventix\Resources\Console\PlanExportCommand;
 use Konventix\Resources\Console\PlanImportCommand;
 use Konventix\Resources\Console\ProbeSeatRace;
 use Konventix\Resources\Console\ReplaySeatsCommand;
+use Konventix\Resources\Console\ReplayStationsCommand;
 use Konventix\Resources\Dashboard\ResourcesAttention;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Enums\Permission;
@@ -449,7 +450,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class]);
+            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class, ReplayStationsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

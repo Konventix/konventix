@@ -3,7 +3,7 @@ import type { PlanStore, Tool } from './usePlanStore';
 
 /**
  * The editor's keyboard (design §8.3): V select, S place, L annotation,
- * D delete, Space pans while held, Esc clears, Del deletes, Ctrl+Z /
+ * T station, D delete, Space pans while held, Esc clears, Del deletes, Ctrl+Z /
  * Shift+Ctrl+Z undo and redo, Ctrl+S saves. Nothing fires while focus is
  * in a form control, so the inspector keeps its own keys.
  */
@@ -11,6 +11,7 @@ const TOOL_KEYS: Record<string, Tool> = {
     v: 'select',
     s: 'place',
     l: 'annotation',
+    t: 'station',
     d: 'delete',
 };
 

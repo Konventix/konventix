@@ -153,6 +153,35 @@ export function checkInvariants(
             }
         }
 
+        if (element.kind === 'station') {
+            if ((element.label ?? '').trim() === '') {
+                report(
+                    index,
+                    element,
+                    'label',
+                    trans('A station needs a name.'),
+                );
+            }
+
+            if (element.stationType === null) {
+                report(
+                    index,
+                    element,
+                    'stationType',
+                    trans('A station needs a type.'),
+                );
+            }
+
+            if (element.shape.type !== 'point') {
+                report(
+                    index,
+                    element,
+                    'shape.type',
+                    trans('A station is a single point.'),
+                );
+            }
+        }
+
         if (
             element.shape.type === 'polygon' &&
             (element.shape.points?.length ?? 0) < 3

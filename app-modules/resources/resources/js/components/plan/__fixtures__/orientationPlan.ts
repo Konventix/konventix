@@ -46,6 +46,8 @@ export function element(
         fixtureType: null,
         text: null,
         fontSizeMm: null,
+        stationType: null,
+        active: null,
         ...overrides,
     };
 }

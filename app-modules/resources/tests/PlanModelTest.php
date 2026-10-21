@@ -165,5 +165,5 @@ it('is typed for the frontend', function (): void {
     expect($generated)->toContain('export type PlanDocumentData')
         ->toContain('export type PlanElementData')
         ->toContain('export type SeatPickerData')
-        ->and($normalized)->toContain("export type ElementKind = 'zone' | 'group' | 'place' | 'fixture' | 'annotation'");
+        ->and($normalized)->toMatch("/export type ElementKind =( \\|)? 'zone' \\| 'group' \\| 'place' \\| 'fixture' \\| 'annotation' \\| 'station'/");
 });

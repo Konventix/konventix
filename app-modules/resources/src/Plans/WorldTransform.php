@@ -49,6 +49,16 @@ final readonly class WorldTransform
     }
 
     /**
+     * The rotation this transform carries, degrees clockwise in the Y-down
+     * plan (what SVG's `rotate()` adds up to along the parent chain), in
+     * `(-180, 180]`. A station's world heading is built on it.
+     */
+    public function rotationDegrees(): float
+    {
+        return rad2deg(atan2($this->b, $this->a));
+    }
+
+    /**
      * @return array{0: float, 1: float}
      */
     public function apply(int|float $x, int|float $y): array

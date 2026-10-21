@@ -6,6 +6,7 @@ import type {
     Layout,
     PlanDocument,
     Point,
+    StationType,
 } from './document';
 import {
     absolutePosition,
@@ -131,6 +132,28 @@ export function annotationAt(
         parentId,
         x: position.x,
         y: position.y,
+    });
+}
+
+/**
+ * A station at a point, named after its type (the name is required and the
+ * operator renames it in the inspector). Always at the root, in absolute
+ * plan coordinates: a station may sit in a zone (ADR-0086) but never in a
+ * group, whose children are regenerated, and the editor places by clicking
+ * the floor — a zone's rotation would otherwise move the click (see
+ * `absolutePosition`, which ignores it).
+ */
+export function stationAt(
+    point: Point,
+    stationType: StationType,
+    name: string,
+    newId: () => string,
+): DraftElement {
+    return newElement('station', newId(), {
+        stationType,
+        label: name,
+        x: point.x,
+        y: point.y,
     });
 }
 

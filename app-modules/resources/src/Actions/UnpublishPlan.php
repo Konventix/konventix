@@ -15,13 +15,15 @@ use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanUnpublished;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Plans\StationProjector;
 
 /**
  * Withdraws a plan from the picker (design §6.4): clears `published_at` and
  * turns `is_published` off on the plan's live places, so the availability
  * read model reports them `unavailable` and `AssignPlacesToRegistration`
  * refuses them. Existing bookings are untouched — unpublishing is not a
- * release. Idempotent, emits only on a change.
+ * release. The plan's stations leave with it and each one is announced as
+ * `StationChanged` (ADR-0086). Idempotent, emits only on a change.
  *
  * Deliberately does not touch a linked quota (design §12b/#282): publish
  * and unpublish each snapshot the plan's *current* unblocked count at one
@@ -40,6 +42,10 @@ use Konventix\Resources\Models\Resource;
 final class UnpublishPlan implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
+
+    public function __construct(
+        private readonly StationProjector $stations,
+    ) {}
 
     public static function capability(): BackedEnum
     {
@@ -67,7 +73,13 @@ final class UnpublishPlan implements AuthorizesRows, AuthorizingAction
                 ->where('plan_id', $plan->id)
                 ->update(['is_published' => false]);
 
+            $stationEvents = $this->stations->publish($plan, published: false);
+
             AfterCommit::dispatch(new PlanUnpublished(planId: $plan->id, eventId: $plan->event_id, brandId: $plan->brand_id));
+
+            foreach ($stationEvents as $stationEvent) {
+                AfterCommit::dispatch($stationEvent);
+            }
 
             return $plan;
         });

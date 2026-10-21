@@ -48,7 +48,7 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   event and name: dimensions in millimetres, optional raster background,
   display unit, snap step, a `version` incremented per save, `published_at`,
   and the plan **document** (`konventix.plan/v1`, `PlanDocumentData`) with
-  zones, groups, places, fixtures and annotations. `resource_plan_versions`
+  zones, groups, places, fixtures, annotations and stations. `resource_plan_versions`
   keeps one row per save (source `editor|import|copy`), pruned to the last
   50 per plan.
 - **Geometry projection** — `SavePlan` projects every `place` element of the
@@ -56,6 +56,22 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   the derived columns, soft-deletes removed places and detects conflicts
   with occupied places. The document is the only home of geometry; booking
   logic reads only the projection and never the document.
+- **Station** (ADR-0086, D-RES-01) — a check-in desk, infopoint, tournament
+  desk, coffee bar or pickup point drawn on the plan: a `station` element of
+  the document (name = `label`, `stationType`, position, `active`, and its
+  `rotation` as the **heading**: degrees clockwise from the top edge of the
+  plan as drawn, 0 looking up, 90 right, 180 down, 270 left), at the root or
+  in a zone, shaped as a point. `SavePlan` projects each one into
+  `resource_stations` (id = element id; `brand_id`, `plan_id`, `event_id`,
+  `name`, `type`, the *world* position `x_mm`/`y_mm`, the *world*
+  `heading_degrees` in `[0, 360)`, `active`, `is_published` carried from the
+  plan by `PublishPlan`/`UnpublishPlan`, soft deletion) through
+  `Plans\StationProjector`, its only writer. A station is offered only while
+  published, active and not deleted (`Station::scopeAvailable()`). Not a
+  place: it is no row of `resources`, so no availability, occupancy, claim or
+  booking ever sees it, and it names no person. `EventStationsQuery` lists an
+  event's stations for the console; other modules build their own read model
+  from `StationChanged`.
 - **ResourceClaim** — the Resources-owned snapshot of a `seating` grant
   (decision log D-EVT-06): event, registration, `registrant_user_id`,
   amendment, the category ids the registrant may choose from, the seating
@@ -114,6 +130,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `ResourceBookingReleased` | A booking gives its interval back | `bookingId`, `resourceId`, `brandId`, `eventId`, `resourceTypeId`, `holderType`, `holderId`, `registrationId?`, `claimId?`, `label`, `ref`, `reason`, `releasedAt`; reasons `registration_cancelled`, `registration_rejected`, `plan_conflict`, `repicked`, `operator_released`, `expired`, `admissionId` (nullable, #292 §6.2 — the admission this place seats) |
 | `PlanSaved` | A plan save committed | `planId`, `eventId`, `brandId`, `version`, `changedPlaceIds` |
 | `PlanPublished` / `PlanUnpublished` | A plan reaches or leaves the picker | `planId`, `eventId`, `brandId` |
+| `StationChanged` (ADR-0086) | A station appears in a saved plan, comes back, is renamed, retyped, switched on or off, leaves the document, or its plan is published or withdrawn — after the commit, once per station and change; a move or a turn announces nothing. Commerce's pickup point (D-COM-25) is a station with `type = pickup`, offered while `published && active && ! removed`; `resources:replay-stations` announces every live station again for a late consumer | `stationId`, `planId`, `eventId`, `brandId`, `name`, `type` (`checkin\|infopoint\|tournament_desk\|coffee_bar\|pickup`), `active`, `published`, `removed` |
 | `SeatClaimCreated` | A confirmed registration with a `seating` grant may pick | `claimId`, `registrationId`, `eventId`, `brandId` |
 | `SeatClaimPlaced` | The registrant's places are confirmed | `claimId`, `registrationId`, `eventId`, `brandId`, `placeIds` |
 | `SeatClaimReleased` | The claim ended with its registration | `claimId`, `registrationId`, `eventId`, `brandId` |
@@ -192,7 +209,8 @@ read model of people — a holder is a ULID plus a holder type.
   quota console's own category select reads them and renders no foreign
   component; all three carry `module: 'resources'` and no feature.
 - **Commands**: `resources:expire-holds` (every minute), `resources:plan-import`,
-  `resources:plan-export`, `resources:assign-place`.
+  `resources:plan-export`, `resources:assign-place`, `resources:replay-seats`,
+  `resources:replay-stations`.
 
 ## Capabilities
 
@@ -219,7 +237,7 @@ again. The console lists claims without a seat on the page "Ohne Sitzplatz".
 
 Booking one's own places is not a capability: the claim authorises.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The console Actions take the capability of the page that offers them and the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; system actors and API tokens pass without a console scope, because a token's brand is fixed by `ResolveApiBrand`, unlike Registration and Event whose tokens resolve the scope): `SavePlan` and `UnpublishPlan` `manage-plans`; `ExportPlan` `view-resources` (the plan download of the console, the token API and `resources:plan-export` — plan geometry is no personal data, so the Resource Desk role may download it, #385); `ReservePlaceForOperator`, `ReleaseOperatorReservation`, `TransferResourceBooking` and `PlaceClaimForOperator` `book-on-behalf` (the last also needs `release-bookings` when it releases admissions); `ReleaseSeatForOperator` `release-bookings`. `Actor::can()` resolves brand-team and operator-team grants on the console, so no capability helper of the module's own is left. `AssignPlacesToRegistration` and `AssignPlaceToAdmission` are `Capability::Authenticated` with a row rule on the actor: the claim's registrant (or the admission's holder) in registrant mode, `book-on-behalf` in operator mode, system actors pass; their mode argument still selects the business rules. The booking and claim machinery (`HoldResourceBooking`, `ConfirmResourceBooking`, `ReleaseResourceBooking`, `CreateSeatClaims`, `FulfilResourceClaims`, `ReleaseSeatClaims`, `ReleaseBookingsForRegistration`, `ReduceSeatClaim`, `ShiftEventBookings`, `ExpireResourceHolds`) are inner Actions only the system may dispatch (`SystemOnly`). Readers and helpers are no Actions: `Support\ComputePlanAvailability`, `Support\HasFreePlaceForClaim`, `Support\ClaimAdmissions`, `Support\EligiblePlaces`, `Support\SeatRace` (the race constants and `isRaceFailure()`), `Support\SeatPickerReader`, `Support\BuildRegistrationSeatCard`, `Support\SeatingCategoryOptions`, `Support\BuildSeatSummary` and `Support\BuildTicketSeat` (the participant slot bodies, empty without an actor), `Support\PlanConsoleReader`, `Support\SeatAssignmentReader` and `Support\ResourceTypeConsoleReader` (console relation readers that take a row already proven by a Query and carry no capability) and `Planning\ValidatePlan`. A person's own seat is read through `MySeatClaimQuery` and `MyAdmissionSeatQuery` (`Capability::Authenticated`; a stranger's claim or ticket answers 404); the slot readers render under the authority of their host page and carry no capability of their own. The console reads through `PlansAdminQuery`, `PlanForExportQuery`, `ResourceTypesAdminQuery` (now bounded to the console scope), `SeatClaimsAdminQuery`, `SeatBookingsAdminQuery` and `UnplacedClaimsQuery`; the token API finds the event window and the row through Queries carrying the route's capability (`ApiPlanEventWindowQuery`, `ApiTypeEventWindowQuery`, `ManagedPlansQuery`, `ManagedResourceTypesQuery`; the list alone keeps `ApiEventWindowQuery`), so a token without the route's capability gets 403 before 404. The navigation entries "Seating plans" and "Categories" name `PlansAdminQuery` and `ResourceTypesAdminQuery`. Background work runs as named system actors: `resources:claim-fulfilment`, `resources:registration-release`, `resources:claim-reduction`, `resources:admission-revoked`, `resources:event-reschedule`, `resources:hold-expiry`, `resources:assign-place`, `resources:probe-seat-race`, `resources:plan-export` and `resources:plan-import`. Events raised after commit (`PlanSaved`, `PlanUnpublished`, the operator seat events, the seat events) go through `Platform\Authorization\AfterCommit`, which keeps both the dispatching actor and the ambient brand for the listeners. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The console Actions take the capability of the page that offers them and the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; system actors and API tokens pass without a console scope, because a token's brand is fixed by `ResolveApiBrand`, unlike Registration and Event whose tokens resolve the scope): `SavePlan` and `UnpublishPlan` `manage-plans`; `ExportPlan` `view-resources` (the plan download of the console, the token API and `resources:plan-export` — plan geometry is no personal data, so the Resource Desk role may download it, #385); `ReservePlaceForOperator`, `ReleaseOperatorReservation`, `TransferResourceBooking` and `PlaceClaimForOperator` `book-on-behalf` (the last also needs `release-bookings` when it releases admissions); `ReleaseSeatForOperator` `release-bookings`. `Actor::can()` resolves brand-team and operator-team grants on the console, so no capability helper of the module's own is left. `AssignPlacesToRegistration` and `AssignPlaceToAdmission` are `Capability::Authenticated` with a row rule on the actor: the claim's registrant (or the admission's holder) in registrant mode, `book-on-behalf` in operator mode, system actors pass; their mode argument still selects the business rules. The booking and claim machinery (`HoldResourceBooking`, `ConfirmResourceBooking`, `ReleaseResourceBooking`, `CreateSeatClaims`, `FulfilResourceClaims`, `ReleaseSeatClaims`, `ReleaseBookingsForRegistration`, `ReduceSeatClaim`, `ShiftEventBookings`, `ExpireResourceHolds`) are inner Actions only the system may dispatch (`SystemOnly`). Readers and helpers are no Actions: `Support\ComputePlanAvailability`, `Support\HasFreePlaceForClaim`, `Support\ClaimAdmissions`, `Support\EligiblePlaces`, `Support\SeatRace` (the race constants and `isRaceFailure()`), `Support\SeatPickerReader`, `Support\BuildRegistrationSeatCard`, `Support\SeatingCategoryOptions`, `Support\BuildSeatSummary` and `Support\BuildTicketSeat` (the participant slot bodies, empty without an actor), `Support\PlanConsoleReader`, `Support\SeatAssignmentReader` and `Support\ResourceTypeConsoleReader` (console relation readers that take a row already proven by a Query and carry no capability) and `Planning\ValidatePlan`. A person's own seat is read through `MySeatClaimQuery` and `MyAdmissionSeatQuery` (`Capability::Authenticated`; a stranger's claim or ticket answers 404); the slot readers render under the authority of their host page and carry no capability of their own. The console reads through `PlansAdminQuery`, `PlanForExportQuery`, `ResourceTypesAdminQuery` (now bounded to the console scope), `SeatClaimsAdminQuery`, `SeatBookingsAdminQuery`, `UnplacedClaimsQuery` and `EventStationsQuery` (`view-resources`: an event's stations, optionally of one type and only those on offer, ADR-0086); the token API finds the event window and the row through Queries carrying the route's capability (`ApiPlanEventWindowQuery`, `ApiTypeEventWindowQuery`, `ManagedPlansQuery`, `ManagedResourceTypesQuery`; the list alone keeps `ApiEventWindowQuery`), so a token without the route's capability gets 403 before 404. The navigation entries "Seating plans" and "Categories" name `PlansAdminQuery` and `ResourceTypesAdminQuery`. Background work runs as named system actors: `resources:claim-fulfilment`, `resources:registration-release`, `resources:claim-reduction`, `resources:admission-revoked`, `resources:event-reschedule`, `resources:hold-expiry`, `resources:assign-place`, `resources:probe-seat-race`, `resources:plan-export` and `resources:plan-import`. Events raised after commit (`PlanSaved`, `PlanUnpublished`, the operator seat events, the seat events) go through `Platform\Authorization\AfterCommit`, which keeps both the dispatching actor and the ambient brand for the listeners. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Console dashboard
 
@@ -280,6 +298,18 @@ Geometry is edited only in the document; occupancy is read from the
 projection and never from the document. Operator reservations go through
 the `reserve`/`unreserve` actions behind `BookOnBehalf`.
 
+Stations (ADR-0086): the toolbar's station tool (`T`, with a type select
+while it is active) drops a station named after its type at the root of the
+plan; the inspector edits its name, type, heading (a number, four quick
+buttons and the direction in words) and the active switch. The scene draws
+it through `PlanStation.vue` from `PlanBackdrop.vue` — a disc with the
+type's icon, the name once labels are legible and an arrow that turns by the
+world heading (`stations.ts`, vitest-pinned against the backend's
+normalisation). A switched-off station is muted, dashed and says "Inactive".
+A station needs a name and a type, is a point, and sits at the root or in a
+zone (`PlanInvariants`, mirrored by `invariants.ts`); a station id that
+belongs to another plan or brand is refused like a place id.
+
 ## The seat plan scene: transform, orientation and labels
 
 One renderer draws every plan (`components/plan/SeatPlanScene.vue`, plain
@@ -318,8 +348,12 @@ one exact `matrix()`.
   place *on screen*: a group's name sits above the group at its left edge,
   a zone's name in its top-left corner (`orientedCorner` in `geometry.ts`),
   a fixture's name on its middle, the category symbol on the place's middle,
-  the "mine" badge in the corner that is top-right on screen. A free-text
-  annotation runs along the plan's x axis and cannot be kept in place by one
+  the "mine" badge in the corner that is top-right on screen. A station
+  (ADR-0086) is a disc with its type's icon and an arrow: the disc and the
+  arrow turn with the plan, because the arrow must keep pointing where the
+  station looks, while the icon and the name sit in one group counter-rotated
+  about the station's centre, the name on the screen side away from the
+  arrow. A free-text annotation runs along the plan's x axis and cannot be kept in place by one
   upright anchor, so a turned one is centred on the estimated middle of its
   text (0.55 em per glyph) with `text-anchor: middle`. Unturned, the markup is
   unchanged. Labels still sit on the *unrotated* box of an element that is
