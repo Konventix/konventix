@@ -131,16 +131,24 @@ it('renders no timestamp straight out of a prop', function (): void {
         );
 
         // Table columns live in a `columns.ts`, not in a template, and read
-        // their value off `row.original`. Same rule, different syntax.
-        preg_match_all(
-            // Not a *test* on the value — `x !== null ? … : …` asks whether
-            // there is one to render, and the rendering itself is matched
-            // separately.
-            '/(.{0,120})(row\.original\.\w*(?:At|On|Date|Time|Deadline|Since|Until))\b(?!\s*(?:===|!==|==|!=|\?\.|&&|\|\|))/s',
-            $contents,
-            $cells,
-            PREG_SET_ORDER,
-        );
+        // their value off `row.original`. Same rule, different syntax. Only
+        // a file that names `row.original.` can match, and the leading
+        // `.{0,120}` makes the pattern backtrack 120 characters at every
+        // offset of every other file — the generated Wayfinder routes
+        // included — which was 20 of this file's 21 seconds (#585).
+        $cells = [];
+
+        if (str_contains($contents, 'row.original.')) {
+            preg_match_all(
+                // Not a *test* on the value — `x !== null ? … : …` asks whether
+                // there is one to render, and the rendering itself is matched
+                // separately.
+                '/(.{0,120})(row\.original\.\w*(?:At|On|Date|Time|Deadline|Since|Until))\b(?!\s*(?:===|!==|==|!=|\?\.|&&|\|\|))/s',
+                $contents,
+                $cells,
+                PREG_SET_ORDER,
+            );
+        }
 
         foreach ($cells as $cell) {
             // Wrapped in a `format…()` call, possibly across a line break.

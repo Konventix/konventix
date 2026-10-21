@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
@@ -9,13 +10,9 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceSigningKey;
-use Konventix\Commerce\Enums\OrderStatus;
-use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
-use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductCategory;
-use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\EventDay;
@@ -31,12 +28,22 @@ use Laravel\Pennant\Feature;
 
 /*
  * The demo seed's heaviest slices: the two archetypes built from one code
- * path, the settlement chain behind them, and the entrance data. Split out of
+ * path, their venues and event lifecycle, and the entrance data. Split out of
  * one file that ran 92s and set the floor for the whole parallel suite (#262)
  * — paratest hands out whole files, so a file is only as splittable as the
  * tests in it. The lighter assertions live in SeedDemoDataSlicesTest, the
- * 1,200-member rush fixture in SeedDemoRushCommandTest, and the helpers all
- * three call in tests/Helpers.php.
+ * settlement chain and the tests that need a run of their own in
+ * SeedDemoDataOwnRunTest, the 1,200-member rush fixture in
+ * SeedDemoRushCommandTest, and the helpers all of them call in
+ * tests/Helpers.php.
+ *
+ * One seed for the whole file (#585): two brands, so the LAN party and the
+ * trade fair come out of the same run; two events, because a second edition
+ * is months away, its days do not contain today, and a seed that tried to
+ * scan it anyway used to abort the whole run on the signing key's validity
+ * window — and because the lifecycle slice needs a published edition next to
+ * the running one. The file's first test seeds, the others start from it
+ * (`seedDemoDataOncePerFileForTest()`, `Tests\SharedSeed`).
  */
 // The seed writes real files through StoreMediaUpload; without a fake disk
 // every run of this suite litters the configured media storage. Faked by the
@@ -45,6 +52,8 @@ use Laravel\Pennant\Feature;
 // actually land on.
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
+
+    seedDemoDataOncePerFileForTest($this, registrations: 12, events: 2, brands: 2);
 });
 
 /**
@@ -58,10 +67,6 @@ beforeEach(function (): void {
  * a module instead of a value in the enum.
  */
 it('seeds a LAN party and a trade fair from the same code', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 12, brands: 2);
-
     $lan = seededDemoBrandForTest();
     $fair = seededDemoFairBrandForTest();
 
@@ -145,52 +150,38 @@ it('seeds a LAN party and a trade fair from the same code', function () {
 });
 
 /**
- * The demo seed's commerce slice runs through the real settlement chain
- * (ADR-0006): a priced Supporter registration must yield an order and an
- * invoice, and the alternating manual payment must leave both paid and
- * pending orders behind. The archetype's invoice-settled trade type — Sponsor
- * at a LAN — adds its own orders on top, and one paid order carries a credit
- * note.
+ * Events go through the real lifecycle Actions, so the demo carries the
+ * states the console's buttons move between — and the projections those
+ * Actions emit.
  */
-it('seeds orders, invoices and payments through the settlement chain', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 6);
-
+it('seeds venues, event days and the full event lifecycle', function () {
     $brand = seededDemoBrandForTest();
-    expect($brand)->not->toBeNull()
-        ->and($brand->operator_id)->not->toBeNull();
 
-    // 6 registrations / 3 = 2 supporters (index 0 paid, index 1 pending),
-    // plus 2 invoice-settled sponsors.
-    $orders = Order::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($orders)->toHaveCount(4)
-        ->and($orders->where('status', OrderStatus::Paid))->toHaveCount(1)
-        ->and($orders->where('status', OrderStatus::Pending))->toHaveCount(3);
+    expect(Venue::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(2);
 
-    $invoices = Invoice::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($invoices)->toHaveCount(4)
-        ->and($invoices->first()->invoice_number)->toStartWith('SXLAN-');
+    $events = seededDemoEventsForTest($brand)->get();
 
-    // The paid one is corrected by a credit note (ADR-0031), and one open
-    // receivable was back-dated and dunned.
-    expect(CreditNote::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(1)
-        ->and($invoices->where('dunning_level', '>', 0))->not->toBeEmpty();
+    // Two live editions plus last year's concluded one and a far-future draft.
+    expect($events)->toHaveCount(4)
+        ->and($events->pluck('state'))->toContain(
+            EventLifecycleState::Running,
+            EventLifecycleState::Published,
+            EventLifecycleState::Concluded,
+            EventLifecycleState::Draft,
+        );
 
-    // Both settlement-account states, so connect/disconnect is demonstrable.
-    $accounts = SettlementAccount::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($accounts)->toHaveCount(2)
-        ->and($accounts->whereNotNull('disconnected_at'))->toHaveCount(1);
+    // The current edition is open right now — today falls inside its days,
+    // which is what lets the entrance slice scan against the real clock.
+    $running = $events->firstWhere('state', EventLifecycleState::Running);
 
-    // Re-running must not double-submit: commerce seeding is idempotent on
-    // the Supporter type's existence, like events are on their slug.
-    seedDemoDataForTest($this, registrations: 6);
+    expect($running->starts_at->isPast())->toBeTrue()
+        ->and($running->ends_at->isFuture())->toBeTrue()
+        ->and(EventDay::withoutBrandScope()->where('event_id', $running->getKey())->count())->toBe(3)
+        ->and($running->venues()->count())->toBe(1);
 
-    expect(Order::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(4)
-        ->and(RegistrationType::withoutBrandScope()
-            ->where('brand_id', $brand->getKey())
-            ->where('name', 'Supporter')
-            ->count())->toBe(1);
+    // `CreateEvent` emits `EventCreated`, which is what gives Resources an
+    // interval to book against — nothing can be booked without it.
+    expect(ResourceType::withoutBrandScope()->where('event_id', $running->getKey())->count())->toBe(3);
 });
 
 /**
@@ -199,13 +190,6 @@ it('seeds orders, invoices and payments through the settlement chain', function 
  * signed tokens so accept and reject rows carry genuine reasons.
  */
 it('seeds checkpoints, entrance devices and real check-ins', function () {
-    releaseLocalhostForTest();
-
-    // Two events on purpose: a second edition is months away, its days do not
-    // contain today, and a seed that tried to scan it anyway used to abort the
-    // whole run on the signing key's validity window.
-    seedDemoDataForTest($this, registrations: 12, events: 2);
-
     $brand = seededDemoBrandForTest();
     $live = seededDemoEventsForTest($brand)->firstWhere('state', EventLifecycleState::Running);
 

@@ -43,7 +43,6 @@ use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
@@ -61,6 +60,7 @@ use Konventix\Resources\Models\ResourceType;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Support\Models\SupportRequest;
 use Laravel\Pennant\Feature;
+use Tests\TestCase;
 
 /**
  * The dry run (slice 16): SXLan and Xpertise, end to end on seeded data.
@@ -83,6 +83,12 @@ use Laravel\Pennant\Feature;
  */
 beforeEach(function (): void {
     Storage::fake((string) config('filesystems.media_disk', 'media'));
+
+    // Every test here walks the same seeded instance and only reads it (a
+    // claimed admission rolls back with its test), so the file seeds once
+    // and shares it (#585): three seeds of the same answers were two thirds
+    // of this file's time.
+    dryRunSeed($this);
 });
 
 /**
@@ -219,18 +225,13 @@ function dryRunRoutes(): Collection
 
 /**
  * Runs the seed at the smallest dimensions that still produce both
- * archetypes with something on every screen.
+ * archetypes with something on every screen: two brands, twenty users each,
+ * one event, twelve registrations — once for the whole file
+ * (`seedDemoDataOncePerFileForTest()`).
  */
-function dryRunSeed(object $test): void
+function dryRunSeed(TestCase $test): void
 {
-    BrandDomain::query()->where('host', 'localhost')->delete();
-
-    $test->artisan('konventix:seed')
-        ->expectsQuestion('How many brands (besides the dev brand)?', '2')
-        ->expectsQuestion('How many users per brand?', '20')
-        ->expectsQuestion('How many events per brand?', '1')
-        ->expectsQuestion('How many registrations per event?', '12')
-        ->assertSuccessful();
+    seedDemoDataOncePerFileForTest($test, registrations: 12, events: 1, brands: 2);
 }
 
 /**
@@ -902,8 +903,6 @@ it('declares only routes that exist', function (): void {
  * archetypes at once and the parameterised ones are pointed at the LAN.
  */
 it('serves every operator console screen on seeded data', function () {
-    dryRunSeed($this);
-
     $brand = Brand::query()->firstWhere('slug', 'sxlan');
     $admin = User::query()->firstWhere('email', 'admin@konventix.test');
 
@@ -964,8 +963,6 @@ it('serves every operator console screen on seeded data', function () {
  * are brand-scoped, and a LAN and a fair do not carry the same things.
  */
 it('serves every public and account screen for both archetypes', function (string $slug) {
-    dryRunSeed($this);
-
     $brand = Brand::query()->firstWhere('slug', $slug);
     $host = $brand->domains()->value('host');
     // One member walks every account screen, so they have to own the rows

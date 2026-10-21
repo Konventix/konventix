@@ -33,6 +33,10 @@ abstract class TestCase extends BaseTestCase
      */
     protected function setUp(): void
     {
+        // A seed another file shares across its tests stays committed after
+        // its last one (`SharedSeed`); this test migrates it away first.
+        SharedSeed::releaseUnlessHeldBy(static::class);
+
         parent::setUp();
 
         // GenerateInvoiceDocument/GenerateCreditNoteDocument dispatch
@@ -47,7 +51,9 @@ abstract class TestCase extends BaseTestCase
         // (or asserts against) the same disk explicitly.
         Storage::fake((string) config('filesystems.invoices_disk', 'invoices'));
 
-        if (in_array(RefreshDatabase::class, class_uses_recursive(static::class), true)) {
+        // Not on top of a shared seed: it already holds its first test's
+        // brand, and its dev brand answers on localhost.
+        if (in_array(RefreshDatabase::class, class_uses_recursive(static::class), true) && ! SharedSeed::isHeldBy(static::class)) {
             $this->testBrand = Brand::factory()->withDomain('localhost')->create();
         }
     }
