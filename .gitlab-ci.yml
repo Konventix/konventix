@@ -537,9 +537,31 @@ verify:format:
         files: [package-lock.json]
       paths: [.cache/npm]
       policy: pull-push
+    # prettier's result cache (#580): which files passed with which content.
+    # The file inside is named after a hash of everything that configures
+    # prettier, so one constant key is safe — see `contrib/ci-format.sh`. Only
+    # the full check uses it; runner-local on the project runners, which have
+    # no distributed cache.
+    - key: prettier
+      paths: [.cache/prettier]
+      policy: pull-push
   script:
-    - composer lint:check
-    - npm run format:check
+    # What pint and prettier owe (#580). The whole repository cost 52 s of
+    # pint and 126 s of prettier on top of the install (pipelines 3265-3304,
+    # 155-525 s per job). A merge request whose target is not main checks
+    # only the files its diff changed — `CI_MERGE_REQUEST_DIFF_BASE_SHA`
+    # against HEAD, `contrib/ci-changed-files.sh`, the same diff `test:php`
+    # takes — pint on the `.php` files, `prettier --check --ignore-unknown` on
+    # what `npm run format:check` covers. A push to develop or main, a merge
+    # request into main, a diff that cannot be computed, and a change to a
+    # formatter's configuration (pint.json, .prettierrc*, .editorconfig,
+    # package.json and the lockfiles, the Tailwind stylesheet) run the whole
+    # check as before, prettier now with its cache. A selection that cannot be
+    # made is never a skipped check. The log says which and why on the
+    # `format selection:` lines; `.ai/rules/ci.md` has the rest.
+    #
+    # Steps below this one are independent of it and of each other's order.
+    - bash contrib/ci-format.sh
     # The committed TypeScript types must be what the Data classes generate
     # (#579). The transformer rewrites every file under
     # resources/js/types/generated and removes the ones no module produces any
