@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Data\PaymentReceivedMailData;
 use Konventix\Commerce\Events\OrderPaid;
+use Konventix\Commerce\Fulfillment\DescribeFulfillment;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -107,6 +108,10 @@ final class SendPaymentReceivedMailOnOrderPaid
 
         $locale = $this->localeResolver->forUserId($order->payer_user_id, $order->brand_id);
 
+        // F5b/F5c (ADR-0087): where the goods are collected, and the pickup
+        // code this very payment made.
+        $fulfillment = app(DescribeFulfillment::class)->mailFieldsFor($order);
+
         try {
             $this->sendMessage->handle(new SendMessageRequest(
                 recipientId: $order->payer_user_id,
@@ -121,6 +126,11 @@ final class SendPaymentReceivedMailOnOrderPaid
                     invoiceNumber: $invoice?->invoice_number,
                     orderUrl: $this->urls->order($order),
                     ordersUrl: $this->urls->orders($order->brand_id),
+                    fulfillmentType: $fulfillment['fulfillmentType'],
+                    pickupPointName: $fulfillment['pickupPointName'],
+                    pickupAddress: $fulfillment['pickupAddress'],
+                    pickupCode: $fulfillment['pickupCode'],
+                    minimumAge: $fulfillment['minimumAge'],
                 ),
                 recipientLocale: $locale,
                 brandId: $order->brand_id,

@@ -74,6 +74,14 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * (D-COM-23). The pickup point is the event's, resolved when read
  * (`Fulfillment\PickupPoints`), never stored here.
  *
+ * `pickup_code` (F5c, D-COM-22, ADR-0087 point 5) is the opaque `XXXX-XXXX`
+ * code of a paid order that has goods to collect, drawn by
+ * `Fulfillment\PickupCodes` in the transaction that marks the order paid —
+ * null before that and for every order with nothing to collect. Whoever
+ * shows it collects (D-COM-23). `pickup_reminder_sent_at` is when the
+ * reminder of the day before the event went out (D-COM-32); once set, no
+ * sweep sends another.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $settles_type
@@ -99,6 +107,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $legacy_reference
  * @property FulfillmentType $fulfillment_type
  * @property string|null $admission_id
+ * @property string|null $pickup_code
+ * @property Carbon|null $pickup_reminder_sent_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -139,6 +149,8 @@ class Order extends Model
     protected $attributes = [
         'fulfillment_type' => 'none',
         'admission_id' => null,
+        'pickup_code' => null,
+        'pickup_reminder_sent_at' => null,
     ];
 
     /**
@@ -288,6 +300,7 @@ class Order extends Model
             'settlement_confirmation_sent_at' => 'datetime',
             'first_failed_attempt_at' => 'datetime',
             'fulfillment_type' => FulfillmentType::class,
+            'pickup_reminder_sent_at' => 'datetime',
         ];
     }
 

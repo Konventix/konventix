@@ -146,6 +146,8 @@ final class MyOrdersController
                 settledPayment: $settledPayment,
                 // F5b (ADR-0087): the pickup point or address, as it is now.
                 fulfillment: app(DescribeFulfillment::class)->forOrder($model),
+                // F5c (ADR-0087 point 5): and, once it is paid, its pickup code.
+                pickup: app(DescribeFulfillment::class)->pickupFor($model),
             )->toArray(),
         ]);
     }

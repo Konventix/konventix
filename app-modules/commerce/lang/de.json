@@ -848,5 +848,11 @@
     "Collection": "Abholung",
     "Goods to collect at the organiser are collected at: :address.": "Ware zur Abholung beim Veranstalter wird hier abgeholt: :address.",
     ":type, at “:point”": ":type, an „:point“",
-    "Optional — ties this product to one edition. Pickup at the event needs it.": "Optional — ordnet dieses Produkt einer Ausgabe zu. Abholung bei der Veranstaltung braucht sie."
+    "Optional — ties this product to one edition. Pickup at the event needs it.": "Optional — ordnet dieses Produkt einer Ausgabe zu. Abholung bei der Veranstaltung braucht sie.",
+    "Your pickup code": "Dein Abholcode",
+    "Everything in this order has been handed over.": "Alles aus dieser Bestellung wurde übergeben.",
+    "Show this code, or let the QR code be scanned, when you collect your order. Whoever shows the code gets the goods, so keep it to yourself.": "Zeig diesen Code oder lass den QR-Code scannen, wenn du deine Bestellung abholst. Wer den Code zeigt, bekommt die Ware — halte ihn also für dich.",
+    "Bring photo ID: part of this order is for people aged :age or over, and the age is checked when it is handed over.": "Bring einen Ausweis mit: Ein Teil dieser Bestellung ist erst ab :age Jahren, und das Alter wird bei der Übergabe geprüft.",
+    "QR code of your pickup code": "QR-Code zu deinem Abholcode",
+    ":done of :total handed over": ":done von :total übergeben"
 }

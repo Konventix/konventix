@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Fulfillment;
 
 use Konventix\Commerce\Data\FulfillmentData;
+use Konventix\Commerce\Data\MyPickupData;
 use Konventix\Commerce\Enums\FulfillmentType;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Order;
 
 /**
@@ -20,6 +22,9 @@ final class DescribeFulfillment
     public function __construct(
         private readonly PickupPoints $pickupPoints,
         private readonly OperatorPickupAddress $pickupAddress,
+        private readonly LineAges $ages,
+        private readonly PickupStanding $standing,
+        private readonly PickupCodeImage $codeImages,
     ) {}
 
     public function forTarget(string $brandId, FulfillmentTarget $target): FulfillmentData
@@ -38,11 +43,36 @@ final class DescribeFulfillment
     }
 
     /**
-     * The three scalars the confirmation mails carry (`fulfillmentType`,
-     * `pickupPointName`, `pickupAddress` on one line), for named-argument
-     * spreading into the mail payload.
+     * The pickup code, its QR and the standing of the goods lines for the
+     * payer's order page (F5c) — only for a paid order that has a code: before
+     * the payment there is none, and after a refund or a reversal there is
+     * nothing to collect.
+     */
+    public function pickupFor(Order $order): ?MyPickupData
+    {
+        if ($order->status !== OrderStatus::Paid || $order->pickup_code === null || ! $order->fulfillment_type->needsHandover()) {
+            return null;
+        }
+
+        $lines = $this->standing->linesFor([$order])[(string) $order->getKey()];
+
+        return new MyPickupData(
+            code: $order->pickup_code,
+            qrSvg: $this->codeImages->svg($order->pickup_code),
+            lines: $lines,
+            open: PickupStanding::isOpen($lines),
+            minimumAge: PickupStanding::highestAge($lines),
+        );
+    }
+
+    /**
+     * The scalars the pickup passages of the mails carry: the type, the
+     * pickup point or the operator's address on one line, and (F5c) the
+     * pickup code — null until the order is paid, which is how the unpaid
+     * confirmations know to say "the code follows" — and the highest minimum
+     * age among the goods, for the "bring a photo ID" line.
      *
-     * @return array{fulfillmentType: string, pickupPointName: ?string, pickupAddress: ?string}
+     * @return array{fulfillmentType: string, pickupPointName: ?string, pickupAddress: ?string, pickupCode: ?string, minimumAge: ?int}
      */
     public function mailFieldsFor(Order $order): array
     {
@@ -52,6 +82,8 @@ final class DescribeFulfillment
             'fulfillmentType' => $order->fulfillment_type->value,
             'pickupPointName' => $described?->pickupPointName,
             'pickupAddress' => $described === null || $described->pickupAddress === [] ? null : implode(', ', $described->pickupAddress),
+            'pickupCode' => $described === null ? null : $order->pickup_code,
+            'minimumAge' => $described === null ? null : $this->ages->highestFor($order),
         ];
     }
 

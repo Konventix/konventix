@@ -20,6 +20,7 @@ import AwaitingSettlementNotice from '../../../components/AwaitingSettlementNoti
 import BankTransferInstructions from '../../../components/BankTransferInstructions.vue';
 import FulfillmentNote from '../../../components/FulfillmentNote.vue';
 import OnSiteInstructions from '../../../components/OnSiteInstructions.vue';
+import PickupCodeCard from '../../../components/PickupCodeCard.vue';
 import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
 
 /**
@@ -338,6 +339,15 @@ const billingLines = computed(() => {
                 />
             </CardContent>
         </Card>
+
+        <!--
+            F5c (ADR-0087 point 5): the pickup code and its QR, once a pickup
+            order is paid. Whoever shows it collects (D-COM-23).
+        -->
+        <PickupCodeCard
+            v-if="props.order.pickup"
+            :pickup="props.order.pickup"
+        />
 
         <Card v-if="billingLines.length > 0" class="border-border bg-surface">
             <CardHeader>

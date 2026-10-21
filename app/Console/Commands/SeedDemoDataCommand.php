@@ -406,6 +406,11 @@ class SeedDemoDataCommand extends Command
         $this->inBrand($brand, fn () => $this->commerce->seedShop($brand, $archetype, $firstEvent));
 
         $this->inBrand($brand, fn () => $this->compliance->handle($brand, $members));
+
+        // F5c: after the compliance seed, which prefers members who pay an
+        // order as the subjects its pages are walked as — the drinks order
+        // must not displace a Supporter payer from those.
+        $this->inBrand($brand, fn () => $this->commerce->seedPickupOrder($brand, $firstEvent, $members));
         $this->inBrand($brand, fn () => $this->content->handle($brand, $firstEvent, $members, $archetype));
         $this->inBrand($brand, fn () => $this->staticPages->handle($brand, $firstEvent, $media));
 

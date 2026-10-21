@@ -261,6 +261,8 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
             fulfillmentType: $fulfillment['fulfillmentType'],
             pickupPointName: $fulfillment['pickupPointName'],
             pickupAddress: $fulfillment['pickupAddress'],
+            pickupCode: $fulfillment['pickupCode'],
+            minimumAge: $fulfillment['minimumAge'],
         );
     }
 

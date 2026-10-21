@@ -120,6 +120,20 @@ export function fulfillmentTypeLabel(type: string): string {
     return labels[type] ?? type;
 }
 
+/**
+ * Where a goods line of a pickup order stands (`FulfillmentStatus`, F5c,
+ * D-COM-24) — the same words the server's `FulfillmentStatus::label()` prints.
+ */
+export function fulfillmentStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        paid: trans('Paid'),
+        prepared: trans('Prepared'),
+        handed_over: trans('Handed over'),
+    };
+
+    return labels[status] ?? status;
+}
+
 /** The short tax note beside an order total. */
 export function taxTreatmentLabel(treatment: string): string {
     const labels: Record<string, string> = {

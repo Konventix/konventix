@@ -507,9 +507,15 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // and a bare `first()` on a brand with several seeded orders
             // picked somebody else's whenever Postgres felt like returning
             // it first — a walk that passed or failed by heap order.
+            // F5c: and a pickup order first when there is one, so the page's
+            // pickup code and QR are part of the walk (`DemoCommerceSeeder`
+            // seeds a paid one; the walking member is its buyer when they
+            // qualify as the rest).
             $parameter === 'order' => Order::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->when($member !== null, fn (Builder $query) => $query->where('payer_user_id', $member->getKey()))
+                ->orderByRaw("case when fulfillment_type = 'pickup_at_event' then 0 else 1 end")
+                ->orderBy('id')
                 ->first(),
             $parameter === 'product' => Product::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             // The coupon screens (#440). `konventix:seed` defines no coupon —
@@ -983,6 +989,10 @@ it('serves every public and account screen for both archetypes', function (strin
             ->where('brand_id', $brand->getKey())
             ->select('registrant_user_id'))
         ->whereIn('id', dryRunDownloadableRequests($brand)->select('subject_id'))
+        // F5c: the member who bought the demo drinks walks, when they qualify
+        // as the rest — so `/my/orders/{order}` renders a pickup code and QR.
+        ->orderByRaw("case when id in (select payer_user_id from orders where fulfillment_type = 'pickup_at_event') then 0 else 1 end")
+        ->orderBy('id')
         ->firstOrFail();
 
     // `admission.tickets.holder`'s `{admission}` (resolved below) authorizes

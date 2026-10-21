@@ -41,5 +41,9 @@ final class BankTransferMailData extends Data
         public readonly string $fulfillmentType = 'none',
         public readonly ?string $pickupPointName = null,
         public readonly ?string $pickupAddress = null,
+        /** F5c: null until the order is paid; the mail then says the code follows. */
+        public readonly ?string $pickupCode = null,
+        /** F5c (D-COM-33): the highest minimum age among the goods, for the photo-ID line. */
+        public readonly ?int $minimumAge = null,
     ) {}
 }

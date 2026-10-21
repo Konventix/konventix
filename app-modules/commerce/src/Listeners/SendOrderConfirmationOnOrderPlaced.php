@@ -183,6 +183,8 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
                 fulfillmentType: $fulfillment['fulfillmentType'],
                 pickupPointName: $fulfillment['pickupPointName'],
                 pickupAddress: $fulfillment['pickupAddress'],
+                pickupCode: $fulfillment['pickupCode'],
+                minimumAge: $fulfillment['minimumAge'],
             ),
             brandId: $event->brandId,
             correlationKey: $correlationKey,
