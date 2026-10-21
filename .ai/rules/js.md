@@ -46,3 +46,6 @@ components that nobody touched. Always
 
 ## Native selects: use `NativeSelect`; a raw `<select>` is forbidden
 Every native select goes through `@/components/ui/native-select` (#453); `resources/js/lib/nativeSelectScope.test.ts` source-scans for raw `<select>` elements.
+
+## Navigation icons are module-owned: `app-modules/<module>/resources/js/navIcons.ts`
+A `NavigationItem` sends an icon *name* from PHP; the Lucide component behind it is registered by the module whose provider names it — `export const navIcons: Record<string, Component> = { layers: Layers }` in `app-modules/<module>/resources/js/navIcons.ts` — and `resources/js/lib/navIcons.ts` only collects every module's file with an eager `import.meta.glob` (tree-shaken, no per-request cost). A feature adding a console entry adds its icon to its own module's file and never edits the shell (#581). A name nobody registers falls back to the puzzle piece, so register it even for an account or brand-topbar entry. `resources/js/lib/navIcons.test.ts` fails on a console entry with an unknown icon, on two console entries sharing one (the collapsed sidebar shows nothing else, #320), on a module registering an icon its providers never name, and on one name pointing at two different icons — two modules may register the same name only for the same Lucide icon.

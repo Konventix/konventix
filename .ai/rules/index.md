@@ -21,5 +21,5 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app-modules/resources/** | .ai/rules/seating.md |
 | app-modules/*/routes/api/v1/**, app-modules/*/src/Http/Controllers/Api/** | .ai/rules/src.md (the token API section) |
 | app-modules/** | .ai/rules/src.md |
-| app-modules/*/tests/**, tests/** | .ai/rules/tests.md |
+| app-modules/*/tests/**, tests/**, lang/**, app-modules/*/lang/** | .ai/rules/tests.md (lang/ files: the as-is word lists) |
 | tests/Unit/ArchitectureTest.php | .ai/rules/src.md (the authorization guard section) |
