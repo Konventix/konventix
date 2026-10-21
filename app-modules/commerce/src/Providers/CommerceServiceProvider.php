@@ -222,7 +222,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
      * (or the operator's address), the forfeit note (D-COM-29), the pickup code
      * (or the promise that it follows the payment) and the photo-ID line for
      * 16/18 goods (D-COM-33). Every directive on a line of its own (the Blade
-     * trap in `.ai/rules/app-modules-src.md`). Nothing for an order without
+     * trap in `.ai/rules/app-modules-src.md`) and every condition one field
+     * and at most one comparison (Messaging's `TemplateOverrideGuard`:
+     * `TemplateRegistryTest` round-trips every default through it). Nothing for an order without
      * goods to collect (`fulfillmentType` `none`). Expects `fulfillmentType`,
      * `pickupPointName`, `pickupAddress`, `pickupCode` and `minimumAge`.
      */
@@ -246,7 +248,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         <p>Wo du deine Bestellung abholst, sagt dir der Veranstalter.</p>
         @endif
         @endif
-        @if ($fulfillmentType === 'pickup_at_event' || $fulfillmentType === 'pickup')
+        @if ($fulfillmentType !== 'none')
         @if ($pickupCode)
         <p>Dein Abholcode: <strong>{{ $pickupCode }}</strong><br>
         Zeig ihn bei der Abholung vor oder lass den QR-Code scannen; wer den Code zeigt,
@@ -282,7 +284,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         <p>The organiser will tell you where to collect your order.</p>
         @endif
         @endif
-        @if ($fulfillmentType === 'pickup_at_event' || $fulfillmentType === 'pickup')
+        @if ($fulfillmentType !== 'none')
         @if ($pickupCode)
         <p>Your pickup code: <strong>{{ $pickupCode }}</strong><br>
         Show it when you collect, or have the QR code scanned; whoever shows the
