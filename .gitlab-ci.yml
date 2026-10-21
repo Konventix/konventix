@@ -112,12 +112,15 @@ default:
   # `build:test-assets` 68 min on ci-runner, normally 2-3 min)
   # or a runner that died used to drop the merge request from the merge train
   # and hold every car behind it. A test failure (`script_failure`) is never
-  # retried: the code is the answer there.
+  # retried: the code is the answer there. `job_execution_timeout` is the
+  # `timeout:` below firing (pipeline 3463: three 2-minute jobs killed at 20 min
+  # on ci-runner, reported as `server_timeout_running`, not retried).
   retry:
     max: 1
     when:
       - runner_system_failure
       - stuck_or_timeout_failure
+      - job_execution_timeout
       - scheduler_failure
       - api_failure
 
