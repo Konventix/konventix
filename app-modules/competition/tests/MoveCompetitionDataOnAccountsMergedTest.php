@@ -81,7 +81,7 @@ it('moves memberships, interests, eligibility, presence, scores and reports', fu
     $score->save();
 
     competitionMergeInterest($board, $closed);
-    competitionEligibleUser($competition->event_id, (string) $competition->brand_id, $closed);
+    competitionConfirmedRegistrant($competition->event_id, (string) $competition->brand_id, $closed);
     (new AdmissionPresence)->forceFill([
         'admission_id' => (string) Str::ulid(),
         'brand_id' => $competition->brand_id,

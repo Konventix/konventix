@@ -10,8 +10,8 @@ use RuntimeException;
 /**
  * Thrown when a team cannot enter a competition. Named causes because a
  * player told "you cannot sign up" deserves to know whether signup is shut,
- * they are already in, or they hold neither a confirmed registration nor a
- * ticket in their own name (§5.1 addendum, #330).
+ * they are already in, they play for another team of the same contest
+ * (D-CMP-48) or they hold no ticket in their own name (D-CMP-40).
  *
  * **Two audiences, two languages** (ADR-0001). The message is English, for
  * the console, the log and the tests. Every cause a participant can reach
@@ -43,6 +43,15 @@ final class CompetitionEntryException extends RuntimeException
 
     /** @var list<string> */
     private array $missingUserIds = [];
+
+    /**
+     * Set only by `alreadyPlayingElsewhere()`: who it is, and the team they
+     * already play for, so the console can name both (the participant side
+     * names nobody).
+     */
+    private ?string $playingElsewhereUserId = null;
+
+    private ?string $playingElsewhereTeamId = null;
 
     /**
      * The people who have not linked the provider a competition's discipline
@@ -107,7 +116,7 @@ final class CompetitionEntryException extends RuntimeException
      */
     public static function joinRefusal(): string
     {
-        return __('This code does not work — it is unknown, the team is full, you are already on it, or you are not registered for this event.');
+        return __('This code does not work — it is unknown, the team is full, you already play in this tournament, you have no ticket in your own name for this event, or signup has closed.');
     }
 
     /**
@@ -152,17 +161,60 @@ final class CompetitionEntryException extends RuntimeException
         );
     }
 
-    public static function noConfirmedRegistration(string $userId, string $eventId): self
+    /**
+     * D-CMP-40: the gate is a non-revoked admission in the person's own name.
+     * The tag `D-CMP-05` stays in the message because the earlier rule's
+     * tests pin it; the amendments are named beside it.
+     */
+    public static function noTicketInOwnName(string $userId, string $eventId): self
     {
         return self::refusal(
             sprintf(
-                'User [%s] holds neither a confirmed registration nor an admission in their name for event [%s]; '
-                .'either entitles someone to enter (D-CMP-05, amended by #330).',
+                'User [%s] holds no admission in their own name for event [%s]; a ticket in one\'s own name '
+                .'entitles someone to enter, a registration alone does not (D-CMP-05, amended by #330 and D-CMP-40).',
                 $userId,
                 $eventId,
             ),
-            __('This needs a confirmed registration for the event or a ticket in your own name – for you and for everyone on the team.'),
+            __('This needs a ticket in your own name for the event – for you and for everyone on the team.'),
         );
+    }
+
+    /**
+     * D-CMP-48: one live entry per person per competition. A person who
+     * already plays for another team that holds a slot in the same
+     * competition cannot enter, join or be added for a second one. The
+     * participant sentence names nobody: telling a captain which team a
+     * player belongs to would leak a roster.
+     */
+    public static function alreadyPlayingElsewhere(string $userId, string $competitionId, string $teamId): self
+    {
+        $exception = self::refusal(
+            sprintf(
+                'User [%s] already plays for team [%s] in competition [%s]; a person has one live entry per '
+                .'competition (D-CMP-48).',
+                $userId,
+                $teamId,
+                $competitionId,
+            ),
+            __('Someone on this team already plays for another team in this tournament. Everyone can play for one team per tournament.'),
+        );
+
+        $exception->playingElsewhereUserId = $userId;
+        $exception->playingElsewhereTeamId = $teamId;
+
+        return $exception;
+    }
+
+    /** The person behind a D-CMP-48 refusal, or null for any other cause. */
+    public function playerAlreadyPlayingElsewhere(): ?string
+    {
+        return $this->playingElsewhereUserId;
+    }
+
+    /** The team that person already plays for, or null for any other cause. */
+    public function teamAlreadyPlayedFor(): ?string
+    {
+        return $this->playingElsewhereTeamId;
     }
 
     public static function teamsAtDifferentEvents(string $fromTeamId, string $toTeamId): self

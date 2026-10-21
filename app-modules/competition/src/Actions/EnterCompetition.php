@@ -9,7 +9,9 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
+use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
 use Konventix\Competition\Actions\Concerns\ReadsArguments;
+use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Events\EntrantRegistered;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
@@ -28,15 +30,17 @@ use Konventix\Platform\Authorization\Capability;
 /**
  * Enters a team in a competition (D-CMP-05, D-CMP-13, D-CMP-14, design §5).
  *
- * **The entry gate is a confirmed Registration or a ticket in one's own
- * name** (D-CMP-05 as amended, §5.1 addendum, #330). Both legs are asked
- * through `EligibleRegistration::userMayEnter()`, of Competition's own read
- * models and never another module's tables (ADR-0004): the eligibility read
- * model built from Registration's contract events, and the presence
- * projection §6 already keeps, where a non-revoked admission with the person
- * as holder opens the gate as well. What stays out is the door: whether the
- * holder was scanned in is §6's question at check-in or match start
- * (`requires_event_check_in`), so `checked_in_at` is not read here.
+ * **The entry gate is a ticket in one's own name** (D-CMP-40, amending
+ * D-CMP-05 and #330): a non-revoked admission, crew included. It is asked
+ * through `EligibleRegistration::userMayEnter()` of the presence projection
+ * §6 already keeps, never another module's tables (ADR-0004). What stays out
+ * is the door: whether the holder was scanned in is §6's question at
+ * check-in or match start (`requires_event_check_in`), so `checked_in_at` is
+ * not read here.
+ *
+ * **One person, one live entry per competition** (D-CMP-48): a roster member
+ * who already plays for another team holding a slot in this competition
+ * refuses the entry, named in `CompetitionEntryException::alreadyPlayingElsewhere()`.
  *
  * Every entrant is a team, including a solo player (D-CMP-13): one shape
  * means the bracket engine never branches on whether a side is a person or a
@@ -79,6 +83,7 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
 {
     use ChecksParticipant;
     use MaintainsTeamRoster;
+    use NotifiesRosterMembers;
     use ReadsArguments;
 
     public static function capability(): BackedEnum
@@ -105,10 +110,9 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
 
     /**
      * @param  list<string>  $memberUserIds  the roster entering; each must pass the gate above
-     *                                       (a confirmed registration or a ticket in their
-     *                                       own name), and anyone not yet on the team is
-     *                                       put on it here. Empty means "whoever is already
-     *                                       on the team".
+     *                                       (a ticket in their own name), and anyone not yet
+     *                                       on the team is put on it here. Empty means
+     *                                       "whoever is already on the team".
      */
     public function handle(Competition $competition, CompetitionTeam $team, array $memberUserIds = []): Entrant
     {
@@ -127,7 +131,7 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
 
             foreach ($memberUserIds as $userId) {
                 if (! EligibleRegistration::userMayEnter($competition->brand_id, $competition->event_id, $userId)) {
-                    throw CompetitionEntryException::noConfirmedRegistration($userId, $competition->event_id);
+                    throw CompetitionEntryException::noTicketInOwnName($userId, $competition->event_id);
                 }
 
                 if (! $team->hasMember($userId)) {
@@ -140,6 +144,12 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
             if ($roster === []) {
                 throw CompetitionEntryException::emptyRoster((string) $team->getKey());
             }
+
+            // D-CMP-48: nobody on this roster plays for another team that
+            // already holds a slot here. Asked of the whole roster, not only
+            // the members this call added — a team formed before the entry
+            // may carry somebody who has since entered with another one.
+            $this->guardNotPlayingElsewhere($competition->brand_id, [(string) $competition->getKey()], $roster, (string) $team->getKey());
 
             $teamSize = $this->teamSizeFor($competition);
 
@@ -207,6 +217,27 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
             DB::afterCommit(static function () use ($registered): void {
                 event($registered);
             });
+
+            // D-CMP-43: the moment an entry stands, its players hear it — a
+            // solo player, or every member of a team that entered with a full
+            // roster. An incomplete entry says nothing yet; when its roster
+            // fills, `SyncEntrantCompleteness` sends the "team complete"
+            // notice instead, so nobody gets both for one moment.
+            if ($state === EntrantState::Registered) {
+                $this->notifyRosterAfterCommit(
+                    $roster,
+                    $competition->brand_id,
+                    'competition.entry-confirmed',
+                    new EntrantNoticeData(
+                        competitionName: $competition->name,
+                        teamName: $team->name,
+                        detail: count($roster) === 1
+                            ? 'You are signed up for this tournament.'
+                            : 'Your team is signed up for this tournament.',
+                        url: $this->competitionUrl($competition->brand_id, $competition),
+                    ),
+                );
+            }
 
             return $entrant;
         });

@@ -236,6 +236,21 @@ declare namespace Konventix {
                 readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode | null;
                 readonly gameServerConfirmMinutes: number;
             };
+            export type CompetitionDemandRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly disciplineName: string;
+                readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly teamSize: number;
+                readonly entriesComplete: number;
+                readonly entriesIncomplete: number;
+                readonly players: number;
+                readonly interested: number;
+                readonly maxEntrants: number | null;
+                readonly utilisation: number | null;
+                readonly signupOpensAt: string | null;
+                readonly signupClosesAt: string | null;
+            };
             export type CompetitionDetailData = {
                 readonly id: string;
                 readonly slug: string;

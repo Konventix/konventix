@@ -23,8 +23,6 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
-use Konventix\Registration\Events\RegistrationConfirmed;
-use Konventix\Registration\Events\RegistrationSubmitted;
 
 /**
  * Entry gating (D-CMP-05), per-event teams (D-CMP-13/14) and the result state
@@ -34,32 +32,9 @@ use Konventix\Registration\Events\RegistrationSubmitted;
  */
 function compTestEligible(string $eventId, string $brandId, ?string $userId = null): string
 {
-    $userId ??= (string) Str::ulid();
-    $registrationId = (string) Str::ulid();
-
-    // Arrives the only sanctioned way: through Registration's contract events.
-    event(new RegistrationSubmitted(
-        registrationId: $registrationId,
-        registrationTypeId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brandId,
-        registrantUserId: $userId,
-        settlement: 'free',
-        confirmationGate: 'on_submit',
-        submittedAt: now()->toIso8601String(),
-    ));
-
-    event(new RegistrationConfirmed(
-        registrationId: $registrationId,
-        registrationTypeId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brandId,
-        registrantUserId: $userId,
-        confirmedAt: now()->toIso8601String(),
-        grants: [],
-    ));
-
-    return $userId;
+    // D-CMP-40: the gate is a ticket in one's own name, announced the only
+    // sanctioned way, through Admission's contract events.
+    return competitionEligibleUser($eventId, $brandId, $userId);
 }
 
 function compTestCompetition(?Discipline $discipline = null): Competition
@@ -91,8 +66,8 @@ function compTestMatchWithSlots(Competition $competition, int $sides = 2): Compe
     return $match->refresh();
 }
 
-it('projects entry eligibility from Registration contract events', function (): void {
-    // D-CMP-05 answered without ever reading Registration's tables.
+it('projects entry eligibility from Admission contract events', function (): void {
+    // D-CMP-40 answered without ever reading Admission's tables.
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
 
@@ -101,28 +76,19 @@ it('projects entry eligibility from Registration contract events', function (): 
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeTrue();
 });
 
-it('needs both Registration events before anyone may enter', function (): void {
-    // Submission knows who; confirmation knows they are entitled. Neither
-    // alone answers "may this person enter".
+it('lets nobody in on a confirmed registration alone', function (): void {
+    // D-CMP-40: the registration leg of D-CMP-05 is gone. A confirmed
+    // registration, however complete its two events, opens nothing: the gate
+    // is a ticket in one's own name.
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
-    $userId = (string) Str::ulid();
 
-    event(new RegistrationSubmitted(
-        registrationId: (string) Str::ulid(),
-        registrationTypeId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brand->id,
-        registrantUserId: $userId,
-        settlement: 'free',
-        confirmationGate: 'on_approval',
-        submittedAt: now()->toIso8601String(),
-    ));
+    $userId = competitionConfirmedRegistrant($eventId, $brand->id);
 
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeFalse();
 });
 
-it('enters a team whose members all hold confirmed registrations', function (): void {
+it('enters a team whose members all hold a ticket in their own name', function (): void {
     $brand = $this->withBrand();
 
     $competition = compTestCompetition();
@@ -137,8 +103,8 @@ it('enters a team whose members all hold confirmed registrations', function (): 
     Event::assertDispatched(EntrantRegistered::class);
 });
 
-it('refuses entry without a confirmed registration', function (): void {
-    // D-CMP-05: a confirmed Registration is what entitles someone to enter.
+it('refuses entry without a ticket in one\'s own name', function (): void {
+    // D-CMP-40: a ticket in one's own name is what entitles someone to enter.
     $brand = $this->withBrand();
 
     $competition = compTestCompetition();
@@ -148,12 +114,13 @@ it('refuses entry without a confirmed registration', function (): void {
         ->toThrow(CompetitionEntryException::class);
 });
 
-it('does not ask for an admission at entry time', function (): void {
-    // D-CMP-05 splits the gates: admission possession is verified at check-in
-    // or match start, not here. The Action must not reach for one.
+it('does not reach into Admission at entry time', function (): void {
+    // The gate is a ticket (D-CMP-40), but it is asked of Competition's own
+    // projection (ADR-0004), and being scanned at the door stays check-in's
+    // question: the Action imports nothing from Admission.
     $source = file_get_contents(base_path('app-modules/competition/src/Actions/EnterCompetition.php'));
 
-    expect($source)->not->toContain('Admission');
+    expect($source)->not->toContain('Konventix\\Admission');
 });
 
 it('refuses a team belonging to a different event', function (): void {

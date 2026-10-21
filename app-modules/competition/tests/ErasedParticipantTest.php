@@ -82,7 +82,7 @@ it('tombstones the profile on UserAnonymized and drops the person from eligibili
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
 
-    competitionEligibleUser($eventId, $brand->id, $userId);
+    competitionConfirmedRegistrant($eventId, $brand->id, $userId);
     competitionParticipantName($userId, 'Erik Erased', 'erik');
     $admissionId = erasedParticipantTestAdmission($brand->id, $eventId, $userId);
 
@@ -161,7 +161,7 @@ it('keeps the eligibility row and nulls the registrant when registration:announc
         grants: [],
     ));
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeTrue();
+    expect(EligibleRegistration::withoutBrandScope()->where('registration_id', $registrationId)->where('user_id', $userId)->exists())->toBeTrue();
 
     event(new UserAnonymized(userId: $userId, anonymizedAt: now()->toIso8601String()));
 
@@ -273,7 +273,7 @@ it('tombstones rather than deletes on the GDPR handler path', function (): void 
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
 
-    competitionEligibleUser($eventId, $brand->id, $userId);
+    competitionConfirmedRegistrant($eventId, $brand->id, $userId);
     competitionParticipantName($userId, 'Gustav Gelöscht', 'gustav');
     $admissionId = erasedParticipantTestAdmission($brand->id, $eventId, $userId);
 
