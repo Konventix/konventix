@@ -68,7 +68,7 @@ final class SignupWindowTickCommand extends Command
 {
     protected $signature = 'competition:signup-tick';
 
-    protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, remind the people of competitions closing within a day, and hand unconfirmed game-server results to the desk.';
+    protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, tell the captains of short teams and the interested of competitions closing within a day, and hand unconfirmed game-server results to the desk.';
 
     public function handle(ModuleGate $gate, BrandContext $brands, ActionDispatcher $dispatcher): int
     {
