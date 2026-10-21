@@ -422,6 +422,78 @@ ADR-0066 is accepted. The build is Tasks 30–33 of
 | D-SUP-13 | Sidebar badge | **`NavigationRegistry` gains an optional per-item count resolved per request; Support shows its open requests there.** | plan Task 36 |
 | D-SUP-14 | Slices | **All four slices built now on `develop`, each commit closes its issue (#304–#307), milestone Phase 4 - Hypercare.** | plan Tasks 34–37 |
 
+## Round 11 — release 0.34.0 (2026-10-21, operator interview)
+
+Six triage briefs (B1 date format, F1 competition pre-signup, F2 ticket-stats
+and seat-plan blocks, F3 seat-plan point of view, F4 version block, F5 shop
+fulfillment) were checked against the code and put to the operator in one
+sitting on 2026-10-21. Everything ships in milestone **0.34.0** (freeze
+2026-11-06, SX31 on 2026-11-20). The operator waived a separate spec review:
+SPEC.md, ADR and TODO.md changes travel with the implementation merge
+requests. Two briefs rested on premises the code does not hold, recorded here
+so nobody re-plans them: competitions already accept signups before the event
+and already judge eligibility by ticket rather than door check-in (F1), and
+stations exist nowhere in the code (F3, F5). "Warteliste" in the F1 brief is
+withdrawn by the operator: pre-signup exists so tournament organisers see the
+demand early, not to queue for full tournaments.
+
+ADR numbers reserved for this round: **ADR-0085** ticket lock and ticket
+holding (D-ADM-08, D-PLT-23), **ADR-0086** stations as plan elements
+(D-RES-01), **ADR-0087** pickup fulfillment between Commerce and Admission
+(D-COM-22), **ADR-0088** operator date format "automatic" (D-PLT-19),
+**ADR-0089** public names on the seat plan (D-RES-08).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-PLT-13 | Advanced SAST on main | **Manual for the 0.34.0 cycle**, switched by `SAST_ON_MAIN`; dependency scanning and secret detection unchanged. | #565 |
+| D-PLT-14 | Pest suite on merge requests | **Only the directories the diff maps to** (`contrib/ci-test-selection.sh` over `verify-plan.sh`) plus `tests/Unit`; the full suite whenever the plan says so, a path is unmapped, the target is main or the diff cannot be computed. A cross-module break is first seen on develop — accepted. | #565 |
+| D-PLT-15 | Block infrastructure before new blocks | **One preparatory slice**: a `ViewerIndependent` marker interface replaces the central allow-list (ADR-0003), an editor-context hook lets a block type hand its editor options, and `BrandCache::remember` gets a fill lock / stale-while-revalidate against the herd at 10k users. | 0.34.0 |
+| D-PLT-16 | Who sees the instance version | **Public: Major.Minor only** ("0.34"), identical for every viewer and therefore cacheable; the exact version, commit and build date only in the console. Cache keys keep using the full version. | 0.34.0 |
+| D-PLT-17 | Source of the version | **The Helm chart stays the source of the SemVer**; CI adds `APP_COMMIT` and the build date (`app.commit`, `app.build_date`). No VERSION file. | 0.34.0 |
+| D-PLT-18 | Footer version line | **The hard-coded line in `AppFooter.vue` goes**; the version appears through an `instance-version` block in a footer column, and the default column is migrated to carry it so nothing disappears. The console gets its own version display. No `/version` endpoint, no meta tag. | 0.34.0 |
+| D-PLT-19 | Date language versus the operator format (#242) | **Worded dates always follow the user's language.** The operator date format gains **"Automatic (follows language)"**, which makes numeric dates follow the language too; existing operators keep their pattern, new operators start on automatic. | 0.34.0, ADR-0088 |
+| D-PLT-20 | Time-zone hint on event times | **Only when the viewer's zone differs from the event's**, as a short abbreviation through `Intl` (CET/MEZ). Event times stay the organiser's wall clock (ADR-0027). | 0.34.0 |
+| D-PLT-21 | Default event range | **`dateStyle: 'medium'` with `Intl.DateTimeFormat#formatRange`**, collapsing shared parts. | 0.34.0 |
+| D-PLT-22 | Server-rendered dates | **Event dates in mails and the ticket PDF are worded in the recipient's language** (`translatedFormat` under `Locales::within`); invoices and credit notes stay numeric. No reply on the reporter's feedback thread, changelog only. | 0.34.0 |
+| D-PLT-23 | "Holds a valid ticket for this event" | **A Platform contract `TicketHolding`** in `EventAudience`'s shape, bound by Admission, failing closed when unbound. Shared by Competition (D-CMP-40) and Commerce (D-COM-21). | ADR-0085 |
+| D-ADM-08 | Ticket lock | **Admission owns `admission_locks`** (admission, origin module, reason, reference id), set and released by events from the owning module. A lock refuses holder changes (assign, unassign, claim, claim links) and names what holds it; cancellation, refund and revocation are not refused — they release the lock and the owning module reacts. | ADR-0085 |
+| D-RES-01 | Where stations live | **A new plan element kind `station`** in Resources: name, type (check-in, infopoint, tournament desk, coffee bar, pickup), position, heading, active; projected on publish like places. One model for the point of view (F3) and pickup points (F5); it needs a published plan. | ADR-0086 |
+| D-RES-02 | Point-of-view transform | **90° steps only, no mirror**, a pure view transform about the view centre; labels stay horizontal. The editor stays in plan orientation. | 0.34.0 |
+| D-RES-03 | Viewpoints | **Every station is a viewpoint** (looking along its heading) **plus named presets per plan**, created ad hoc in the organiser view. The last view is remembered per device. | 0.34.0 |
+| D-RES-04 | Where the rotated view appears | **A new read-only organiser plan view** (live occupancy, full screen, the view in the URL, for `view-resources` not only `manage-plans`), **seat assignment** (tap opens the claim dialog), **the admission check-in desk** (guest's seat highlighted) and **the competition check-in desk** (members' seats). | 0.34.0 |
+| D-RES-05 | Information on seats in the organiser view | **Name, team and competition status.** Team and status need read models fed by Competition events. | 0.34.0 |
+| D-RES-06 | Printing a view | **Browser print** with a print stylesheet; no server-side PDF/PNG. | 0.34.0 |
+| D-RES-07 | Public seat-plan block | **One plan per block** (several floors, several blocks), read-only, occupancy and category colours, an accessible list view, data from a cached lazy endpoint. **Includes** the signed-in holder's own seat (client fetch, the block stays cacheable), stations and annotations. Resources registers the block; its SPEC's "does not own" line is corrected. | 0.34.0 |
+| D-RES-08 | Names on the public seat plan | **Opt-in, default off**, amending ADR-0064 in its shape. May slip to 0.34.x. | ADR-0089 |
+| D-REG-25 | Ticket-stats block figures | **Exact numbers by default** (sold, total, bar); the operator can reduce a block to status only. "Sold" is active registrations (cart holds included), never `quota.consumed`. | 0.34.0 |
+| D-REG-26 | Event-wide ticket total | **An event sum**: sold = active registrations of the selected types, each once; total = the capacities of the distinct quotas of those types, where a quota covering every selected type replaces the others. | 0.34.0 |
+| D-CMP-37 | What pre-signup is | **A binding entry** through the existing signup window — team and roster, ticket requirement, ticket lock. Demand shows in the entry counts; the interest list stays beside it. | 0.34.0 |
+| D-CMP-38 | A full competition | **Refused, as today. No waiting list**, no promotion. | 0.34.0 |
+| D-CMP-39 | A member loses their ticket (amends D-CMP-05) | **The member leaves**: a solo entry is withdrawn (`ticket_lost`, with a mail), in a team only the member is removed and the team becomes incomplete and keeps its slot; the organiser's fill/decline at close applies. *D-CMP-05's "losing either later removes nobody" no longer holds.* | 0.34.0 |
+| D-CMP-40 | What a valid ticket is | **A non-revoked admission in the user's own name**; crew admissions count. The registration leg of eligibility goes, and that admission is the one locked. | 0.34.0 |
+| D-CMP-41 | Approval | **None**: passing the ticket check registers the entry (a team stays incomplete until its roster is full). | 0.34.0 |
+| D-CMP-42 | A `signup_mode` field | **No.** The window says it; the console suggests the event start as the signup close; after close only the organiser adds. | 0.34.0 |
+| D-CMP-43 | Mails | **Entry confirmed, withdrawn by the system (transactional), reminder before signup close (24 h, captains of incomplete teams and interested users without an entry), team complete** (the existing `competition.roster-filled`), all on `competition.entries`. | 0.34.0 |
+| D-CMP-44 | Feature flag | **None beyond the module gate**; opt-in per competition through its window. | 0.34.0 |
+| D-CMP-45 | Seeing the demand | **A console overview per event** (entries complete and incomplete, players, interested, limit, signup close) **and a CSV export per competition**. | 0.34.0 |
+| D-CMP-46 | Blocks | **Competition list with call to action, single competition, participant list, signup-close countdown.** | 0.34.0 |
+| D-CMP-47 | Joining a team | **A QR code of the join link on the captain's team page.** | 0.34.0 |
+| D-CMP-48 | One person in two teams of a competition | **Refused**: one live entry per person per competition (a gap the code had). | 0.34.0 |
+| D-COM-21 | Fulfillment per order | **Exactly one fulfillment type per order, `none` included**: drinks are their own order, and `pickup_at_event` needs a ticket the buyer already holds (D-PLT-23). | 0.34.0 |
+| D-COM-22 | Store and Admission at the handover | **Commerce owns the pickup code and the line status**; the console is Commerce's. The entrance PWA later calls a Platform contract `PickupHandover` that Commerce binds. | ADR-0087 |
+| D-COM-23 | Who may collect | **Whoever shows the code**; the console shows the ticket holder's name and check-in state as a hint, never a block. The age check is on the person collecting. | 0.34.0 |
+| D-COM-24 | Line status | **paid → prepared → handed over**, partial handover allowed. | 0.34.0 |
+| D-COM-25 | Pickup points | **One active pickup point per event** (a station of type pickup); the model allows more later. | 0.34.0 |
+| D-COM-26 | Deposit | **An optional deposit amount on product or variant**, added as its own invoice line at the goods' tax rate. Returns are out of scope. | 0.34.0 |
+| D-COM-27 | Sizes and crates | **Variants**, each with price and stock. | 0.34.0 |
+| D-COM-28 | Other fulfillment types | **`pickup` at the operator's address works; `shipping` is an enum case only.** | 0.34.0 |
+| D-COM-29 | Cancelling a pre-order | **No self-cancellation**; refunds only by the organiser (existing partial refund). Goods not collected are forfeited after the event, said in the shop and the confirmation. | 0.34.0 |
+| D-COM-30 | Quantity limit | **Variant stock only**, no per-person limit. | 0.34.0 |
+| D-COM-31 | Who hands over | **The existing order-management permission**; every handover audited (user, time). | 0.34.0 |
+| D-COM-32 | Reminder | **The day before the event**, morning in the event's zone, open pickups only. | 0.34.0 |
+| D-COM-33 | Catalogue | **Categories as their own brand-scoped entity**, one per product; tax stays per product; `age_restriction` none/16/18 with a shop hint and a confirmation at handover; the pre-order deadline per product with a category default; online-only handover; no on-site sales in the console. | 0.34.0 |
+| D-PLT-24 | What may slip to 0.34.x | **The PWA handover (F5) and names on the public seat plan (F2)**; nothing else. | 0.34.0 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the
