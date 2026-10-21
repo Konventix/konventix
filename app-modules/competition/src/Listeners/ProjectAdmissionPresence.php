@@ -55,10 +55,10 @@ use Konventix\Platform\Modules\ModuleGate;
  * The gate is mandated (ADR-0003, #298) and stays; the recovery path is an
  * operator-documentation question, not a silent one.
  *
- * Since #330 the §5.1 signup gate reads this table too
- * (`AdmissionPresence::holdsAdmission()`, §5.1 addendum), so a ticket claimed
- * while the module was off opens the gate only once
- * `admission:announce-ownership` has run after the enable.
+ * From #330 until ADR-0085 the §5.1 signup gate read this table too; since
+ * 0.34.0 it asks Platform's `TicketHolding`. The holder still serves the
+ * console's person search and the demand export, and the buyer (D-CMP-49)
+ * tells the signup page that somebody bought a ticket nobody is named on yet.
  *
  * Registered explicitly in `CompetitionServiceProvider::registerListeners()`;
  * modular's event discovery is off and must stay off (.ai/rules/listeners.md).
@@ -95,6 +95,7 @@ final class ProjectAdmissionPresence
         $this->upsert($event->admissionId, $event->brandId, [
             'event_id' => $event->eventId,
             'holder_user_id' => $event->holderUserId,
+            'buyer_user_id' => $event->buyerUserId,
             ...$this->referenceOf($event->ticketReference),
         ]);
     }
@@ -228,6 +229,7 @@ final class ProjectAdmissionPresence
         $this->upsert($event->admissionId, $event->brandId, [
             'event_id' => $event->eventId,
             'holder_user_id' => $event->holderUserId,
+            'buyer_user_id' => $event->buyerUserId,
             ...$this->referenceOf($event->ticketReference),
         ]);
     }
@@ -254,7 +256,8 @@ final class ProjectAdmissionPresence
      * `handleHolderAssigned()` and `handleOwnershipAnnounced()` are the three
      * writers of `holder_user_id` and all three route through here, so the
      * guard lives once, in the one place, rather than three times at the
-     * call sites.
+     * call sites. The buyer (D-CMP-49, written by the first and the last of
+     * them) gets the same guard.
      *
      * @param  array<string, string|null>  $values
      */
@@ -266,10 +269,12 @@ final class ProjectAdmissionPresence
             return;
         }
 
-        $holderUserId = $values['holder_user_id'] ?? null;
+        foreach (['holder_user_id', 'buyer_user_id'] as $column) {
+            $userId = $values[$column] ?? null;
 
-        if ($holderUserId !== null && ParticipantProfile::isErased($holderUserId)) {
-            $values['holder_user_id'] = null;
+            if ($userId !== null && ParticipantProfile::isErased($userId)) {
+                $values[$column] = null;
+            }
         }
 
         $row->forceFill(['brand_id' => $brandId, ...$values])->save();

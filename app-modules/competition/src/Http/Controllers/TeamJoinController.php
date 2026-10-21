@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Competition\Actions\JoinTeamByCode;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Teams\InviteCode;
+use Konventix\Competition\Teams\UnnamedTicketOffer;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 
@@ -43,10 +44,22 @@ use Konventix\Platform\Brands\BrandContext;
  */
 final class TeamJoinController
 {
-    public function show(Request $request): Response
+    /**
+     * D-CMP-49: a person who bought their own ticket and never named
+     * themselves on it holds none and would be refused; the form offers the
+     * one click on Admission's "this one is mine" for every event of the
+     * brand where that is so.
+     */
+    public function show(Request $request, UnnamedTicketOffer $offer): Response
     {
+        $user = $request->user();
+
         return Inertia::render('competition/my/Join', [
             'code' => InviteCode::normalize((string) $request->query('code', '')),
+            'unnamedTickets' => $user === null ? [] : $offer->onBrand(
+                (string) app(BrandContext::class)->currentOrFail()->getKey(),
+                (string) $user->getAuthIdentifier(),
+            ),
         ]);
     }
 

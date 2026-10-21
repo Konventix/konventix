@@ -8,7 +8,7 @@ vi.mock('laravel-vue-i18n', () => ({
         ),
 }));
 
-const { historyRowLabel } = await import('./labels');
+const { historyRowLabel, withdrawalReasonLabel } = await import('./labels');
 
 /**
  * A match history row's head as the match page prints it: the kind, then
@@ -34,5 +34,22 @@ describe('historyRowLabel', () => {
             'Result reported · Team Rot',
         );
         expect(historyRowLabel('recorded', null)).toBe('Result recorded');
+    });
+});
+
+/**
+ * Why a team left the field, as the console's entrant list prints it. The
+ * system's own reason (D-CMP-39) reads as what happened to the ticket, and a
+ * reason the list does not know yet falls back to its key.
+ */
+describe('withdrawalReasonLabel', () => {
+    it('words a lost ticket', () => {
+        expect(withdrawalReasonLabel('ticket_lost')).toBe(
+            'withdrawn because the ticket is no longer valid',
+        );
+    });
+
+    it('falls back to the key of an unknown reason', () => {
+        expect(withdrawalReasonLabel('something_new')).toBe('something_new');
     });
 });

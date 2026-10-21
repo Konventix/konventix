@@ -89,7 +89,7 @@ trait NotifiesRosterMembers
         'competition.match-disputed',
         // D-CMP-43 calls it transactional: a person who left the field
         // because their ticket went must hear it at once, not after a
-        // quota hold. (Registered now, sent from wave 2.)
+        // quota hold (`RemoveLostTicketHolder`, D-CMP-39).
         'competition.entry-withdrawn-by-system',
     ];
 

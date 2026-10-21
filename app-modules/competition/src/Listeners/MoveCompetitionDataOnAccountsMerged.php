@@ -13,6 +13,7 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\EntryTicket;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Identity\Events\AccountsMerged;
@@ -60,6 +61,8 @@ final class MoveCompetitionDataOnAccountsMerged
         $report->record(self::MODULE, 'Tournament interests', CompetitionInterest::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
         $report->record(self::MODULE, 'Tournament eligibility', EligibleRegistration::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
         $report->record(self::MODULE, 'Tournament check-in presence', AdmissionPresence::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
+        AdmissionPresence::withoutBrandScope()->where('buyer_user_id', $from)->update(['buyer_user_id' => $to]);
+        $this->moveEntryTickets($from, $to, $report);
         $report->record(self::MODULE, 'Submitted scores', ScoreEntry::withoutBrandScope()->where('submitted_by_user_id', $from)->update(['submitted_by_user_id' => $to]));
         $report->record(self::MODULE, 'Reported match results', MatchResultReport::withoutBrandScope()->where('reported_by_user_id', $from)->update(['reported_by_user_id' => $to]));
 
@@ -129,6 +132,27 @@ final class MoveCompetitionDataOnAccountsMerged
         $this->reportDoubleEntries($closedTeamIds, $to, $report);
 
         return $closedTeamIds;
+    }
+
+    /**
+     * The tickets the closed account's entries stand on (D-CMP-39) go with
+     * its memberships. Where the survivor already stands on an entry of the
+     * same competition, the survivor's row is kept (one per person and
+     * competition, D-CMP-48) and the closed account's goes: its lock stays
+     * with the admission (Admission moves the holder, ADR-0085) and is
+     * released with that entry or the competition, both of which release
+     * every lock of an entrant at once.
+     */
+    private function moveEntryTickets(string $from, string $to, AccountMergeReport $report): void
+    {
+        $survivorsCompetitions = EntryTicket::withoutBrandScope()->where('user_id', $to)->pluck('competition_id')->all();
+
+        EntryTicket::withoutBrandScope()
+            ->where('user_id', $from)
+            ->whereIn('competition_id', $survivorsCompetitions)
+            ->delete();
+
+        $report->record(self::MODULE, 'Tournament ticket locks', EntryTicket::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
     }
 
     /**

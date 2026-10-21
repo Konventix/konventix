@@ -83,6 +83,10 @@ final class ForgetPerson
             ->where('holder_user_id', $userId)
             ->update(['holder_user_id' => null]);
 
+        AdmissionPresence::withoutBrandScope()
+            ->where('buyer_user_id', $userId)
+            ->update(['buyer_user_id' => null]);
+
         // After the tombstone (#375): a board rebuilt between the forget and
         // the write would read the old name and cache it for five minutes.
         foreach ($eventIds as $eventId) {

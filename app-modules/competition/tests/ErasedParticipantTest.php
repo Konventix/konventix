@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
+use Konventix\Admission\Models\Admission;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Models\AdmissionPresence;
 use Konventix\Competition\Models\EligibleRegistration;
@@ -48,8 +49,14 @@ use Konventix\Registration\Events\RegistrationSubmitted;
  */
 function erasedParticipantTestAdmission(string $brandId, string $eventId, string $holderUserId): string
 {
-    $admissionId = (string) Str::ulid();
     $registrationId = (string) Str::ulid();
+
+    // The gate asks Admission (ADR-0085): the ticket is a real row too.
+    $admissionId = Admission::factory()->forRegistration($registrationId)->assigned($holderUserId)->create([
+        'brand_id' => $brandId,
+        'event_id' => $eventId,
+        'buyer_user_id' => $holderUserId,
+    ])->id;
 
     event(new AdmissionIssued(
         admissionId: $admissionId,

@@ -59,6 +59,7 @@ use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Support\ParticipantHandles;
+use Konventix\Competition\Teams\UnnamedTicketOffer;
 use Konventix\Platform\Caching\BrandCache;
 
 /**
@@ -738,6 +739,7 @@ final class TournamentPages
                 && $entered->isActive(),
             missingLinkedAccount: $this->missingLinkedAccount($competition, $userId),
             entrantId: $entered !== null && $entered->isActive() ? $entered->id : null,
+            unnamedTicketId: $eligible ? null : app(UnnamedTicketOffer::class)->forCompetition($competition, $userId),
         );
     }
 

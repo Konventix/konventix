@@ -32,11 +32,17 @@ use Konventix\Platform\Authorization\Capability;
  *
  * **The entry gate is a ticket in one's own name** (D-CMP-40, amending
  * D-CMP-05 and #330): a non-revoked admission, crew included. It is asked
- * through `EligibleRegistration::userMayEnter()` of the presence projection
- * §6 already keeps, never another module's tables (ADR-0004). What stays out
- * is the door: whether the holder was scanned in is §6's question at
- * check-in or match start (`requires_event_check_in`), so `checked_in_at` is
- * not read here.
+ * through `EligibleRegistration::userMayEnter()`, which asks Platform's
+ * `TicketHolding` (ADR-0085), never another module's tables (ADR-0004). What
+ * stays out is the door: whether the holder was scanned in is §6's question
+ * at check-in or match start (`requires_event_check_in`), so `checked_in_at`
+ * is not read here.
+ *
+ * **The entry locks every player's ticket** (D-CMP-37, D-CMP-39,
+ * `LocksEntryTickets`): once the entrant exists, each roster member's
+ * admission is put under its ULID, and a member without one refuses the
+ * entry — the whole roster passes the gate, not only the members this call
+ * added. The lock request leaves after the commit.
  *
  * **One person, one live entry per competition** (D-CMP-48): a roster member
  * who already plays for another team holding a slot in this competition
@@ -193,6 +199,12 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
 
                 throw $e;
             }
+
+            // D-CMP-39, ADR-0085: every player's ticket now rests on this
+            // entry. A second live entry of one of them in this competition,
+            // committed in the same instant, is refused here by the unique
+            // index (D-CMP-48).
+            $this->lockEntryTickets($competition, $entrant, $roster);
 
             // Everyone now on this roster has stopped looking for a team
             // (§5.3). Done here rather than in the roster concern because

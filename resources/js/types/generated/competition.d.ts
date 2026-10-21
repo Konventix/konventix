@@ -318,6 +318,7 @@ declare namespace Konventix {
                 readonly canSubmitScore: boolean;
                 readonly missingLinkedAccount: boolean;
                 readonly entrantId: string | null;
+                readonly unnamedTicketId: string | null;
             };
             export type DeskDisputeData = {
                 readonly matchId: string;
@@ -718,6 +719,10 @@ declare namespace Konventix {
                 readonly stages: Konventix.Competition.Data.DeskStageData[];
                 readonly serverResults: Konventix.Competition.Data.DeskServerResultData[];
             };
+            export type UnnamedTicketData = {
+                readonly admissionId: string;
+                readonly eventName: string;
+            };
             namespace Blocks {
                 export type CompetitionPrizesBlockData = {
                     readonly competitionId: string;
@@ -816,7 +821,8 @@ declare namespace Konventix {
                 | 'incomplete_roster'
                 | 'captain_withdrew'
                 | 'organizer_withdrew'
-                | 'disqualified';
+                | 'disqualified'
+                | 'ticket_lost';
         }
     }
 }

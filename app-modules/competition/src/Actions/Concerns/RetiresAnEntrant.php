@@ -16,12 +16,13 @@ use Konventix\Competition\Models\Entrant;
 /**
  * The one way an entrant leaves the field (design §5.4, §5.5).
  *
- * Four Actions end an entry — a captain pulling the team out, an organizer
- * pulling it out, an organizer declining a roster that never filled, and a
- * disqualification — and all four owe the same three things: the terminal
- * state with its reason, the freed slot, and `EntrantWithdrawn` so Messaging
- * can tell the people involved and GameOps can tear down whatever it stood
- * up. Keeping that in one place is why the slot is never freed without the
+ * Five Actions end an entry — a captain pulling the team out, an organizer
+ * pulling it out, an organizer declining a roster that never filled, a
+ * disqualification, and a solo player's lost ticket (D-CMP-39) — and all
+ * five owe the same four things: the terminal state with its reason, the
+ * freed slot, the released ticket locks (ADR-0085, `LocksEntryTickets`), and
+ * `EntrantWithdrawn` so Messaging can tell the people involved and GameOps
+ * can tear down whatever it stood up. Keeping that in one place is why the slot is never freed without the
  * event, which is the failure a hand-rolled fourth copy would eventually
  * introduce.
  *
@@ -31,6 +32,8 @@ use Konventix\Competition\Models\Entrant;
  */
 trait RetiresAnEntrant
 {
+    use LocksEntryTickets;
+
     /**
      * @return list<string> the roster as it stood when the entrant left
      */
@@ -61,6 +64,9 @@ trait RetiresAnEntrant
             'withdrawal_reason' => $reason,
             'left_at' => now(),
         ])->save();
+
+        // The entry no longer rests on anybody's ticket (D-CMP-39).
+        $this->releaseEntryTickets($entrant);
 
         $eventId = $competition->event_id;
         $brandId = $competition->brand_id;

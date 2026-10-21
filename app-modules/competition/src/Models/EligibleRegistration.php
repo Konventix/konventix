@@ -7,6 +7,7 @@ namespace Konventix\Competition\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -16,7 +17,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * **Since D-CMP-40 (Round 11) the gate no longer reads this table.** A person
  * may enter, join a team, found a team or register interest when they hold a
  * non-revoked admission in their own name for the event (crew admissions
- * count): the ticket, never the booking. The registration leg of D-CMP-05 as
+ * count): the ticket, never the booking — answered by Platform's
+ * `TicketHolding` since ADR-0085. The registration leg of D-CMP-05 as
  * amended by #330 is gone, so a confirmed registration alone opens nothing.
  * The rows are still projected from Registration's contract events
  * (`Projections\ProjectEligibleRegistration`, ADR-0004, ADR-0006), but
@@ -50,22 +52,35 @@ class EligibleRegistration extends Model
     protected $fillable = ['registration_id', 'event_id', 'user_id', 'is_confirmed'];
 
     /**
-     * The §5.1 gate (D-CMP-40): whether this user holds a non-revoked
-     * admission in their own name for the event. Crew admissions count; a
-     * confirmed registration without a ticket in the person's name does not.
-     * Every call site asks this method and nothing else, so the gate has one
-     * definition.
+     * The §5.1 gate (D-CMP-40): whether this user holds a valid ticket for
+     * the event — a non-revoked admission in their own name, crew admissions
+     * included; a confirmed registration without a ticket in the person's
+     * name does not count. Every call site asks this method and nothing
+     * else, so the gate has one definition.
      *
-     * The fact is read from Competition's own presence projection
-     * (`AdmissionPresence`, ADR-0004), never from Admission's tables.
+     * Answered by Platform's `TicketHolding` (D-PLT-23, ADR-0085), which
+     * Admission binds and which fails closed when nothing is bound. Resolved
+     * at call time and never memoised: a listener reacting to a revocation in
+     * the same request must already see the ticket gone. The admission it
+     * would name is the one `Actions\Concerns\LocksEntryTickets` locks, so
+     * the gate and the lock can never disagree about which ticket counts.
+     * `brandId` is kept for the callers' shape; an event belongs to one
+     * brand, and the contract asks by event.
      *
-     * TODO(ADR-0085, D-PLT-23): once Platform's `TicketHolding` contract is
-     * bound by Admission, ask it here instead and let the presence projection
-     * serve only the door (§6). Until then this stays the projection.
+     * **An erased person is never eligible** (#336): Competition's tombstone
+     * (`ParticipantProfile::isErased()`) is asked first, so neither a ticket
+     * Admission still lists under the ULID nor a later backfill brings them
+     * back onto a roster.
+     *
+     * The presence projection (`AdmissionPresence`) no longer decides this;
+     * it still serves the door (§6), the console's person search, the demand
+     * export's ticket reference and the "assign this ticket to me" offer
+     * (D-CMP-49), none of which `TicketHolding` can answer.
      */
     public static function userMayEnter(string $brandId, string $eventId, string $userId): bool
     {
-        return AdmissionPresence::holdsAdmission($brandId, $eventId, $userId);
+        return ! ParticipantProfile::isErased($userId)
+            && app(TicketHolding::class)->holds($userId, $eventId);
     }
 
     /**

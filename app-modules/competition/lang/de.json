@@ -826,5 +826,14 @@
     "Team memberships": "Team-Mitgliedschaften",
     "Tournament check-in presence": "Turnier-Anwesenheit",
     "Tournament eligibility": "Turnier-Teilnahmeberechtigung",
-    "Tournament interests": "Turnier-Interessen"
+    "Tournament interests": "Turnier-Interessen",
+    "the entry to “:name”": "die Anmeldung zu „:name“",
+    "The ticket for the event is no longer valid.": "Das Ticket für die Veranstaltung ist nicht mehr gültig.",
+    "A member of your team no longer holds a valid ticket for the event and was taken off the roster. The team keeps its place and counts as incomplete until the roster is full again.": "Ein Mitglied deines Teams hat kein gültiges Ticket für die Veranstaltung mehr und wurde aus dem Team genommen. Das Team behält seinen Platz und gilt als unvollständig, bis es wieder vollzählig ist.",
+    "withdrawn because the ticket is no longer valid": "zurückgezogen, weil das Ticket nicht mehr gültig ist",
+    "You bought a ticket for this event that has no name on it yet. Put your name on it to play.": "Du hast ein Ticket für diese Veranstaltung gekauft, auf dem noch kein Name steht. Trag dich darauf ein, um mitzuspielen.",
+    "Assign this ticket to me": "Dieses Ticket mir zuweisen",
+    "A ticket without a name": "Ein Ticket ohne Namen",
+    "Only a ticket in your own name lets you join a team. You bought one that has no name on it yet:": "Einem Team beitreten kannst du nur mit einem Ticket auf deinen eigenen Namen. Du hast eines gekauft, auf dem noch kein Name steht:",
+    "Tournament ticket locks": "Turnier-Ticketsperren"
 }

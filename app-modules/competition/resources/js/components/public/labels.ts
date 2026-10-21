@@ -118,6 +118,8 @@ export function withdrawalReasonLabel(reason: string): string {
         captain_withdrew: trans('withdrawn by the captain'),
         organizer_withdrew: trans('withdrawn by the organizers'),
         disqualified: trans('disqualified'),
+        // D-CMP-39: the only player's ticket is no longer valid.
+        ticket_lost: trans('withdrawn because the ticket is no longer valid'),
     };
 
     return labels[reason] ?? reason;
