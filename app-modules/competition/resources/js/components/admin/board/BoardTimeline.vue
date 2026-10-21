@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { formatDateTime } from '@/lib/datetime';
+import { formatEventDateTime } from '@/lib/datetime';
 import type { AxisRange, Zoom } from './boardAxis';
 import { bandGeometry, canvasWidth, rangeOf, xFor } from './boardAxis';
 import BoardAxisHeader from './BoardAxisHeader.vue';
@@ -138,18 +138,20 @@ defineExpose({
                     class="absolute inset-y-0 w-px bg-danger"
                     :style="{ left: `${xFor(now, range, width)}px` }"
                 >
-                    <!-- datetime-raw: now — the viewer's clock, printed on the event's wall clock -->
                     <span
                         class="absolute top-0 ml-1 rounded bg-danger px-1 text-[10px] text-danger-contrast"
                     >
                         {{
-                            formatDateTime(new Date(now).toISOString(), {
-                                dateStyle: undefined,
-                                timeStyle: undefined,
-                                timeZone: props.board.timezone ?? undefined,
-                                hour: '2-digit',
-                                minute: '2-digit',
-                            })
+                            formatEventDateTime(
+                                new Date(now).toISOString(),
+                                props.board.timezone,
+                                {
+                                    dateStyle: undefined,
+                                    timeStyle: undefined,
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                },
+                            )
                         }}
                     </span>
                 </div>

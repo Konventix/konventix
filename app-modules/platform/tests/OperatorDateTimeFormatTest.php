@@ -8,6 +8,7 @@ use Konventix\Messaging\Actions\SendTestMail;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Enums\DateFormat;
 use Konventix\Platform\Enums\TimeFormat;
+use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
@@ -134,4 +135,84 @@ it('reaches the mails the server renders, not only the pages the browser does', 
 
     expect(MessageRecord::withoutBrandScope()->sole()->payload['date'])
         ->toBe(now()->format('m/d/Y'));
+});
+
+/**
+ * ADR-0088 / D-PLT-19: "Automatic" hands the digits to the language. The
+ * server asks Carbon, whose `L` and `LT` are the locale's own numeric date and
+ * clock, under the window `Locales::within()` opens for the recipient.
+ */
+it('writes the digits in the language of the window when the operator chose automatic', function (string $locale, string $date, string $time): void {
+    operatorFormatting('automatic', 'automatic');
+
+    $at = Carbon::parse('2026-09-08 14:05:00');
+
+    $written = app(Locales::class)->within($locale, fn (): array => [
+        app(OperatorDateTimeFormat::class)->date($at),
+        app(OperatorDateTimeFormat::class)->time($at),
+        app(OperatorDateTimeFormat::class)->dateTime($at),
+    ]);
+
+    expect($written)->toBe([$date, $time, $date.' '.$time]);
+})->with([
+    'german' => ['de', '08.09.2026', '14:05'],
+    'english' => ['en', '09/08/2026', '2:05 PM'],
+]);
+
+it('keeps a fixed pattern whatever language the window is in', function (): void {
+    operatorFormatting('DD.MM.YYYY', '24h');
+
+    $written = app(Locales::class)->within('en', fn (): string => app(OperatorDateTimeFormat::class)->dateTime(Carbon::parse('2026-09-08 14:05:00')));
+
+    expect($written)->toBe('08.09.2026 14:05');
+});
+
+it('words a date in the language of the window, whatever the pattern is', function (string $pattern): void {
+    operatorFormatting($pattern, '24h');
+
+    $at = Carbon::parse('2026-11-20 18:00:00');
+    $format = app(OperatorDateTimeFormat::class);
+
+    expect(app(Locales::class)->within('en', fn (): string => $format->wordedDate($at)))->toBe('Nov 20, 2026')
+        ->and(app(Locales::class)->within('de', fn (): string => $format->wordedDate($at)))->toBe('20. Nov 2026')
+        ->and(app(Locales::class)->within('en', fn (): string => $format->wordedDateTime($at)))->toBe('Nov 20, 2026, 18:00');
+})->with(['DD.MM.YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'automatic']);
+
+it('words a range with the shared day said once', function (): void {
+    operatorFormatting('DD.MM.YYYY', '24h');
+
+    $format = app(OperatorDateTimeFormat::class);
+    $evening = [Carbon::parse('2026-11-20 18:00:00'), Carbon::parse('2026-11-20 22:00:00')];
+    $weekend = [Carbon::parse('2026-11-20 17:00:00'), Carbon::parse('2026-11-22 13:00:00')];
+
+    $written = app(Locales::class)->within('en', fn (): array => [
+        $format->wordedRange(...$evening),
+        $format->wordedRange(...$weekend),
+    ]);
+
+    expect($written)->toBe([
+        'Nov 20, 2026, 18:00 – 22:00',
+        'Nov 20, 2026, 17:00 – Nov 22, 2026, 13:00',
+    ]);
+});
+
+it('prints the digits it was handed when no zone is named, so a wall clock stays a wall clock', function (): void {
+    // `.ai/rules/tickets.md`: an event's `starts_at` carries no offset (ADR-0027);
+    // a zone passed to the formatter would shift it.
+    operatorFormatting('DD.MM.YYYY', '24h');
+
+    $wallClock = Carbon::parse('2026-11-20 18:00:00', 'UTC');
+
+    expect(app(Locales::class)->within('en', fn (): string => app(OperatorDateTimeFormat::class)->wordedDateTime($wallClock)))
+        ->toBe('Nov 20, 2026, 18:00');
+});
+
+it('starts a new operator on automatic and leaves an existing one on what it holds', function (): void {
+    $created = Operator::query()->create(['name' => 'Fresh', 'legal_name' => 'Fresh e.V.', 'contact_email' => 'fresh@example.test'])->refresh();
+    $chosen = Operator::factory()->create(['date_format' => 'MM/DD/YYYY', 'time_format' => '12h'])->refresh();
+
+    expect($created->date_format)->toBe('automatic')
+        ->and($created->time_format)->toBe('automatic')
+        ->and($chosen->date_format)->toBe('MM/DD/YYYY')
+        ->and($chosen->time_format)->toBe('12h');
 });

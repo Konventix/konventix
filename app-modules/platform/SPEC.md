@@ -186,7 +186,24 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   server — every mail and document that prints a human-facing date goes
   through it — and by `resources/js/lib/datetime.ts` in the browser via the
   shared `dateTimeFormat` prop, so an invoice, a dunning mail and a console
-  table never disagree about how a date is written.
+  table never disagree about how a date is written. **Words follow the
+  language, digits follow the operator** (ADR-0088, D-PLT-19): a worded date
+  (month names, weekdays, `dateStyle`) is always in the reader's language
+  (`numberLocale(getActiveLanguage())`, `de_formal` as `de`), never in the
+  locale a numeric pattern belongs to; the numeric pattern is the operator's
+  — `DD.MM.YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD` — or `automatic`, for both date
+  and clock, which leaves the digits to the language (`08.09.2026 14:05` in
+  German, `09/08/2026 2:05 PM` in English; Carbon `L`/`LT` on the server).
+  A new operator starts on `automatic`; an existing one keeps its value. The
+  server also words dates for what a person reads rather than files
+  (`wordedDate()`, `wordedDateTime()`, `wordedRange()`, Carbon `ll` under
+  `Locales::within()`, D-PLT-22) — today the event's time on the ticket PDF;
+  invoices and credit notes stay numeric. **Event times** (ADR-0027) reach the
+  browser as ISO 8601 instants with the event zone's offset plus the zone, and
+  `formatEventDateTime()`/`formatEventRange()` word them on the event's clock
+  (`dateStyle: 'medium'`, `Intl` `formatRange`, D-PLT-21), naming the zone by its
+  short `Intl` name only when the viewer's own clock differs (D-PLT-20). The
+  console settings page offers "Automatic (follows the language)" for both.
 - **Interactions and the event audience** (ADR-0076, #408). Comments,
   reactions and reports for every module, keyed by a subject triple and
   stored in `interaction_comments`, `interaction_reactions`,

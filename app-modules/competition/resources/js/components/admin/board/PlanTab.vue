@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
-    formatDateTime,
+    formatEventDateTime,
     toInstant,
     toLocalDateTimeInput,
 } from '@/lib/datetime';
@@ -90,13 +90,12 @@ function apply(round: Round, which: 'planned' | 'projected'): void {
 }
 
 // Named with the shared helper's prefix (DateTimeRenderingTest): a wrapper
-// around `formatDateTime()` is recognised as safe only when its own name
+// around `formatEventDateTime()` is recognised as safe only when its own name
 // says so too.
 const formatRoundTime = (iso: string | null): string =>
-    formatDateTime(iso, {
+    formatEventDateTime(iso, props.zone, {
         dateStyle: undefined,
         timeStyle: undefined,
-        timeZone: props.zone ?? undefined,
         hour: '2-digit',
         minute: '2-digit',
         weekday: 'short',

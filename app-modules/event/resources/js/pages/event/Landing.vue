@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { CalendarDays, MapPin } from '@lucide/vue';
+import { computed } from 'vue';
+import { formatCalendarDate, formatEventRange } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { show as showVenue } from '@/routes/venue';
 
 /**
- * Public event landing page. Times are the organizer's promised wall-clock
- * values plus zone (ADR-0027) — printed as-is, never through `new Date()`.
+ * Public event landing page. The event's times are the organizer's promised
+ * wall clock (ADR-0027) sent as the instants they are in the event's zone, ISO
+ * 8601 with its offset, next to the zone's name. `formatEventRange()` words
+ * them on the event's own clock in the reader's language, and names the zone
+ * only to a reader whose own clock differs (ADR-0088).
  *
  * What a visitor can *do* here is not this page's business. Modules
  * contribute it through the `event.landing` slot (ADR-0003 enforcement point
@@ -21,49 +26,30 @@ type SlotContribution = {
     component: string;
     props: Record<string, unknown>;
 };
+// `EventLandingData` spelled out member by member: a bare namespaced type in
+// an intersection fails the SFC compiler's macro type resolver (see
+// `seating/Pick.vue`).
 type Props = {
-    event: {
-        name: string;
-        description: string | null;
-        /** The event's banner from the media library, null for none (#292). */
-        bannerUrl: string | null;
-        bannerAlt: string | null;
-        state: string;
-        startsAt: string;
-        endsAt: string;
-        timezone: string;
-    };
-    days: { date: string; sequence: number; label: string | null }[];
-    venues: {
-        /** Links to the venue's own public page (Task 18). */
-        slug: string;
-        name: string;
-        addressLine1: string;
-        postalCode: string;
-        city: string;
-        isPrimary: boolean;
-        /** The venue's primary picture, null when it has none. */
-        imageUrl: string | null;
-        imageAlt: string | null;
-    }[];
+    event: Konventix.Event.Data.PublicEventData;
+    days: Konventix.Event.Data.PublicEventDayData[];
+    venues: Konventix.Event.Data.PublicEventVenueData[];
     slots: SlotContribution[];
     /** Contributions that belong below the days and venues. */
     slotsAfter: SlotContribution[];
 };
 
 const props = defineProps<Props>();
+
+const when = computed(() =>
+    formatEventRange(
+        props.event.startsAt,
+        props.event.endsAt,
+        props.event.timezone,
+    ),
+);
 </script>
 
 <template>
-    <!--
-    datetime-raw: event.startsAt
-    datetime-raw: event.endsAt
-    datetime-raw: props.event.startsAt
-    datetime-raw: props.event.endsAt
-    An event time is the organizer's wall clock plus a zone label (ADR-0027),
-    not an instant: it is printed exactly as promised, in the zone the label
-    names, and must not be converted to the reader's own.
--->
     <Head :title="props.event.name" />
 
     <div
@@ -87,9 +73,8 @@ const props = defineProps<Props>();
             </p>
             <h1 class="text-4xl font-semibold">{{ props.event.name }}</h1>
             <p class="flex items-center gap-2 text-text-muted">
-                <CalendarDays class="size-4" />
-                {{ props.event.startsAt }} – {{ props.event.endsAt }}
-                <span class="text-xs">({{ props.event.timezone }})</span>
+                <CalendarDays class="size-4" aria-hidden="true" />
+                {{ when }}
             </p>
             <p
                 v-if="props.event.description"
@@ -118,8 +103,13 @@ const props = defineProps<Props>();
                     <span class="w-16 shrink-0 font-medium text-text">{{
                         $t('Day :number', { number: String(day.sequence) })
                     }}</span>
-                    <span class="w-28 shrink-0 tabular-nums">{{
-                        day.date
+                    <span class="min-w-36 shrink-0 tabular-nums">{{
+                        formatCalendarDate(day.date, {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                        })
                     }}</span>
                     <template v-if="day.label">
                         <span aria-hidden="true">—</span>

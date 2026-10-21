@@ -5,7 +5,7 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { formatDateTime } from '@/lib/datetime';
+import { formatEventRange } from '@/lib/datetime';
 import { board as boardRoute } from '@/routes/admin/competitions';
 import BlockModal from '../../../../components/admin/board/BlockModal.vue';
 import type { BoardTab } from '../../../../components/admin/board/BlockModal.vue';
@@ -227,19 +227,12 @@ function choose(eventId: string): void {
                     :key="stageId"
                 >
                     {{ change.name }}:
-                    <!-- datetime-raw: change.startsAt — a pending drag's instant, printed on the event's wall clock -->
                     {{
-                        formatDateTime(
+                        formatEventRange(
                             new Date(change.startsAt).toISOString(),
-                            { timeZone: board.timezone ?? undefined },
+                            new Date(change.endsAt).toISOString(),
+                            board.timezone,
                         )
-                    }}
-                    –
-                    <!-- datetime-raw: change.endsAt — a pending drag's instant, printed on the event's wall clock -->
-                    {{
-                        formatDateTime(new Date(change.endsAt).toISOString(), {
-                            timeZone: board.timezone ?? undefined,
-                        })
                     }}
                 </span>
                 <Button size="sm" @click="plans.save">{{ $t('Save') }}</Button>

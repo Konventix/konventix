@@ -34,6 +34,7 @@ import type {
     DataTableFilters,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { formatEventDateTime } from '@/lib/datetime';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import {
     index as eventsIndex,
@@ -146,17 +147,19 @@ const columns = computed(() => [
         variant: (row) => stateVariants[row.state] ?? 'outline',
         text: (row) => eventStateLabel(row.state),
     }),
-    // ADR-0027: the organizer's wall clock plus a zone label, printed as
-    // promised, never converted to the reader's zone.
+    // ADR-0027: the organizer's wall clock, sent as the instant it is in the
+    // event's zone and worded on that clock; the zone is named only to a
+    // reader whose own clock differs (ADR-0088).
     col.custom<EventRow>('startsAt', {
         label: trans('Starts'),
         sortable: true,
         sortKey: 'starts_at',
         cell: (row) =>
-            h('span', { class: 'text-text-muted' }, [
-                `${row.startsAt} `,
-                h('span', { class: 'text-xs' }, `(${row.timezone})`),
-            ]),
+            h(
+                'span',
+                { class: 'text-text-muted' },
+                formatEventDateTime(row.startsAt, row.timezone),
+            ),
     }),
 ]);
 
@@ -228,13 +231,6 @@ function submit(): void {
 </script>
 
 <template>
-    <!--
-    datetime-raw: row.original.startsAt
-    datetime-raw: row.original.endsAt
-    An event time is the organizer's wall clock plus a zone label (ADR-0027),
-    not an instant: it is printed exactly as promised and must not be
-    converted to the reader's own zone.
--->
     <Head :title="$t('Events')" />
 
     <div class="flex flex-col gap-6">

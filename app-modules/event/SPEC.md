@@ -35,6 +35,18 @@ models (lessons-from-lancore #1); this one imports none.
   ULIDs with usage bookkeeping, never files. A venue is brand-owned and
   reusable across that brand's events, and carries a per-brand unique `slug`
   naming its public page.
+- **How event times reach the browser** (ADR-0027, ADR-0088, D-PLT-19 to
+  D-PLT-21): the stored wall clock never travels as a pre-formatted string.
+  The public landing page (`Data\EventLandingData`, cached 60 s in the event's
+  scope), the public list (`Data\PublicEventSummaryData`), the event-hero block,
+  the console list and dashboard, and the token API send `startsAt`/`endsAt` as
+  `startsAtInstant()->toIso8601String()` — ISO 8601 with the zone's offset —
+  beside `timezone`; the pages word them with `formatEventRange()` /
+  `formatEventDateTime()` from `@/lib/datetime` on the event's own clock and in
+  the reader's language, naming the zone only to a reader whose clock differs.
+  The console edit form is the one consumer that keeps the wall-clock parts
+  (`EventData`, `Y-m-d H:i:s`), because it edits the promise itself. A venue's
+  opening times are bare `HH:MM` wall clocks and print through `formatTime()`.
 - **Event visibility**: whether an unpublished event is reachable by direct link,
   and the public landing route resolved on the brand's own domain. A **venue**
   has no visibility of its own: `GET /venues/{venue:slug}` resolves exactly

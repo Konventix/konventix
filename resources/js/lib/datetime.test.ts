@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const language = vi.hoisted(() => ({ value: 'en' }));
+
+vi.mock('laravel-vue-i18n', () => ({
+    getActiveLanguage: () => language.value,
+}));
+
 import {
     browserTimezone,
     calendarDayInZone,
@@ -6,6 +13,8 @@ import {
     formatCalendarDate,
     formatDate,
     formatDateTime,
+    formatEventDateTime,
+    formatEventRange,
     formatTime,
     toInstant,
     toLocalDateTimeInput,
@@ -363,5 +372,477 @@ describe('calendarDayInZone', () => {
         expect(calendarDayInZone('2026-07-10T22:30:00Z', 'UTC')).toBe(
             '2026-07-10',
         );
+    });
+});
+
+/**
+ * `Intl` separates an am/pm marker with a narrow no-break space and a range's
+ * en dash with thin spaces. They read as the plain ones and differ between
+ * ICU releases, so the assertions compare the plain forms.
+ */
+function plain(text: string): string {
+    return text.replace(/[\u202f\u2009\u00a0]/g, ' ');
+}
+
+/**
+ * ADR-0088 / D-PLT-19: words follow the language, digits follow the operator.
+ * The feedback behind it (B1, 0.33.0, `event.show`): the date of an event was
+ * German for an English reader, because the locale used to be derived from the
+ * operator's numeric pattern.
+ */
+describe('worded dates follow the language, not the operator’s pattern', () => {
+    const instant = '2026-09-08T14:05:00+00:00';
+    const long: Intl.DateTimeFormatOptions = {
+        dateStyle: 'long',
+        timeStyle: undefined,
+        timeZone: 'UTC',
+    };
+
+    beforeEach(() => {
+        language.value = 'en';
+    });
+
+    afterEach(() => {
+        language.value = 'en';
+        configureDateTime({
+            timezone: null,
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+        });
+    });
+
+    it.each([
+        ['en', 'September 8, 2026'],
+        ['de', '8. September 2026'],
+        ['de_formal', '8. September 2026'],
+    ])('words a date in %s', (active, expected) => {
+        language.value = active;
+
+        expect(formatDateTime(instant, long)).toBe(expected);
+    });
+
+    it.each(['DD.MM.YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'automatic'] as const)(
+        'does not let the %s pattern pick the language of the words',
+        (dateFormat) => {
+            configureDateTime({ dateFormat });
+
+            language.value = 'en';
+            expect(formatDateTime(instant, long)).toBe('September 8, 2026');
+
+            language.value = 'de';
+            expect(formatDateTime(instant, long)).toBe('8. September 2026');
+        },
+    );
+
+    it('words a calendar date the same way, in every zone', () => {
+        configureDateTime({ timezone: 'Pacific/Honolulu' });
+
+        language.value = 'en';
+        expect(formatCalendarDate('2026-09-14', { dateStyle: 'long' })).toBe(
+            'September 14, 2026',
+        );
+
+        language.value = 'de';
+        expect(formatCalendarDate('2026-09-14', { dateStyle: 'long' })).toBe(
+            '14. September 2026',
+        );
+    });
+
+    it('keeps the digits of a fixed pattern whatever the language is', () => {
+        configureDateTime({
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+            timezone: 'UTC',
+        });
+
+        language.value = 'en';
+        expect(formatDateTime(instant)).toBe('08.09.2026 14:05');
+
+        configureDateTime({ dateFormat: 'MM/DD/YYYY', timeFormat: '12h' });
+        language.value = 'de';
+        expect(formatDateTime(instant)).toBe('09/08/2026 2:05 PM');
+    });
+
+    it('reads a worded clock off the operator’s 12/24-hour choice', () => {
+        configureDateTime({ timezone: 'UTC', timeFormat: '12h' });
+        language.value = 'de';
+
+        expect(
+            plain(
+                formatDateTime(instant, {
+                    dateStyle: undefined,
+                    timeStyle: 'short',
+                }),
+            ),
+        ).toBe('02:05 PM');
+    });
+});
+
+describe('the operator’s "automatic" format', () => {
+    const instant = '2026-09-08T14:05:00+00:00';
+
+    beforeEach(() => {
+        configureDateTime({
+            dateFormat: 'automatic',
+            timeFormat: 'automatic',
+            timezone: 'UTC',
+        });
+    });
+
+    afterEach(() => {
+        language.value = 'en';
+        configureDateTime({
+            timezone: null,
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+        });
+    });
+
+    it('writes the digits of a date the way the language does', () => {
+        language.value = 'de';
+        expect(formatDate(instant)).toBe('08.09.2026');
+
+        language.value = 'de_formal';
+        expect(formatDate(instant)).toBe('08.09.2026');
+
+        language.value = 'en';
+        expect(formatDate(instant)).toBe('09/08/2026');
+    });
+
+    it('writes the time on the clock the language uses', () => {
+        language.value = 'de';
+        expect(formatTime(instant)).toBe('14:05');
+        expect(formatTime('18:30')).toBe('18:30');
+
+        language.value = 'en';
+        expect(formatTime(instant)).toBe('2:05 PM');
+        expect(formatTime('18:30')).toBe('6:30 PM');
+    });
+
+    it('joins them into the timestamp of the language', () => {
+        language.value = 'de';
+        expect(formatDateTime(instant)).toBe('08.09.2026 14:05');
+
+        language.value = 'en';
+        expect(formatDateTime(instant)).toBe('09/08/2026 2:05 PM');
+    });
+
+    it('prints a calendar date as a date in the language, in every zone', () => {
+        configureDateTime({ timezone: 'Pacific/Honolulu' });
+
+        language.value = 'de';
+        expect(formatCalendarDate('2026-09-14')).toBe('14.09.2026');
+
+        language.value = 'en';
+        expect(formatCalendarDate('2026-09-14')).toBe('09/14/2026');
+    });
+
+    it('leaves a worded clock to the language as well', () => {
+        language.value = 'de';
+        expect(
+            formatDateTime(instant, {
+                dateStyle: undefined,
+                timeStyle: 'short',
+            }),
+        ).toBe('14:05');
+
+        language.value = 'en';
+        expect(
+            plain(
+                formatDateTime(instant, {
+                    dateStyle: undefined,
+                    timeStyle: 'short',
+                }),
+            ),
+        ).toBe('2:05 PM');
+    });
+});
+
+/**
+ * ADR-0027 + ADR-0088: an event's time reaches the browser as an instant with
+ * the zone's offset plus the zone's name, and is printed on the event's own
+ * clock in the reader's language.
+ */
+describe('formatEventDateTime', () => {
+    // 18:00 on the wall of a Berlin hall, in November (CET, UTC+1).
+    const starts = '2026-11-20T18:00:00+01:00';
+
+    beforeEach(() => {
+        language.value = 'en';
+        configureDateTime({
+            timezone: 'Europe/Berlin',
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+        });
+    });
+
+    afterEach(() => {
+        language.value = 'en';
+        configureDateTime({
+            timezone: null,
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+        });
+    });
+
+    it('words the date in the reader’s language on the event’s clock', () => {
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            'Nov 20, 2026, 18:00',
+        );
+
+        language.value = 'de';
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            '20.11.2026, 18:00',
+        );
+
+        language.value = 'de_formal';
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            '20.11.2026, 18:00',
+        );
+    });
+
+    it('prints the organizer’s wall clock to a reader in another zone', () => {
+        configureDateTime({ timezone: 'America/New_York' });
+
+        // 12:00 in New York, 18:00 in the hall: the hall's clock wins.
+        expect(
+            plain(formatEventDateTime(starts, 'Europe/Berlin')).startsWith(
+                'Nov 20, 2026, 18:00',
+            ),
+        ).toBe(true);
+    });
+
+    it('adds the event zone’s short name only when the reader’s clock differs', () => {
+        language.value = 'de';
+
+        // The reader is in Berlin: nothing to explain.
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            '20.11.2026, 18:00',
+        );
+
+        // In Vienna the clock reads the same: still nothing.
+        configureDateTime({ timezone: 'Europe/Vienna' });
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            '20.11.2026, 18:00',
+        );
+
+        // In Lisbon it does not.
+        configureDateTime({ timezone: 'Europe/Lisbon' });
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            '20.11.2026, 18:00 (MEZ)',
+        );
+    });
+
+    it('names the zone in the reader’s language', () => {
+        configureDateTime({ timezone: 'Europe/Lisbon' });
+
+        language.value = 'en';
+        // English has no abbreviation of its own for central Europe.
+        expect(formatEventDateTime(starts, 'Europe/Berlin')).toBe(
+            'Nov 20, 2026, 18:00 (GMT+1)',
+        );
+    });
+
+    it('compares the clocks at the instant, so summer time does not fool it', () => {
+        // Lisbon is on WEST (UTC+1) in July, Berlin on CEST (UTC+2): an hour
+        // apart. In November both are an hour apart too, but through
+        // different offsets.
+        configureDateTime({ timezone: 'Europe/Lisbon' });
+        language.value = 'de';
+
+        expect(
+            formatEventDateTime('2026-07-10T18:00:00+02:00', 'Europe/Berlin'),
+        ).toBe('10.07.2026, 18:00 (MESZ)');
+    });
+
+    it('keeps the standard hint off a custom option set unless asked', () => {
+        configureDateTime({ timezone: 'America/New_York' });
+        language.value = 'de';
+
+        const clock = {
+            dateStyle: undefined,
+            timeStyle: undefined,
+            hour: '2-digit',
+            minute: '2-digit',
+        } as const;
+
+        expect(formatEventDateTime(starts, 'Europe/Berlin', clock)).toBe(
+            '18:00',
+        );
+        expect(
+            formatEventDateTime(starts, 'Europe/Berlin', {
+                ...clock,
+                zoneHint: true,
+            }),
+        ).toBe('18:00 (MEZ)');
+    });
+
+    it('falls back to the reader’s zone for an event it knows no zone of', () => {
+        configureDateTime({ timezone: 'America/New_York' });
+
+        // 17:00 UTC is 12:00 in New York, and nothing is labelled.
+        expect(formatEventDateTime('2026-11-20T17:00:00Z', null)).toBe(
+            'Nov 20, 2026, 12:00',
+        );
+    });
+
+    it('renders nothing for an absent value and passes junk through', () => {
+        expect(formatEventDateTime(null, 'Europe/Berlin')).toBe('');
+        expect(formatEventDateTime(undefined, 'Europe/Berlin')).toBe('');
+        expect(formatEventDateTime('', 'Europe/Berlin')).toBe('');
+        expect(formatEventDateTime('soon', 'Europe/Berlin')).toBe('soon');
+    });
+
+    it('follows the operator’s clock like every other timestamp', () => {
+        configureDateTime({ timeFormat: '12h' });
+
+        expect(plain(formatEventDateTime(starts, 'Europe/Berlin'))).toBe(
+            'Nov 20, 2026, 6:00 PM',
+        );
+    });
+});
+
+describe('formatEventRange', () => {
+    beforeEach(() => {
+        language.value = 'en';
+        configureDateTime({
+            timezone: 'Europe/Berlin',
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+        });
+    });
+
+    afterEach(() => {
+        language.value = 'en';
+        configureDateTime({
+            timezone: null,
+            dateFormat: 'DD.MM.YYYY',
+            timeFormat: '24h',
+        });
+    });
+
+    it('says a shared day once', () => {
+        expect(
+            plain(
+                formatEventRange(
+                    '2026-11-20T18:00:00+01:00',
+                    '2026-11-20T22:00:00+01:00',
+                    'Europe/Berlin',
+                ),
+            ),
+        ).toBe('Nov 20, 2026, 18:00 – 22:00');
+    });
+
+    it('spells out both ends of a weekend, in the reader’s language', () => {
+        const start = '2026-11-20T17:00:00+01:00';
+        const end = '2026-11-22T13:00:00+01:00';
+
+        expect(plain(formatEventRange(start, end, 'Europe/Berlin'))).toBe(
+            'Nov 20, 2026, 17:00 – Nov 22, 2026, 13:00',
+        );
+
+        language.value = 'de';
+        expect(plain(formatEventRange(start, end, 'Europe/Berlin'))).toBe(
+            '20.11.2026, 17:00 – 22.11.2026, 13:00',
+        );
+    });
+
+    it('collapses the month and year of a range of whole days', () => {
+        const day: Intl.DateTimeFormatOptions = {
+            dateStyle: 'medium',
+            timeStyle: undefined,
+        };
+
+        expect(
+            plain(
+                formatEventRange(
+                    '2026-11-20T00:00:00+01:00',
+                    '2026-11-22T00:00:00+01:00',
+                    'Europe/Berlin',
+                    day,
+                ),
+            ),
+        ).toBe('Nov 20 – 22, 2026');
+
+        language.value = 'de';
+        expect(
+            plain(
+                formatEventRange(
+                    '2026-11-20T00:00:00+01:00',
+                    '2026-11-22T00:00:00+01:00',
+                    'Europe/Berlin',
+                    day,
+                ),
+            ),
+        ).toBe('20.–22.11.2026');
+    });
+
+    it('puts the zone hint once, at the end, and only for a reader elsewhere', () => {
+        language.value = 'de';
+        const start = '2026-11-20T17:00:00+01:00';
+        const end = '2026-11-22T13:00:00+01:00';
+
+        expect(
+            plain(formatEventRange(start, end, 'Europe/Berlin')).endsWith(
+                'MEZ)',
+            ),
+        ).toBe(false);
+
+        configureDateTime({ timezone: 'America/New_York' });
+
+        const range = plain(formatEventRange(start, end, 'Europe/Berlin'));
+
+        expect(range).toBe('20.11.2026, 17:00 – 22.11.2026, 13:00 (MEZ)');
+        expect(range.match(/MEZ/g)).toHaveLength(1);
+    });
+
+    it('takes a time-only option set for a range inside one day', () => {
+        const clock: Intl.DateTimeFormatOptions = {
+            dateStyle: undefined,
+            timeStyle: undefined,
+            hour: '2-digit',
+            minute: '2-digit',
+        };
+
+        configureDateTime({ timezone: 'Europe/Lisbon' });
+
+        // The reader is in Lisbon; the hall's clock still wins, unlabelled
+        // because a custom shape asks for no hint.
+        expect(
+            plain(
+                formatEventRange(
+                    '2026-11-20T18:00:00+01:00',
+                    '2026-11-20T22:00:00+01:00',
+                    'Europe/Berlin',
+                    clock,
+                ),
+            ),
+        ).toBe('18:00 – 22:00');
+    });
+
+    it('prints the one end it has, and nothing for none', () => {
+        expect(
+            formatEventRange(
+                '2026-11-20T18:00:00+01:00',
+                null,
+                'Europe/Berlin',
+            ),
+        ).toBe('Nov 20, 2026, 18:00');
+        expect(formatEventRange(null, undefined, 'Europe/Berlin')).toBe('');
+        expect(formatEventRange('soon', 'later', 'Europe/Berlin')).toBe(
+            'soon – later',
+        );
+    });
+
+    it('does not trip over an end that comes before the start', () => {
+        expect(
+            plain(
+                formatEventRange(
+                    '2026-11-22T13:00:00+01:00',
+                    '2026-11-20T17:00:00+01:00',
+                    'Europe/Berlin',
+                ),
+            ),
+        ).toContain('Nov 22, 2026');
     });
 });

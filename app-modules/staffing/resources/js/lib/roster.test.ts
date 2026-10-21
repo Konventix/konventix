@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const language = vi.hoisted(() => ({ value: 'en' }));
+
+vi.mock('laravel-vue-i18n', () => ({
+    getActiveLanguage: () => language.value,
+}));
+
 import {
     composeWindow,
     coverageTone,
@@ -8,6 +15,10 @@ import {
     shiftBody,
     wallClockTime,
 } from './roster';
+
+/** `Intl` writes a range's dash with thin spaces; they read as plain ones. */
+const plain = (text: string): string =>
+    text.replace(/[\u202f\u2009\u00a0]/g, ' ');
 
 const shift = (over: Partial<Konventix.Staffing.Data.RosterShiftData>) =>
     ({
@@ -78,31 +89,52 @@ describe('coverageTone', () => {
 describe('formatRange', () => {
     it('renders start and end in the event timezone', () => {
         expect(
-            formatRange(
-                '2026-11-20T18:00:00+01:00',
-                '2026-11-20T22:00:00+01:00',
-                'Europe/Berlin',
-                'de',
+            plain(
+                formatRange(
+                    '2026-11-20T18:00:00+01:00',
+                    '2026-11-20T22:00:00+01:00',
+                    'Europe/Berlin',
+                ),
             ),
-        ).toBe('18:00–22:00');
+        ).toBe('18:00 – 22:00');
+    });
+
+    it('words the range in the reader’s language', () => {
+        language.value = 'de';
+
+        expect(
+            plain(
+                formatRange(
+                    '2026-11-20T18:00:00+01:00',
+                    '2026-11-20T22:00:00+01:00',
+                    'Europe/Berlin',
+                ),
+            ),
+        ).toBe('18:00–22:00 Uhr');
+
+        language.value = 'en';
     });
 
     it('marks an end on the next calendar day of the event with +1', () => {
         expect(
-            formatRange(
-                '2026-11-20T22:00:00+01:00',
-                '2026-11-21T02:00:00+01:00',
-                'Europe/Berlin',
+            plain(
+                formatRange(
+                    '2026-11-20T22:00:00+01:00',
+                    '2026-11-21T02:00:00+01:00',
+                    'Europe/Berlin',
+                ),
             ),
-        ).toBe('22:00–02:00 +1');
+        ).toBe('22:00 – 02:00 +1');
         // Same instant range, but both on one day on a Lisbon clock.
         expect(
-            formatRange(
-                '2026-11-20T22:00:00+01:00',
-                '2026-11-20T23:30:00+01:00',
-                'Europe/Berlin',
+            plain(
+                formatRange(
+                    '2026-11-20T22:00:00+01:00',
+                    '2026-11-20T23:30:00+01:00',
+                    'Europe/Berlin',
+                ),
             ),
-        ).toBe('22:00–23:30');
+        ).toBe('22:00 – 23:30');
     });
 });
 

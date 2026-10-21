@@ -106,7 +106,9 @@ class EventAdminController
                 'name' => $event->name,
                 'slug' => $event->slug,
                 'state' => $event->state->value,
-                'startsAt' => $event->starts_at->format('Y-m-d H:i'),
+                // The instant the wall clock is in the event's zone, ISO 8601
+                // with its offset (ADR-0027, ADR-0088): the table words it.
+                'startsAt' => $event->startsAtInstant()->toIso8601String(),
                 'timezone' => $event->timezone,
             ]),
             'brands' => $this->brandOptions(),
@@ -137,9 +139,11 @@ class EventAdminController
                 'id' => $model->getKey(),
                 'name' => $model->name,
                 'state' => $model->state->value,
-                // ADR-0027: always go through the timezone-aware accessors.
-                'startsAt' => $model->startsAtInstant()->format('Y-m-d H:i'),
-                'endsAt' => $model->endsAtInstant()->format('Y-m-d H:i'),
+                // ADR-0027: always go through the timezone-aware accessors;
+                // ISO 8601 with the event zone's offset, worded in the browser
+                // on the event's clock (ADR-0088).
+                'startsAt' => $model->startsAtInstant()->toIso8601String(),
+                'endsAt' => $model->endsAtInstant()->toIso8601String(),
                 'timezone' => $model->timezone,
             ],
             'transitions' => $this->transitions($model, $dispatcher),

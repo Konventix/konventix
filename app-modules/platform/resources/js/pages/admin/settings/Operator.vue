@@ -331,7 +331,7 @@ function submit(): void {
                     <p class="text-xs text-text-muted sm:col-span-2">
                         {{
                             $t(
-                                'How this instance writes a date and a time — on every console page, in every mail and on every invoice. Each person still reads them in their own timezone, which they set on their profile.',
+                                'How this instance writes a date and a time — on every console page, in every mail and on every invoice. Each person still reads them in their own timezone, which they set on their profile. With Automatic the digits follow the language of whoever reads them; month names always do.',
                             )
                         }}
                     </p>
@@ -348,6 +348,9 @@ function submit(): void {
                             <option value="YYYY-MM-DD">
                                 {{ $t('YYYY-MM-DD') }}
                             </option>
+                            <option value="automatic">
+                                {{ $t('Automatic (follows the language)') }}
+                            </option>
                         </NativeSelect>
                         <InputError :message="form.errors.dateFormat" />
                     </div>
@@ -360,6 +363,9 @@ function submit(): void {
                             </option>
                             <option value="12h">
                                 {{ $t('12-hour (2:05 PM)') }}
+                            </option>
+                            <option value="automatic">
+                                {{ $t('Automatic (follows the language)') }}
                             </option>
                         </NativeSelect>
                         <InputError :message="form.errors.timeFormat" />

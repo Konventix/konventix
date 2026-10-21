@@ -1,5 +1,22 @@
+import { getActiveLanguage } from 'laravel-vue-i18n';
+import { numberLocale } from '@/lib/numberLocale';
+
 /**
  * One shared way to put a timestamp on screen.
+ *
+ * Two things decide how a date reads, and they are deliberately not the same
+ * thing (ADR-0088, #242, D-PLT-19):
+ *
+ * - **Words follow the language.** A `dateStyle`, a month name, a weekday is
+ *   worded in the language the page is translated into
+ *   (`getActiveLanguage()`, the locale the server resolved for the viewer —
+ *   `de_formal` reads as `de`), never in the one the operator's numeric
+ *   pattern happens to belong to. An English reader of a German operator's
+ *   site gets "Nov 20, 2026", not "20.11.2026".
+ * - **Digits follow the operator.** The numeric `DD.MM.YYYY` / `MM/DD/YYYY` /
+ *   `YYYY-MM-DD` pattern and the 12/24-hour clock are the operator's choice
+ *   (#242) — unless the operator chose `automatic`, which hands the digits to
+ *   the language as well.
  *
  * System timestamps — when a registration was submitted, when an order was
  * placed — are instants and reach the browser as ISO 8601 with an offset
@@ -28,9 +45,10 @@ const defaults: Intl.DateTimeFormatOptions = {
  * forty call sites, where the one that forgets is a wrong hour on a page
  * nobody re-reads.
  */
-export type DateFormat = 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
+export type DateFormat =
+    'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD' | 'automatic';
 
-export type TimeFormat = '24h' | '12h';
+export type TimeFormat = '24h' | '12h' | 'automatic';
 
 type DateTimeSettings = {
     timezone: string | null;
@@ -99,22 +117,30 @@ export function viewerTimezone(): string {
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 /**
- * The locale whose numbering the operator's chosen pattern belongs to, for
- * the option sets that still go through `Intl` — a `dateStyle: 'long'` or a
- * `timeZoneName`, which cannot be assembled from parts. The three patterns
- * are exactly these three locales' numeric defaults, so a page asking for a
- * worded date still words it the operator's way rather than the browser's.
+ * The locale every worded date is written in: the one the page is translated
+ * into, read the way money and numbers read it (`numberLocale()`), so a
+ * German page never carries an English month and the other way round. The
+ * `_formal` overlay is a wording variant of its base, not a date format —
+ * `de_formal` is `de`, which `Intl` writes exactly as `de-DE`.
+ *
+ * Resolved on every call rather than captured: the active language moves
+ * with each Inertia visit that arrives in another locale (ADR-0068 §4), and
+ * under SSR the module is shared by every request the process serves.
  */
-function locale(): string {
-    switch (settings.dateFormat) {
-        case 'MM/DD/YYYY':
-            return 'en-US';
-        case 'YYYY-MM-DD':
-            return 'en-CA';
-        default:
-            return 'de-DE';
+export function dateLocale(): string {
+    const active = getActiveLanguage();
+    let locale = locales.get(active);
+
+    if (locale === undefined) {
+        locale = numberLocale(active);
+        locales.set(active, locale);
     }
+
+    return locale;
 }
+
+/** `numberLocale()` asks `Intl` whether it knows the tag; a table asks per cell. */
+const locales = new Map<string, string>();
 
 function formatter(
     options: Intl.DateTimeFormatOptions,
@@ -144,12 +170,23 @@ function inViewerZone(
             ? { ...options, timeZone: viewerTimezone() }
             : options;
 
-    // The operator's clock, unless the caller pinned one itself. `hour12`
-    // and `hourCycle` are the same knob to `Intl`, so setting ours over a
-    // caller's `hourCycle` would silently override it.
-    return zoned.hour12 === undefined && zoned.hourCycle === undefined
-        ? { ...zoned, hourCycle: settings.timeFormat === '12h' ? 'h12' : 'h23' }
-        : zoned;
+    // The operator's clock, unless the caller pinned one itself — or the
+    // operator left it to the language (`automatic`), in which case `Intl`
+    // picks the clock the locale uses. `hour12` and `hourCycle` are the same
+    // knob to `Intl`, so setting ours over a caller's `hourCycle` would
+    // silently override it.
+    if (
+        settings.timeFormat === 'automatic' ||
+        zoned.hour12 !== undefined ||
+        zoned.hourCycle !== undefined
+    ) {
+        return zoned;
+    }
+
+    return {
+        ...zoned,
+        hourCycle: settings.timeFormat === '12h' ? 'h12' : 'h23',
+    };
 }
 
 const pad = (part: number): string => String(part).padStart(2, '0');
@@ -159,6 +196,11 @@ const pad = (part: number): string => String(part).padStart(2, '0');
  * left to a locale, so this and `Operators\OperatorDateTimeFormat` on the
  * server produce the identical string for the identical setting — which is
  * the whole point of the setting being operator-wide.
+ *
+ * `automatic` is the one setting that is a locale rather than a pattern:
+ * the day, month and year go through `Intl` in the page's language, with
+ * two-digit day and month so the string matches Carbon's `L` on the server
+ * (`08.09.2026` in German, `09/08/2026` in English).
  */
 function writeDate(year: number, month: number, day: number): string {
     switch (settings.dateFormat) {
@@ -166,6 +208,17 @@ function writeDate(year: number, month: number, day: number): string {
             return `${pad(month)}/${pad(day)}/${year}`;
         case 'YYYY-MM-DD':
             return `${year}-${pad(month)}-${pad(day)}`;
+        case 'automatic':
+            return formatter(
+                {
+                    timeZone: 'UTC',
+                    numberingSystem: 'latn',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                },
+                dateLocale(),
+            ).format(Date.UTC(year, month - 1, day, 12));
         default:
             return `${pad(day)}.${pad(month)}.${year}`;
     }
@@ -177,6 +230,23 @@ function writeDate(year: number, month: number, day: number): string {
  * `g:i A` on the server does not write one either.
  */
 function writeTime(hour: number, minute: number): string {
+    if (settings.timeFormat === 'automatic') {
+        // The language's own clock (`14:05` in German, `2:05 PM` in English).
+        // `Intl` separates the am/pm marker with a narrow no-break space; the
+        // 12-hour pattern above writes a plain one, and the two read alike.
+        return formatter(
+            {
+                timeZone: 'UTC',
+                numberingSystem: 'latn',
+                hour: 'numeric',
+                minute: '2-digit',
+            },
+            dateLocale(),
+        )
+            .format(Date.UTC(1970, 0, 1, hour, minute))
+            .replace(/[\u202f\u00a0]/g, ' ');
+    }
+
     if (settings.timeFormat === '12h') {
         const period = hour < 12 ? 'AM' : 'PM';
 
@@ -340,7 +410,8 @@ export function formatDateTime(
     // No option set means the operator's own convention, assembled part by
     // part so the console, the form echo and the invoice agree to the
     // character. A caller that shapes the output itself — a worded date, a
-    // zone name — goes through `Intl` with the operator's locale and clock.
+    // zone name — goes through `Intl` in the page's language, on the
+    // operator's clock.
     if (Object.keys(options).length === 0) {
         // A plain `YYYY-MM-DD` is a day and has no time to print: joining the
         // two branches gave the day from the calendar reading and the time
@@ -352,7 +423,7 @@ export function formatDateTime(
 
     return formatter(
         inViewerZone({ ...defaults, ...options }),
-        locale(),
+        dateLocale(),
     ).format(instant);
 }
 
@@ -397,7 +468,7 @@ export function formatCalendarDate(
     // Deliberately *not* `inViewerZone()`: the parts above were read into a
     // local `Date`, and rendering that in another zone would undo exactly
     // the day-shift this function exists to prevent.
-    return formatter({ ...options, timeStyle: undefined }, locale()).format(
+    return formatter({ ...options, timeStyle: undefined }, dateLocale()).format(
         date,
     );
 }
@@ -546,4 +617,184 @@ export function calendarDayInZone(instant: string, timezone: string): string {
         month: '2-digit',
         day: '2-digit',
     }).format(new Date(instant));
+}
+
+/**
+ * Event times (ADR-0027, ADR-0088).
+ *
+ * An event's `starts_at`/`ends_at` are the organizer's wall clock plus an IANA
+ * zone, and reach the browser as the *instant* that wall clock is — ISO 8601
+ * with the zone's offset, `2026-11-20T18:00:00+01:00` — together with the
+ * zone's name. The two helpers below render that instant on the **event's**
+ * clock, whoever is looking: a guest whose profile says New York is still
+ * standing in Berlin, and "doors at 18:00" must read 18:00 to them. Printing
+ * the organizer's digits and the browser's conversion are the same thing
+ * there, which is why no page needs a hand-rolled wall-clock string.
+ *
+ * Words follow the reader's language (`dateLocale()`), digits and the clock
+ * follow the operator's setting, exactly as for every other timestamp.
+ *
+ * A zone hint — the short abbreviation `Intl` knows, "CET" or "MEZ" — is
+ * appended **only when the viewer's own clock would read differently**
+ * (D-PLT-20): a reader in Berlin needs no label for a Berlin event, one in
+ * Lisbon does. Two zones that read the same wall clock at that instant (Berlin
+ * and Vienna) do not count as different.
+ */
+export type EventFormatOptions = Intl.DateTimeFormatOptions & {
+    /**
+     * Whether to append the event zone's short name when the viewer's clock
+     * differs. On by default for the standard rendering (no `Intl` options);
+     * off by default when the caller shapes the output itself — a bracket cell
+     * that prints only "19:00" — which can still ask for it with `true`.
+     */
+    zoneHint?: boolean;
+};
+
+function splitEventOptions(options: EventFormatOptions): {
+    shape: Intl.DateTimeFormatOptions;
+    hint: boolean;
+} {
+    const { zoneHint, ...intl } = options;
+    const standard = Object.keys(intl).length === 0;
+
+    // The caller's options lay over the standard shape, as they do in
+    // `formatDateTime()`: a date-only rendering says `timeStyle: undefined`.
+    return { shape: { ...defaults, ...intl }, hint: zoneHint ?? standard };
+}
+
+function validInstant(value: string | null | undefined): Date | null {
+    if (value === null || value === undefined || value === '') {
+        return null;
+    }
+
+    const instant = new Date(value);
+
+    return Number.isNaN(instant.getTime()) ? null : instant;
+}
+
+/**
+ * " (CET)" when the viewer's clock differs from the event's at any of these
+ * instants, else nothing.
+ */
+function eventZoneHint(
+    instants: readonly Date[],
+    eventTimezone: string | null,
+): string {
+    if (eventTimezone === null || instants.length === 0) {
+        return '';
+    }
+
+    const viewer = viewerTimezone();
+
+    if (
+        viewer === eventTimezone ||
+        instants.every(
+            (at) => zoneOffset(at, viewer) === zoneOffset(at, eventTimezone),
+        )
+    ) {
+        return '';
+    }
+
+    const name = formatter(
+        { timeZone: eventTimezone, timeZoneName: 'short' },
+        dateLocale(),
+    )
+        .formatToParts(instants[0])
+        .find((part) => part.type === 'timeZoneName')?.value;
+
+    return name === undefined ? '' : ` (${name})`;
+}
+
+/**
+ * An event instant — `2026-11-20T18:00:00+01:00` — on the event's clock:
+ * `Nov 20, 2026, 6:00 PM` in English, `20.11.2026, 18:00` in German, plus a
+ * zone hint when the viewer's clock differs.
+ *
+ * `eventTimezone` is the IANA name the page was sent next to the instant; a
+ * null one (a projection that has not heard of the event yet) falls back to
+ * the viewer's own zone and never adds a hint. `options` shapes the output
+ * like `formatDateTime()`'s; the zone always wins over one passed in, because
+ * naming the event's zone is the point. An absent value renders as nothing and
+ * an unparseable one passes through, as everywhere else in this file.
+ */
+export function formatEventDateTime(
+    value: string | null | undefined,
+    eventTimezone: string | null,
+    options: EventFormatOptions = {},
+): string {
+    const instant = validInstant(value);
+
+    if (instant === null) {
+        return value ?? '';
+    }
+
+    const { shape, hint } = splitEventOptions(options);
+    const text = formatDateTime(value, {
+        ...shape,
+        ...(eventTimezone === null ? {} : { timeZone: eventTimezone }),
+    });
+
+    return hint ? text + eventZoneHint([instant], eventTimezone) : text;
+}
+
+/**
+ * An event's start and end as one range on the event's clock, through
+ * `Intl.DateTimeFormat#formatRange` (D-PLT-21): what the two ends share is
+ * said once — `Nov 20, 6:00 PM – 10:00 PM, 2026` for an evening,
+ * `20.11.2026, 18:00 – 22.11.2026, 13:00` for a weekend — and the zone hint
+ * of `formatEventDateTime()` follows once, at the end.
+ *
+ * The standard shape is `dateStyle: 'medium'` with a short time. Pass a
+ * time-only option set for a range inside one day (a shift) and the date
+ * drops out of it. If one end is missing or not a date the other is printed
+ * on its own, and a browser without `formatRange` gets the two ends joined by
+ * an en dash.
+ */
+export function formatEventRange(
+    startValue: string | null | undefined,
+    endValue: string | null | undefined,
+    eventTimezone: string | null,
+    options: EventFormatOptions = {},
+): string {
+    const start = validInstant(startValue);
+    const end = validInstant(endValue);
+    const { shape, hint } = splitEventOptions(options);
+    const zoned = {
+        ...shape,
+        ...(eventTimezone === null ? {} : { timeZone: eventTimezone }),
+    };
+
+    // Each end on its own, joined by an en dash: for an end that is missing
+    // or not a date, a browser without `formatRange`, or a range that runs
+    // backwards, which some engines refuse.
+    const joined = (): string =>
+        [startValue, endValue]
+            .filter(
+                (value): value is string =>
+                    value !== null && value !== undefined && value !== '',
+            )
+            .map((value) => formatDateTime(value, zoned))
+            .join(' – ');
+
+    let text: string;
+
+    try {
+        text =
+            start !== null && end !== null
+                ? formatter(inViewerZone(zoned), dateLocale()).formatRange(
+                      start,
+                      end,
+                  )
+                : joined();
+    } catch {
+        text = joined();
+    }
+
+    return hint
+        ? text +
+              eventZoneHint(
+                  [start, end].filter((at): at is Date => at !== null),
+                  eventTimezone,
+              )
+        : text;
 }
