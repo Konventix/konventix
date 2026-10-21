@@ -1,0 +1,10 @@
+infopoint
+linear
+mm
+radius
+station
+symbol
+token
+x
+y
+zone

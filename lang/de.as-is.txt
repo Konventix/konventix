@@ -1,0 +1,43 @@
+# Words German uses as they are, for the root catalog (lang/de.json) and for
+# every module catalog: one lowercase word per line, alphabetical, '#' starts a
+# comment. TranslationCatalogTest reads this file and every
+# app-modules/<module>/lang/de.as-is.txt.
+#
+# A catalog line whose German equals its English key passes only when every word
+# in it is on this list or on its own module's list. Put a word in YOUR module's
+# file; it belongs here only when the root catalog or several modules need it.
+# A word no line of its catalog needs any more fails the test: take it off.
+agenda
+avatar
+banner
+brand
+brands
+chat
+check-in
+code
+community
+compliance
+details
+favicon
+link
+live
+markdown
+name
+newsletter
+offline
+optional
+person
+port
+shoutbox
+slug
+sponsoring
+status
+support
+system
+teams
+text
+theming
+ticket
+url
+version
+website

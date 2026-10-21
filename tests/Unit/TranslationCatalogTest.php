@@ -282,24 +282,86 @@ it('gives one english sentence one german across modules', function (): void {
 /*
 | Words German uses as they are. A catalog line whose value equals its key
 | passes only when every word in it (placeholders and plural syntax
-| stripped) is on this list — "Ticket :reference" and "Teams (:count)" pass,
+| stripped) is on a list — "Ticket :reference" and "Teams (:count)" pass,
 | "Secret Key" does not. A hyphenated word is one word: "Check-in" matches
-| `check-in`, never `check` and `in`. Add a word here only when a German
-| reader would write it the same way and no German word says it ("Desk" is
-| a product term); everything else gets translated. A word no catalog line
-| needs any more comes off the list.
+| `check-in`, never `check` and `in`. Add a word only when a German reader
+| would write it the same way and no German word says it ("Desk" is a
+| product term); everything else gets translated.
+|
+| The lists are module-owned, so two features adding a word never edit the
+| same file: `app-modules/<module>/lang/de.as-is.txt` holds the words that
+| module's catalog needs, `lang/de.as-is.txt` the root catalog's and the
+| ones several modules share. A catalog line is checked against its own
+| module's list plus the root list. One lowercase word per line, `#` starts a
+| comment. A word its own catalog no longer needs fails the second test
+| below, so a list never outlives the line that asked for it.
 */
-const CATALOG_TEST_GERMAN_AS_IS = [
-    'agenda', 'avatar', 'badge', 'banner', 'bic', 'bounce', 'brand', 'brands', 'browser', 'bucket', 'chat', 'check-in', 'check-ins', 'code', 'community',
-    'compliance', 'countdown', 'desk', 'details', 'e-mail', 'engine', 'favicon', 'feedback', 'host', 'iban', 'infopoint', 'linear', 'link', 'live', 'logo',
-    'maps', 'markdown', 'mm', 'moderation', 'name', 'news', 'newsletter', 'normal', 'offline', 'online', 'optional', 'passkeys',
-    'payload', 'person', 'port', 'quiz', 'radius', 'region', 'reserve', 'server', 'shop', 'shoutbox', 'sku', 'slug', 'sponsoring', 'stage', 'stages', 'station', 'status',
-    'support', 'symbol', 'system', 'tabletop', 'team', 'teams', 'text', 'theming', 'ticket', 'tickets', 'token', 'track',
-    'tracks', 'url', 'version', 'viewport', 'website', 'x', 'y', 'zone',
-];
 
-it('never ships an english value as a german line', function (): void {
-    $untranslated = [];
+/** @return list<string> the words in one as-is list; none for a catalog without a file */
+function catalogTestAsIsWords(string $path): array
+{
+    $file = catalogTestRoot($path);
+
+    if (! is_file($file)) {
+        return [];
+    }
+
+    $words = [];
+
+    foreach (file($file, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        $word = trim($line);
+
+        if ($word !== '' && ! str_starts_with($word, '#')) {
+            $words[] = $word;
+        }
+    }
+
+    return $words;
+}
+
+/** @return list<string> every as-is list that exists, root first */
+function catalogTestAsIsLists(): array
+{
+    return [
+        'lang/de.as-is.txt',
+        ...array_map(
+            static fn (string $file): string => substr($file, strlen(catalogTestRoot()) + 1),
+            glob(catalogTestRoot('app-modules/*/lang/de.as-is.txt')) ?: [],
+        ),
+    ];
+}
+
+/** The as-is list that sits beside a catalog: `…/lang/de.json` -> `…/lang/de.as-is.txt`. */
+function catalogTestAsIsPath(string $catalogPath): string
+{
+    return substr($catalogPath, 0, -strlen('.json')).'.as-is.txt';
+}
+
+/**
+ * The words of a key, the way the as-is lists are read: placeholders and
+ * plural syntax stripped, split on anything but letters and hyphens.
+ *
+ * @return list<string>
+ */
+function catalogTestWordsOf(string $key): array
+{
+    $prose = preg_replace(['/:[a-z_]+/i', '/\{\d+\}|\[\d+,(?:\d+|\*)\]/'], ' ', $key) ?? '';
+
+    return array_values(array_filter(array_map(
+        static fn (string $word): string => trim($word, '-'),
+        preg_split('/[^a-z-]+/i', strtolower($prose)) ?: [],
+    )));
+}
+
+/**
+ * Per German catalog, the words its untranslated lines (value equals key)
+ * are made of, with the keys that carry each.
+ *
+ * @return array<string, array<string, list<string>>> catalog path => word => keys
+ */
+function catalogTestAsIsNeeds(): array
+{
+    $needs = [];
 
     foreach (catalogTestCatalogs('de') as $path => $catalog) {
         foreach ($catalog as $key => $value) {
@@ -307,19 +369,73 @@ it('never ships an english value as a german line', function (): void {
                 continue;
             }
 
-            $prose = preg_replace(['/:[a-z_]+/i', '/\{\d+\}|\[\d+,(?:\d+|\*)\]/'], ' ', $key) ?? '';
-            $words = array_filter(array_map(
-                static fn (string $word): string => trim($word, '-'),
-                preg_split('/[^a-z-]+/i', strtolower($prose)) ?: [],
-            ));
+            foreach (catalogTestWordsOf($key) as $word) {
+                $needs[$path][$word][] = $key;
+            }
+        }
+    }
 
-            if (array_diff($words, CATALOG_TEST_GERMAN_AS_IS) !== []) {
-                $untranslated[] = "{$path}: {$key}";
+    return $needs;
+}
+
+it('never ships an english value as a german line', function (): void {
+    $shared = catalogTestAsIsWords('lang/de.as-is.txt');
+    $untranslated = [];
+
+    foreach (catalogTestAsIsNeeds() as $path => $words) {
+        $known = [...$shared, ...catalogTestAsIsWords(catalogTestAsIsPath($path))];
+
+        foreach (array_diff_key($words, array_flip($known)) as $word => $keys) {
+            foreach ($keys as $key) {
+                $untranslated[] = "{$path}: {$key} — \"{$word}\" is on no as-is list: translate the line, or add the word to ".catalogTestAsIsPath($path).' if German writes it the same way';
             }
         }
     }
 
     expect($untranslated)->toBe([]);
+});
+
+it('keeps no as-is word that no line of its catalog needs', function (): void {
+    $needs = catalogTestAsIsNeeds();
+    $needed = array_merge(...array_map('array_keys', array_values($needs)));
+    $stale = [];
+
+    foreach (catalogTestAsIsLists() as $list) {
+        // The root list serves the root catalog and every module that shares
+        // a word, so any catalog's line keeps a root word alive; a module's
+        // own list only answers for that module's catalog.
+        $own = $list === 'lang/de.as-is.txt'
+            ? array_flip($needed)
+            : ($needs[substr($list, 0, -strlen('.as-is.txt')).'.json'] ?? []);
+
+        foreach (catalogTestAsIsWords($list) as $word) {
+            if (! array_key_exists($word, $own)) {
+                $stale[] = "{$list}: {$word}";
+            }
+        }
+    }
+
+    expect($stale)->toBe([]);
+});
+
+it('keeps each as-is list to lowercase words, once each', function (): void {
+    $offenders = [];
+
+    foreach (catalogTestAsIsLists() as $list) {
+        $words = catalogTestAsIsWords($list);
+
+        foreach ($words as $word) {
+            if (preg_match('/^[a-z]+(?:-[a-z]+)*$/', $word) !== 1) {
+                $offenders[] = "{$list}: {$word} is not one lowercase word";
+            }
+        }
+
+        foreach (array_keys(array_filter(array_count_values($words), static fn (int $n): bool => $n > 1)) as $word) {
+            $offenders[] = "{$list}: {$word} is listed twice";
+        }
+    }
+
+    expect($offenders)->toBe([]);
 });
 
 // An ADR number is an internal architecture record, not something a person
