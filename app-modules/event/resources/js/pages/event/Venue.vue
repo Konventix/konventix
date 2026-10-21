@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import { ExternalLink, MapPin } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
+import { formatTime } from '@/lib/datetime';
 import VenueCarousel from '../../components/VenueCarousel.vue';
 import { weekdays } from '../../lib/venueForm';
 
@@ -183,13 +184,6 @@ const placeLists = computed(() =>
             <h2 id="venue-opening-times" class="text-lg font-medium">
                 {{ $t('Opening times') }}
             </h2>
-            <!--
-                datetime-raw: period.opensAt
-                datetime-raw: period.closesAt
-                An opening time is the site's own wall clock, like an event's
-                (ADR-0027) — printed as written, never moved into the
-                reader's zone.
-            -->
             <ul class="flex flex-col gap-1 text-text-muted">
                 <li
                     v-for="period in props.openingTimes"
@@ -200,7 +194,8 @@ const placeLists = computed(() =>
                         {{ weekday(period.dayOfWeek) }}
                     </span>
                     <span class="tabular-nums">
-                        {{ period.opensAt }} – {{ period.closesAt }}
+                        {{ formatTime(period.opensAt) }} –
+                        {{ formatTime(period.closesAt) }}
                     </span>
                 </li>
             </ul>

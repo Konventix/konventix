@@ -64,7 +64,12 @@ it('imports concluded and published events idempotently and assigns the venue', 
     $this->getJson(apiUrl('brands/sxlan/events/slug:sx31'), apiHeaders($secret))
         ->assertJsonPath('data.state', 'published')
         ->assertJsonPath('data.visibility', 'unlisted')
-        ->assertJsonPath('data.primaryVenue', 'mensa');
+        ->assertJsonPath('data.primaryVenue', 'mensa')
+        // ADR-0027/0088: the wall clock 18:00 CET the import stored, read back
+        // as the ISO 8601 instant it is in the event's zone, beside `timezone`.
+        ->assertJsonPath('data.startsAt', '2026-11-20T18:00:00+01:00')
+        ->assertJsonPath('data.endsAt', '2026-11-22T14:00:00+01:00')
+        ->assertJsonPath('data.timezone', 'Europe/Berlin');
     expect(Event::withoutGlobalScopes()->where('slug', 'sx31')->count())->toBe(1);
 });
 

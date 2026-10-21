@@ -12,6 +12,25 @@
       memoised, false/null with none tagged. `Events\AdmissionLockRequested`
       and `Events\AdmissionLockReleased` are the request events an origin
       module dispatches after its commit; Admission listens.
+- [x] Dates follow the reader's language (#569, ADR-0088, D-PLT-19 to
+      D-PLT-22, feedback on `event.show` in 0.33.0): worded dates in
+      `datetime.ts` use the translation locale, never the one derived from the
+      operator's numeric pattern; `DateFormat`/`TimeFormat` gain `automatic`
+      (new operators start on it, existing ones keep their value);
+      `formatEventDateTime()`/`formatEventRange()` word an event's ISO
+      instant on the event's clock with a zone hint only for a reader whose
+      clock differs; `OperatorDateTimeFormat` gains the worded methods the
+      ticket PDF uses.
+- [ ] Mail payload dates under `automatic`: a listener that bakes a date into
+      the payload (`cartHoldExpiresAt`, `offerExpiresAt`, `reservationUntil`,
+      the claim-link expiry, …) runs before Messaging resolves the recipient's
+      locale, so `automatic` writes it in the worker's locale; a fixed pattern
+      is unaffected. Move the formatting inside the recipient's
+      `Locales::within()` window, or format it at render time.
+- [ ] `en` has no abbreviation of its own for central European time, so an
+      English reader sees "GMT+1" beside an event in Berlin where a German one
+      sees "MEZ". If operators ask for "CET", the hint can borrow `en-GB`'s
+      names for the zone label only.
 
 - [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
       `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version

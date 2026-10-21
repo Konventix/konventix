@@ -602,7 +602,8 @@ declare namespace Konventix {
             export type CommentState =
                 'visible' | 'pending' | 'hidden' | 'removed';
             export type CookieCategory = 'necessary' | 'functional';
-            export type DateFormat = 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
+            export type DateFormat =
+                'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD' | 'automatic';
             export type FooterLinkKind = 'url' | 'dialog';
             export type InteractionKind = 'comment' | 'react' | 'report';
             export type PageVisibility = 'public' | 'members' | 'registrants';
@@ -636,7 +637,7 @@ declare namespace Konventix {
                 | 'fields_reset'
                 | 'none';
             export type ReportState = 'open' | 'upheld' | 'dismissed';
-            export type TimeFormat = '24h' | '12h';
+            export type TimeFormat = '24h' | '12h' | 'automatic';
         }
         namespace Rooms {
             export type RoomSubjectKind = 'event' | 'competition' | 'match';

@@ -16,6 +16,11 @@ declare namespace Konventix {
                 readonly attendeeListVisibility: Konventix.Event.Enums.AttendeeListVisibility;
                 readonly legacySlug: string | null;
             };
+            export type EventLandingData = {
+                readonly event: Konventix.Event.Data.PublicEventData;
+                readonly days: Konventix.Event.Data.PublicEventDayData[];
+                readonly venues: Konventix.Event.Data.PublicEventVenueData[];
+            };
             export type HubLayoutEntryData = {
                 readonly key: string;
                 readonly visible: boolean;
@@ -39,6 +44,41 @@ declare namespace Konventix {
                 readonly dayOfWeek: number;
                 readonly opensAt: string;
                 readonly closesAt: string;
+            };
+            export type PublicEventData = {
+                readonly name: string;
+                readonly description: string | null;
+                readonly bannerUrl: string | null;
+                readonly bannerAlt: string | null;
+                readonly state: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+            };
+            export type PublicEventDayData = {
+                readonly date: string;
+                readonly sequence: number;
+                readonly label: string | null;
+            };
+            export type PublicEventSummaryData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly description: string | null;
+                readonly state: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+                readonly venue: string | null;
+            };
+            export type PublicEventVenueData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly addressLine1: string;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly isPrimary: boolean;
+                readonly imageUrl: string | null;
+                readonly imageAlt: string | null;
             };
             export type VenueData = {
                 readonly name: string;

@@ -310,3 +310,20 @@ it('builds the ticket manager only from admissions the viewer bought', function 
     $this->actingAs($this->buyer);
     expect(app(BuildTicketManager::class)->handle($registrationId, $this->buyer->id)?->ticketCount)->toBe(1);
 });
+
+it('hands the ticket manager an invitation\'s expiry as an ISO 8601 instant for the browser to word', function (): void {
+    // ADR-0088: not a server string in the brand's zone — the manager reads
+    // it in their own zone and language, like every other timestamp.
+    $registrationId = (string) Str::ulid();
+    $admission = Admission::factory()->forRegistration($registrationId)->create([
+        'buyer_user_id' => $this->buyer->id,
+        'holder_user_id' => null,
+        'state' => AdmissionState::Issued,
+    ]);
+    $this->actingAs($this->buyer);
+    $link = app(IssueAdmissionClaimLink::class)->handle($admission, 'friend@example.test');
+
+    $manager = app(BuildTicketManager::class)->handle($registrationId, $this->buyer->id);
+
+    expect($manager?->admissions[0]->invite?->expiresAt)->toBe($link->expires_at->toIso8601String());
+});

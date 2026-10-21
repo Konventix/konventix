@@ -30,6 +30,18 @@ use Konventix\Platform\Models\Operator;
  * has no clock to convert: those callers pass nothing, deliberately, because
  * shifting a day by an offset is how a deadline lands on the wrong date.
  *
+ * Two kinds of output, mirroring the browser (ADR-0088, D-PLT-19):
+ *
+ * - **Numeric** (`date()`, `time()`, `dateTime()`) — the operator's pattern, or
+ *   with `automatic` the digits of the language the code is running under
+ *   (Carbon's `L` and `LT`). Invoices, credit notes, deadlines and every
+ *   other number-and-separator date go through these.
+ * - **Worded** (`wordedDate()`, `wordedDateTime()`, `wordedRange()`) — month
+ *   names in the language the code is running under, whatever the pattern:
+ *   the date of an event on a ticket (D-PLT-22). The language is the one
+ *   `Locales::within()` set (Carbon's locale), so a caller formats inside the
+ *   recipient's window; outside one it is the request's or the worker's.
+ *
  * Deliberately not a singleton: under Octane a cached operator row would
  * outlive the change that edited it. Memoised per request in `RequestMemo`, under the cache
  * versions; the instance holds nothing, so it may be injected anywhere.
@@ -38,12 +50,20 @@ final class OperatorDateTimeFormat
 {
     public function date(CarbonInterface $at, ?string $zone = null): string
     {
-        return $this->on($at, $zone)->format($this->dateFormat()->phpFormat());
+        $moment = $this->on($at, $zone);
+        $pattern = $this->dateFormat()->phpFormat();
+
+        // `automatic` has no pattern of its own: `L` is the ambient locale's
+        // numeric date (`08.09.2026`, `09/08/2026`).
+        return $pattern === null ? $moment->isoFormat('L') : $moment->format($pattern);
     }
 
     public function time(CarbonInterface $at, ?string $zone = null): string
     {
-        return $this->on($at, $zone)->format($this->timeFormat()->phpFormat());
+        $moment = $this->on($at, $zone);
+        $pattern = $this->timeFormat()->phpFormat();
+
+        return $pattern === null ? $moment->isoFormat('LT') : $moment->format($pattern);
     }
 
     public function dateTime(CarbonInterface $at, ?string $zone = null): string
@@ -51,6 +71,48 @@ final class OperatorDateTimeFormat
         $moment = $this->on($at, $zone);
 
         return $this->date($moment).' '.$this->time($moment);
+    }
+
+    /**
+     * A date in words of the ambient language — `Nov 20, 2026`, `20. Nov 2026`
+     * — whatever numeric pattern the operator chose. Carbon's `ll` is the
+     * locale's own medium date, so the word order is the language's and not a
+     * pattern this class would have to keep per locale.
+     */
+    public function wordedDate(CarbonInterface $at, ?string $zone = null): string
+    {
+        return $this->on($at, $zone)->isoFormat('ll');
+    }
+
+    /**
+     * `wordedDate()` and the time on the operator's clock.
+     */
+    public function wordedDateTime(CarbonInterface $at, ?string $zone = null): string
+    {
+        $moment = $this->on($at, $zone);
+
+        return $this->wordedDate($moment).', '.$this->time($moment);
+    }
+
+    /**
+     * Two moments as one range, the shared day said once: `Nov 20, 2026,
+     * 18:00 – 22:00`, or both ends in full when the days differ — what
+     * `Intl.DateTimeFormat#formatRange` does in the browser.
+     *
+     * Hand it an event's wall clock as stored and name no zone: it prints the
+     * digits it was given, which is the point of ADR-0027 (see
+     * `.ai/rules/tickets.md` — a zone here would convert them).
+     */
+    public function wordedRange(CarbonInterface $startsAt, CarbonInterface $endsAt, ?string $zone = null): string
+    {
+        $from = $this->on($startsAt, $zone);
+        $to = $this->on($endsAt, $zone);
+
+        if ($from->isSameDay($to)) {
+            return $this->wordedDate($from).', '.$this->time($from).' – '.$this->time($to);
+        }
+
+        return $this->wordedDateTime($from).' – '.$this->wordedDateTime($to);
     }
 
     /**

@@ -270,6 +270,9 @@ it('shows an invitee what they would claim, and 410s a dead link', function (): 
             ->where('managerUsername', 'ada')
             ->missing('managerName')
             ->where('intendedEmail', 'friend@example.test')
+            // An instant with its offset, worded by the browser in the
+            // reader's zone and language (ADR-0088) — not a server string.
+            ->where('expiresAt', $link->expires_at->toIso8601String())
             ->where('alreadyHolderOfAnother', false)
             ->where('claimUrl', $url));
 

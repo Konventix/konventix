@@ -66,7 +66,9 @@ final class BuildTicketPage
             eventId: $admission->event_id,
             eventName: $event?->name,
             eventSlug: $event?->slug,
-            eventWhen: $this->eventWhenFor($event),
+            eventStartsAt: $event?->startsAtInstant()?->toIso8601String(),
+            eventEndsAt: $event?->endsAtInstant()?->toIso8601String(),
+            eventTimezone: $event?->timezone,
             venueLabel: $event?->venue_label,
             bannerUrl: $banner['url'] ?? null,
             bannerAlt: $banner['altText'] ?? $event?->name,
@@ -101,24 +103,6 @@ final class BuildTicketPage
                 ])
                 ->all(),
         ];
-    }
-
-    /**
-     * Wall clock as stored (ADR-0027), never converted — the same two
-     * columns `TicketDocumentRenderer::eventWhenFor()` prints.
-     */
-    private function eventWhenFor(?EventSummary $event): ?string
-    {
-        if ($event === null || $event->starts_at === null || $event->ends_at === null) {
-            return null;
-        }
-
-        return sprintf(
-            '%s – %s (%s)',
-            $this->dates->dateTime($event->starts_at),
-            $this->dates->dateTime($event->ends_at),
-            $event->timezone,
-        );
     }
 
     private function validRangeFor(Admission $admission): string

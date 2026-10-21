@@ -34,6 +34,23 @@ it('lists a published event', function (): void {
             ->where('upcoming.0.timezone', $event->timezone));
 });
 
+it('sends the listed times as ISO 8601 with the event zone\'s offset', function (): void {
+    $this->withBrand();
+
+    Event::factory()->published()->create([
+        'starts_at' => '2099-07-15 18:00:00',
+        'ends_at' => '2099-07-17 13:00:00',
+        'timezone' => 'Europe/Berlin',
+    ]);
+
+    $this->get('/events')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('upcoming.0.startsAt', '2099-07-15T18:00:00+02:00')
+            ->where('upcoming.0.endsAt', '2099-07-17T13:00:00+02:00')
+            ->where('upcoming.0.timezone', 'Europe/Berlin'));
+});
+
 it('omits an unlisted event, which keeps its landing page', function (): void {
     $this->withBrand();
 

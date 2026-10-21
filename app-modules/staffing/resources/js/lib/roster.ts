@@ -2,6 +2,8 @@ import {
     calendarDayInZone,
     formatCalendarDate,
     formatDateTime,
+    formatEventDateTime,
+    formatEventRange,
 } from '@/lib/datetime';
 import { existingWindow } from './timeline';
 
@@ -109,22 +111,23 @@ const clock: Intl.DateTimeFormatOptions = {
 
 /**
  * A shift's start and end on the event's wall clock (ADR-0027): a lead in
- * Lisbon planning a Berlin LAN reads Berlin's 18:00. The digits follow the
- * operator's clock setting through `formatDateTime()`, so the `locale`
- * argument is not needed for them; it is accepted so callers pass the page
- * locale in one place should the range ever be worded.
+ * Lisbon planning a Berlin LAN reads Berlin's 18:00. The shared
+ * `formatEventRange()` writes it — time only, since the day heads the group
+ * the row sits in — in the reader's language and on the operator's clock
+ * (`18:00–22:00 Uhr`, `18:00 – 22:00`). A shift that runs past midnight of
+ * the event's clock gets its two clock times and `+1` instead: `Intl` would
+ * add both dates to such a range, which the row already says with the `+1`.
  */
 export function formatRange(
     startsAt: string,
     endsAt: string,
     timezone: string,
-    locale?: string,
 ): string {
-    void locale;
+    if (endsOnLaterDay(startsAt, endsAt, timezone)) {
+        return `${formatEventDateTime(startsAt, timezone, clock)} – ${formatEventDateTime(endsAt, timezone, clock)} +1`;
+    }
 
-    const range = `${formatDateTime(startsAt, { ...clock, timeZone: timezone })}–${formatDateTime(endsAt, { ...clock, timeZone: timezone })}`;
-
-    return endsOnLaterDay(startsAt, endsAt, timezone) ? `${range} +1` : range;
+    return formatEventRange(startsAt, endsAt, timezone, clock);
 }
 
 /** Whether a shift ends on a later calendar day than it starts, on the event's clock. */

@@ -83,7 +83,11 @@ reading either.
   `Support\BuildTicketManager`). An organizer does the same by capability
   (`Permission::AssignHolder`/`ReassignHolder`, the `operator` actor).
   Every ticket has a page, `/my/tickets/{admission}`, for holder and
-  manager alike: the event band with the banner, the scan code as inline
+  manager alike: the event band with the banner (the event's time as ISO
+  instants plus the zone — `EventSummary::startsAtInstant()` — worded in the
+  browser by `formatEventRange()`, ADR-0088; the PDF words the same time in
+  the holder's language through `OperatorDateTimeFormat::wordedRange()`,
+  D-PLT-22), the scan code as inline
   SVG of the *current* token (`Documents\TicketQr`, the same encoder the
   PDF uses), the seat, and Resources' seat button through the
   `admission.ticket.show` slot. Who downloads what (#316): the single

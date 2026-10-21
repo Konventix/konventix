@@ -36,7 +36,7 @@ it('registers event-hero and countdown at boot, both resolving props server-side
     expect(new CountdownBlock)->toBeInstanceOf(HasBlockEditor::class);
 });
 
-it('resolves event-hero props from the event\'s wall-clock schedule and venue', function (): void {
+it('resolves event-hero props from the event\'s schedule, as instants in its zone, and venue', function (): void {
     $this->withBrand();
 
     $venue = Venue::factory()->create(['city' => 'Hamburg']);
@@ -52,8 +52,10 @@ it('resolves event-hero props from the event\'s wall-clock schedule and venue', 
     expect($props)->toMatchArray([
         'found' => true,
         'name' => 'SXLan 2026',
-        'startsAt' => '2026-08-10 10:00:00',
-        'endsAt' => '2026-08-12 18:00:00',
+        // ISO 8601 with the zone's offset (CEST in August), ADR-0027/0088:
+        // the browser words them on the event's clock.
+        'startsAt' => '2026-08-10T10:00:00+02:00',
+        'endsAt' => '2026-08-12T18:00:00+02:00',
         'timezone' => 'Europe/Berlin',
         'venueCity' => 'Hamburg',
         'slug' => $event->slug,

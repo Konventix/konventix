@@ -276,7 +276,9 @@ declare namespace Konventix {
                 readonly eventId: string;
                 readonly eventName: string | null;
                 readonly eventSlug: string | null;
-                readonly eventWhen: string | null;
+                readonly eventStartsAt: string | null;
+                readonly eventEndsAt: string | null;
+                readonly eventTimezone: string | null;
                 readonly venueLabel: string | null;
                 readonly bannerUrl: string | null;
                 readonly bannerAlt: string | null;

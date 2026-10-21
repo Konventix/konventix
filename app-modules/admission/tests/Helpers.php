@@ -152,7 +152,7 @@ function ticketPageFixture(array $overrides = []): array
     return array_merge([
         'brandLogo' => null,
         'eventName' => 'Kon Fest 2026',
-        'eventWhen' => '16.10.2026 10:00 – 18.10.2026 18:00 (Europe/Berlin)',
+        'eventWhen' => 'Oct 16, 2026, 10:00 – Oct 18, 2026, 18:00 (Europe/Berlin)',
         'venueLabel' => 'Halle 3, Musterstadt',
         'holderName' => 'Erika Musterfrau',
         'role' => 'crew',

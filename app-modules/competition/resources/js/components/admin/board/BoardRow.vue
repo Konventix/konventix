@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { formatDateTime } from '@/lib/datetime';
+import { formatEventDateTime } from '@/lib/datetime';
 import { desk } from '@/routes/admin/competitions';
 import { consoleStatusLabel } from '../../public/labels';
 import type { AxisRange } from './boardAxis';
@@ -51,11 +51,7 @@ const emit = defineEmits<{
                 </span>
                 <span v-if="props.row.deadline" class="text-text-muted">
                     {{ $t('Must finish by') }}
-                    {{
-                        formatDateTime(props.row.deadline, {
-                            timeZone: props.zone ?? undefined,
-                        })
-                    }}
+                    {{ formatEventDateTime(props.row.deadline, props.zone) }}
                 </span>
             </span>
         </div>

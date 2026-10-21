@@ -81,7 +81,8 @@ it('shows the dashboard header and every core module\'s slot contribution', func
             ->component('admin/events/Dashboard')
             ->where('event.id', $event->id)
             ->where('event.name', 'Alpha Con')
-            ->where('event.startsAt', '2027-06-15 10:00')
+            ->where('event.startsAt', '2027-06-15T10:00:00+02:00')
+            ->where('event.endsAt', '2027-06-15T18:00:00+02:00')
             ->where('event.timezone', 'Europe/Berlin')
             ->where('slots', function (Collection $slots): bool {
                 $components = $slots->pluck('component')->all();

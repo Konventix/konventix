@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Models;
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -72,5 +74,31 @@ class EventSummary extends Model
     public function ticketImageOrBannerMediaId(): ?string
     {
         return $this->ticket_image_media_id ?? $this->banner_media_id;
+    }
+
+    /**
+     * The event's start as the instant its wall clock is in `timezone`
+     * (ADR-0027), carrying that zone's offset — what the ticket page sends
+     * the browser, which words it on the event's clock (ADR-0088). Null until
+     * `EventCreated` was heard.
+     */
+    public function startsAtInstant(): ?CarbonImmutable
+    {
+        return $this->wallClockInstant($this->starts_at);
+    }
+
+    /** The event's end as an instant, by the same rule as `startsAtInstant()`. */
+    public function endsAtInstant(): ?CarbonImmutable
+    {
+        return $this->wallClockInstant($this->ends_at);
+    }
+
+    private function wallClockInstant(?CarbonInterface $wallClock): ?CarbonImmutable
+    {
+        if ($wallClock === null || $this->timezone === null) {
+            return null;
+        }
+
+        return CarbonImmutable::parse($wallClock->format('Y-m-d H:i:s'), $this->timezone);
     }
 }

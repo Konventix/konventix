@@ -26,6 +26,66 @@ it('renders the landing page for a published event on its own brand', function (
             ->where('event.timezone', $event->timezone));
 });
 
+it('sends the event times as ISO 8601 with the zone\'s offset beside the zone', function (): void {
+    // ADR-0027 + ADR-0088: the organizer's wall clock reaches the browser as
+    // the instant it is in the event's zone, never as a pre-formatted string
+    // and never as bare digits the browser could read in its own zone. The
+    // page words them (`formatEventRange()`); summer time (+02:00) and winter
+    // time (+01:00) must each carry their own offset.
+    $this->withBrand();
+
+    $summer = Event::factory()->published()->create([
+        'starts_at' => '2027-07-15 18:00:00',
+        'ends_at' => '2027-07-17 13:00:00',
+        'timezone' => 'Europe/Berlin',
+    ]);
+    $winter = Event::factory()->published()->create([
+        'starts_at' => '2027-12-03 18:00:00',
+        'ends_at' => '2027-12-05 13:00:00',
+        'timezone' => 'Europe/Berlin',
+    ]);
+
+    $this->get('/events/'.$summer->slug)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('event.startsAt', '2027-07-15T18:00:00+02:00')
+            ->where('event.endsAt', '2027-07-17T13:00:00+02:00')
+            ->where('event.timezone', 'Europe/Berlin'));
+
+    $this->get('/events/'.$winter->slug)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('event.startsAt', '2027-12-03T18:00:00+01:00')
+            ->where('event.endsAt', '2027-12-05T13:00:00+01:00'));
+});
+
+it('sends the time of an event in another zone with that zone\'s offset', function (): void {
+    $this->withBrand();
+
+    $event = Event::factory()->published()->create([
+        'starts_at' => '2027-07-15 18:00:00',
+        'ends_at' => '2027-07-15 23:00:00',
+        'timezone' => 'America/New_York',
+    ]);
+
+    $this->get('/events/'.$event->slug)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('event.startsAt', '2027-07-15T18:00:00-04:00')
+            ->where('event.timezone', 'America/New_York'));
+});
+
+it('sends the day dates of the landing page as calendar dates, not instants', function (): void {
+    $this->withBrand();
+
+    $event = Event::factory()->published()->create(['timezone' => 'Europe/Berlin']);
+    $event->days()->create(['date' => '2027-07-16', 'sequence' => 1, 'label' => 'Friday']);
+
+    $this->get('/events/'.$event->slug)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('days.0.date', '2027-07-16'));
+});
+
 it('404s a draft event with public visibility', function (): void {
     $this->withBrand();
 

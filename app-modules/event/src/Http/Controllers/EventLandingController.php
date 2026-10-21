@@ -11,9 +11,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Event\Data\EventLandingData;
+use Konventix\Event\Data\PublicEventSummaryData;
 use Konventix\Event\Models\Event;
-use Konventix\Event\Models\EventDay;
-use Konventix\Event\Models\Venue;
 use Konventix\Event\Queries\PublicEventsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -32,7 +32,10 @@ use Konventix\Platform\Slots\SlotRegistry;
  * convention real.
  *
  * Wall-clock schedule prints as promised (ADR-0027): the props carry the
- * organizer's local times plus the zone, never `new Date()`-parsed instants.
+ * organizer's local times as the instants they are in the event's zone (ISO 8601
+ * with that zone's offset, `startsAtInstant()`) plus the zone's name. The
+ * browser words them on the event's clock in the reader's language
+ * (`formatEventRange()`, ADR-0088); no date is formatted here.
  */
 final class EventLandingController
 {
@@ -62,33 +65,14 @@ final class EventLandingController
             ->partition(fn (Event $event): bool => $event->endsAtInstant()->lessThan($now));
 
         return Inertia::render('event/Index', [
-            'upcoming' => $upcoming->values()->map($this->summarize(...))->all(),
+            'upcoming' => $upcoming->values()->map(PublicEventSummaryData::forEvent(...))->all(),
             // Most recent first: a visitor looking back wants last year, not
             // the first edition ever.
             'past' => $past->sortByDesc(fn (Event $event): Carbon => $event->startsAtInstant())
                 ->values()
-                ->map($this->summarize(...))
+                ->map(PublicEventSummaryData::forEvent(...))
                 ->all(),
         ]);
-    }
-
-    /**
-     * @return array{slug: string, name: string, description: string|null, state: string, startsAt: string, endsAt: string, timezone: string, venue: string|null}
-     */
-    private function summarize(Event $event): array
-    {
-        $primary = $event->primaryVenue() ?? $event->venues->first();
-
-        return [
-            'slug' => $event->slug,
-            'name' => $event->name,
-            'description' => $event->description,
-            'state' => $event->state->value,
-            'startsAt' => $event->starts_at->format('Y-m-d H:i'),
-            'endsAt' => $event->ends_at->format('Y-m-d H:i'),
-            'timezone' => $event->timezone,
-            'venue' => $primary?->city,
-        ];
     }
 
     /**
@@ -165,7 +149,10 @@ final class EventLandingController
     }
 
     /**
-     * @return array{event: array<string, mixed>, days: list<array<string, mixed>>, venues: list<array<string, mixed>>}
+     * The cached half of the page, as the array the cache stores
+     * (`EventLandingData::toArray()`).
+     *
+     * @return array<string, mixed>
      */
     private function publicParts(Event $event, MediaLibrary $media): array
     {
@@ -180,43 +167,7 @@ final class EventLandingController
             ->map(strval(...))
             ->all()), absolute: false);
 
-        return [
-            'event' => [
-                'name' => $event->name,
-                'description' => $event->description,
-                'bannerUrl' => $banner['url'] ?? null,
-                'bannerAlt' => $banner['altText'] ?? null,
-                'state' => $event->state->value,
-                'startsAt' => $event->starts_at->format('Y-m-d H:i'),
-                'endsAt' => $event->ends_at->format('Y-m-d H:i'),
-                'timezone' => $event->timezone,
-            ],
-            'days' => array_values($event->days->map(fn (EventDay $day): array => [
-                'date' => $day->date->toDateString(),
-                'sequence' => $day->sequence,
-                'label' => $day->label,
-            ])->all()),
-            // Each venue links to its own public page and wears its primary
-            // picture (Task 18). The link always resolves from here: a venue
-            // is publicly reachable exactly while an event of this kind is,
-            // and this one is, or the page would have 404'd above.
-            'venues' => array_values($event->venues->map(function (Venue $venue) use ($pictures): array {
-                $picture = $venue->primary_media_id === null
-                    ? null
-                    : ($pictures[$venue->primary_media_id] ?? null);
-
-                return [
-                    'slug' => $venue->slug,
-                    'name' => $venue->name,
-                    'addressLine1' => $venue->address_line1,
-                    'postalCode' => $venue->postal_code,
-                    'city' => $venue->city,
-                    'isPrimary' => (bool) $venue->pivot?->getAttribute('is_primary'),
-                    'imageUrl' => $picture['url'] ?? null,
-                    'imageAlt' => $picture['altText'] ?? null,
-                ];
-            })->all()),
-        ];
+        return EventLandingData::forEvent($event, $banner, $pictures)->toArray();
     }
 
     /**

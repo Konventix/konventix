@@ -87,7 +87,10 @@ ticket printed the event two hours late this way until it was caught by
 actually rendering one. Print an event's own wall-clock fields as stored;
 reach for `OperatorDateTimeFormat` only when converting a real instant
 (`startsAtInstant()`, a timestamp column) into an operator's own local
-display.
+display. The ticket PDF words the event's time with `wordedRange()` — no zone
+argument — inside the page's `Locales::within()` window (ADR-0088); the ticket
+*page* does not format it at all: it sends ISO instants and the browser words
+them.
 
 ## The watermark paints before the content, not after
 `DocumentWatermark`'s layers must render **before** the ticket's content

@@ -42,6 +42,19 @@ class OperatorFactory extends Factory
     }
 
     /**
+     * What a freshly installed operator starts on (ADR-0088): digits and clock
+     * follow each reader's language. The factory's own default stays the
+     * German pattern, the one most tests assert.
+     */
+    public function automaticFormats(): static
+    {
+        return $this->state([
+            'date_format' => DateFormat::Automatic->value,
+            'time_format' => TimeFormat::Automatic->value,
+        ]);
+    }
+
+    /**
      * The §19 UStG small-business election (ADR-0030): invoices carry no VAT
      * line at all — a distinct invoice code path, not a zero-rate line item.
      */

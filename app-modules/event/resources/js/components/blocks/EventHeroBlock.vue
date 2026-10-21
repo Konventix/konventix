@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed, useId } from 'vue';
+import { formatEventRange } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 
 /**
  * Props are resolved server-side by
  * `Konventix\Event\Blocks\EventHeroBlock::resolve()`. `startsAt`/`endsAt`
- * are wall-clock strings (`Y-m-d H:i:s`), not instants (ADR-0027) — they are
- * formatted here as plain text, never through `new Date(...)`, which would
- * silently reinterpret them in the visitor's browser timezone.
+ * are the organizer's wall clock (ADR-0027) sent as ISO 8601 instants in
+ * `timezone`; `formatEventRange()` words them on the event's own clock in the
+ * reader's language and names the zone only to a reader whose clock differs
+ * (ADR-0088).
  *
  * `slug` is set only when the event is visible on its landing page; then the
  * whole hero is one `<Link>` to it (the house pattern of `event/Index.vue`),
@@ -31,19 +33,11 @@ const props = defineProps<{
     bannerAlt?: string | null;
 }>();
 
-function formatWallClock(value: string | null): string | null {
-    if (!value) {
-        return null;
-    }
-
-    const [datePart, timePart] = value.split(' ');
-    const [year, month, day] = datePart.split('-');
-
-    return `${day}.${month}.${year}, ${timePart?.slice(0, 5)}`;
-}
-
-const startsLabel = computed(() => formatWallClock(props.startsAt));
-const endsLabel = computed(() => formatWallClock(props.endsAt));
+const whenLabel = computed(() =>
+    props.startsAt
+        ? formatEventRange(props.startsAt, props.endsAt, props.timezone)
+        : null,
+);
 
 const headingId = useId();
 
@@ -83,13 +77,7 @@ const linkAttributes = computed(() =>
                         {{ $t('When') }}
                     </dt>
                     <dd class="mt-1 text-sm">
-                        {{ startsLabel
-                        }}<template v-if="endsLabel">
-                            – {{ endsLabel }}</template
-                        >
-                        <span v-if="timezone" class="opacity-80">
-                            ({{ timezone }})</span
-                        >
+                        {{ whenLabel }}
                     </dd>
                 </div>
                 <div v-if="venueCity">
@@ -117,11 +105,7 @@ const linkAttributes = computed(() =>
                     {{ $t('When') }}
                 </dt>
                 <dd class="mt-1 text-sm text-text">
-                    {{ startsLabel
-                    }}<template v-if="endsLabel"> – {{ endsLabel }}</template>
-                    <span v-if="timezone" class="text-text-muted">
-                        ({{ timezone }})</span
-                    >
+                    {{ whenLabel }}
                 </dd>
             </div>
             <div v-if="venueCity">
