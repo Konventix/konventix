@@ -36,6 +36,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Event\Models\Event;
+use Konventix\Platform\Models\StaticPage;
 use Konventix\Registration\Models\Registration;
 
 /**
@@ -196,6 +197,39 @@ final class DemoCompetitionSeeder
         }
 
         $this->seedBoard($event, $discipline->getKey(), $field);
+
+        $this->seedTournamentsPage($event, $mainCup);
+    }
+
+    /**
+     * A page of the brand that advertises the event's tournaments with the four
+     * blocks Competition registers (D-CMP-46): the competition list, the signup
+     * countdown and the single-competition widget for the open Time Trial, and
+     * the participant list of the played Main Cup. The blocks name the event and
+     * the competitions by ULID, so the page exists only after they do; it is the
+     * demo's proof that the blocks render end to end. Idempotent per slug.
+     */
+    private function seedTournamentsPage(Event $event, Stage $mainCup): void
+    {
+        $timeTrial = Competition::query()->firstWhere('slug', Str::slug($event->slug.'-time-trial'));
+
+        if ($timeTrial === null) {
+            return;
+        }
+
+        StaticPage::query()->firstOrCreate(
+            ['slug' => 'tournaments'],
+            [
+                'title' => 'Tournaments',
+                'published_at' => now(),
+                'blocks' => [
+                    ['type' => 'competition-list', 'data' => ['eventId' => (string) $event->getKey(), 'heading' => null]],
+                    ['type' => 'competition-signup-countdown', 'data' => ['competitionId' => $timeTrial->getKey(), 'label' => null]],
+                    ['type' => 'competition-widget', 'data' => ['competitionId' => $timeTrial->getKey(), 'heading' => null]],
+                    ['type' => 'competition-participants', 'data' => ['competitionId' => $mainCup->competition_id, 'heading' => 'Main Cup field', 'showMembers' => true]],
+                ],
+            ],
+        );
     }
 
     /**

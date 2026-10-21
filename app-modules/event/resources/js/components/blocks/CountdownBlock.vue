@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import CountdownTimer from '@/components/countdown/CountdownTimer.vue';
 import { show as showEvent } from '@/routes/event';
-import CountdownTimer from '../countdown/CountdownTimer.vue';
 
 /**
  * Props are resolved server-side by

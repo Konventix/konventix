@@ -196,9 +196,6 @@ Found on the way and not built. Each one is still true as of #302.
       (in-app and mail); `competition:lock-entry-tickets`
       backfills entries made before the lock; metric
       `competition_ticket_losses_total`.
-- [ ] **Pre-signup, page-builder blocks** (D-CMP-46, after P0): competition
-      list with call to action, single competition, participant list,
-      signup-close countdown.
 - [ ] **Lock labels outlive a brand's language change** (ADR-0085 point 7):
       the label is worded in the brand's language when the lock is asked for,
       and only a rename (or `competition:lock-entry-tickets`) asks again.
@@ -360,6 +357,26 @@ Found on the way and not built. Each one is still true as of #302.
       prop types on three pages (M9); "Meine Competitions", "Event" and the
       S / N / U column order (M6's remaining rows); a leaderboard value on
       *Meine Turniere* and the desk still prints with a decimal point.
+- [ ] **The competition page prints members' real names** (ADR-0065, found
+      while building the participant block): `TournamentPages::competitionPage()`
+      and `teamPage()` fill `EnteredTeamData::$members` and
+      `InterestedPersonData::$displayName` from `ParticipantProfile.display_name`
+      (`users.name`), so a guest reads every player's full name. The block shows
+      handles; the page should too (`username`, a profile link where Community
+      is on, a neutral placeholder otherwise), which changes both Data classes,
+      `EntryPanel.vue`/`FieldList.vue` and their tests. Owed: ADR-0065 point 1
+      and 4.
+- [ ] **`competition-prizes` is the odd block out**: it still fetches its
+      choices over HTTP (`CompetitionChoicesController`, `useCompetitionChoices`,
+      the `admin.competitions.choices` route; Platform's TODO names it too) and
+      keeps the tournament pages' looser rule, so it shows the prizes of an
+      `unlisted` event the four new blocks refuse. Move it onto
+      `CompetitionBlockOptions` and `CompetitionBlockReader::listedCompetition()`,
+      then delete the controller, the route, the composable and (if nothing else
+      asks) `CompetitionChoiceData`.
+- [ ] **A block's signup button goes to the page, not to the signup panel**: the
+      competition page has no stable anchor for its "Play" panel, so the button
+      cannot land on the form. Give the panel an `id` and link to it.
 
 ## Backlog
 
@@ -459,6 +476,17 @@ Found on the way and not built. Each one is still true as of #302.
 - [x] ADR-0015 everywhere, step 4 (0.31.0, `docs/superpowers/specs/2026-10-19-adr-0015-step-4-competition.md`, plan `docs/superpowers/plans/2026-10-19-adr-0015-step-4.md`): every write an authorizing Action, every controller read a Query, listeners and commands under named system actors, desk flags from `DeskPowers`, channels and rooms without a gate, the module in the app-wide guard; dashboard lines for open disputes and unconfirmed scores. Follow-up: `competition.view-entrant-contacts` still gates nothing (#516).
 
 - [x] Competition sponsors and prizes (0.23.4, `docs/superpowers/plans/2026-10-11-competition-sponsors-and-prizes.md`): prizes, `CompetitionCreated`, draft `CompetitionDetailsChanged`, page/overview/hub/block surfaces.
+- [x] **Page-builder blocks** (0.34.0, D-CMP-46, #595), `SPEC.md` "Page-builder
+      blocks": `competition-list`, `competition-widget`,
+      `competition-participants` and `competition-signup-countdown`, all
+      `ViewerIndependent` with their editor options from
+      `ProvidesEditorContext` (no HTTP fetch), the three that flip on the clock
+      `LimitsCacheTtl`; they name only publicly listed events
+      (`competition_event_summaries.visibility`, `scopeListedPublicly()`) and
+      never a draft; the participant list shows handles (ADR-0065), never
+      real names; the shared `CountdownTimer` moved to the host's components
+      and got an after-state (`finished` slot); the demo seeds a `tournaments`
+      page holding all four.
 
 - [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
       with filters, live pings, the open room in Community's desk panel and a

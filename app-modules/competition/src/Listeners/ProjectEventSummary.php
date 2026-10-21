@@ -24,9 +24,11 @@ use Konventix\Event\Events\EventUnpublished;
  * pages resolve by, head themselves with, decide their visibility on, and
  * show match times in, plus the event window the board plans against.
  *
- * Creation and details both carry slug and name and upsert them. The
- * lifecycle events each *are* a state, and write only it — so none of the
- * handlers erases what another set, and the backfill works in any order:
+ * Creation and details both carry slug, name and — since D-CMP-46 — the
+ * event's visibility (the page-builder blocks list only `public` events, as
+ * `tickets-for-event` does) and upsert them. The lifecycle events each *are*
+ * a state, and write only it — so none of the handlers erases what another
+ * set, and the backfill works in any order:
  * `event:replay-details --with-state` re-emits `EventDetailsUpdated` and the
  * event's current lifecycle event for every event. Every handler is an
  * idempotent upsert, which is what that replay requires of it.
@@ -48,6 +50,7 @@ final class ProjectEventSummary
             timezone: $event->timezone,
             startsAt: $event->startsAt,
             endsAt: $event->endsAt,
+            visibility: $event->visibility,
         );
     }
 
@@ -76,7 +79,7 @@ final class ProjectEventSummary
 
     public function handleDetailsUpdated(EventDetailsUpdated $event): void
     {
-        $this->project($event->eventId, $event->brandId, $event->slug, $event->name);
+        $this->project($event->eventId, $event->brandId, $event->slug, $event->name, visibility: $event->visibility);
     }
 
     /**
@@ -114,6 +117,7 @@ final class ProjectEventSummary
         ?string $timezone = null,
         ?string $startsAt = null,
         ?string $endsAt = null,
+        ?string $visibility = null,
     ): void {
         $summary = EventSummary::withoutBrandScope()
             ->where('brand_id', $brandId)
@@ -125,6 +129,7 @@ final class ProjectEventSummary
             'slug' => $slug,
             'name' => $name,
             'state' => $state,
+            'visibility' => $visibility,
             'timezone' => $timezone,
             'starts_at' => $startsAt,
             'ends_at' => $endsAt,

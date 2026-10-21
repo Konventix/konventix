@@ -6,8 +6,14 @@ import { computed } from 'vue';
 /**
  * Ported from LanCore's `components/countdown/CountdownTimer.vue`, converted
  * to semantic tokens (`bg-card` → `bg-surface-raised`, `text-muted-foreground`
- * → `text-text-muted`, ...). Behavior is unchanged: four tabular-nums segment
- * cards, ticking every second via `@vueuse/core`'s `useNow`.
+ * → `text-text-muted`, ...): four tabular-nums segment cards, ticking every
+ * second via `@vueuse/core`'s `useNow`.
+ *
+ * Shared by every module's countdown block (it lives with the host's
+ * components, not with Event's). It has an after-state (0.34.0): a caller
+ * that fills the `finished` slot gets that instead of four zeros the moment
+ * the target passes, announced to screen readers once as a status — a
+ * caller without the slot keeps the zeros, as the event countdown always did.
  */
 const props = defineProps<{
     /** ISO-8601 instant the countdown is targeting, resolved server-side. */
@@ -16,9 +22,13 @@ const props = defineProps<{
 
 const now = useNow({ interval: 1000 });
 
+const target = computed(() => new Date(props.targetIso).getTime());
+
+/** Whether the target has been reached: the moment the `finished` slot takes over. */
+const isOver = computed(() => target.value <= now.value.getTime());
+
 const remaining = computed(() => {
-    const target = new Date(props.targetIso).getTime();
-    const diffMs = Math.max(0, target - now.value.getTime());
+    const diffMs = Math.max(0, target.value - now.value.getTime());
     const totalSeconds = Math.floor(diffMs / 1000);
 
     return {
@@ -38,7 +48,11 @@ const segments = computed(() => [
 </script>
 
 <template>
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" role="timer">
+    <div
+        v-if="!isOver || !$slots.finished"
+        class="grid grid-cols-2 gap-3 sm:grid-cols-4"
+        role="timer"
+    >
         <div
             v-for="segment in segments"
             :key="segment.key"
@@ -53,5 +67,9 @@ const segments = computed(() => [
                 {{ segment.label }}
             </div>
         </div>
+    </div>
+    <!-- Present before the target passes so the swap is announced. -->
+    <div v-if="$slots.finished" role="status">
+        <slot v-if="isOver" name="finished" />
     </div>
 </template>

@@ -451,6 +451,39 @@ function competitionPublicEvent(string $brandId, ?string $eventId = null): strin
 }
 
 /**
+ * An event the page-builder blocks may name (D-CMP-46): created and published
+ * like `competitionPublicEvent()`, with the visibility `EventCreated` carries
+ * (`public`, or `unlisted` for the event a listing must not name) and a name
+ * a test can read back. Returns the event's ULID.
+ */
+function competitionListedEvent(string $brandId, string $name = 'SXLan 2027', string $visibility = 'public', bool $published = true): string
+{
+    $eventId = (string) Str::ulid();
+
+    event(new EventCreated(
+        eventId: $eventId,
+        brandId: $brandId,
+        slug: 'event-'.strtolower($eventId),
+        name: $name,
+        startsAt: '2026-11-20 10:00:00',
+        endsAt: '2026-11-22 18:00:00',
+        timezone: 'Europe/Berlin',
+        predecessorEventId: null,
+        visibility: $visibility,
+    ));
+
+    if ($published) {
+        event(new EventPublished(
+            eventId: $eventId,
+            brandId: $brandId,
+            publishedAt: '2026-10-01T10:00:00+00:00',
+        ));
+    }
+
+    return $eventId;
+}
+
+/**
  * The competition console form's payload (design §9), with sane defaults for
  * every field so a test only names the ones it cares about. Lives here
  * rather than in `CompetitionAdminTest.php` because `CompetitionDeadlineTest.php`

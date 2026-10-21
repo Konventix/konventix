@@ -26,6 +26,7 @@ use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\AdminFavorite;
@@ -174,6 +175,45 @@ it('seeds resources, staffing and a played tournament', function () {
         // single elimination you finish where you were knocked out, and
         // nothing else seeded here reaches a decided state.
         ->and(Standing::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8);
+});
+
+/**
+ * The page-builder blocks Competition registers (D-CMP-46) are proven end to
+ * end by a page the tournament slice seeds: it names the live event and its
+ * competitions by ULID, so it exists only after they do. Rendered the way a
+ * visitor's request renders it, through the block pipeline under the brand.
+ */
+it('seeds a tournaments page whose four Competition blocks render', function () {
+    $brand = seededDemoBrandForTest();
+    $live = seededDemoEventsForTest($brand)->firstWhere('state', EventLifecycleState::Running);
+    $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->firstWhere('slug', 'tournaments');
+
+    expect($page)->not->toBeNull();
+
+    $rendered = app(BrandContext::class)->withBrand($brand, fn (): array => app(BlockCompositionRenderer::class)->renderCached(
+        $brand->getKey(),
+        $page->blocks->toArray(),
+    ));
+
+    expect(array_column($rendered, 'key'))->toBe(['competition-list', 'competition-signup-countdown', 'competition-widget', 'competition-participants']);
+
+    [$list, $countdown, $widget, $participants] = array_column($rendered, 'props');
+
+    // The event's competitions, the Time Trial still open for entries; the
+    // Main Cup was played out and signup closed long ago.
+    expect($list['found'])->toBeTrue()
+        ->and($list['eventName'])->toBe($live->name)
+        ->and(array_column($list['competitions'], 'name'))->toContain('Main Cup', 'Time Trial')
+        ->and(collect($list['competitions'])->firstWhere('name', 'Time Trial')['state'])->toBe('open')
+        ->and(collect($list['competitions'])->firstWhere('name', 'Main Cup')['state'])->toBe('running')
+        ->and($countdown['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
+        ->and($countdown['competition']['signupClosesAt'])->not->toBeNull()
+        ->and($widget['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
+        // The eight teams of the played Main Cup, listed by the block.
+        ->and($participants)->toMatchArray(['found' => true, 'heading' => 'Main Cup field', 'entrants' => 8, 'more' => 0])
+        ->and($participants['teams'])->toHaveCount(8)
+        // Players are handles, never the real names the roster rows are projected from.
+        ->and($participants['teams'][0]['members'][0]['handle'])->not->toBeNull();
 });
 
 /**
