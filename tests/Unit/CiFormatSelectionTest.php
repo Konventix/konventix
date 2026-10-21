@@ -300,3 +300,188 @@ test('pint checks the selected files and leaves out what its configuration exclu
         $filesystem->remove($directory);
     }
 });
+
+/*
+|--------------------------------------------------------------------------
+| Which pipeline may check less (#583's contract)
+|--------------------------------------------------------------------------
+|
+| A merge request has two pipelines: the review, which is bounded, and the merge
+| train, which is the verdict on the tree that lands. `contrib/ci-format.sh`
+| does less only when PIPELINE_ROLE is exactly `review` and
+| REVIEW_PIPELINE_DEPTH is not `full`, and never looks at the event type. The
+| driver's `--decide` flag logs the decision and prints it without running a
+| formatter, against a throwaway repository holding copies of the scripts.
+|
+*/
+
+$withDriver = function (callable $test): void {
+    $directory = sys_get_temp_dir().'/ci-format-driver-'.bin2hex(random_bytes(4));
+    $filesystem = new Filesystem;
+    foreach (['ci-format.sh', 'ci-changed-files.sh', 'ci-format-selection.sh'] as $script) {
+        $filesystem->copy(dirname(__DIR__, 2).'/contrib/'.$script, $directory.'/contrib/'.$script);
+    }
+    $filesystem->dumpFile($directory.'/app/A.php', "one\n");
+
+    $git = function (string ...$arguments) use ($directory): string {
+        $process = new Process(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.test', '-c', 'init.defaultBranch=main', ...$arguments], $directory);
+        $process->mustRun();
+
+        return trim($process->getOutput());
+    };
+
+    try {
+        $git('init', '--quiet');
+        $git('add', '.');
+        $git('commit', '--quiet', '-m', 'base');
+        $base = $git('rev-parse', 'HEAD');
+        $filesystem->dumpFile($directory.'/app/A.php', "two\n");
+        $filesystem->dumpFile($directory.'/resources/js/app.ts', "ts\n");
+        $git('add', '.');
+        $git('commit', '--quiet', '-m', 'change');
+
+        $test($directory, $base, $filesystem, $git);
+    } finally {
+        $filesystem->remove($directory);
+    }
+};
+
+$decide = function (string $directory, array $environment): Process {
+    // Nothing of the pipeline running this test may leak in: set or unset every variable the driver reads.
+    $process = new Process(
+        ['bash', $directory.'/contrib/ci-format.sh', '--decide'],
+        $directory,
+        array_merge([
+            'CI_PIPELINE_SOURCE' => false,
+            'PIPELINE_ROLE' => false,
+            'REVIEW_PIPELINE_DEPTH' => false,
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => false,
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => false,
+        ], $environment),
+    );
+    $process->run();
+
+    return $process;
+};
+
+test('the review of a merge request into develop checks only what changed', function () use ($withDriver, $decide) {
+    $withDriver(function (string $directory, string $base) use ($decide) {
+        $process = $decide($directory, [
+            'CI_PIPELINE_SOURCE' => 'merge_request_event',
+            'PIPELINE_ROLE' => 'review',
+            'REVIEW_PIPELINE_DEPTH' => 'light',
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'develop',
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+        ]);
+
+        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+            ->and($process->getOutput())->toContain('format selection: review of a merge request, diff against '.$base)
+            ->and($process->getOutput())->toContain('decision selected')
+            ->and($process->getErrorOutput())->toContain('format selection: pint 1 file(s), prettier 1 file(s)');
+    });
+});
+
+test('a depth that is not set counts as light, as it does for the Pest selection', function () use ($withDriver, $decide) {
+    $withDriver(function (string $directory, string $base) use ($decide) {
+        $process = $decide($directory, [
+            'CI_PIPELINE_SOURCE' => 'merge_request_event',
+            'PIPELINE_ROLE' => 'review',
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'develop',
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+        ]);
+
+        expect($process->getOutput())->toContain('decision selected');
+    });
+});
+
+test('every role but review runs the whole check, the merge train included and whatever the event type', function () use ($withDriver, $decide) {
+    $withDriver(function (string $directory, string $base) use ($decide) {
+        foreach (['train', 'push', '', 'merge_train', 'something-new'] as $role) {
+            $process = $decide($directory, [
+                'CI_PIPELINE_SOURCE' => 'merge_request_event',
+                'PIPELINE_ROLE' => $role,
+                'REVIEW_PIPELINE_DEPTH' => 'light',
+                'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'develop',
+                'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+                'CI_MERGE_REQUEST_EVENT_TYPE' => 'merged_result',
+            ]);
+
+            expect($process->getOutput())->toContain('decision full')
+                ->and($process->getOutput())->toContain('only the review is bounded');
+        }
+
+        // No role at all: a local run, or a pipeline from before the roles existed.
+        $process = $decide($directory, [
+            'CI_PIPELINE_SOURCE' => 'merge_request_event',
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'develop',
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+        ]);
+        expect($process->getOutput())->toContain('decision full')->and($process->getOutput())->toContain('pipeline role unset');
+    });
+});
+
+test('a review with REVIEW_PIPELINE_DEPTH full is the train again', function () use ($withDriver, $decide) {
+    $withDriver(function (string $directory, string $base) use ($decide) {
+        $process = $decide($directory, [
+            'CI_PIPELINE_SOURCE' => 'merge_request_event',
+            'PIPELINE_ROLE' => 'review',
+            'REVIEW_PIPELINE_DEPTH' => 'full',
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'develop',
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+        ]);
+
+        expect($process->getOutput())->toContain('decision full')
+            ->and($process->getOutput())->toContain('REVIEW_PIPELINE_DEPTH is full');
+    });
+});
+
+test('a merge request into main and a push run the whole check, review or not', function () use ($withDriver, $decide) {
+    $withDriver(function (string $directory, string $base) use ($decide) {
+        $into_main = $decide($directory, [
+            'CI_PIPELINE_SOURCE' => 'merge_request_event',
+            'PIPELINE_ROLE' => 'review',
+            'REVIEW_PIPELINE_DEPTH' => 'light',
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'main',
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+        ]);
+        expect($into_main->getOutput())->toContain('decision full')->and($into_main->getOutput())->toContain('merge request into main');
+
+        // A push pipeline can carry a stale base sha only by mistake; it still never selects.
+        $push = $decide($directory, [
+            'CI_PIPELINE_SOURCE' => 'push',
+            'PIPELINE_ROLE' => 'review',
+            'CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base,
+        ]);
+        expect($push->getOutput())->toContain('decision full')->and($push->getOutput())->toContain('a push, not a merge request');
+    });
+});
+
+test('a review whose diff cannot be computed, or touches a formatter configuration, runs the whole check', function () use ($withDriver, $decide) {
+    $withDriver(function (string $directory, string $base, Filesystem $filesystem, Closure $git) use ($decide) {
+        $review = [
+            'CI_PIPELINE_SOURCE' => 'merge_request_event',
+            'PIPELINE_ROLE' => 'review',
+            'REVIEW_PIPELINE_DEPTH' => 'light',
+            'CI_MERGE_REQUEST_TARGET_BRANCH_NAME' => 'develop',
+        ];
+
+        $noBase = $decide($directory, $review);
+        expect($noBase->getOutput())->toContain('decision full')
+            ->and($noBase->getOutput())->toContain('the merge request diff could not be computed');
+
+        $filesystem->dumpFile($directory.'/pint.json', "{}\n");
+        $git('add', '.');
+        $git('commit', '--quiet', '-m', 'config');
+
+        $configChanged = $decide($directory, $review + ['CI_MERGE_REQUEST_DIFF_BASE_SHA' => $base]);
+        expect($configChanged->getOutput())->toContain('decision full')
+            ->and($configChanged->getErrorOutput())->toContain('pint.json configures the formatters');
+    });
+});
+
+test('the driver never looks at the merge train event type', function () {
+    $driver = (string) file_get_contents(dirname(__DIR__, 2).'/contrib/ci-format.sh');
+    $code = implode("\n", array_filter(explode("\n", $driver), fn (string $line): bool => ! str_starts_with(ltrim($line), '#')));
+
+    expect($code)->not->toContain('CI_MERGE_REQUEST_EVENT_TYPE')->and($code)->not->toContain('merge_train');
+});

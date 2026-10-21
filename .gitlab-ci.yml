@@ -9,10 +9,13 @@
 #                                              (#583): where the diff would
 #                                              owe it, the unit and root
 #                                              feature suites and the touched
-#                                              modules' tests stand in, and
+#                                              modules' tests stand in,
 #                                              `build:image` waits to be
-#                                              pressed. Early feedback; the
-#                                              verdict is the train's
+#                                              pressed, and pint and prettier
+#                                              check only the files the diff
+#                                              changed (#580). Early
+#                                              feedback; the verdict is the
+#                                              train's
 #   merge request, merge train        varies   the same jobs as the review,
 #   (PIPELINE_ROLE train)                      with the bar #565 set: all the
 #                                              Pest directories the diff maps
@@ -548,17 +551,20 @@ verify:format:
   script:
     # What pint and prettier owe (#580). The whole repository cost 52 s of
     # pint and 126 s of prettier on top of the install (pipelines 3265-3304,
-    # 155-525 s per job). A merge request whose target is not main checks
+    # 155-525 s per job). The review pipeline of a merge request into develop
+    # (`PIPELINE_ROLE` review, `REVIEW_PIPELINE_DEPTH` not full, #583) checks
     # only the files its diff changed — `CI_MERGE_REQUEST_DIFF_BASE_SHA`
     # against HEAD, `contrib/ci-changed-files.sh`, the same diff `test:php`
     # takes — pint on the `.php` files, `prettier --check --ignore-unknown` on
-    # what `npm run format:check` covers. A push to develop or main, a merge
+    # what `npm run format:check` covers. Every other pipeline runs the whole
+    # check as before, prettier now with its cache: the merge train (the
+    # verdict on the tree that lands; the script never looks at its event
+    # type, any role but `review` is strict), develop and main, a merge
     # request into main, a diff that cannot be computed, and a change to a
     # formatter's configuration (pint.json, .prettierrc*, .editorconfig,
-    # package.json and the lockfiles, the Tailwind stylesheet) run the whole
-    # check as before, prettier now with its cache. A selection that cannot be
-    # made is never a skipped check. The log says which and why on the
-    # `format selection:` lines; `.ai/rules/ci.md` has the rest.
+    # package.json and the lockfiles, the Tailwind stylesheet). A selection
+    # that cannot be made is never a skipped check. The log says which and why
+    # on the `format selection:` lines; `.ai/rules/ci.md` has the rest.
     #
     # Steps below this one are independent of it and of each other's order.
     - bash contrib/ci-format.sh

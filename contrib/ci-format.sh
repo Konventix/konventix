@@ -1,17 +1,30 @@
 #!/usr/bin/env bash
 #
 # The checks `verify:format` makes, in the form the pipeline runs them (#580):
-# pint, then prettier. On a merge request whose target is not main they cover
-# only what the merge request changed; everywhere else, and whenever the
-# selection cannot be made, they cover the whole repository exactly as
+# pint, then prettier. In the review pipeline of a merge request into develop
+# they cover only what the merge request changed; everywhere else, and whenever
+# the selection cannot be made, they cover the whole repository exactly as
 # `composer lint:check` and `npm run format:check` do. A selection that could
 # not be made is never a skipped check.
 #
-#   bash contrib/ci-format.sh      what the job runs; needs vendor/ and node_modules/
+# "The review pipeline" is the contract of #583: a job does less only when
+# `PIPELINE_ROLE` is exactly `review` and `REVIEW_PIPELINE_DEPTH` is not `full`.
+# The merge train (any other role, whatever its event type: this script never
+# looks at `merge_train`), develop, main and a merge request into main run the
+# whole check, because they are the verdict on the tree that lands. A merge
+# request into main stays whole in its review too: a release diff is most of
+# the repository, so a selection would save little (and pint's pattern limit
+# sends it to the full pint anyway), and the release is where a skipped file
+# costs most.
 #
-# Reproduce a merge request's run locally (the diff base is a commit the clone holds):
+#   bash contrib/ci-format.sh            what the job runs; needs vendor/ and node_modules/
+#   bash contrib/ci-format.sh --decide   log the decision and print `decision full`
+#                                        or `decision selected`; run no formatter
 #
-#   CI_PIPELINE_SOURCE=merge_request_event CI_MERGE_REQUEST_TARGET_BRANCH_NAME=develop \
+# Reproduce a review's run locally (the diff base is a commit the clone holds):
+#
+#   CI_PIPELINE_SOURCE=merge_request_event PIPELINE_ROLE=review \
+#   CI_MERGE_REQUEST_TARGET_BRANCH_NAME=develop \
 #   CI_MERGE_REQUEST_DIFF_BASE_SHA=$(git merge-base origin/develop HEAD) bash contrib/ci-format.sh
 #
 # Which files the merge request owes is contrib/ci-changed-files.sh (the diff)
@@ -57,10 +70,14 @@ existing() {
 plan=full
 if [ "${CI_PIPELINE_SOURCE:-}" != merge_request_event ]; then
     echo "format selection: full check (a push, not a merge request)"
+elif [ "${PIPELINE_ROLE:-}" != review ]; then
+    echo "format selection: full check (pipeline role ${PIPELINE_ROLE:-unset}: only the review is bounded, the merge train runs the whole bar)"
+elif [ "${REVIEW_PIPELINE_DEPTH:-light}" = full ]; then
+    echo "format selection: full check (REVIEW_PIPELINE_DEPTH is full, the review is the train)"
 elif [ "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" = main ]; then
     echo "format selection: full check (merge request into main)"
 else
-    echo "format selection: merge request diff against ${CI_MERGE_REQUEST_DIFF_BASE_SHA:-<no base sha>}"
+    echo "format selection: review of a merge request, diff against ${CI_MERGE_REQUEST_DIFF_BASE_SHA:-<no base sha>}"
     if changed=$(bash contrib/ci-changed-files.sh); then
         # The reason for a `full` is on stderr, already in the log.
         plan=$(printf '%s\n' "$changed" | bash contrib/ci-format-selection.sh) || plan=full
@@ -71,6 +88,11 @@ else
     if [ "$(printf '%s\n' "$plan" | sed -n 1p)" != selected ]; then
         plan=full
     fi
+fi
+
+if [ "${1:-}" = --decide ]; then
+    echo "decision $(printf '%s\n' "$plan" | sed -n 1p)"
+    exit 0
 fi
 
 if [ "$plan" = full ]; then
