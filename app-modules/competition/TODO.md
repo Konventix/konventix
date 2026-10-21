@@ -334,8 +334,7 @@ Found on the way and not built. Each one is still true as of #302.
       correction cascade never leaves its stage (Task 5 M-3);
       `usePollWhile()` leaves a `Poll` in the SSR process per server render
       of a polled page (final review, part 3, M1).
-- [ ] Final review minors not taken in fix wave B: `members[].userId` on
-      *Meine Turniere* sends teammates' account ULIDs (part 2, M6); the
+- [ ] Final review minors not taken in fix wave B: the
       invite code renders under `ViewCompetitions` (M7); the Tournaments
       dashboard stats `sum` a per-replica gauge (M8); German `detail` inside
       English notice bodies (M9); a re-report mails the other roster again
@@ -429,6 +428,19 @@ Found on the way and not built. Each one is still true as of #302.
       The inbox reuses the queue in 5.7.
 
 ## Done
+
+- [x] **Handles, not real names, on the participant pages** (0.34.0, D-CMP-50,
+      #598, ADR-0065), `SPEC.md` "Personal data": the competition page, the
+      team page and *Meine Turniere* print `@username` (a profile link where
+      Community is on and the viewer may open it, "Player" without a handle),
+      their props carry no display name, e-mail or account ULID
+      (`Support\ParticipantHandles`, `Data\RosterMemberData`), and the
+      linked-account and "not admitted yet" refusals name teammates by handle.
+      The console keeps real names. Also closes the *Meine Turniere*
+      `members[].userId` leak (final review part 2, M6). Follow-up: once the
+      page-builder blocks (#595) are on develop, their `ParticipantMemberData`
+      and `RosterMemberData` are the same shape under two names; fold them into
+      one.
 
 - [x] ADR-0015 everywhere, step 4 (0.31.0, `docs/superpowers/specs/2026-10-19-adr-0015-step-4-competition.md`, plan `docs/superpowers/plans/2026-10-19-adr-0015-step-4.md`): every write an authorizing Action, every controller read a Query, listeners and commands under named system actors, desk flags from `DeskPowers`, channels and rooms without a gate, the module in the app-wide guard; dashboard lines for open disputes and unconfirmed scores. Follow-up: `competition.view-entrant-contacts` still gates nothing (#516).
 

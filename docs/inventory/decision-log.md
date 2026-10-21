@@ -493,6 +493,7 @@ holding (D-ADM-08, D-PLT-23), **ADR-0086** stations as plan elements
 | D-COM-32 | Reminder | **The day before the event**, morning in the event's zone, open pickups only. | 0.34.0 |
 | D-COM-33 | Catalogue | **Categories as their own brand-scoped entity**, one per product; tax stays per product; `age_restriction` none/16/18 with a shop hint and a confirmation at handover; the pre-order deadline per product with a category default; online-only handover; no on-site sales in the console. | 0.34.0 |
 | D-PLT-24 | What may slip to 0.34.x | **The PWA handover (F5) and names on the public seat plan (F2)**; nothing else. | 0.34.0 |
+| D-CMP-50 | Real names on the public competition pages | **Fixed in 0.34.0, not later:** the competition page, the team page and *Meine Turniere* print the handle (`@username`, a profile link where Community is on) instead of the display name, and the real name is not in the props at all (ADR-0065); the two refusals that name teammates follow. Found while building the F1c participant block. The console keeps real names. | #598 |
 
 ## Open
 

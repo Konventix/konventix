@@ -312,7 +312,7 @@ it('removes nobody from a roster when a member unlinks Steam later', function ()
  * ---------------------------------------------------------------------------
  */
 
-it('tells the viewer on the competition page, and refuses the entry in German naming the teammates', function (): void {
+it('tells the viewer on the competition page, and refuses the entry in German naming the teammates by handle', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = linkedRulePublishedEvent($brand, 'sxlan-steam');
@@ -333,12 +333,15 @@ it('tells the viewer on the competition page, and refuses the entry in German na
             ->where('page.competition.requiredLinkedAccount', 'Steam')
             ->where('page.viewer.missingLinkedAccount', true));
 
-    // Both unlinked: the captain reads "du" and the teammate's name.
+    // Both unlinked: the captain reads "du" and the teammate's handle, never
+    // the teammate's real name (ADR-0065).
     $this->actingAs($captain)
         ->post('/tournaments/'.$competition->id.'/entries', ['teamId' => $team->id])
         ->assertSessionHasErrors([
-            'teamId' => 'This tournament needs a linked Steam account for everyone on the team – still missing: you, Mitspielerin Mia.',
+            'teamId' => 'This tournament needs a linked Steam account for everyone on the team – still missing: you, @mia.',
         ]);
+
+    expect(session('errors')->first('teamId'))->not->toContain('Mitspielerin Mia');
 
     linkedRuleLinkSteam((string) $mate->getKey());
 

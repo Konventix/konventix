@@ -94,6 +94,57 @@ class ParticipantProfile extends Model
     }
 
     /**
+     * Handles (`username`) for a set of user ids, keyed by id — the only
+     * name a participant or public page may print (ADR-0065). A person with
+     * no row yet, a row projected before the column existed, or a tombstone
+     * (#336, which clears the handle) maps to null; the caller prints a
+     * neutral placeholder, never `display_name`, the e-mail or the ULID.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string|null>
+     */
+    public static function usernamesFor(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        /** @var array<string, string|null> $usernames */
+        $usernames = self::query()
+            ->whereIn('user_id', array_values(array_unique($userIds)))
+            ->whereNull('anonymized_at')
+            ->pluck('username', 'user_id')
+            ->all();
+
+        $resolved = [];
+
+        foreach ($userIds as $userId) {
+            $username = $usernames[$userId] ?? null;
+            $resolved[$userId] = is_string($username) && $username !== '' ? $username : null;
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * `usernamesFor()` as one printable word each, for a sentence a
+     * participant reads (a refusal naming the teammates who are still
+     * missing): `@mia`, or the neutral "Player" for somebody with no handle.
+     * Never the display name — that is the desk's sentence, built from
+     * `displayNamesFor()` (ADR-0065).
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string>
+     */
+    public static function handleLabelsFor(array $userIds): array
+    {
+        return array_map(
+            static fn (?string $username): string => $username === null ? __('Player') : '@'.$username,
+            self::usernamesFor($userIds),
+        );
+    }
+
+    /**
      * The console's person search (design §5.2): people the §5.1 gate lets
      * into this event's competitions — a non-revoked admission in their own
      * name, crew included (D-CMP-40) — whose name or username contains

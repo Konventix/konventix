@@ -374,15 +374,18 @@ final class CompetitionEntryException extends RuntimeException
     }
 
     /**
-     * The missing people are named, not identified. This message is shown to
-     * whoever pressed the button — a desk with a queue behind it, or a
-     * captain on `/my/tournaments` — so the caller resolves display names
-     * through `ParticipantProfile::displayNamesFor()` first: a ULID on screen
-     * tells nobody who is still outside, and is a handle to probe at worst.
+     * The missing people are named, not identified. The message is shown to
+     * whoever pressed the button, in two audiences' words (ADR-0065): the
+     * English message is the desk's and the log's, and names them by display
+     * name, because the desk has a queue behind it; the German sentence is a
+     * captain's on `/my/tournaments`, and names them by handle. The caller
+     * resolves both through `ParticipantProfile` first: a ULID on screen tells
+     * nobody who is still outside, and is a handle to probe at worst.
      *
-     * @param  list<string>  $missingNames  Display names, in roster order.
+     * @param  list<string>  $missingNames  Display names, in roster order — the desk's.
+     * @param  list<string>  $missingHandles  `@handle` or the neutral placeholder, in the same order — the participant's.
      */
-    public static function rosterNotAtTheDoor(string $entrantId, array $missingNames): self
+    public static function rosterNotAtTheDoor(string $entrantId, array $missingNames, array $missingHandles): self
     {
         return self::refusal(
             sprintf(
@@ -393,7 +396,7 @@ final class CompetitionEntryException extends RuntimeException
                 implode(', ', $missingNames),
             ),
             __('Check-in opens once everyone on the team has been through the entrance. Not admitted yet: :names.', [
-                'names' => implode(', ', $missingNames),
+                'names' => implode(', ', $missingHandles),
             ]),
         );
     }

@@ -222,12 +222,14 @@ final class CheckInEntrant implements AuthorizesRows, AuthorizingAction
      * Competition's own projection of Admission's public events — and never
      * from Admission's tables (ADR-0004).
      *
-     * The refusal names who is missing — by **display name**, from this
-     * module's own `ParticipantProfile` read model — because "somebody is not
-     * here" is useless at a desk with a queue behind it, and a ULID is no
-     * better: nobody at the table can turn one into a person. A member with
-     * no profile row yet falls back to a dash, which is the projection's own
-     * rule and still counts towards the number.
+     * The refusal names who is missing, from this module's own
+     * `ParticipantProfile` read model, in two voices: the **display name** for
+     * the desk's sentence — "somebody is not here" is useless at a desk with a
+     * queue behind it, and a ULID is no better: nobody at the table can turn
+     * one into a person — and the **handle** for the captain's own sentence on
+     * `/my/tournaments`, which a participant reads (ADR-0065). A member with no
+     * profile row yet falls back to a dash for the desk and to a neutral
+     * "Player" for the captain, and still counts towards the number.
      *
      * @param  list<string>  $roster
      */
@@ -243,6 +245,7 @@ final class CheckInEntrant implements AuthorizesRows, AuthorizingAction
             throw CompetitionEntryException::rosterNotAtTheDoor(
                 (string) $entrant->getKey(),
                 array_values(ParticipantProfile::displayNamesFor($missing)),
+                array_values(ParticipantProfile::handleLabelsFor($missing)),
             );
         }
     }
