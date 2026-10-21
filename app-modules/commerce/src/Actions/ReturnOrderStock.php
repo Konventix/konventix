@@ -83,10 +83,10 @@ final class ReturnOrderStock implements AuthorizesRows, AuthorizingAction
                         'remaining_lines' => OrderLine::withoutBrandScope()
                             ->where('order_id', $locked->getKey())
                             ->where('settles_kind', 'product')
-                            ->whereColumn('quantity', '>', 'stock_released')
+                            ->whereRaw(OrderLine::STOCK_RELEASABLE_SQL.' > 0')
                             ->orderBy('position')
                             ->get()
-                            ->map(static fn (OrderLine $line): string => $line->getKey().' x'.($line->quantity - $line->stock_released))
+                            ->map(static fn (OrderLine $line): string => $line->getKey().' x'.$line->stockReleasable())
                             ->implode(', '),
                     ],
                     actorUserId: $actorUserId,

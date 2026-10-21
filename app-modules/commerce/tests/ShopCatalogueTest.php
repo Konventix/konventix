@@ -139,7 +139,7 @@ it('defaults an existing product to no category, no age mark, no deadline and no
     expect($product->category_id)->toBeNull()
         ->and($product->age_restriction)->toBe(AgeRestriction::None)
         ->and($product->pre_order_deadline_at)->toBeNull()
-        ->and($product->deposit_net)->toBeNull()
+        ->and($product->deposit_gross)->toBeNull()
         ->and($product->preOrderDeadline())->toBeNull()
         ->and($product->preOrderClosed())->toBeFalse();
 });
@@ -153,40 +153,40 @@ it('saves the catalogue fields of a product: category, age mark, deadline as a U
         'taxClass' => 'reduced', 'unitAmountNet' => '2.00', 'priceDisplay' => 'gross', 'published' => true,
         'stockCapacity' => null,
         'variants' => [
-            ['id' => null, 'label' => '0,33 l', 'sku' => null, 'unitAmountNet' => null, 'depositNet' => null, 'stockCapacity' => 100, 'position' => 0],
-            ['id' => null, 'label' => 'Kasten 20×0,5 l', 'sku' => null, 'unitAmountNet' => '36.00', 'depositNet' => '3.50', 'stockCapacity' => 10, 'position' => 1],
-            ['id' => null, 'label' => 'One-way', 'sku' => null, 'unitAmountNet' => null, 'depositNet' => '0.00', 'stockCapacity' => 10, 'position' => 2],
+            ['id' => null, 'label' => '0,33 l', 'sku' => null, 'unitAmountNet' => null, 'depositGross' => null, 'stockCapacity' => 100, 'position' => 0],
+            ['id' => null, 'label' => 'Kasten 20×0,5 l', 'sku' => null, 'unitAmountNet' => '36.00', 'depositGross' => '3.50', 'stockCapacity' => 10, 'position' => 1],
+            ['id' => null, 'label' => 'One-way', 'sku' => null, 'unitAmountNet' => null, 'depositGross' => '0.00', 'stockCapacity' => 10, 'position' => 2],
         ],
         'categoryId' => $category->getKey(),
         'ageRestriction' => '16',
         'preOrderDeadlineAt' => '2026-11-18T22:00:00+02:00',
-        'depositNet' => '0.08',
+        'depositGross' => '0.08',
     ]));
 
     expect($product->category_id)->toBe($category->getKey())
         ->and($product->age_restriction)->toBe(AgeRestriction::From16)
         ->and($product->pre_order_deadline_at?->utc()->toIso8601String())->toBe('2026-11-18T20:00:00+00:00')
-        ->and($product->deposit_net)->toBe('0.08');
+        ->and($product->deposit_gross)->toBe('0.08');
 
     $variants = ProductVariant::withoutBrandScope()->where('product_id', $product->getKey())->orderBy('position')->get();
 
     expect($variants->pluck('label')->all())->toBe(['0,33 l', 'Kasten 20×0,5 l', 'One-way'])
-        ->and($variants->pluck('deposit_net')->all())->toBe([null, '3.50', '0.00'])
-        ->and($variants->map(fn (ProductVariant $v): ?string => $v->load('product')->effectiveDepositNet())->all())->toBe(['0.08', '3.50', null]);
+        ->and($variants->pluck('deposit_gross')->all())->toBe([null, '3.50', '0.00'])
+        ->and($variants->map(fn (ProductVariant $v): ?string => $v->load('product')->effectiveDepositGross())->all())->toBe(['0.08', '3.50', null]);
 });
 
 it('stores a zero deposit on a product as none and clears the deadline when it is emptied', function (): void {
     $brand = $this->withBrand();
-    $product = Product::factory()->create(['deposit_net' => '0.25', 'pre_order_deadline_at' => now()->addDay()]);
+    $product = Product::factory()->create(['deposit_gross' => '0.25', 'pre_order_deadline_at' => now()->addDay()]);
     ProductVariant::factory()->for($product, 'product')->create();
 
     $saved = app(SaveProduct::class)->handle($brand, $product, SaveProductData::from([
         'name' => $product->name, 'slug' => $product->slug, 'description' => null, 'eventId' => null, 'imageMediaId' => null,
         'taxClass' => 'standard', 'unitAmountNet' => '1.00', 'priceDisplay' => 'gross', 'published' => false,
-        'stockCapacity' => 5, 'variants' => [], 'depositNet' => '0.00', 'preOrderDeadlineAt' => null,
+        'stockCapacity' => 5, 'variants' => [], 'depositGross' => '0.00', 'preOrderDeadlineAt' => null,
     ]));
 
-    expect($saved->deposit_net)->toBeNull()
+    expect($saved->deposit_gross)->toBeNull()
         ->and($saved->pre_order_deadline_at)->toBeNull();
 });
 
@@ -209,5 +209,5 @@ it('keeps the earlier callers of SaveProductData valid without any of the new fi
 
     expect($product->category_id)->toBeNull()
         ->and($product->age_restriction)->toBe(AgeRestriction::None)
-        ->and($product->deposit_net)->toBeNull();
+        ->and($product->deposit_gross)->toBeNull();
 });

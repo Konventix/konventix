@@ -89,11 +89,26 @@
         with a ticket line and drinks in one cart removes one of them. Two
         open carts per payer (one per target) would remove that step, at
         the price of `carts_one_open_per_payer` and the cart badge.
-  - [ ] The deposit is entered **net** like every price in the editor
-        (`unit_amount_net`); an operator who thinks in gross (0.25 for a
-        bottle) has to enter 0.21. A gross entry field with the tax class's
-        rate applied would be kinder — it needs the same treatment for the
-        price, so it was left as one decision for both.
+  - [x] #597 (SX31 shop review, D-COM-34, D-COM-35) — the deposit is entered
+        **gross** ("Pfand (brutto)", `deposit_gross` on products, variants and
+        cart lines, existing net values migrated as net × (1 + rate)); the
+        deposit line costs exactly quantity × the deposit, net and VAT taken
+        out of it (`TaxCalculator`'s gross-entered line), on the cart, the
+        order, the Rechnung and the Gutschrift (credited on its gross share).
+        Bank transfer for `pickup_at_event` orders is due at the latest the
+        day before the event (event zone) and is not offered once that day
+        has passed (`PickupTransferLimits`). A refund never puts handed-over
+        units back into stock (`OrderLine::stockReleasable()`), and
+        `SaveProduct` refuses an event of another brand.
+  - [ ] The product price stays entered **net** (`unit_amount_net`); only the
+        deposit is gross since D-COM-34. A gross entry for prices would need
+        the same per-line derivation for coupons and the end-price contract.
+  - [ ] D-COM-35 does not cap a deadline an operator extends by hand
+        (`ExtendSettlementDeadline`) for a `pickup_at_event` order; a guard
+        there would keep the console from promising a day after the event.
+  - [ ] A pickup order's transfer limit reads the brand's calendar for
+        "today" and the event's for its first day; for a brand and an event
+        in different zones the two can disagree by a day at the edges.
   - [ ] A coupon never touches the deposit: no discount on it, and it does
         not count towards a coupon's minimum order. A cart whose goods a
         coupon makes free therefore still owes the deposit and is not a €0

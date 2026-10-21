@@ -21,6 +21,7 @@ use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Operators\ConsoleEventSources;
 
 /**
  * Creates or updates a product and syncs its variants (ADR-0047, Task 7).
@@ -38,7 +39,15 @@ use Konventix\Platform\Models\Brand;
  * trust the form), the age restriction, the pre-order deadline and the
  * deposit; a variant takes its own deposit override. A deposit of zero is
  * stored as given on a variant (it means "none here") and as null on the
- * product (null and zero mean the same there).
+ * product (null and zero mean the same there). The deposit is entered gross,
+ * VAT included (D-COM-34).
+ *
+ * The event (#597) must be one of the brand's — the list the editor offers,
+ * `ConsoleEventSources::eventsFor()` (Commerce reads no Event table,
+ * ADR-0004) — or the one the product already names, so an event archived
+ * since does not block an unrelated save. A product bound to another
+ * brand's event would sell that event's pickup and ticket rule under this
+ * brand's shop.
  *
  * F5b (D-COM-21, D-COM-28, ADR-0087): the fulfillment type. `shipping` is not
  * sold yet and is refused; `pickup_at_event` needs an event, because the
@@ -49,7 +58,10 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
     use ChecksConsoleBrand;
     use GuardsProductVariantReferences;
 
-    public function __construct(private readonly MediaLibrary $media) {}
+    public function __construct(
+        private readonly MediaLibrary $media,
+        private readonly ConsoleEventSources $events,
+    ) {}
 
     public static function capability(): BackedEnum
     {
@@ -81,6 +93,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
             $this->guardSlug($brand, $data->slug, $product?->getKey());
             $this->guardOwnedMedia($brand, $data->imageMediaId);
             $this->guardOwnedCategory($brand, $data->categoryId);
+            $this->guardOwnedEvent($brand, $product, $data->eventId);
             $this->guardFulfillment($data);
 
             $beforeMediaId = $product?->image_media_id;
@@ -105,7 +118,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
                 'price_display' => $data->priceDisplay,
                 'age_restriction' => $data->ageRestriction,
                 'pre_order_deadline_at' => $data->preOrderDeadlineInstant(),
-                'deposit_net' => self::depositOrNull($data->depositNet),
+                'deposit_gross' => self::depositOrNull($data->depositGross),
                 'fulfillment_type' => $data->fulfillmentType,
                 // Set once: staying published across saves keeps the
                 // original moment, never bumping it forward.
@@ -146,6 +159,19 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
 
         if (! $owned) {
             throw ValidationException::withMessages(['categoryId' => __('Choose a category of this brand.')]);
+        }
+    }
+
+    private function guardOwnedEvent(Brand $brand, ?Product $product, ?string $eventId): void
+    {
+        if ($eventId === null || $eventId === $product?->event_id) {
+            return;
+        }
+
+        $owned = in_array($eventId, array_column($this->events->eventsFor((string) $brand->getKey()), 'id'), true);
+
+        if (! $owned) {
+            throw ValidationException::withMessages(['eventId' => __('Pick an event of this brand.')]);
         }
     }
 
@@ -228,7 +254,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
                 'label' => $variant->label,
                 'sku' => $variant->sku,
                 'unit_amount_net' => $variant->unitAmountNet,
-                'deposit_net' => $variant->depositNet,
+                'deposit_gross' => $variant->depositGross,
                 'stock_capacity' => $variant->stockCapacity,
                 'position' => $variant->position,
             ]);

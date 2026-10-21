@@ -101,3 +101,64 @@ it('sums mixed-class multi-line orders', function (): void {
         ->and($result->totalTax)->toBe('51.00')
         ->and($result->totalGross)->toBe('351.00');
 });
+
+/**
+ * D-COM-34 (#597): a deposit is entered gross.
+ *
+ * @return array{label: string, quantity: int, unit_amount_gross: string, tax_class: string}
+ */
+function grossDepositLine(string $unitGross = '0.25', int $quantity = 100, string $taxClass = 'standard'): array
+{
+    return [
+        'label' => 'Deposit — Club-Mate',
+        'quantity' => $quantity,
+        'unit_amount_gross' => $unitGross,
+        'tax_class' => $taxClass,
+    ];
+}
+
+it('charges a gross-entered line exactly quantity × the gross and takes the net out of the total', function (): void {
+    // 100 × 0.25 = 25.00; 25.00 ÷ 1.19 = 21.0084 → 21.01; VAT the rest.
+    $result = calculator()->calculate([grossDepositLine()], false, null, 'DE');
+
+    expect($result->lines[0]->lineGross)->toBe('25.00')
+        ->and($result->lines[0]->lineNet)->toBe('21.01')
+        ->and($result->lines[0]->lineTax)->toBe('3.99')
+        ->and($result->lines[0]->unitAmountNet)->toBe('0.21')
+        ->and($result->lines[0]->taxRate)->toBe('19.00')
+        ->and($result->lines[0]->discountNet)->toBe('0.00')
+        ->and($result->totalGross)->toBe('25.00');
+});
+
+it('sums gross-entered and net-entered lines into the same totals', function (): void {
+    $result = calculator()->calculate([
+        ...standardLine('1.85', 7),
+        grossDepositLine('0.25', 7),
+        grossDepositLine('3.10', 3, 'reduced'),
+    ], false, null, 'DE');
+
+    // 12.95 + 2.46 = 15.41; 1.75 = 1.47 + 0.28; 9.30 = 8.69 + 0.61.
+    expect($result->totalNet)->toBe('23.11')
+        ->and($result->totalTax)->toBe('3.35')
+        ->and($result->totalGross)->toBe('26.46');
+});
+
+it('charges a gross-entered line as entered under the §19 election', function (): void {
+    $result = calculator()->calculate([grossDepositLine('0.25', 7)], true, null, 'DE');
+
+    expect($result->treatment)->toBe(TaxTreatment::SmallBusiness)
+        ->and($result->lines[0]->lineNet)->toBe('1.75')
+        ->and($result->lines[0]->lineTax)->toBe('0.00')
+        ->and($result->lines[0]->lineGross)->toBe('1.75')
+        ->and($result->lines[0]->unitAmountNet)->toBe('0.25');
+});
+
+it('charges the net a gross-entered line contains under reverse charge', function (): void {
+    $result = calculator()->calculate([grossDepositLine('0.25', 100)], false, 'ATU12345678', 'AT');
+
+    expect($result->treatment)->toBe(TaxTreatment::ReverseCharge)
+        ->and($result->lines[0]->taxRate)->toBe('0.00')
+        ->and($result->lines[0]->lineNet)->toBe('21.01')
+        ->and($result->lines[0]->lineTax)->toBe('0.00')
+        ->and($result->lines[0]->lineGross)->toBe('21.01');
+});

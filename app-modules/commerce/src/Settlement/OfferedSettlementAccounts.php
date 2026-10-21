@@ -6,11 +6,13 @@ namespace Konventix\Commerce\Settlement;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Targets\ProductTargetProvider;
 
@@ -21,10 +23,13 @@ use Konventix\Commerce\Targets\ProductTargetProvider;
  * `PlaceOrderFromCart` read — before ADR-0071 each asked
  * `instanceof ProvidesHostedCheckout` on its own.
  *
- * One narrowing (spec §2.3): `on_site` is not offered for a cart, or a cart
- * order, whose live lines are all shop products — there is nothing to
- * collect at an entrance for merchandise. Removed lines (#219) do not
- * count. Everything else is the brand admin's switch.
+ * Two narrowings. `on_site` is not offered for a cart, or a cart order,
+ * whose live lines are all shop products (spec §2.3) — there is nothing to
+ * collect at an entrance for merchandise. `bank_transfer` is not offered for
+ * goods collected at an event once a transfer could no longer be due by the
+ * day before it (D-COM-35, `PickupTransferLimits`) — only the methods that
+ * settle at once are. Removed lines (#219) do not count. Everything else is
+ * the brand admin's switch.
  *
  * Stateless apart from the registry; safe as a plain container resolution
  * under Octane.
@@ -33,7 +38,11 @@ final class OfferedSettlementAccounts
 {
     private const string SETTLES_CART = 'cart';
 
-    public function __construct(private readonly SettlementAdapterRegistry $registry, private readonly SettlementAccountSnapshots $snapshots) {}
+    public function __construct(
+        private readonly SettlementAdapterRegistry $registry,
+        private readonly SettlementAccountSnapshots $snapshots,
+        private readonly PickupTransferLimits $transferLimits,
+    ) {}
 
     public function isPayerSelectable(SettlementAccount $account): bool
     {
@@ -73,11 +82,17 @@ final class OfferedSettlementAccounts
 
     /**
      * @param  Collection<int, CartLine>|null  $liveLines  the cart's lines when the caller has them
+     * @param  SupportCollection<string, ProductVariant>|null  $variants  their variants with products, when the caller has them
      * @return Collection<int, SettlementAccount>
      */
-    public function displayForCart(Cart $cart, ?Collection $liveLines = null): Collection
+    public function displayForCart(Cart $cart, ?Collection $liveLines = null, ?SupportCollection $variants = null): Collection
     {
-        return $this->withoutOnSiteIf($this->cartIsProductsOnly($cart, $liveLines), $this->displayForBrand($cart->brand_id));
+        return $this->withoutLateTransferForCart(
+            $cart,
+            $liveLines,
+            $variants,
+            $this->withoutOnSiteIf($this->cartIsProductsOnly($cart, $liveLines), $this->displayForBrand($cart->brand_id)),
+        );
     }
 
     /**
@@ -87,7 +102,7 @@ final class OfferedSettlementAccounts
     {
         $productsOnly = $this->cartIsProductsOnly($cart);
 
-        return $this->withoutOnSiteIf($productsOnly, $this->forBrand($cart->brand_id));
+        return $this->withoutLateTransferForCart($cart, null, null, $this->withoutOnSiteIf($productsOnly, $this->forBrand($cart->brand_id)));
     }
 
     /**
@@ -96,8 +111,70 @@ final class OfferedSettlementAccounts
     public function forOrder(Order $order): Collection
     {
         $productsOnly = $this->orderIsProductsOnly($order);
+        $accounts = $this->withoutOnSiteIf($productsOnly, $this->forBrand($order->brand_id));
 
-        return $this->withoutOnSiteIf($productsOnly, $this->forBrand($order->brand_id));
+        if (! $this->offersTransfer($accounts)) {
+            return $accounts;
+        }
+
+        return $this->withoutTransferIf(
+            ! $this->transferLimits->allowsTransfer((string) $order->brand_id, $this->transferLimits->forOrder($order)),
+            $accounts,
+        );
+    }
+
+    /**
+     * Whether a cart's offer lacks a bank transfer the brand offers (D-COM-35:
+     * the only rule that withholds one) — what the cart page tells the
+     * buyer, from two lists it already holds.
+     *
+     * @param  SupportCollection<int, SettlementAccount>  $brandAccounts  `displayForBrand()`
+     * @param  SupportCollection<int, SettlementAccount>  $cartAccounts  `displayForCart()`
+     */
+    public function withholdsTransfer(SupportCollection $brandAccounts, SupportCollection $cartAccounts): bool
+    {
+        return $this->offersTransfer($brandAccounts) && ! $this->offersTransfer($cartAccounts);
+    }
+
+    /**
+     * D-COM-35: no bank transfer for goods collected at an event once it
+     * could no longer be due by the day before. Asked only where a transfer
+     * is on offer at all, so a cart page without one reads nothing more.
+     *
+     * @param  Collection<int, CartLine>|null  $liveLines
+     * @param  SupportCollection<string, ProductVariant>|null  $variants
+     * @param  Collection<int, SettlementAccount>  $accounts
+     * @return Collection<int, SettlementAccount>
+     */
+    private function withoutLateTransferForCart(Cart $cart, ?Collection $liveLines, ?SupportCollection $variants, Collection $accounts): Collection
+    {
+        if (! $this->offersTransfer($accounts)) {
+            return $accounts;
+        }
+
+        return $this->withoutTransferIf(
+            ! $this->transferLimits->allowsTransfer((string) $cart->brand_id, $this->transferLimits->forCart($cart, $liveLines, $variants)),
+            $accounts,
+        );
+    }
+
+    /**
+     * @param  SupportCollection<int, SettlementAccount>  $accounts
+     */
+    private function offersTransfer(SupportCollection $accounts): bool
+    {
+        return $accounts->contains(fn (SettlementAccount $account): bool => $account->provider === SettlementAccount::PROVIDER_BANK_TRANSFER);
+    }
+
+    /**
+     * @param  Collection<int, SettlementAccount>  $accounts
+     * @return Collection<int, SettlementAccount>
+     */
+    private function withoutTransferIf(bool $tooLate, Collection $accounts): Collection
+    {
+        return $accounts
+            ->reject(fn (SettlementAccount $account): bool => $tooLate && $account->provider === SettlementAccount::PROVIDER_BANK_TRANSFER)
+            ->values();
     }
 
     /**
@@ -119,7 +196,11 @@ final class OfferedSettlementAccounts
      */
     public function fitsCart(SettlementAccount $account, Cart $cart, ?Collection $liveLines = null): bool
     {
-        return $account->provider !== SettlementAccount::PROVIDER_ON_SITE || ! $this->cartIsProductsOnly($cart, $liveLines);
+        return match ($account->provider) {
+            SettlementAccount::PROVIDER_ON_SITE => ! $this->cartIsProductsOnly($cart, $liveLines),
+            SettlementAccount::PROVIDER_BANK_TRANSFER => $this->transferLimits->allowsTransfer((string) $cart->brand_id, $this->transferLimits->forCart($cart, $liveLines)),
+            default => true,
+        };
     }
 
     /**

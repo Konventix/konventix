@@ -760,7 +760,12 @@ the exception — it writes a stage's own plan row directly, once:
   day-before pickup reminder. Until it has run, an event created before the
   deploy has no row and its guests get no reminder (their pickup-code mail,
   sent when they paid, is unaffected); `--with-state` carries the
-  cancellation, so a cancelled event is not reminded about.
+  cancellation, so a cancelled event is not reminded about. The same rows
+  bound a bank transfer for goods collected at the event (D-COM-35, #597):
+  until the replay has run, such goods of an event created before the deploy
+  are offered no bank transfer at all — only the methods that settle at
+  once — because Commerce cannot promise a due day before an event whose
+  start it does not know.
 - Since 0.21.0, `event:replay-details --with-state` also fills Community's
   `community_event_summaries`. The 0.21.0 migration backfills it once from
   `events`, but an event inserted directly afterwards (the hand-run Eventula

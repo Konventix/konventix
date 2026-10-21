@@ -78,6 +78,15 @@ class OrderLine extends Model
      */
     public const string KIND_DEPOSIT = 'deposit';
 
+    /**
+     * The units of a line an operator may still put back into stock, as SQL
+     * (#190, #597): what was sold, less what was handed over — those units
+     * left with the buyer, and putting them back would sell them twice —
+     * less what was already put back. {@see stockReleasable()} is the same
+     * rule on a loaded row.
+     */
+    public const string STOCK_RELEASABLE_SQL = '(quantity - handed_over_quantity - stock_released)';
+
     /** @use HasFactory<OrderLineFactory> */
     use HasFactory, HasUlids;
 
@@ -129,6 +138,16 @@ class OrderLine extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * Units of this line that may still go back into stock (#190, #597):
+     * never the handed-over ones (F5b, `handed_over_quantity`), never the
+     * ones already put back. Callers check that the line is a product line.
+     */
+    public function stockReleasable(): int
+    {
+        return max(0, $this->quantity - $this->handed_over_quantity - $this->stock_released);
     }
 
     /**

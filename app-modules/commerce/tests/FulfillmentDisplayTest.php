@@ -19,6 +19,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
@@ -312,7 +313,8 @@ describe('the product editor', function (): void {
     });
 
     it('saves the fulfillment type', function (): void {
-        $eventId = (string) Str::ulid();
+        // An event of the product's own brand (#597: `SaveProduct` refuses any other).
+        $eventId = (string) Event::factory()->create(['brand_id' => $this->brand->getKey()])->getKey();
 
         $this->actingAs($this->admin)
             ->put("http://{$this->operator->admin_host}/admin/products/{$this->product->getKey()}", fulfillmentDisplayPayload([

@@ -26,8 +26,11 @@ BaFin/ZAG licensing.
 - **`Product` and `ProductVariant`** — the shop's catalogue (ADR-0047,
   roadmap slice 24). A `Product` belongs to a brand and optionally names one
   event by plain ULID (ADR-0014, never a foreign key — Commerce never reads
-  Event's tables for it); `unit_amount_net`, `tax_class` and `price_display`
-  are its defaults. A `ProductVariant` is the purchasable line — a size, a
+  Event's tables for it). `SaveProduct` accepts only an event of the
+  product's own brand — the list the editor offers, Platform's
+  `ConsoleEventSources::eventsFor()` — or the event the product already
+  names, so one archived since does not block an unrelated save (#597);
+  `unit_amount_net`, `tax_class` and `price_display` are its defaults. A `ProductVariant` is the purchasable line — a size, a
   colour, or, for a product without variation, the single implicit row
   `SaveProduct` creates so every product has exactly one stock counter. The
   operator console for both lives at `/admin/products`
@@ -99,19 +102,40 @@ BaFin/ZAG licensing.
     from the cached deadline — so only the guest page cache (10 s) can show a
     stale state, and the server refuses regardless. No per-person limit
     (D-COM-30): the limit is the variant stock.
-  - **Deposit (Pfand, D-COM-26).** `deposit_net` per unit on a product and,
-    optionally, on a variant (net, like `unit_amount_net`; the variant's own
-    amount wins, an explicit `0.00` on a variant means "none on this size",
-    zero or empty on a product means none; `ProductVariant::effectiveDepositNet()`).
-    `AddProductToCart` snapshots it on the new cart line (`cart_lines.deposit_net`,
-    kept on a merge like the price). The cart shows it as **its own row**
-    right under the goods ("Pfand — <item>", same quantity, no controls) —
-    derived on every render by `CartPricing` from the goods line, never a
-    second `cart_lines` row, so it cannot drift from the quantity and needs no
-    soft-removal, restore or expiry of its own. It is calculated **behind the
-    goods in the same `TaxCalculator` pass at the goods' tax class** and is
-    never a `PricedLine`: no coupon discounts it, it does not count towards a
-    coupon's minimum order, it is part of the subtotal and the total.
+  - **Deposit (Pfand, D-COM-26, D-COM-34).** `deposit_gross` per unit on a
+    product and, optionally, on a variant — **gross**, VAT included: the
+    amount the buyer pays (D-COM-34, #597). A fixed gross deposit — 0,25 EUR
+    for a single-use bottle, § 31 VerpackG — cannot be hit across quantities
+    from a two-decimal net amount (0,21 × 100 = 24,99 EUR), so the operator
+    types the gross and Commerce derives the rest. The variant's own amount
+    wins, an explicit `0.00` on a variant means "none on this size", zero or
+    empty on a product means none (`ProductVariant::effectiveDepositGross()`);
+    the editor's fields are "Pfand (brutto)" and "Pfand überschreiben
+    (brutto)". `AddProductToCart` snapshots it on the new cart line
+    (`cart_lines.deposit_gross`, kept on a merge like the price). The cart
+    shows it as **its own row** right under the goods ("Pfand — <item>", same
+    quantity, no controls) — derived on every render by `CartPricing` from
+    the goods line, never a second `cart_lines` row, so it cannot drift from
+    the quantity and needs no soft-removal, restore or expiry of its own. It
+    is calculated **behind the goods in the same `TaxCalculator` pass at the
+    goods' tax class, as a gross-entered line** (`unit_amount_gross`): the
+    line's gross is exactly quantity × the deposit, its net
+    `round(gross × 100 ÷ (100 + rate), 2)` (scale 4, half up — the
+    conversion `CouponPricer::toNet()` makes for a gross-displayed line) and
+    its VAT the rest, so net + VAT is the gross to the cent and the line is
+    rounded once, like every other. The per-unit net the order line, the
+    Rechnung and the Gutschrift print is the same conversion of one unit —
+    the closest two-decimal figure, not a factor of the line (0,25 at 19 %
+    and 100 units: 0,21 per unit, 21,01 + 3,99 = 25,00 for the line), the way
+    the cart's per-unit gross is; BT-131 is the line net, the VAT breakdown
+    (BG-23) and the totals are sums of the lines exactly as before, and no
+    EN 16931 rule multiplies BT-146 by BT-129. Under reverse charge the buyer
+    pays the net the gross contains, under § 19 UStG the amount as entered
+    (there is no VAT in it). The deposit is never a `PricedLine`: no coupon
+    discounts it, it does not count towards a coupon's minimum order, it is
+    part of the subtotal and the total. The shop shows the entered gross
+    (`ShopProductData`/`ShopVariantData::$depositGross`) and, on a
+    net-displayed product, the net it contains (`$depositNet`).
     `PlaceOrderFromCart` writes it as an **order line of its own** right after
     the goods line (`settles_kind = 'deposit'`, `settles_ref` = the variant id
     the goods line carries, `OrderLine::KIND_DEPOSIT`), with the goods' class
@@ -127,7 +151,19 @@ BaFin/ZAG licensing.
     so the provider amount and the credit note's lines agree for both callers
     of `handle()`; picking only the deposit line (a deposit given back alone)
     stays possible, and the refund dialog says the deposit follows
-    (`OrderCreditLineData::$hasDeposit`). Returns of empties are out of scope.
+    (`OrderCreditLineData::$hasDeposit`). A deposit line is **credited on its
+    gross**: k units credit `round(line gross × (credited + k) ÷ n)` less what
+    earlier notes took — exactly k × the deposit — the VAT share the same way
+    (cumulative, never below zero) and the net the rest; the note that
+    reaches the last unit takes the rest of all three, as for every line.
+    Returns of empties are out of scope.
+    The migration `2026_10_30_100000_enter_deposits_gross` renamed
+    `deposit_net` to `deposit_gross` on `products`, `product_variants` and
+    `cart_lines` and converted what was there: net × (1 + the class's
+    statutory rate), half up to cents (0,21 at 19 % → 0,25; 0,50 at 7 % →
+    0,54; a variant takes its product's class, a cart line its own snapshot).
+    Order lines, invoices and credit notes keep what they charged. No
+    released version carried deposits (F5a ships with 0.34.0).
   - **Sizes and crates (D-COM-27)** are variants, no new concept: the editor
     now says to label them with the size ("0,33 l", "Kasten 20 × 0,5 l") and
     each variant carries its own price, deposit and stock; the shop's variant
@@ -228,6 +264,25 @@ BaFin/ZAG licensing.
     `commerce.manage-products`, the shop's management capability its starting
     role holds — D-COM-31's "existing order-management permission"; no new
     one. No screen calls them yet (F5d, the entrance app later).
+  - **Bank transfer before the event (D-COM-35, #597).** A transfer for a
+    `pickup_at_event` order is due at the latest on the calendar day before
+    the event's first day, read on the event's own clock
+    (`Settlement\PickupTransferLimits`, from Commerce's `EventSchedule` read
+    model — Commerce never reads Event's tables): `BankTransferSettlementAdapter`
+    writes the earlier of the account's payment window and that day as
+    `settlement_due_on`, so an order placed on the day before the event is due
+    that same day. Once that day has passed in the brand's calendar — and
+    while Commerce does not know when the event starts (an event older than
+    the projection before `event:replay-details` ran) — bank transfer is
+    **not offered** for the order: `OfferedSettlementAccounts` drops it from
+    the cart (`displayForCart()`, `forCart()`, `fitsCart()`, so
+    `PlaceOrderFromCart` refuses it too) and from an order's pay page
+    (`forOrder()`, `StartOrderPayment`), leaving the methods that settle at
+    once, and the cart page says why (`CartData::$transferNotice`). An order
+    still unpaid lapses through the existing cancellation of overdue
+    transfers (`CancelOverdueBankTransferOrders`, an operator's decision,
+    ADR-0071 point 7) — overdue from the event's first day on. A deadline an
+    operator extends by hand (`ExtendSettlementDeadline`) is not capped.
   - **Metrics:** `konventix_fulfillment_refusals_total{brand, reason}`
     (every refusal of `CartFulfillment` except the cart page's own preview)
     and `konventix_pickup_lines_total{brand, outcome}` (`prepared`, `partial`,
@@ -429,9 +484,18 @@ BaFin/ZAG licensing.
   `GuardsProductVariantReferences::isReferenced()` (Task 7) now also
   refuses to delete a product or drop a variant still held by an *open*
   cart's line — an expired cart's line does not count, since its stock was
-  already released. A refund does not return a product line's stock: the
-  goods left the shelf, and putting them back is an operator decision made
-  by raising `stock_capacity`, not a consequence of the money moving back.
+  already released. A refund does not return a product line's stock by
+  itself: the goods may have left the shelf, so the operator names the
+  product lines whose units were not handed out yet and only those go back
+  (#190, `Refunds\ReleaseOrderStock`, inside the refund's or the
+  cancellation's transaction; the order keeps the "stock not released" note
+  until nothing is left, and "Return to stock" deals with it later,
+  `ReturnOrderStock`). **Units the shop recorded as handed over never go
+  back** (#597): a line's releasable stock is
+  `quantity − handed_over_quantity − stock_released`
+  (`OrderLine::stockReleasable()`), checked strictly before the money moves,
+  clamped under the lock, and the note counts only those units — putting a
+  bottle back that left with the buyer would sell it twice.
 
   **The cart page and its checkout** (ADR-0047 point 4, Task 11), on the
   brand's own domain behind `auth` (every brand has a cart, ADR-0080)

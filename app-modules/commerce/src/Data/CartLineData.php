@@ -92,21 +92,23 @@ final class CartLineData extends Data
     }
 
     /**
-     * The deposit row of a product line (D-COM-26): same quantity, the
-     * deposit per unit as the line snapshotted it, no controls.
-     *
-     * @param  numeric-string  $lineGross  the deposit line's gross, from `PricedCart::$depositGross`
+     * The deposit row of a product line (D-COM-26): same quantity, no
+     * controls, the amounts of its calculated deposit line
+     * (`PricedCart::depositLineFor()`). The deposit is entered gross
+     * (D-COM-34), so the line's gross is quantity × the deposit and
+     * `unitAmountGross` reads the deposit back exactly; `unitAmountNet` is
+     * the closest net per unit the calculator took out of it.
      */
-    public static function ofDeposit(CartLine $line, string $lineGross): self
+    public static function ofDeposit(CartLine $line, CalculatedLineData $deposit): self
     {
         return new self(
             id: $line->getKey().':deposit',
             kind: 'deposit',
             label: $line->depositLabel(),
             quantity: $line->quantity,
-            unitAmountNet: (string) $line->deposit_net,
-            unitAmountGross: bcround(bcdiv($lineGross, (string) max(1, $line->quantity), 4), 2),
-            lineGross: $lineGross,
+            unitAmountNet: $deposit->unitAmountNet,
+            unitAmountGross: bcround(bcdiv($deposit->lineGross, (string) max(1, $line->quantity), 4), 2),
+            lineGross: $deposit->lineGross,
             canChangeQuantity: false,
             maxQuantity: null,
             url: null,

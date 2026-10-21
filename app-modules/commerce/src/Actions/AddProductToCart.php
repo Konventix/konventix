@@ -42,9 +42,9 @@ use Konventix\Platform\Authorization\Capability;
  * **The pre-order deadline** (D-COM-33) is checked first, before any lock: a
  * product whose deadline has passed (its own, else its category's default)
  * is refused with `PreOrderClosedException`. **The deposit** (D-COM-26) is
- * snapshotted per unit on a new line like the price is (`effectiveDepositNet()`,
- * the variant's own amount over the product's); a second add merges into the
- * line and keeps the snapshot it was created with.
+ * snapshotted per unit on a new line like the price is (`effectiveDepositGross()`,
+ * the variant's own amount over the product's, VAT included — D-COM-34); a
+ * second add merges into the line and keeps the snapshot it was created with.
  *
  * **The fulfillment rule** (F5b, D-COM-21, ADR-0087): the product must be
  * orderable by the payer — never `shipping`; for `pickup_at_event` an event
@@ -123,7 +123,7 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
                         : "{$fresh->product->name} — {$fresh->label}",
                     'quantity' => $quantity,
                     'unit_amount_net' => $fresh->effectiveUnitAmountNet(),
-                    'deposit_net' => $fresh->effectiveDepositNet(),
+                    'deposit_gross' => $fresh->effectiveDepositGross(),
                     'tax_class' => $fresh->product->tax_class,
                     'position' => $cart->lines()->count(),
                 ]);

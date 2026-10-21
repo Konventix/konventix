@@ -52,7 +52,7 @@ function lineStatusPaidOrder(Brand $brand, int $quantity = 6, ?AgeRestriction $a
 
     $variant->product->forceFill([
         'age_restriction' => $age ?? AgeRestriction::None,
-        'deposit_net' => $deposit ? '0.21' : null,
+        'deposit_gross' => $deposit ? '0.25' : null,
     ])->save();
 
     $cart = app(OpenCart::class)->handle($brand->getKey(), $buyer->getKey());

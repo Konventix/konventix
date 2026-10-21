@@ -220,10 +220,12 @@ final class DemoCommerceSeeder
             stockCapacity: null,
             variants: [
                 new ProductVariantData(id: null, label: '0,33 l', sku: null, unitAmountNet: null, stockCapacity: 200, position: 0),
-                new ProductVariantData(id: null, label: 'Kasten 20 × 0,5 l', sku: null, unitAmountNet: '25.00', stockCapacity: 30, position: 1, depositNet: '3.36'),
+                // D-COM-34: deposits are entered gross — 20 × 0.08 for the
+                // bottles plus 1.50 for the crate.
+                new ProductVariantData(id: null, label: 'Kasten 20 × 0,5 l', sku: null, unitAmountNet: '25.00', stockCapacity: 30, position: 1, depositGross: '3.10'),
             ],
             categoryId: $drinks->getKey(),
-            depositNet: '0.13',
+            depositGross: '0.15',
             fulfillmentType: FulfillmentType::PickupAtEvent,
         ));
 

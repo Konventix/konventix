@@ -88,6 +88,7 @@ declare namespace Konventix {
                 readonly fulfillment: Konventix.Commerce.Data.FulfillmentData | null;
                 readonly fulfillmentProblem: string | null;
                 readonly fulfillmentProblemUrl: string | null;
+                readonly transferNotice: string | null;
             };
             export type CartLineData = {
                 readonly id: string;
@@ -540,7 +541,7 @@ declare namespace Konventix {
                 readonly categoryId: string | null;
                 readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
                 readonly preOrderDeadlineAt: string | null;
-                readonly depositNet: string | null;
+                readonly depositGross: string | null;
                 readonly fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
             };
             export type ProductRowData = {
@@ -562,7 +563,7 @@ declare namespace Konventix {
                 readonly stockCapacity: number;
                 readonly position: number;
                 readonly remaining: number | null;
-                readonly depositNet: string | null;
+                readonly depositGross: string | null;
             };
             export type RegistrationCartSettlementData = {
                 readonly status: string;
@@ -644,7 +645,7 @@ declare namespace Konventix {
                 readonly categoryId: string | null;
                 readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
                 readonly preOrderDeadlineAt: string | null;
-                readonly depositNet: string | null;
+                readonly depositGross: string | null;
                 readonly fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
             };
             export type SaveStripeSettingsData = {

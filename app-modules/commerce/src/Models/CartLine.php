@@ -53,7 +53,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $label
  * @property int $quantity
  * @property numeric-string $unit_amount_net
- * @property numeric-string|null $deposit_net the deposit per unit when the line was created (D-COM-26), null for none
+ * @property numeric-string|null $deposit_gross the deposit per unit, VAT included, when the line was created (D-COM-26, D-COM-34), null for none
  * @property TaxClass $tax_class
  * @property int $position
  * @property Carbon|null $sale_starts_at
@@ -79,7 +79,7 @@ class CartLine extends Model
      */
     protected $attributes = [
         'binding_context' => null,
-        'deposit_net' => null,
+        'deposit_gross' => null,
     ];
 
     protected $fillable = [
@@ -90,7 +90,7 @@ class CartLine extends Model
         'label',
         'quantity',
         'unit_amount_net',
-        'deposit_net',
+        'deposit_gross',
         'tax_class',
         'position',
         'sale_starts_at',
@@ -164,7 +164,7 @@ class CartLine extends Model
             'kind' => CartLineKind::class,
             'quantity' => 'integer',
             'unit_amount_net' => 'decimal:2',
-            'deposit_net' => 'decimal:2',
+            'deposit_gross' => 'decimal:2',
             'tax_class' => TaxClass::class,
             'position' => 'integer',
             'sale_starts_at' => 'datetime',

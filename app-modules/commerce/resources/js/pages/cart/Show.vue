@@ -487,6 +487,19 @@ const lapsed = computed(
             </p>
 
             <!--
+                D-COM-35: a bank transfer withheld because the goods are
+                collected at the event too soon for one is said, not just
+                missing from the buttons below.
+            -->
+            <p
+                v-if="cart.transferNotice"
+                class="text-sm text-text-muted"
+                data-test="transfer-notice"
+            >
+                {{ cart.transferNotice }}
+            </p>
+
+            <!--
                 #75: how and when what was bought arrives has to be stated
                 before the order is placed, not only in the confirmation.
             -->

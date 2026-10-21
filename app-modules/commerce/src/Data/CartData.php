@@ -100,6 +100,12 @@ final class CartData extends Data
          * for every other reason.
          */
         public readonly ?string $fulfillmentProblemUrl = null,
+        /**
+         * D-COM-35 (#597): why the brand's bank transfer is missing from
+         * `accounts` — the cart's goods are collected at an event too soon
+         * for a transfer to be due by the day before it; null otherwise.
+         */
+        public readonly ?string $transferNotice = null,
     ) {}
 
     /**
@@ -131,6 +137,7 @@ final class CartData extends Data
         ?FulfillmentData $fulfillment = null,
         ?string $fulfillmentProblem = null,
         ?string $fulfillmentProblemUrl = null,
+        ?string $transferNotice = null,
     ): self {
         return new self(
             lines: $lines,
@@ -159,6 +166,7 @@ final class CartData extends Data
             fulfillment: $fulfillment,
             fulfillmentProblem: $fulfillmentProblem,
             fulfillmentProblemUrl: $fulfillmentProblemUrl,
+            transferNotice: $transferNotice,
         );
     }
 }

@@ -38,7 +38,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $label
  * @property string|null $sku
  * @property numeric-string|null $unit_amount_net
- * @property numeric-string|null $deposit_net
+ * @property numeric-string|null $deposit_gross per unit, VAT included (D-COM-34); overrides the product's
  * @property int $stock_capacity
  * @property int $stock_consumed
  * @property int $position
@@ -59,14 +59,14 @@ class ProductVariant extends Model
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'deposit_net' => null,
+        'deposit_gross' => null,
     ];
 
     protected $fillable = [
         'label',
         'sku',
         'unit_amount_net',
-        'deposit_net',
+        'deposit_gross',
         'stock_capacity',
         'stock_consumed',
         'position',
@@ -126,16 +126,17 @@ class ProductVariant extends Model
     }
 
     /**
-     * The deposit (Pfand) per unit this variant sells with, or null for
-     * none (D-COM-26): the variant's own amount when it declares one — an
-     * explicit zero meaning "no deposit on this size" — else the product's.
-     * A zero amount is never a deposit, so this answers null for it.
+     * The deposit (Pfand) per unit this variant sells with, gross (VAT
+     * included, D-COM-34), or null for none (D-COM-26): the variant's own
+     * amount when it declares one — an explicit zero meaning "no deposit on
+     * this size" — else the product's. A zero amount is never a deposit, so
+     * this answers null for it.
      *
      * @return numeric-string|null
      */
-    public function effectiveDepositNet(): ?string
+    public function effectiveDepositGross(): ?string
     {
-        $amount = $this->deposit_net ?? $this->product->deposit_net;
+        $amount = $this->deposit_gross ?? $this->product->deposit_gross;
 
         return $amount === null || bccomp($amount, '0', 2) <= 0 ? null : $amount;
     }
@@ -147,7 +148,7 @@ class ProductVariant extends Model
     {
         return [
             'unit_amount_net' => 'decimal:2',
-            'deposit_net' => 'decimal:2',
+            'deposit_gross' => 'decimal:2',
             'stock_capacity' => 'integer',
             'stock_consumed' => 'integer',
             'position' => 'integer',

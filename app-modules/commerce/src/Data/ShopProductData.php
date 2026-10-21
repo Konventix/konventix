@@ -48,7 +48,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * not `unitAmountGross === unitAmountNet`, because a zero rate is an amount
  * and the election is a status.
  *
- * F5a (D-COM-26, D-COM-33): `category` is the heading the shop groups under
+ * F5a (D-COM-26, D-COM-33): `depositGross` is the product's deposit per unit
+ * as the operator entered it (VAT included, D-COM-34) and `depositNet` the
+ * net it contains — what a net-displayed shop shows; both null for none.
+ * `category` is the heading the shop groups under
  * (null for an uncategorised product), `ageRestriction` the youth-protection
  * mark, `preOrderDeadlineAt` the effective deadline — the product's own, else
  * its category's default — as an ISO-8601 instant, and `preOrderClosed`
@@ -138,40 +141,49 @@ final class ShopProductData extends Data
 
         // The deposits (D-COM-26) join the same pass behind the prices, at the
         // product's tax class: the product's own, then each variant's
-        // effective one, only where there is one.
-        $productDeposit = self::positiveOrNull($product->deposit_net);
-        $depositNets = [
-            'product' => $productDeposit,
-            ...array_map(fn (ProductVariant $variant): ?string => $variant->effectiveDepositNet(), $variants),
-        ];
-        $depositNets = array_filter($depositNets, static fn (?string $net): bool => $net !== null);
+        // effective one, only where there is one. They are entered gross
+        // (D-COM-34): the calculator hands the gross back as entered and
+        // takes the net out of it.
+        $depositGrosses = array_filter([
+            'product' => self::positiveOrNull($product->deposit_gross),
+            ...array_map(fn (ProductVariant $variant): ?string => $variant->effectiveDepositGross(), $variants),
+        ], static fn (?string $gross): bool => $gross !== null);
 
         $calculation = $taxCalculator->calculate(
-            lines: array_map(fn (string $unitAmountNet): array => [
-                'label' => $product->name,
-                'quantity' => 1,
-                'unit_amount_net' => $unitAmountNet,
-                'tax_class' => $product->tax_class->value,
-            ], [
-                $product->unit_amount_net,
-                ...array_map(
-                    fn (ProductVariant $variant): string => $variant->effectiveUnitAmountNet(),
-                    $variants,
-                ),
-                ...array_values($depositNets),
-            ]),
+            lines: [
+                ...array_map(fn (string $unitAmountNet): array => [
+                    'label' => $product->name,
+                    'quantity' => 1,
+                    'unit_amount_net' => $unitAmountNet,
+                    'tax_class' => $product->tax_class->value,
+                ], [
+                    $product->unit_amount_net,
+                    ...array_map(
+                        fn (ProductVariant $variant): string => $variant->effectiveUnitAmountNet(),
+                        $variants,
+                    ),
+                ]),
+                ...array_map(fn (string $unitAmountGross): array => [
+                    'label' => $product->name,
+                    'quantity' => 1,
+                    'unit_amount_gross' => $unitAmountGross,
+                    'tax_class' => $product->tax_class->value,
+                ], array_values($depositGrosses)),
+            ],
             operatorSmallBusinessScheme: $operatorSmallBusinessScheme,
             billingVatId: null,
             billingCountryCode: null,
         );
 
         // Where each deposit landed in the calculation: after the product's
-        // price and the variants' prices, in the order of `$depositNets`.
-        $depositGross = [];
+        // price and the variants' prices, in the order of `$depositGrosses`.
+        /** @var array<int|string, array{net: numeric-string, gross: numeric-string}> $deposits */
+        $deposits = [];
         $next = 1 + count($variants);
 
-        foreach (array_keys($depositNets) as $key) {
-            $depositGross[$key] = $calculation->lines[$next++]->lineGross;
+        foreach (array_keys($depositGrosses) as $key) {
+            $line = $calculation->lines[$next++];
+            $deposits[$key] = ['net' => $line->lineNet, 'gross' => $line->lineGross];
         }
 
         $deadline = $product->preOrderDeadline();
@@ -191,7 +203,8 @@ final class ShopProductData extends Data
                 fn (ProductVariant $variant, int $index): ShopVariantData => ShopVariantData::ofModel(
                     $variant,
                     $calculation->lines[$index + 1]->lineGross,
-                    $depositGross[$index] ?? null,
+                    $deposits[$index]['net'] ?? null,
+                    $deposits[$index]['gross'] ?? null,
                 ),
                 $variants,
                 array_keys($variants),
@@ -200,8 +213,8 @@ final class ShopProductData extends Data
             ageRestriction: $product->age_restriction,
             preOrderDeadlineAt: $deadline?->toIso8601String(),
             preOrderClosed: $product->preOrderClosed(),
-            depositNet: $productDeposit,
-            depositGross: $depositGross['product'] ?? null,
+            depositNet: $deposits['product']['net'] ?? null,
+            depositGross: $deposits['product']['gross'] ?? null,
             fulfillmentType: $product->fulfillment_type,
             pickupPointName: $product->fulfillment_type->needsEvent() ? $pickupPoint?->name() : null,
             pickupPointMissing: $product->fulfillment_type->needsEvent() && ($pickupPoint === null || ! $pickupPoint->isResolved()),
