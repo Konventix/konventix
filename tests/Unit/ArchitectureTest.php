@@ -384,31 +384,105 @@ function authorizingActionClasses(): array
     return $classes;
 }
 
-it('calls an authorizing action only through the dispatcher or from another action', function (): void {
-    $violations = [];
+/**
+ * The dispatcher rule (ADR-0015): a file outside src/Actions/, the tests and
+ * the dispatcher itself that imports an authorizing Action may name the class
+ * (for dispatch/can), but must never resolve and call it itself —
+ * `app(X::class)`, `new X`, or a typed `X $x` parameter or property.
+ *
+ * Every file is read once and indexed by the `use <name>;` substrings it
+ * holds, overlapping ones included (the lookahead) — exactly what the former
+ * per-Action `str_contains($source, 'use '.$fqcn.';')` probe matched, since a
+ * class name holds no `;`. That probe re-read all of app-modules/ and app/
+ * from disk once per Action: 485 × 5,275 files, 36-42 s locally and 420-470 s
+ * on a busy CI runner, the floor of every test shard (#585).
+ *
+ * @param  array<string, string>  $sources  relative path => contents
+ * @param  list<string>  $actions  fully-qualified AuthorizingAction classes
+ * @return array{violations: list<string>, importers: int}
+ */
+function authorizationDirectCallViolations(array $sources, array $actions): array
+{
+    $wanted = array_flip($actions);
+    $importers = [];
 
-    // A file outside src/Actions/ that imports an authorizing action must go
-    // through the dispatcher: it may name the class (for dispatch/can), but
-    // must never resolve and call it itself.
-    foreach (authorizingActionClasses() as $fqcn) {
+    foreach ($sources as $path => $source) {
+        if (str_contains($path, '/tests/') || str_contains($path, '/src/Actions/') || str_ends_with($path, 'ActionDispatcher.php')) {
+            continue;
+        }
+
+        preg_match_all('/(?=use ([^;]*);)/', $source, $uses);
+
+        foreach (array_unique($uses[1]) as $imported) {
+            if (isset($wanted[$imported])) {
+                $importers[$imported][] = $path;
+            }
+        }
+    }
+
+    $violations = [];
+    $inspected = 0;
+
+    foreach ($actions as $fqcn) {
         $name = substr($fqcn, strrpos($fqcn, '\\') + 1);
 
-        foreach (phpSources('app-modules', 'app') as $path => $source) {
-            if (str_contains($path, '/tests/') || str_contains($path, '/src/Actions/') || str_ends_with($path, 'ActionDispatcher.php')) {
-                continue;
-            }
+        foreach ($importers[$fqcn] ?? [] as $path) {
+            $inspected++;
 
-            if (! str_contains($source, 'use '.$fqcn.';')) {
-                continue;
-            }
-
-            if (preg_match('/app\(\s*'.$name.'::class\s*\)|new\s+'.$name.'\b|'.$name.'\s+\$\w+\s*[,)]/', $source)) {
+            if (preg_match('/app\(\s*'.$name.'::class\s*\)|new\s+'.$name.'\b|'.$name.'\s+\$\w+\s*[,)]/', $sources[$path])) {
                 $violations[] = "{$path} resolves {$name} itself instead of dispatching it";
             }
         }
     }
 
-    expect($violations)->toBe([], implode("\n", ['Dispatch authorizing actions through ActionDispatcher (ADR-0015).', ...$violations]));
+    return ['violations' => $violations, 'importers' => $inspected];
+}
+
+it('calls an authorizing action only through the dispatcher or from another action', function (): void {
+    $result = authorizationDirectCallViolations(phpSources('app-modules', 'app'), authorizingActionClasses());
+
+    // A guard that iterates nothing passes forever: 615 files outside
+    // src/Actions/ import an authorizing Action today (0.34.0).
+    expect($result['importers'])->toBeGreaterThanOrEqual(550)
+        ->and($result['violations'])->toBe([], implode("\n", ['Dispatch authorizing actions through ActionDispatcher (ADR-0015).', ...$result['violations']]));
+});
+
+it('authorization guard: the dispatcher rule fails on a planted service that resolves an authorizing Action itself', function (): void {
+    $actions = ['Konventix\Sponsoring\Actions\SyncCompetitionSponsors'];
+
+    expect(authorizationDirectCallViolations(authorizationFixture('Services/PlantedActionCaller.php.stub'), $actions)['violations'])
+        ->toBe(['tests/Fixtures/AuthorizationGuard/Services/PlantedActionCaller.php.stub resolves SyncCompetitionSponsors itself instead of dispatching it']);
+});
+
+it('authorization guard: the dispatcher rule catches every way of resolving an Action', function (string $resolution): void {
+    $source = "<?php\nuse Konventix\\Sponsoring\\Actions\\SyncCompetitionSponsors;\nfinal class Bad\n{\n    {$resolution}\n}\n";
+
+    expect(authorizationDirectCallViolations(['app-modules/x/src/Services/Bad.php' => $source], ['Konventix\Sponsoring\Actions\SyncCompetitionSponsors'])['violations'])
+        ->toBe(['app-modules/x/src/Services/Bad.php resolves SyncCompetitionSponsors itself instead of dispatching it']);
+})->with([
+    'app(X::class)' => 'public function a(): void { app( SyncCompetitionSponsors::class )->handle(); }',
+    'new X' => 'public function a(): void { (new SyncCompetitionSponsors)->handle(); }',
+    'typed parameter' => 'public function a(SyncCompetitionSponsors $sync, int $b): void {}',
+    'promoted property' => 'public function __construct(private readonly SyncCompetitionSponsors $sync) {}',
+]);
+
+it('authorization guard: the dispatcher rule lets Actions, tests, the dispatcher and dispatching callers name an Action', function (): void {
+    $actions = ['Konventix\Sponsoring\Actions\SyncCompetitionSponsors'];
+    $resolves = "<?php\nuse Konventix\\Sponsoring\\Actions\\SyncCompetitionSponsors;\nfinal class Inner\n{\n    public function __construct(private readonly SyncCompetitionSponsors \$sync) {}\n}\n";
+
+    $result = authorizationDirectCallViolations([
+        // Exempt by path: an Action composing another, a test, the dispatcher.
+        'app-modules/x/src/Actions/Compose.php' => $resolves,
+        'app-modules/x/tests/ComposeTest.php' => $resolves,
+        'app-modules/platform/src/Authorization/ActionDispatcher.php' => $resolves,
+        // Imports the Action and only names it for the dispatcher.
+        'app-modules/x/src/Listeners/Dispatches.php' => "<?php\nuse Konventix\\Sponsoring\\Actions\\SyncCompetitionSponsors;\nfinal class Dispatches\n{\n    public function handle(object \$event): void\n    {\n        \$this->dispatcher->as(Actor::system('x:y'))->dispatch(SyncCompetitionSponsors::class, \$event->summary, []);\n    }\n}\n",
+        // Resolves a class of the same short name that is not the Action.
+        'app-modules/x/src/Services/SameName.php' => "<?php\nuse Konventix\\X\\Support\\SyncCompetitionSponsors;\nfinal class SameName\n{\n    public function __construct(private readonly SyncCompetitionSponsors \$sync) {}\n}\n",
+    ], $actions);
+
+    expect($result['violations'])->toBe([])
+        ->and($result['importers'])->toBe(1);
 });
 
 it('keeps /v1 controllers on the dispatcher', function (): void {
