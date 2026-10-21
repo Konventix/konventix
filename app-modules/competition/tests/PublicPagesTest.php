@@ -829,7 +829,7 @@ it('lets a captain enter their team and nobody enter a team they do not captain'
     $this->actingAs($captain)
         ->post('/tournaments/'.$competition->id.'/entries', ['teamId' => $team->id])
         ->assertSessionHasErrors([
-            'teamId' => 'Everyone on the team needs a confirmed registration for the event or a ticket in their name before you can sign up.',
+            'teamId' => 'Everyone on the team needs a ticket in their own name for the event before you can sign up.',
         ]);
 
     expect(Entrant::query()->where('competition_id', $competition->id)->exists())->toBeFalse();

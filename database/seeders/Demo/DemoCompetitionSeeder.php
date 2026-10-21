@@ -8,6 +8,9 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Konventix\Admission\Actions\AssignHolder;
+use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Models\Admission;
 use Konventix\Competition\Actions\AddStage;
 use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
@@ -45,10 +48,13 @@ use Konventix\Registration\Models\Registration;
  * the clock, nothing recorded yet.
  *
  * Entry goes through `EnterCompetition`, which checks the eligibility read
- * model — so the entrants are people who actually hold a confirmed
- * registration for this event, and a demo where they did not would be
- * checking nothing. That is also why this slice runs after registrations,
- * and why the field is drawn through the same gate (#327).
+ * model — so the entrants are people who actually hold a ticket in their own
+ * name for this event (D-CMP-40), and a demo where they did not would be
+ * checking nothing. A booking's tickets are anonymous until somebody is named
+ * on them, so each candidate says "this one is mine" first, the way a buyer
+ * does on the ticket page (`AssignHolder`). That is also why this slice runs
+ * after registrations and the admission slice, and why the field is drawn
+ * through the same gate (#327).
  *
  * Two disciplines, because the kinds behave differently (ADR-0024): a quiz
  * needs no GameOps reference at all, a video game carries one.
@@ -72,7 +78,39 @@ final class DemoCompetitionSeeder
         private readonly EnsureStagePlan $plans,
         private readonly CreatePause $createPause,
         private readonly AddStage $addStage,
+        private readonly AssignHolder $assignHolder,
     ) {}
+
+    /**
+     * Whether the person passes the entry gate, after naming themself on a
+     * ticket of their own booking if they hold none yet. A person already past
+     * the gate is left alone, and one whose admissions are all named, revoked
+     * or somebody else's stays out.
+     */
+    private function mayEnter(Event $event, string $userId): bool
+    {
+        $eventId = (string) $event->getKey();
+
+        if (EligibleRegistration::userMayEnter($event->brand_id, $eventId, $userId)) {
+            return true;
+        }
+
+        $ticket = Admission::query()
+            ->where('event_id', $eventId)
+            ->where('buyer_user_id', $userId)
+            ->whereNull('holder_user_id')
+            ->whereIn('state', [AdmissionState::Issued, AdmissionState::Assigned])
+            ->orderBy('id')
+            ->first();
+
+        if ($ticket === null) {
+            return false;
+        }
+
+        $this->assignHolder->handle($ticket, $userId, AssignHolder::ACTOR_MANAGER, $userId);
+
+        return EligibleRegistration::userMayEnter($event->brand_id, $eventId, $userId);
+    }
 
     /**
      * @param  Collection<int, Registration>  $confirmed
@@ -93,17 +131,19 @@ final class DemoCompetitionSeeder
         // eligibility read model — so a re-run of the seed used to hand that
         // person to `EnterCompetition`, and fail whenever the random draw put
         // them in the field. On a first run everybody passes and the field is
-        // what it always was.
+        // what it always was. Since D-CMP-40 the gate is a ticket in one's own
+        // name and a booking's tickets start anonymous, so a candidate first
+        // names themself on one of their own; the walk stops once the field is
+        // full rather than naming every registrant.
         $players = $confirmed
             ->pluck('registrant_user_id')
             ->filter()
             ->unique()
-            ->filter(fn (string $userId): bool => EligibleRegistration::userMayEnter(
-                $event->brand_id,
-                (string) $event->getKey(),
-                $userId,
-            ))
-            ->values();
+            ->lazy()
+            ->filter(fn (string $userId): bool => $this->mayEnter($event, $userId))
+            ->take(self::FIELD_SIZE)
+            ->values()
+            ->collect();
 
         if ($players->count() < self::FIELD_SIZE) {
             return;

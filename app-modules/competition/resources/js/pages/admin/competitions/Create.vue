@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
@@ -11,11 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
-import { toInstant } from '@/lib/datetime';
+import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import {
     index as competitionsIndex,
     store as storeCompetition,
 } from '@/routes/admin/competitions';
+import { prefillSignupClose } from '../../../components/admin/signupCloseSuggestion';
+import SignupCloseSuggestion from '../../../components/admin/SignupCloseSuggestion.vue';
 import { formatLabel } from '../../../components/public/labels';
 
 /**
@@ -36,6 +38,8 @@ import { formatLabel } from '../../../components/public/labels';
 const props = defineProps<{
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
+    /** Event ULID => its start as an instant, for the signup-close suggestion (D-CMP-42). */
+    eventStarts: Record<string, string>;
     disciplines: {
         id: string;
         name: string;
@@ -74,6 +78,35 @@ useUnsavedChanges(() => form.isDirty);
 const eventsForBrand = computed(() =>
     props.events.filter((event) => event.brandId === form.brand_id),
 );
+
+const eventStart = computed(() => props.eventStarts[form.eventId] ?? null);
+
+// Picking an event fills in the suggested close (D-CMP-42) as long as the
+// organizer has not typed one themselves.
+const closeEdited = ref(false);
+
+watch(
+    () => form.eventId,
+    () => {
+        const filled = prefillSignupClose(
+            form.signupClosesAt,
+            closeEdited.value,
+            eventStart.value === null
+                ? null
+                : toLocalDateTimeInput(eventStart.value),
+        );
+
+        if (filled !== null) {
+            form.signupClosesAt = filled;
+        }
+    },
+    { immediate: true },
+);
+
+function setSignupClose(value: string): void {
+    closeEdited.value = true;
+    form.signupClosesAt = value;
+}
 
 const disciplinesForBrand = computed(() =>
     props.disciplines.filter(
@@ -243,9 +276,15 @@ function submit(): void {
                         />
                         <DateTimeField
                             id="competition-signup-closes"
-                            v-model="form.signupClosesAt"
+                            :model-value="form.signupClosesAt"
                             :label="$t('Signup closes')"
                             :error="form.errors.signupClosesAt"
+                            @update:model-value="setSignupClose"
+                        />
+                        <SignupCloseSuggestion
+                            :event-start="eventStart"
+                            :current="form.signupClosesAt"
+                            @use="setSignupClose"
                         />
                         <DateTimeField
                             id="competition-starts"

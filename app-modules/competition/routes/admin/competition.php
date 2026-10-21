@@ -28,6 +28,7 @@ use Konventix\Competition\Http\Controllers\Admin\BoardPlanController;
 use Konventix\Competition\Http\Controllers\Admin\CheckInDeskController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionAdminController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionChoicesController;
+use Konventix\Competition\Http\Controllers\Admin\CompetitionDemandController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionPrizesController;
 use Konventix\Competition\Http\Controllers\Admin\CompetitionStageController;
 use Konventix\Competition\Http\Controllers\Admin\DeskInboxController;
@@ -90,6 +91,14 @@ Route::delete('/competition-stages/{stage}', [CompetitionStageController::class,
  */
 Route::get('/competitions/{competition}/entrants', [EntrantAdminController::class, 'index'])
     ->name('admin.competitions.entrants');
+
+// The demand overview of an event (D-CMP-45): entries, players, interest, limit
+// and signup close per competition, and one CSV of a competition's field.
+// `view-competitions`; the export is recorded in the audit trail.
+Route::get('/events/{event}/competition-demand', [CompetitionDemandController::class, 'index'])
+    ->name('admin.events.competition-demand');
+Route::get('/competitions/{competition}/entrants/export', [CompetitionDemandController::class, 'export'])
+    ->name('admin.competitions.entrants.export');
 
 Route::post('/entrants/{entrant}/fill', [EntrantAdminController::class, 'fill'])
     ->name('admin.entrants.fill');

@@ -80,6 +80,9 @@ type Team = {
     eventTimezone: string | null;
     isCaptain: boolean;
     inviteCode: string | null;
+    /** The absolute join link and its QR code as SVG markup, for the captain (D-CMP-47). */
+    joinUrl: string | null;
+    joinQrSvg: string | null;
     members: Member[];
     entries: Entry[];
 };
@@ -414,6 +417,37 @@ function canWithdraw(entry: Entry): boolean {
                 <Button variant="outline" size="sm" @click="regenerate(team)">{{
                     $t('Generate a new code')
                 }}</Button>
+            </div>
+
+            <!-- D-CMP-47: the join link as a QR code; server-rendered SVG from bacon/bacon-qr-code, not user input. -->
+            <div
+                v-if="team.joinQrSvg && team.joinUrl"
+                class="flex flex-wrap items-center gap-4"
+            >
+                <div
+                    class="w-36 max-w-full shrink-0 overflow-hidden rounded-controls-xs [&>svg]:size-full"
+                    role="img"
+                    :aria-label="
+                        $t('QR code of the join link for :team', {
+                            team: team.name,
+                        })
+                    "
+                    data-test="join-qr"
+                    v-html="team.joinQrSvg"
+                />
+                <div class="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                    <span class="text-text-muted">{{
+                        $t(
+                            'Teammates scan this with their phone camera, or open the link, to join the team.',
+                        )
+                    }}</span>
+                    <a
+                        :href="team.joinUrl"
+                        class="break-all text-text underline"
+                        data-test="join-link"
+                        >{{ team.joinUrl }}</a
+                    >
+                </div>
             </div>
 
             <ul class="flex flex-col gap-1">

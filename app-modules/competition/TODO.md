@@ -165,7 +165,50 @@ Found on the way and not built. Each one is still true as of #302.
       `AdmissionPresence::holdsAdmission()`, and the console's person search
       unions `AdmissionPresence::holderIdsQuery()`. Not retroactive, crew
       badges count, and `admission:announce-ownership` is the backfill, to be
-      run after every enable of the module.
+      run after every enable of the module. **Since 0.34.0 (D-CMP-40, #571)
+      it is the only leg**: the registration leg is gone from the gate and
+      the search.
+- [x] **Pre-signup, wave 1** (Round 11, D-CMP-37 to D-CMP-48, #571), `SPEC.md`
+      "Pre-signup": the gate is a ticket only (D-CMP-40); one live entry per
+      person per competition in every door onto a roster (D-CMP-48); after
+      the close only the organizer adds (`JoinTeamByCode` refuses a team
+      entered in a closed competition) and the form suggests the event start
+      as the close (D-CMP-42); the mails `competition.entry-confirmed`,
+      "team complete" on `competition.roster-filled` and the reminder
+      `RemindSignupClosing` (D-CMP-43); the demand overview per event and the
+      CSV per competition (D-CMP-45); the captain's QR code of the join link
+      (D-CMP-47).
+- [ ] **Pre-signup, wave 2** (after ADR-0085 / X02 and P0): the ticket lock
+      and a lost ticket taking the member out (D-CMP-39: a solo entry is
+      withdrawn with `ticket_lost`, in a team only the member leaves and the
+      team keeps its slot) — which adds `WithdrawalReason::TicketLost`, sends
+      the registered `competition.entry-withdrawn-by-system` (transactional,
+      `urgent`; its `detail` sentences are written then) and reverses D-CMP-05's
+      "losing either later removes nobody"; the gate asks Platform's
+      `TicketHolding` instead of the presence projection
+      (`TODO(ADR-0085)` on `EligibleRegistration::userMayEnter()`); and the
+      page-builder blocks of D-CMP-46 (competition list with call to action,
+      single competition, participant list, signup-close countdown).
+- [ ] **Drop the dormant registration projection** (D-CMP-40 follow-up):
+      `competition_eligible_registrations` is still projected from
+      Registration's five events and erased on GDPR and merge, but nothing
+      reads it for a decision. Remove the model, `ProjectEligibleRegistration`,
+      `ProjectEligibilityOnRegistrationEvents` and its five listeners, the
+      steps in `Gdpr\ForgetPerson` and `MoveCompetitionDataOnAccountsMerged`, the
+      table (a migration), `competitionConfirmedRegistrant()` and the tests
+      that start from it, the `registration:announce-standing` paragraph
+      of `docs/operations.md`, and the docblock of Registration's
+      `RegistrationStandingAnnounced` that still names Competition's table as
+      the §5.1 gate.
+- [ ] **The demand CSV has no seat column** (D-CMP-45): the seat lives in
+      Resources and Competition has no read model of it; it needs a new
+      contract. The ticket column is empty for an admission projected before
+      `ticket_reference` existed until `admission:announce-ownership` has run.
+- [ ] **One live entry per person is checked, not constrained** (D-CMP-48): two
+      simultaneous joins of the same person to two different teams of one
+      competition can both pass the read-then-write check. The rows are
+      visible on the entrants panel and the desk moves or removes one; a
+      database guarantee would need the competition on the member row.
 - [ ] **Expiry and the ticket leg** (design §5.1 addendum, point 7): the
       ticket leg keeps an `expired` admission's holder, and whoever builds
       expiry owes it a listen. `AdmissionState::Expired` has no producing

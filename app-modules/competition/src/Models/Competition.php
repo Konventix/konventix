@@ -53,6 +53,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $signup_opens_at
  * @property Carbon|null $signup_closes_at
  * @property Carbon|null $signup_opened_at when `SignupOpened` last went out; written by the lifecycle Actions only
+ * @property Carbon|null $signup_reminder_sent_at when the "signup closes soon" reminder went out (D-CMP-43); written by the reminder sweep only
  * @property Carbon|null $starts_at
  * @property Carbon|null $must_finish_by the organizer's hard end (board design §4.3); null means the event's end
  * @property Carbon|null $projected_ends_at_announced the last projected end told outside through `CompetitionEndProjected` (§8.3)
@@ -237,6 +238,7 @@ class Competition extends Model
             'signup_opens_at' => 'datetime',
             'signup_closes_at' => 'datetime',
             'signup_opened_at' => 'datetime',
+            'signup_reminder_sent_at' => 'datetime',
             'starts_at' => 'datetime',
             'must_finish_by' => 'datetime',
             'projected_ends_at_announced' => 'datetime',

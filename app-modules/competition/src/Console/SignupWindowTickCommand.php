@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Konventix\Competition\Actions\AnnounceSignupOpened;
 use Konventix\Competition\Actions\CloseSignup;
 use Konventix\Competition\Actions\EscalateServerResults;
+use Konventix\Competition\Actions\RemindSignupClosing;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
@@ -48,7 +49,12 @@ use Konventix\Platform\Modules\ModuleGate;
  * in `BrandContext` (Resources' `ExpireResourceHolds` does the same), so a
  * future listener reading the ambient brand finds it.
  *
- * 3. **Escalate** (0.21.0, spec A8). A `sides_confirm` game-server result
+ * 3. **Remind** (D-CMP-43). A `Published` competition whose close is at most
+ *    24 hours away and not yet past gets one "signup closes soon" mail to the
+ *    captains of its incomplete teams and to the interested who play for no
+ *    team (`RemindSignupClosing`). Once per competition, stamped under the
+ *    lock, so every later tick finds it done.
+ * 4. **Escalate** (0.21.0, spec A8). A `sides_confirm` game-server result
  *    both sides have not confirmed within the competition's window goes to
  *    the desk (`EscalateServerResults`, idempotent on the report id). Nothing
  *    is recorded on its own. A report whose match closed meanwhile is dropped.
@@ -62,7 +68,7 @@ final class SignupWindowTickCommand extends Command
 {
     protected $signature = 'competition:signup-tick';
 
-    protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, and hand unconfirmed game-server results to the desk.';
+    protected $description = 'Close signup for competitions whose signup window has ended, announce the ones whose window has opened, remind the people of competitions closing within a day, and hand unconfirmed game-server results to the desk.';
 
     public function handle(ModuleGate $gate, BrandContext $brands, ActionDispatcher $dispatcher): int
     {
@@ -101,11 +107,21 @@ final class SignupWindowTickCommand extends Command
             }
         }
 
+        $reminded = 0;
+
+        foreach ($this->mayBeDueToRemind($now) as $competition) {
+            if (! $isActive($competition->brand_id)) {
+                continue;
+            }
+
+            $reminded += $this->asBrand($brands, $competition, fn (): int => $dispatcher->as(Actor::system('competition:signup-clock'))->dispatch(RemindSignupClosing::class, $competition, $now));
+        }
+
         // Spec A8: a game-server result both sides have not confirmed in
         // time goes to the desk. Gated per brand like the two passes above.
         $escalated = $dispatcher->as(Actor::system('competition:escalate-server-results'))->dispatch(EscalateServerResults::class, $now, $isActive);
 
-        $this->info("Closed signup for {$closed} competition(s), announced {$announced} open signup(s), handed {$escalated} game-server result(s) to the desk.");
+        $this->info("Closed signup for {$closed} competition(s), announced {$announced} open signup(s), sent {$reminded} signup reminder(s), handed {$escalated} game-server result(s) to the desk.");
 
         return self::SUCCESS;
     }
@@ -136,6 +152,25 @@ final class SignupWindowTickCommand extends Command
             ->where(fn (Builder $query) => $query->whereNull('signup_opens_at')->orWhere('signup_opens_at', '<=', $now))
             ->where(fn (Builder $query) => $query->whereNull('signup_closes_at')->orWhere('signup_closes_at', '>', $now))
             ->where(fn (Builder $query) => $query->whereNull('signup_opened_at')->orWhereColumn('signup_opened_at', '<', 'signup_opens_at'))
+            ->lazyById();
+    }
+
+    /**
+     * A superset of the due ones, narrowed in SQL to a window that is open and
+     * closes within the lead time and has not been reminded; whether the
+     * reminder is owed is `RemindSignupClosing::isDue()`'s answer, asked again
+     * under the lock.
+     *
+     * @return iterable<Competition>
+     */
+    private function mayBeDueToRemind(CarbonInterface $now): iterable
+    {
+        return Competition::withoutBrandScope()
+            ->where('status', CompetitionStatus::Published)
+            ->whereNull('signup_reminder_sent_at')
+            ->where('signup_closes_at', '>', $now)
+            ->where('signup_closes_at', '<=', $now->copy()->addHours(RemindSignupClosing::LEAD_HOURS))
+            ->where(fn (Builder $query) => $query->whereNull('signup_opens_at')->orWhere('signup_opens_at', '<=', $now))
             ->lazyById();
     }
 

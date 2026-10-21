@@ -645,7 +645,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two messages §5.4 owes people, plus the one §8.2 does.
+     * The two messages §5.4 owes people, the one §8.2 does, and the pre-signup
+     * four of D-CMP-43 (entry confirmed, the two signup reminders, and the
+     * system withdrawal that wave 2 sends).
      *
      * Both locales ship (ADR-0068); English is the default and the fallback,
      * and the German bodies address the reader as *du*.
@@ -838,6 +840,153 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => 'The team was not complete when signup closed.',
+            ],
+        ));
+
+        /*
+         * D-CMP-43, the pre-signup mails. Four keys, all on
+         * `competition.entries`: an entry that stands, the two reminders a day
+         * before signup closes (one per audience, because a template branching
+         * on who reads it is a trap, `.ai/rules/app-modules-src.md`), and the
+         * one the system sends when somebody's ticket takes them out of the
+         * field. The "team complete" mail is the existing
+         * `competition.roster-filled`.
+         */
+        $registry->register(new MessageTemplate(
+            key: 'competition.entry-confirmed',
+            subjects: [
+                'de' => 'Angemeldet: {{ $competitionName }}',
+                'en' => 'You are signed up: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Turnier: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>Deine Anmeldungen findest du unter „Meine Turniere".</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Tournament: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>Your entries are under "My tournaments".</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'teamName' => 'Die Kellerkinder',
+                'detail' => 'Your team is signed up for this tournament.',
+            ],
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'competition.signup-closing-team',
+            subjects: [
+                'de' => 'Anmeldeschluss naht: {{ $competitionName }}',
+                'en' => 'Signup closes soon: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>Die Anmeldung zu <strong>{{ $competitionName }}</strong> schließt am <strong>{{ $closesAt }}</strong>.</p>
+                    <p>Dein Team <strong>{{ $teamName }}</strong> ist noch nicht vollzählig: Es fehlen noch {{ $missingPlayers }} Mitspieler. Teile den Einladungscode oder den QR-Code unter „Meine Turniere" mit ihnen, damit ihr bis dahin komplett seid. Danach entscheidet die Turnierleitung, ob euer Platz bleibt.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>Signup for <strong>{{ $competitionName }}</strong> closes on <strong>{{ $closesAt }}</strong>.</p>
+                    <p>Your team <strong>{{ $teamName }}</strong> is not complete yet: {{ $missingPlayers }} more player(s) are missing. Share the invite code or the QR code under "My tournaments" with them so you are complete by then. After that the organizers decide whether your place stays.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'closesAt' => '20.11.2026 10:00 CET',
+                'teamName' => 'Die Kellerkinder',
+                'missingPlayers' => 2,
+            ],
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'competition.signup-closing-interest',
+            subjects: [
+                'de' => 'Anmeldeschluss naht: {{ $competitionName }}',
+                'en' => 'Signup closes soon: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>Die Anmeldung zu <strong>{{ $competitionName }}</strong> schließt am <strong>{{ $closesAt }}</strong>.</p>
+                    <p>Du stehst auf der Liste derer, die mitspielen würden, bist aber noch in keinem Team. Gründe ein Team oder tritt einem mit dem Einladungscode bei, solange die Anmeldung offen ist.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>Signup for <strong>{{ $competitionName }}</strong> closes on <strong>{{ $closesAt }}</strong>.</p>
+                    <p>You are on the list of people who would play, but you are not on a team yet. Start a team or join one with its invite code while signup is open.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'closesAt' => '20.11.2026 10:00 CET',
+            ],
+        ));
+
+        // TODO(D-CMP-39, ADR-0085, wave 2): registered now so the template
+        // exists when the ticket lock lands; nothing sends it yet. The
+        // lock's listener sends it when a member's ticket is lost, and
+        // fills `detail` with the sentence for a solo entry (withdrawn) or a
+        // team member (removed; the team keeps its slot).
+        $registry->register(new MessageTemplate(
+            key: 'competition.entry-withdrawn-by-system',
+            subjects: [
+                'de' => 'Du bist nicht mehr dabei: {{ $competitionName }}',
+                'en' => 'You are no longer in: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Turnier: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>Wenn das ein Irrtum ist, sprich die Turnierleitung an.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Tournament: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>If this is a mistake, talk to the organizers.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'teamName' => 'Die Kellerkinder',
+                'detail' => 'Your ticket for the event is no longer valid, so you are no longer in this tournament.',
             ],
         ));
 

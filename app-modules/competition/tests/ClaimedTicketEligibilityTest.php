@@ -48,15 +48,15 @@ use Konventix\Platform\Models\Brand;
  *    the same test (`EligibilityWithdrawalTest`'s pattern).
  * 2. **One definition of the gate.** The Actions ask
  *    `EligibleRegistration::userMayEnter()` and nothing else; the refusals
- *    below come back as `noConfirmedRegistration`, pinned by the `D-CMP-05`
- *    tag its message carries (and keeps through #330's copy change).
+ *    below come back as `noTicketInOwnName`, pinned by the `D-CMP-05`
+ *    tag its message carries (and keeps through #330's and D-CMP-40's copy changes).
  *
  * Helper names prefixed: Pest helpers are process-global across every
  * module's test files (`.ai/rules/tests.md`).
  */
 
 /**
- * The tag only `CompetitionEntryException::noConfirmedRegistration()`
+ * The tag only `CompetitionEntryException::noTicketInOwnName()`
  * carries among that class's refusals, before and after #330's copy change.
  */
 function claimedTicketTestGateRefusal(): string
@@ -327,19 +327,21 @@ it('closes the gate when the ticket is revoked', function (): void {
         ->and($entrant->refresh()->state)->toBe(EntrantState::Incomplete);
 });
 
-it('keeps a holder with their own confirmed registration eligible after the ticket is revoked', function (): void {
+it('does not keep a holder eligible on a confirmed registration of their own once the ticket is revoked', function (): void {
+    // D-CMP-40: the registration leg is gone, so the ticket is the whole gate.
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = (string) Str::ulid();
 
-    $holder = competitionEligibleUser($eventId, $brand->id);
+    $holder = competitionConfirmedRegistrant($eventId, $brand->id);
     $admissionId = claimedTicketTestHolder($brand->id, $eventId, $holder);
+
+    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
 
     claimedTicketTestRevoke($brand->id, $eventId, $admissionId);
 
-    // The ticket leg is gone; the registration leg still stands.
     expect(AdmissionPresence::holdsAdmission($brand->id, $eventId, $holder))->toBeFalse()
-        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
+        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse();
 });
 
 it('does not open the gate for a ticket at another event or another brand', function (): void {

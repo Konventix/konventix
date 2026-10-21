@@ -28,8 +28,8 @@ use Konventix\Platform\Authorization\Capability;
  * member is captain (D-CMP-13). The invite code is issued here, because a
  * team without one is a team nobody else can reach.
  *
- * The §5.1 gate applies: a confirmed registration for the event, or since
- * #330 a ticket in one's own name (§5.1 addendum). A team
+ * The §5.1 gate applies: a ticket in one's own name for the event
+ * (D-CMP-40). A team
  * founded by somebody who is not coming is a roster the desk has to unpick.
  *
  * The name clash comes back as a field error — names are unique per brand and
@@ -69,7 +69,7 @@ final class CreateTeam implements AuthorizesRows, AuthorizingAction
     {
         return DB::transaction(function () use ($brandId, $eventId, $name, $captainUserId): CompetitionTeam {
             if (! EligibleRegistration::userMayEnter($brandId, $eventId, $captainUserId)) {
-                throw CompetitionEntryException::noConfirmedRegistration($captainUserId, $eventId);
+                throw CompetitionEntryException::noTicketInOwnName($captainUserId, $eventId);
             }
 
             $team = new CompetitionTeam(['event_id' => $eventId, 'name' => $name]);

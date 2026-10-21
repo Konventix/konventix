@@ -82,7 +82,7 @@ function gdprTestPerson(): array
         'submitted_by_user_id' => $subject,
     ]))->save();
 
-    competitionEligibleUser($competition->event_id, (string) $competition->brand_id, $subject);
+    competitionConfirmedRegistrant($competition->event_id, (string) $competition->brand_id, $subject);
 
     return [
         'subject' => $subject,

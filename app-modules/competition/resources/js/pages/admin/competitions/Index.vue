@@ -22,6 +22,7 @@ import {
     index as competitionsIndex,
     transition as transitionCompetition,
 } from '@/routes/admin/competitions';
+import { competitionDemand } from '@/routes/admin/events';
 import {
     consoleStatusLabel,
     formatLabel,
@@ -271,6 +272,12 @@ const columns: ColumnDef<CompetitionRow>[] = [
                 )
             "
         >
+            <!-- D-CMP-45: the demand overview is per event, so it needs one picked. -->
+            <Button v-if="props.filters.event" variant="outline" as-child>
+                <Link :href="competitionDemand(props.filters.event).url">
+                    {{ $t('Demand overview') }}
+                </Link>
+            </Button>
             <Button as-child>
                 <Link :href="createCompetition().url">
                     <Plus class="size-4" />

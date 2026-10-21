@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Competition\Actions\DeclineIncompleteEntrant;
 use Konventix\Competition\Actions\FillIncompleteEntrant;
-use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\EventSummary;
 use Konventix\Messaging\Data\SendMessageRequest;
@@ -16,6 +15,7 @@ use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
+use Spatie\LaravelData\Data;
 use Throwable;
 
 /**
@@ -70,6 +70,11 @@ trait NotifiesRosterMembers
         'competition.checked-in' => 'competition.entries',
         'competition.roster-filled' => 'competition.entries',
         'competition.entry-declined' => 'competition.entries',
+        // D-CMP-43: the pre-signup mails, all bookkeeping about a signup.
+        'competition.entry-confirmed' => 'competition.entries',
+        'competition.signup-closing-team' => 'competition.entries',
+        'competition.signup-closing-interest' => 'competition.entries',
+        'competition.entry-withdrawn-by-system' => 'competition.entries',
     ];
 
     /**
@@ -79,7 +84,14 @@ trait NotifiesRosterMembers
      * brand's hourly/daily mail quota is spent (`SendMessage`, `MailQuota`),
      * and `urgent` is what bypasses that (#433).
      */
-    private const URGENT_TEMPLATES = ['competition.call-to-play', 'competition.match-disputed'];
+    private const URGENT_TEMPLATES = [
+        'competition.call-to-play',
+        'competition.match-disputed',
+        // D-CMP-43 calls it transactional: a person who left the field
+        // because their ticket went must hear it at once, not after a
+        // quota hold. (Registered now, sent from wave 2.)
+        'competition.entry-withdrawn-by-system',
+    ];
 
     /**
      * Absolute brand-host URL of a tournament's page, or null when the
@@ -141,7 +153,7 @@ trait NotifiesRosterMembers
         array $userIds,
         string $brandId,
         string $templateKey,
-        EntrantNoticeData $payload,
+        Data $payload,
     ): void {
         DB::afterCommit(function () use ($userIds, $brandId, $templateKey, $payload): void {
             if (! app(ModuleGate::class)->isActiveForBrand('competition', $brandId)) {
@@ -159,7 +171,7 @@ trait NotifiesRosterMembers
         array $userIds,
         string $brandId,
         string $templateKey,
-        EntrantNoticeData $payload,
+        Data $payload,
     ): void {
         if ($userIds === []) {
             return;

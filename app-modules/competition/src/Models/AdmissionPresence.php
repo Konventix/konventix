@@ -37,6 +37,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $brand_id
  * @property string $event_id
  * @property string|null $holder_user_id
+ * @property string|null $ticket_reference the guest-facing short reference (XXXX-XXXX), for the demand export
  * @property CarbonImmutable|null $checked_in_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -58,7 +59,7 @@ class AdmissionPresence extends Model
      * projector states it with `forceFill()` from the event payload, which is
      * the only place it may come from (ADR-0010, .ai/rules/models.md).
      */
-    protected $fillable = ['admission_id', 'event_id', 'holder_user_id', 'checked_in_at'];
+    protected $fillable = ['admission_id', 'event_id', 'holder_user_id', 'ticket_reference', 'checked_in_at'];
 
     /**
      * Which of these people the door has seen at this event, as a set of user
@@ -124,6 +125,39 @@ class AdmissionPresence extends Model
             ->where('event_id', $eventId)
             ->where('holder_user_id', $userId)
             ->exists();
+    }
+
+    /**
+     * The ticket reference each of these people reads out at a desk, by user
+     * ULID (D-CMP-45's CSV). A person with several admissions for the event
+     * gets the oldest one that has a reference; one with none is left out.
+     * Scoped explicitly, like `holdsAdmission()`.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string>
+     */
+    public static function referencesFor(string $brandId, string $eventId, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $references = [];
+
+        $rows = self::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->whereIn('holder_user_id', array_values(array_unique($userIds)))
+            ->whereNotNull('ticket_reference')
+            ->orderBy('created_at')
+            ->orderBy('admission_id')
+            ->get(['holder_user_id', 'ticket_reference']);
+
+        foreach ($rows as $row) {
+            $references[(string) $row->holder_user_id] ??= (string) $row->ticket_reference;
+        }
+
+        return $references;
     }
 
     /**

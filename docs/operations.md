@@ -732,16 +732,14 @@ the post-rollout backfills fill them. All seven are safe to re-run; six of
 them listen to a projection, and `competition:board-backfill-plans` below is
 the exception — it writes a stage's own plan row directly, once:
 
-- `registration:announce-standing` fills `competition_eligible_registrations`,
-  the §5.1 gate: who holds a confirmed registration for the event. The
-  projection is not gated and hears every submit, confirm, cancel and reject,
-  so a registration that went through the Actions is already there. Run it
+- `registration:announce-standing` fills `competition_eligible_registrations`.
+  **Since 0.34.0 (D-CMP-40) that table is no longer the §5.1 gate**: entering,
+  joining and being added need a ticket in the person's own name, which
+  `admission:announce-ownership` below carries, and a confirmed registration
+  alone opens nothing. The projection is still maintained until it is
+  dropped, so this run changes nothing a person can do in Competition. Run it
   **after any import that writes registrations directly**, which includes the
-  hand-run Eventula migration, and once after the 0.9.0 deploy: until it has
-  run, a registrant the projection never heard of cannot enter, join a team,
-  put their name on an interest list or be added by the desk, and a
-  registration cancelled before 0.9.0 still counts as confirmed. Run it once
-  after the 0.9.1 deploy as well: it now also fills Admission's
+  hand-run Eventula migration, and once after the 0.9.1 deploy: it also fills Admission's
   `admission_registration_summaries`, the attendee list's ticket type and
   registration status (#329), and a ticket issued before 0.9.1 shows neither
   until it has run.
@@ -777,9 +775,12 @@ the exception — it writes a stage's own plan row directly, once:
   door presence that `requires_event_check_in` checks. The door listeners are
   gated on the brand, so admissions issued or claimed while `competition` was
   off for it are missing until this runs. It also fills the ticket half of
-  the §5.1 gate (#330): until it runs after an enable, a person whose only
-  entitlement is a claimed ticket cannot enter, join a team, put their name
-  on an interest list or be found by the desk's search. Run it after
+  the §5.1 gate, which since 0.34.0 (D-CMP-40) is the ticket alone: until it
+  runs after an enable, a person whose ticket was claimed or issued while the
+  module was off cannot enter, join a team, put their name on an interest list
+  or be found by the desk's search. It also restates each ticket's short
+  reference (`ticket_reference`), which the demand export prints; a ticket
+  projected before 0.34.0 has none until this has run. Run it after
   **every** enable of `competition`, including a re-enable: a revocation or
   an unassignment heard while the module was off never reached the table,
   and an announced `revoked` deletes the stale row. The table and its
@@ -821,6 +822,15 @@ minutes) to the desk; nothing is recorded on its own — the desk confirms or
 rejects it on the competition desk (0.21.0). A pending game-server result
 whose match was cancelled or closed meanwhile is dropped instead, its
 `server_result_pending` entry staying on the match timeline.
+
+Since 0.34.0 the same tick sends the **signup reminder** (D-CMP-43): a
+`Published` competition whose signup is open and closes within 24 hours gets
+one mail to the captains of its incomplete teams and one to the interested
+who play for no team, once per competition
+(`competitions.signup_reminder_sent_at`, set before any mail is queued).
+Moving the close afterwards does not send it again. To send one again by hand
+(an organizer asked), clear the stamp on that competition and let the next
+tick run; the people are mailed a second time.
 
 **The board's clock.** The scheduler runs `competition:board-tick` every
 five minutes. For every running event of a brand with `competition` on it

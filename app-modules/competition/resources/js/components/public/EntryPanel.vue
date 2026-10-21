@@ -128,7 +128,7 @@ function withdrawInterest(): void {
         <p v-else-if="!props.viewer.eligible" class="text-sm text-text-muted">
             {{
                 $t(
-                    'Anyone with a confirmed registration for the event or a ticket in their own name can play.',
+                    'Anyone with a ticket in their own name for the event can play.',
                 )
             }}
         </p>

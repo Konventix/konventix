@@ -163,7 +163,8 @@ class EntrantAdminController
 
     /**
      * A refused roster move is a field error, not a 500: the organizer
-     * picked a person who is not registered, or a team that is already
+     * picked a person without a ticket in their name or who already plays
+     * for another team of the competition, or a team that is already
      * full. The linked-account rule (design §5.6) names the people, not
      * their ULIDs.
      *
@@ -175,6 +176,15 @@ class EntrantAdminController
             $work();
         } catch (CompetitionEntryException $e) {
             $provider = $e->missingLinkedProvider();
+            $playingElsewhere = $e->playerAlreadyPlayingElsewhere();
+
+            if ($playingElsewhere !== null) {
+                // D-CMP-48: the desk is told who, so it can move or remove
+                // them first; a participant is never told which team.
+                throw ValidationException::withMessages(['entrant' => __(':name already plays for another team in this competition. Move or remove them there first.', [
+                    'name' => app(ParticipantNames::class)->for([$playingElsewhere])[$playingElsewhere] ?? '—',
+                ])]);
+            }
 
             throw ValidationException::withMessages(['entrant' => $provider === null
                 ? $e->getMessage()

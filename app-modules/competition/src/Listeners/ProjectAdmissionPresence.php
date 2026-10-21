@@ -95,6 +95,7 @@ final class ProjectAdmissionPresence
         $this->upsert($event->admissionId, $event->brandId, [
             'event_id' => $event->eventId,
             'holder_user_id' => $event->holderUserId,
+            ...$this->referenceOf($event->ticketReference),
         ]);
     }
 
@@ -227,7 +228,21 @@ final class ProjectAdmissionPresence
         $this->upsert($event->admissionId, $event->brandId, [
             'event_id' => $event->eventId,
             'holder_user_id' => $event->holderUserId,
+            ...$this->referenceOf($event->ticketReference),
         ]);
+    }
+
+    /**
+     * The ticket reference to write, or nothing: an event without one (an
+     * admission older than #360) must not blank a reference an earlier event
+     * already stored, so the column is only part of the write when there is
+     * a value. The demand export (D-CMP-45) is the only reader.
+     *
+     * @return array<string, string>
+     */
+    private function referenceOf(?string $ticketReference): array
+    {
+        return $ticketReference === null || $ticketReference === '' ? [] : ['ticket_reference' => $ticketReference];
     }
 
     /**

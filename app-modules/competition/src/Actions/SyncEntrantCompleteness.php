@@ -6,6 +6,8 @@ namespace Konventix\Competition\Actions;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
+use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Models\Competition;
@@ -55,14 +57,19 @@ use Konventix\Platform\Authorization\SystemOnly;
  */
 final class SyncEntrantCompleteness implements AuthorizesRows, AuthorizingAction
 {
+    use NotifiesRosterMembers;
     use SystemOnly;
 
     /**
+     * @param  bool  $announce  whether an entry that becomes `registered` here tells its
+     *                          roster so (D-CMP-43, `competition.roster-filled`). The
+     *                          organizer's fill-up passes false: it tells the people it
+     *                          picked in its own words and must not say it twice.
      * @return int how many entries changed state
      */
-    public function handle(CompetitionTeam $team): int
+    public function handle(CompetitionTeam $team, bool $announce = true): int
     {
-        return DB::transaction(function () use ($team): int {
+        return DB::transaction(function () use ($team, $announce): int {
             $rosterSize = count($team->memberUserIds());
 
             /** @var Collection<int, Entrant> $entrants */
@@ -92,6 +99,24 @@ final class SyncEntrantCompleteness implements AuthorizesRows, AuthorizingAction
 
                 $entrant->forceFill(['state' => $target])->save();
                 $changed++;
+
+                // D-CMP-43, "team complete": an entry that was short and now
+                // fields a full roster, whoever filled it — a player joining
+                // with the code, the organizer adding someone at the desk.
+                // The reverse move (a member leaves) is silent.
+                if ($announce && $target === EntrantState::Registered) {
+                    $this->notifyRosterAfterCommit(
+                        $team->memberUserIds(),
+                        $competition->brand_id,
+                        'competition.roster-filled',
+                        new EntrantNoticeData(
+                            competitionName: $competition->name,
+                            teamName: $team->name,
+                            detail: 'Your team is complete: every place on the roster is filled.',
+                            url: $this->competitionUrl($competition->brand_id, $competition),
+                        ),
+                    );
+                }
             }
 
             return $changed;

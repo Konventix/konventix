@@ -22,10 +22,13 @@ use Konventix\Competition\Models\LinkedIdentity;
  * (design §5.2, §5.3, §5.4). Every Action that adds or removes a member goes
  * through here, so none of them can grow a private idea of what a join costs.
  *
- * 1. **The gate is a confirmed registration** (§5.1, D-CMP-05), or since #330
- *    a ticket in one's own name (§5.1 addendum) — the same one
- *    `EnterCompetition` asks, because joining a team that is already entered
- *    puts you in the bracket exactly as entering would.
+ * 1. **The gate is a ticket in one's own name** (§5.1, D-CMP-40) — the same
+ *    one `EnterCompetition` asks, because joining a team that is already
+ *    entered puts you in the bracket exactly as entering would. And **one
+ *    person plays for one team per competition** (D-CMP-48): a join that
+ *    would put somebody into a second live entrant of a competition this
+ *    team holds a slot in is refused, whoever asks (the code, the desk, a
+ *    move).
  * 2. **Interest is retired on joining.** Somebody on a roster is no longer
  *    looking for a team, and leaving their row on the public list is how two
  *    organizers end up recruiting the same person twice (§5.3).
@@ -56,13 +59,14 @@ trait MaintainsTeamRoster
     protected function addRosterMember(CompetitionTeam $team, string $userId): CompetitionTeamMember
     {
         if (! EligibleRegistration::userMayEnter($team->brand_id, $team->event_id, $userId)) {
-            throw CompetitionEntryException::noConfirmedRegistration($userId, $team->event_id);
+            throw CompetitionEntryException::noTicketInOwnName($userId, $team->event_id);
         }
 
         if ($team->hasMember($userId)) {
             throw CompetitionEntryException::alreadyOnTeam($userId, (string) $team->getKey());
         }
 
+        $this->guardNotPlayingElsewhere($team->brand_id, $this->slotHeldCompetitionIds($team), [$userId], (string) $team->getKey());
         $this->guardRosterBounds($team, count($team->memberUserIds()) + 1);
         $this->guardLinkedAccounts($team, $userId);
 
@@ -126,6 +130,56 @@ trait MaintainsTeamRoster
             ->first();
 
         $successor?->forceFill(['role' => TeamRole::Captain])->save();
+    }
+
+    /**
+     * D-CMP-48: one live entry per person per competition. Refuses when any
+     * of `$userIds` already plays for a team other than `$exceptTeamId` that
+     * holds a slot (`incomplete`, `registered` or `checked_in`) in one of
+     * `$competitionIds`. A withdrawn or disqualified entry is not live, so a
+     * player whose old team left the field may join another.
+     *
+     * One query for the whole roster, scoped explicitly to the brand: this
+     * runs from the console too, where the scope hardens to zero rows
+     * (ADR-0029), and a vacuous "nobody clashes" would let the duplicate in.
+     *
+     * @param  list<string>  $competitionIds
+     * @param  list<string>  $userIds
+     */
+    protected function guardNotPlayingElsewhere(string $brandId, array $competitionIds, array $userIds, string $exceptTeamId): void
+    {
+        if ($competitionIds === [] || $userIds === []) {
+            return;
+        }
+
+        /** @var Entrant|null $clash */
+        $clash = Entrant::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('competition_id', $competitionIds)
+            ->whereIn('state', Entrant::slotHoldingStates())
+            ->where('competition_team_id', '!=', $exceptTeamId)
+            ->whereIn('competition_team_id', CompetitionTeamMember::withoutBrandScope()
+                ->where('brand_id', $brandId)
+                ->whereIn('user_id', $userIds)
+                ->select('competition_team_id'))
+            ->orderBy('created_at')
+            ->first();
+
+        if ($clash === null) {
+            return;
+        }
+
+        $playerId = CompetitionTeamMember::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('competition_team_id', $clash->competition_team_id)
+            ->whereIn('user_id', $userIds)
+            ->value('user_id');
+
+        throw CompetitionEntryException::alreadyPlayingElsewhere(
+            (string) $playerId,
+            $clash->competition_id,
+            $clash->competition_team_id,
+        );
     }
 
     /**
@@ -326,6 +380,17 @@ trait MaintainsTeamRoster
 
     protected function syncCompleteness(CompetitionTeam $team): void
     {
-        app(SyncEntrantCompleteness::class)->handle($team);
+        app(SyncEntrantCompleteness::class)->handle($team, $this->announcesCompletion());
+    }
+
+    /**
+     * Whether an entry that this Action fills up tells its roster that the
+     * team is complete (D-CMP-43). Yes by default — a join with the code, a
+     * person added at the desk. `FillIncompleteEntrant` overrides it: it
+     * sends its own notice to the people it picked.
+     */
+    protected function announcesCompletion(): bool
+    {
+        return true;
     }
 }

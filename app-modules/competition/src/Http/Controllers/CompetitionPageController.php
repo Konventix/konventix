@@ -75,9 +75,8 @@ final class CompetitionPageController
         $team = $dispatcher->query(MyTeamsQuery::class, true)->whereKey($data->teamId)->first();
         abort_if($team === null, 404);
 
-        // §5.1: everyone who enters holds a confirmed registration for the
-        // event, or since #330 a ticket in their own name (§5.1 addendum).
-        // The roster is handed to the Action as the entering members, which
+        // §5.1: everyone who enters holds a ticket in their own name for the
+        // event (D-CMP-40). The roster is handed to the Action as the entering members, which
         // is what makes `EnterCompetition` check each of them. Asked here
         // first only to answer in German with one sentence rather than the
         // Action's English cause.
@@ -85,7 +84,7 @@ final class CompetitionPageController
 
         if (! $eligibility->everyoneMayEnter($model, $roster)) {
             throw ValidationException::withMessages([
-                'teamId' => __('Everyone on the team needs a confirmed registration for the event or a ticket in their name before you can sign up.'),
+                'teamId' => __('Everyone on the team needs a ticket in their own name for the event before you can sign up.'),
             ]);
         }
 

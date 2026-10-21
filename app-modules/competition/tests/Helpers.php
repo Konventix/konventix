@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Data\CompetitionPrizesInput;
@@ -148,10 +149,17 @@ function competitionConsoleEvent(Brand $brand, string $name = 'SXLan 2027', ?str
 }
 
 /**
- * Somebody who may enter (design §5.1, D-CMP-05): a confirmed registration
- * for the event, arriving the only sanctioned way — through Registration's
- * contract events, never by writing Competition's read model directly
- * (ADR-0004, ADR-0006). Returns the user's ULID.
+ * Somebody who may enter (design §5.1, D-CMP-40): a non-revoked admission in
+ * their own name for the event, arriving the only sanctioned way — through
+ * Admission's contract event `AdmissionIssued`, never by writing Competition's
+ * read model directly (ADR-0004). Returns the user's ULID.
+ *
+ * **It switches `competition` on for the brand if it is off.** The presence
+ * projection that carries the gate is gated on the event's brand
+ * (`ProjectAdmissionPresence`), unlike the registration projection the gate
+ * used to read, so an admission announced to a brand with the module off
+ * writes no row and the person stays ineligible. A test about the module gate
+ * itself issues its own admission instead.
  *
  * Lives here rather than in a test file because two of this module's files
  * call it: under `--parallel` each worker loads only the files it was handed,
@@ -159,6 +167,38 @@ function competitionConsoleEvent(Brand $brand, string $name = 'SXLan 2027', ?str
  * running the other (.ai/rules/tests.md).
  */
 function competitionEligibleUser(string $eventId, string $brandId, ?string $userId = null): string
+{
+    $userId ??= (string) Str::ulid();
+
+    $brand = Brand::query()->withoutGlobalScopes()->find($brandId);
+
+    if ($brand !== null) {
+        Feature::for($brand)->activate(app(ModuleGate::class)->featureName('competition'));
+    }
+
+    event(new AdmissionIssued(
+        admissionId: (string) Str::ulid(),
+        registrationId: (string) Str::ulid(),
+        eventId: $eventId,
+        brandId: $brandId,
+        role: 'attendee',
+        holderUserId: $userId,
+        issuedAt: now()->toIso8601String(),
+        buyerUserId: $userId,
+        ticketReference: strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4)),
+    ));
+
+    return $userId;
+}
+
+/**
+ * Somebody with a confirmed registration for the event, arriving through
+ * Registration's contract events. **That opens no gate any more** (D-CMP-40):
+ * the entry gate reads tickets. The registration projection
+ * (`competition_eligible_registrations`) is still maintained and erased, and
+ * its tests, and only they, start from here. Returns the user's ULID.
+ */
+function competitionConfirmedRegistrant(string $eventId, string $brandId, ?string $userId = null): string
 {
     $userId ??= (string) Str::ulid();
     $registrationId = (string) Str::ulid();
