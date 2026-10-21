@@ -731,6 +731,34 @@ on Identity's `UserAnonymized` — both through the shared
 `holder_user_id` in this module checks before writing it again (design §6,
 §14; #336).
 
+**Handles, never real names, on a page a participant reads** (0.34.0,
+D-CMP-50, #598, ADR-0065). The competition page, the team page and "Meine
+Turniere" print another person as `@username` and nothing else: the roster of
+an entered team (`EnteredTeamData::$members`, `TeamPageData::$members`), the
+"looking for a team" list (`InterestedPersonData`) and a teammate on
+`/my/tournaments` carry `username` and `profileUrl` — no display name, no
+e-mail and no account ULID in the props, because a name in the JSON of a
+public page is the name on the page (ADR-0065 point 4). `Support\ParticipantHandles`
+reads them from `ParticipantProfile.username`, this module's own read model.
+`profileUrl` is `/u/{username}`, set only while Community is active for the
+brand and only for a profile the viewer may open (`OpenableProfiles`: `/u/…`
+answers 404 for every denial, so a link the viewer cannot follow is not
+printed); otherwise the handle is printed plain. The competition page's public
+part is built once for a guest and shared (`BrandCache`, 15 s), so its links
+are the guest's and a signed-in viewer's are worked out again from the handles
+the part carries (`TournamentPages::competitionPageProps()`); the team page and
+"Meine Turniere" are built for their own viewer. A person with no handle —
+never projected, or tombstoned (#336 clears `username`) — is a `RosterMemberData`
+with a null `username`, printed as "Player", never as the display name. The
+two refusals a participant reads that name teammates follow the same rule: the
+linked-account refusal (§5.6, `AnswersTheParticipant`) and the self-service
+check-in's "not admitted yet" sentence (`CompetitionEntryException::rosterNotAtTheDoor()`
+keeps the display names for its English desk message and takes the handles for
+`participantMessage()`). **The console is unchanged**: the entrants panel, the
+check-in desk, the demand overview, the person search, the board lens and the
+desk's own refusals keep real names — an organizer needs them to run the
+event. Team names are typed by the players and stay as they are.
+
 ## Open questions
 
 - ~~Should LanBrackets be absorbed into this module later?~~ **Settled by

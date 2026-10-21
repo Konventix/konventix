@@ -11,15 +11,19 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
-use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Competition\Support\ParticipantHandles;
 use Konventix\Competition\Teams\JoinLink;
 use Konventix\Competition\Teams\JoinLinkQr;
 
 /**
  * "Meine Turniere" (design §10) assembled from the person's teams, which
  * `MyTeamsQuery` has already read (ADR-0015 step 4, R27): their entries,
- * the competitions behind them, each team's event zone, the roster names,
- * and the open results of their sides. Brand-scoped reads, the brand host's.
+ * the competitions behind them, each team's event zone, the roster, and the
+ * open results of their sides. Brand-scoped reads, the brand host's.
+ *
+ * A teammate is a handle (`username`, a profile link where Community is on),
+ * never the display name and no account ULID (ADR-0065): the page belongs to
+ * a participant, and the people on it are other participants.
  */
 final class MyTournamentsPage
 {
@@ -27,6 +31,7 @@ final class MyTournamentsPage
         private readonly MyOpenResults $results,
         private readonly JoinLink $joinLink,
         private readonly JoinLinkQr $joinQr,
+        private readonly ParticipantHandles $handles,
     ) {}
 
     /**
@@ -55,8 +60,9 @@ final class MyTournamentsPage
             ->pluck('timezone', 'event_id')
             ->all();
 
-        $rosterNames = ParticipantProfile::displayNamesFor(
-            array_values($teams->flatMap(fn (CompetitionTeam $team): array => $team->memberUserIds())->all())
+        $roster = $this->handles->for(
+            array_values($teams->flatMap(fn (CompetitionTeam $team): array => $team->memberUserIds())->unique()->all()),
+            auth()->user(),
         );
 
         $entrantIds = array_values(array_map(strval(...), $entrants->flatten()->pluck('id')->all()));
@@ -75,7 +81,7 @@ final class MyTournamentsPage
                 $userId,
                 $entrants,
                 $competitions,
-                $rosterNames,
+                $roster,
                 $timezones,
                 $brandId,
             ): array {
@@ -98,8 +104,8 @@ final class MyTournamentsPage
                     'joinQrSvg' => $joinUrl === null ? null : $this->joinQr->svg($joinUrl),
                     'members' => array_map(
                         fn (string $memberId): array => [
-                            'userId' => $memberId,
-                            'displayName' => $rosterNames[$memberId] ?? '—',
+                            'username' => ($roster[$memberId] ?? null)?->username,
+                            'profileUrl' => ($roster[$memberId] ?? null)?->profileUrl,
                             'isYou' => $memberId === $userId,
                         ],
                         $team->memberUserIds(),

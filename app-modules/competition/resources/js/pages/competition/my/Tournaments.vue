@@ -14,6 +14,7 @@ import {
 } from '@/routes/competition/my/entries';
 import { inviteCode, leave as leaveTeam } from '@/routes/competition/my/teams';
 import { formatEventDateTime } from '../../../components/public/eventTime';
+import PersonHandle from '../../../components/public/PersonHandle.vue';
 import { usePollWhile } from '../../../components/public/usePollWhile';
 
 /**
@@ -55,10 +56,10 @@ import { usePollWhile } from '../../../components/public/usePollWhile';
  * their leaderboard scores with the desk's verdict. Polled every 30 s while
  * one of their competitions runs.
  *
- * Copy comes from the catalog (ADR-0068). Names come from the server's
- * `ParticipantProfile` read model, never from Identity.
+ * Copy comes from the catalog (ADR-0068). A teammate is a handle from the
+ * server's `ParticipantProfile` read model, never a real name (ADR-0065).
  */
-type Member = { userId: string; displayName: string; isYou: boolean };
+type Member = Konventix.Competition.Data.RosterMemberData & { isYou: boolean };
 
 type Entry = {
     id: string;
@@ -452,11 +453,11 @@ function canWithdraw(entry: Entry): boolean {
 
             <ul class="flex flex-col gap-1">
                 <li
-                    v-for="member in team.members"
-                    :key="member.userId"
+                    v-for="(member, at) in team.members"
+                    :key="at"
                     class="text-sm text-text"
                 >
-                    {{ member.displayName }}
+                    <PersonHandle :person="member" />
                     <span v-if="member.isYou" class="text-text-muted"
                         >({{ $t('you') }})</span
                     >

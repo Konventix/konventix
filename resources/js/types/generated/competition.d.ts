@@ -477,7 +477,7 @@ declare namespace Konventix {
                 readonly teamId: string;
                 readonly name: string;
                 readonly state: Konventix.Competition.Enums.EntrantState;
-                readonly members: string[];
+                readonly members: Konventix.Competition.Data.RosterMemberData[];
             };
             export type EventRefData = {
                 readonly id: string;
@@ -503,7 +503,8 @@ declare namespace Konventix {
                 readonly modes: Konventix.Competition.Data.GameCatalogueModeData[];
             };
             export type InterestedPersonData = {
-                readonly displayName: string;
+                readonly username: string | null;
+                readonly profileUrl: string | null;
                 readonly note: string | null;
             };
             export type MatchConnectData = {
@@ -637,6 +638,10 @@ declare namespace Konventix {
                 readonly sponsors: Konventix.Platform.Data.SponsorChoiceData[];
                 readonly media: Konventix.Platform.Data.MediaItemData[];
             };
+            export type RosterMemberData = {
+                readonly username: string | null;
+                readonly profileUrl: string | null;
+            };
             export type StageData = {
                 readonly name: string;
                 readonly format: string;
@@ -677,7 +682,7 @@ declare namespace Konventix {
                 readonly event: Konventix.Competition.Data.EventRefData;
                 readonly competition: Konventix.Competition.Data.CompetitionDetailData;
                 readonly teamName: string;
-                readonly members: string[];
+                readonly members: Konventix.Competition.Data.RosterMemberData[];
                 readonly matches: Konventix.Competition.Data.TeamMatchData[];
                 readonly pollSeconds: number | null;
             };
