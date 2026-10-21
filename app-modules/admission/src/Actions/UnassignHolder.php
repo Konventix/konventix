@@ -14,6 +14,7 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Support\AdmissionLocks;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -30,6 +31,11 @@ use Konventix\Platform\Authorization\Capability;
  * person, and whoever is named next inherits it (§6.5). Reassignment is
  * this followed by `AssignHolder` or an invite: two events, never a silent
  * swap, so the audit reads what happened.
+ *
+ * Refused too while another module holds the ticket (ADR-0085,
+ * `admission_locks`): `AdmissionLockedException` names what holds it. A
+ * cancellation or refund is never refused this way — it revokes the
+ * admission, which releases the lock (`ReleaseLocksOfRevokedAdmission`).
  *
  * ADR-0015 step 2 (R8): `Capability::Authenticated`; `authorize()` holds
  * the rule `Concerns\GuardsHolderActor` carried — the buyer, or a person
@@ -79,6 +85,10 @@ final class UnassignHolder implements AuthorizesRows, AuthorizingAction
                 ->whereKey($admission->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // ADR-0085: another module's record rests on this ticket staying
+            // with its holder. Asked under the row lock `LockAdmission` takes.
+            AdmissionLocks::refuseHolderChange($locked);
 
             if ($locked->holder_user_id === null) {
                 throw HolderChangeRefusedException::notHeld();

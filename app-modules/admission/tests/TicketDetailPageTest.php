@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Enums\CheckInRejectionReason;
+use Konventix\Admission\Models\AdmissionLock;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
@@ -194,4 +195,41 @@ it('words an outside-event-day refusal in the history by the row\'s direction', 
             ->where('ticket.history.0.reason', 'There is no event day today, so nobody can be checked in right now.')
             ->where('ticket.history.1.direction', 'out')
             ->where('ticket.history.1.reason', 'There is no event day today, so nobody can be checked out right now.'));
+});
+
+it('shows what holds a locked ticket, oldest first, and an unlocked one as unlocked', function (): void {
+    $brand = $this->withBrand();
+    $event = attendeeFixture($brand);
+    $locked = attendeeTicket($brand, $event['eventId'], holder: ticketPerson(), overrides: ['state' => 'assigned']);
+    $free = attendeeTicket($brand, $event['eventId'], holder: ticketPerson(), overrides: ['state' => 'assigned']);
+    AdmissionLock::factory()->forAdmission($locked)->create([
+        'origin_module' => 'commerce',
+        'reason' => 'pickup_order',
+        'label' => 'die Vorbestellung 4711',
+        'created_at' => CarbonImmutable::parse('2026-10-16 12:00:00', 'UTC'),
+    ]);
+    AdmissionLock::factory()->forAdmission($locked)->create([
+        'label' => 'die Anmeldung zu „CS2 5on5“',
+        'created_at' => CarbonImmutable::parse('2026-10-16 13:00:00', 'UTC'),
+    ]);
+    [$operator, $admin] = attendeeConsoleOperator($brand);
+
+    $this->actingAs($admin)
+        ->get(attendeeTicketUrl($operator, $locked->id))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('ticket.locks', 2)
+            ->where('ticket.locks.0.originModule', 'commerce')
+            ->where('ticket.locks.0.reason', 'pickup_order')
+            ->where('ticket.locks.0.label', 'die Vorbestellung 4711')
+            ->where('ticket.locks.0.lockedAt', ticketDetailInstant('2026-10-16 12:00:00'))
+            ->where('ticket.locks.1.originModule', 'competition')
+            ->where('ticket.locks.1.label', 'die Anmeldung zu „CS2 5on5“'));
+
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($admin)
+        ->get(attendeeTicketUrl($operator, $free->id))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('ticket.locks', []));
 });

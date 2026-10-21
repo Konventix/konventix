@@ -3568,13 +3568,68 @@
       "id": 70
     },
     {
-      "id": 71,
+      "type": "timeseries",
+      "title": "Ticket locks per hour by outcome",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 193
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, outcome) (increase(konventix_admission_ticket_locks_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Tickets locked by another module (a competition entry, a pickup order, ADR-0085) and how the locks ended: released by that module, revoked with the ticket, or refused because the ticket could no longer be locked. A run of refused is a holder change racing an entry.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 71
+    },
+    {
+      "id": 72,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 193,
+        "y": 201,
         "w": 24,
         "h": 1
       },
@@ -3587,7 +3642,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -3633,7 +3688,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 72
+      "id": 73
     },
     {
       "type": "stat",
@@ -3642,7 +3697,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -3687,7 +3742,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 73
+      "id": 74
     },
     {
       "type": "stat",
@@ -3696,7 +3751,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -3742,7 +3797,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 74
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3751,7 +3806,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -3806,7 +3861,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 76
     },
     {
       "type": "timeseries",
@@ -3815,7 +3870,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 202
+        "y": 210
       },
       "targets": [
         {
@@ -3860,7 +3915,7 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 77
     }
   ]
 }

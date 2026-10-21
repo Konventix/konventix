@@ -117,6 +117,7 @@ final class BuildTicketDetail
             canCheckIn: $actions['canCheckIn'],
             canCheckOut: $actions['canCheckOut'],
             owedDoorChecks: $actions['owedDoorChecks'],
+            locks: AdmissionLocks::dataFor($brandId, [$admission->id])[$admission->id] ?? [],
         );
     }
 

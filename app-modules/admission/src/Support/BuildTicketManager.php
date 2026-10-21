@@ -22,8 +22,9 @@ use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
 /**
  * The ticket manager's rows for one registration (#292 §4.4), built for
- * the `registration.mine.show` slot. Four queries for the whole panel —
- * admissions, people, live links, accepted check-ins — never one per row:
+ * the `registration.mine.show` slot. A fixed handful of queries for the
+ * whole panel — admissions, people, live links, accepted check-ins, seats
+ * and the ticket locks (ADR-0085) — never one per row:
  * `Model::shouldBeStrict()` is on and an N+1 here would be one per ticket
  * of a group booking.
  *
@@ -84,9 +85,11 @@ final class BuildTicketManager
             ->get()
             ->keyBy('admission_id');
 
-        $zone = $this->brandTimezone->handle($admissions->first()->brand_id);
+        $brandId = $admissions->first()->brand_id;
+        $locks = AdmissionLocks::dataFor($brandId, array_values(array_map('strval', $ids)));
+        $zone = $this->brandTimezone->handle($brandId);
 
-        $rows = $admissions->map(function (Admission $admission) use ($people, $links, $checkedIn, $seats, $zone, $viewerUserId): ManagedAdmissionData {
+        $rows = $admissions->map(function (Admission $admission) use ($people, $links, $checkedIn, $seats, $locks, $zone, $viewerUserId): ManagedAdmissionData {
             /** @var AdmissionClaimLink|null $link */
             $link = $links->get($admission->id);
             /** @var AdmissionSeat|null $seat */
@@ -110,6 +113,7 @@ final class BuildTicketManager
                     placeRef: $seat->place_ref,
                     placeLabel: $seat->place_label,
                 ),
+                locks: $locks[$admission->id] ?? [],
             );
         })->values()->all();
 

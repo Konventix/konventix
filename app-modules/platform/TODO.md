@@ -6,6 +6,13 @@
 
 ## Next
 
+- [x] `Audience\TicketHolding` (0.34.0 X02, #572, D-PLT-23, ADR-0085):
+      "holds a valid ticket for this event" in `EventAudience`'s shape —
+      tagged `TicketHoldingContributor`s (Admission's), scoped, not
+      memoised, false/null with none tagged. `Events\AdmissionLockRequested`
+      and `Events\AdmissionLockReleased` are the request events an origin
+      module dispatches after its commit; Admission listens.
+
 - [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
       `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version
       key with an eviction guard, release in every key) holds the host →

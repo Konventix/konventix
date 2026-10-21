@@ -309,6 +309,36 @@ reading either.
   check-in records (the person is `check_ins.holder_user_id`, stamped at the scan, so a
   later transfer does not move attendance), and its `AdmissionEventAudience` contributes holders to
   `EventAudience::userIdsFor()`.
+- **Who holds a valid ticket, for Competition and Commerce** (D-PLT-23,
+  D-CMP-40, ADR-0085) — answers Platform's `Audience\TicketHolding` through
+  the tagged `Audience\AdmissionTicketHolding`: an admission of the event
+  held by the person (`holder_user_id`), `issued` or `assigned`, crew
+  included, revoked, expired and merely bought not. Of several it names one
+  already locked, then a registration's before a crew badge, then the
+  oldest — the admission the asker then locks.
+- **Ticket locks** (`Models\AdmissionLock`, `admission_locks`, D-ADM-08,
+  ADR-0085) — another module's record (a competition entry, a pickup order)
+  rests on this admission staying with its holder. A row per admission,
+  origin module and reference, with the origin's `reason` key and its
+  `label` ("die Anmeldung zu „CS2 5on5“"), stored as given and never
+  interpreted. Written by `Actions\LockAdmission` off Platform's
+  `AdmissionLockRequested` — only for the named person's valid ticket of
+  that brand and event, under the admission's row lock; anything else is
+  answered `AdmissionUnlocked` (`refused`) — and deleted by
+  `Actions\ReleaseAdmissionLocks` off `AdmissionLockReleased` (one
+  admission, or every one of a reference). While a row exists `AssignHolder`,
+  `UnassignHolder`, `ClaimAdmission` and `IssueAdmissionClaimLink` refuse
+  with `AdmissionLockedException`, naming every label, oldest first
+  (`Support\AdmissionLocks`, asked after the row lock); the ticket manager
+  shows a *Locked* badge with the labels and disables its holder actions,
+  the console ticket page shows the same. Cancellation, quantity reduction,
+  refund and crew release are never refused: each revokes, and
+  `Listeners\ReleaseLocksOnAdmissionRevoked` removes the revoked
+  admission's locks in the same commit (`ReleaseLocksOfRevokedAdmission`),
+  announcing `AdmissionUnlocked` (`revoked`). A checked-in admission a
+  cancellation keeps keeps its locks. Counted on
+  `admission_ticket_locks_total{brand, outcome}`. No personal data beyond
+  the ids; a row goes with its admission (FK cascade).
 
 ## Does not own
 
@@ -340,6 +370,8 @@ firm up while the first flow is built.
 | `ClaimLinkIssued`, `ClaimLinkSent`, `ClaimLinkRevoked` | A claim link is minted (bound to an address or a bearer link), its invitation mail handed to Messaging or refused (`sent`), or withdrawn by its issuer (#292 §9). Exist for the metrics recorder; carry `link_id`, `admission_id`, `brand_id` and the one flag each | implemented |
 | `AdmissionOwnershipAnnounced` | Backfill only (#292): the admission's current holder, buyer and state, re-emitted by `admission:announce-ownership` so Resources' `resource_admissions` can catch up on rows older than that read model. **Only a projection may listen** — a test scans every provider for it | `admission_id`, `registration_id` (nullable), `event_id`, `brand_id`, `holder_user_id` (nullable), `buyer_user_id` (nullable), `state` | implemented |
 | `AdmissionHolderAssigned` | An initially unassigned admission gets a named holder. `viaClaimLink` separates self-service claiming from an organizer naming someone at a desk — both end in the same state, only one means a person proved possession of a link | `admission_id`, `registration_id`, `event_id`, `brand_id`, `holder_user_id`, `via_claim_link`, `assigned_at` | implemented |
+| `AdmissionLocked` | Another module's ticket lock was written (ADR-0085), once per lock and after commit — a repeated request is the same lock and emits nothing. For read models and the metrics recorder | `lock_id`, `admission_id`, `event_id`, `brand_id`, `holder_user_id`, `origin_module`, `reason`, `reference_id`, `locked_at` | implemented |
+| `AdmissionUnlocked` | A ticket lock no longer holds (ADR-0085), one per lock, after commit. `reason` is `AdmissionUnlockReason`: `released` (the origin asked), `revoked` (the admission was revoked; `revocation_reason_code` is `AdmissionRevoked`'s), `refused` (a request named an admission that was not the person's valid ticket of that brand and event; `lock_id` null, nothing was written). On `revoked`/`refused` the origin asks `TicketHolding` again before treating its record as having lost its ticket | `lock_id` (nullable), `admission_id`, `event_id`, `brand_id`, `holder_user_id` (nullable), `origin_module`, `lock_reason`, `reference_id`, `reason`, `revocation_reason_code` (nullable), `unlocked_at` | implemented |
 | `AdmissionReassigned` (proposed) | An admission is transferred to a different person | `admission_id`, `previous_holder_user_id`, `holder_user_id`, `reassigned_at` |
 | `AdmissionRevoked` | An admission stops being valid before its window ends — emitted by `Actions\RevokeAdmissionsForRegistration` when the registration behind it is cancelled (ADR-0057 point 6) | `admission_id`, `registration_id` (nullable — a crew admission has none, D-STF-01), `event_id`, `brand_id`, `revoked_by_user_id` (nullable — the sweep-driven cancellation has none), `reason_code`, `revoked_at` |
 | `TicketTokenIssued` (not planned, #24) | A scannable token is minted or rotated. Not planned: tickets are not rotated on cancellation — the token stays as issued and revocation reaches the doors through the entrance delta feed (`KIND_REVOKED`, ADR-0033), which `AdmissionRevokedOnRefundTest` and `useDoorSession.revoked.test.ts` pin end to end | `admission_id`, `token_id`, `issued_at`, `supersedes_token_id` (nullable) |
@@ -374,6 +406,8 @@ maintains from them.
 | `RegistrationConfirmed`, `RegistrationCancelled`, `RegistrationStandingAnnounced` | Registration | `ProjectRegistrationSummary` (#329): maintain `Models\RegistrationSummary` (`admission_registration_summaries`), the attendee list's ticket type and the registration's status, from `RegistrationConfirmed.registration_type_name` and the standing announcement's trailing `registration_type_id`, `registration_type_name` and `status`. Backfilled by `registration:announce-standing`; only a projection listens to that event |
 | `RegistrationOwnershipAnnounced` | Registration | Backfills `admissions.buyer_user_id` for rows that predate the column — the replay-safe counterpart to `RegistrationConfirmed`/`RegistrationAmended`, which already carry `registrantUserId` going forward |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler; check-in records are attendance data and need an explicit answer |
+| `AdmissionLockRequested`, `AdmissionLockReleased` | Platform (dispatched by the origin module — Competition, Commerce) | Ticket locks (ADR-0085): `LockAdmissionOnLockRequested` and `ReleaseAdmissionLocksOnLockReleased`, both **synchronous**, so the lock exists (or is refused) when the origin's `event()` returns. Declared in Platform so that this module listens to one pair of events whoever asks and imports no asker |
+| `AdmissionRevoked` (own) | Admission | `ReleaseLocksOnAdmissionRevoked`, synchronous: every revocation path releases the revoked admission's ticket locks in its own commit and announces `AdmissionUnlocked` (`revoked`) |
 | `ResourceBookingConfirmed`, `ResourceBookingReleased` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
 | `EventConcluded`, `EventCancelled` | Event | `EndHubAccessOnEventClosed` (D-HUB-01, design §4.2): a closed event has nobody inside it any more, so every `EventPresence` row of it loses `hub_access` — `concluded` or `cancelled` by which door it left through — and one `ParticipantHubAccessEnded` fires per row. Queued after commit, like the presence projection: both events fire inside the admin's transaction and a big event's sweep is thousands of rows |
 
@@ -400,7 +434,7 @@ default (ADR-0045 amendment), so door staff holding Einlass on a brand open
 that brand's attendee list and ticket pages and nothing else. Operator Admin
 and Brand Admin hold it through their full grants.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-2 addendum 2026-10-18).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. A person's own reads (`HeldAdmissionsQuery`, `ManagedAdmissionsQuery`, `OwnAdmissionQuery`, `OwnHeldAdmissionQuery`, `BoughtRegistrationAdmissionsQuery`, `ManagedAdmissionQuery`, `LiveClaimLinkQuery`, `ClaimLinkQuery`) declare `Capability::Authenticated`; a stranger's ticket page, ticket PDFs, holder and invite routes answer 404. `AssignHolder` and `UnassignHolder` accept the buyer or a console user holding the assign or reassign capability for the brand (they absorbed `GuardsHolderActor`); `RevokeEntranceDevice` serves the console and the device's own self-revoke. Console Queries narrow to the console brands (`ScopesToOperator` and `FindsManagedAdmission` are gone); the Entrance tabs are offered by their Query's capability. The door API keeps its bearer-token middleware (`EnsureEntranceDevice`) and dispatches as `admission:entrance-device`, which the audit entries of the door devices name as their actor (the device id stays in the event context). Services that are no operation moved out of `Actions/`: `Tokens\IssueAdmissionToken`, `Tokens\VerifyAdmissionToken`, `Tokens\ClaimLinkUrl` (the claim link's URL and lifetime), `Support\EvaluateAdmissionValidity`, `Projections\ProjectEntranceEventProfile`, `Projections\ProjectEventPresence`, `Doors\ResolveScannedAdmission`, `Doors\EntranceSearchResults` and `Lookups\AttendeeFilterOptions`. The issuing, revoking, signing-key and door Actions are inner Actions only the system may dispatch, as `admission:issue-for-registration`, `admission:revoke-for-registration`, `admission:revoke-units`, `admission:crew-issue`, `admission:crew-revoke` and `admission:signing-key`. The attendee export records its audit row in `ExportAttendees`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-2 addendum 2026-10-18).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. A person's own reads (`HeldAdmissionsQuery`, `ManagedAdmissionsQuery`, `OwnAdmissionQuery`, `OwnHeldAdmissionQuery`, `BoughtRegistrationAdmissionsQuery`, `ManagedAdmissionQuery`, `LiveClaimLinkQuery`, `ClaimLinkQuery`) declare `Capability::Authenticated`; a stranger's ticket page, ticket PDFs, holder and invite routes answer 404. `AssignHolder` and `UnassignHolder` accept the buyer or a console user holding the assign or reassign capability for the brand (they absorbed `GuardsHolderActor`); `RevokeEntranceDevice` serves the console and the device's own self-revoke. Console Queries narrow to the console brands (`ScopesToOperator` and `FindsManagedAdmission` are gone); the Entrance tabs are offered by their Query's capability. The door API keeps its bearer-token middleware (`EnsureEntranceDevice`) and dispatches as `admission:entrance-device`, which the audit entries of the door devices name as their actor (the device id stays in the event context). Services that are no operation moved out of `Actions/`: `Tokens\IssueAdmissionToken`, `Tokens\VerifyAdmissionToken`, `Tokens\ClaimLinkUrl` (the claim link's URL and lifetime), `Support\EvaluateAdmissionValidity`, `Projections\ProjectEntranceEventProfile`, `Projections\ProjectEventPresence`, `Doors\ResolveScannedAdmission`, `Doors\EntranceSearchResults` and `Lookups\AttendeeFilterOptions`. The issuing, revoking, signing-key and door Actions are inner Actions only the system may dispatch, as `admission:issue-for-registration`, `admission:revoke-for-registration`, `admission:revoke-units`, `admission:crew-issue`, `admission:crew-revoke` and `admission:signing-key`; the ticket-lock Actions (ADR-0085) likewise, as `admission:lock`, `admission:unlock` and `admission:release-locks`. The attendee export records its audit row in `ExportAttendees`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Console dashboard
 

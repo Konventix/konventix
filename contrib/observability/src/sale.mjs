@@ -703,6 +703,20 @@ export default dashboard({
                 ],
                 { w: 12 },
             ),
+            timeseries(
+                'Ticket locks per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_ticket_locks_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Tickets locked by another module (a competition entry, a pickup order, ADR-0085) and how the locks ended: released by that module, revoked with the ticket, or refused because the ticket could no longer be locked. A run of refused is a holder change racing an entry.',
+                },
+            ),
         ]),
         row('Tickets and calendars', [
             stat(

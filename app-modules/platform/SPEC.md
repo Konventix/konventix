@@ -204,7 +204,14 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `EventAudienceContributor::userIdsFor(eventId)` (who is part of the event,
   for coupon issuing, #440). `Audience\EventAttendance::attended(userId, eventId)`
   is the contract for "has this person attended" (Admission binds it from
-  standing check-ins; unbound it answers false). `Pricing\CouponQuote` is
+  standing check-ins; unbound it answers false).
+  `Audience\TicketHolding` answers "holds a valid ticket for this event"
+  (D-PLT-23, ADR-0085) — `holds(userId, eventId)` and
+  `admissionIdFor(userId, eventId)` — from contributors tagged
+  `TicketHolding::TAG` (`TicketHoldingContributor`; Admission's, with
+  D-CMP-40's rule), false/null when none is tagged, bound `scoped()` and not
+  memoised. Narrower than `EventAudience`: a registration or a shift is not
+  a ticket. `Pricing\CouponQuote` is
   Registration's way to quote and reserve coupon codes without importing Commerce
   (`NoCouponQuote` by default; Commerce binds `CommerceCouponQuote`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
@@ -250,6 +257,8 @@ that has, and it is binding.
 | `StaticPagePublished` | A block-based brand page goes live | `brand_id`, `page_id`, `slug`, `published_at` | proposed |
 | `StaticPageUnpublished` | A brand page is withdrawn | `brand_id`, `page_id`, `slug` | proposed |
 | `RoleGrantsChanged` | A brand role's permission grants are edited | `brand_id`, `role_id`, `role_name` | proposed |
+| `AdmissionLockRequested` | **Dispatched by an origin module, not by Platform** (ADR-0085): its record — a competition entry, a pickup order — rests on this person keeping this ticket. Declared here so that Admission listens to one event whoever asks; the origin dispatches it after its own commit, and Admission's synchronous listener locks the admission or answers `AdmissionUnlocked` (`refused`) | `admission_id`, `brand_id`, `event_id`, `holder_user_id`, `origin_module`, `reason`, `reference_id`, `label` | implemented |
+| `AdmissionLockReleased` | **Dispatched by an origin module** (ADR-0085): it gives up its lock — one admission's, or with `admission_id` null every lock of the reference. Admission answers `AdmissionUnlocked` (`released`) per removed lock | `brand_id`, `origin_module`, `reference_id`, `admission_id` (nullable) | implemented |
 
 Activation materializes the module's default roles directly (ADR-0045); the
 remaining events stay proposed until a consumer outside Platform needs them.

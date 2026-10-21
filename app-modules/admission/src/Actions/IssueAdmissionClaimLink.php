@@ -10,6 +10,7 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Support\AdmissionLocks;
 use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
@@ -31,6 +32,9 @@ use RuntimeException;
  * second call, and an organizer re-sending a lost link would be stuck. It
  * also means a forwarded old link stops working the moment a new one is sent,
  * which is the behaviour someone re-sending a link expects.
+ *
+ * A locked admission (ADR-0085) is refused with `AdmissionLockedException`
+ * before a link exists.
  *
  * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and only the
  * admission's buyer may issue (a system actor too — the demo seeder).
@@ -59,6 +63,13 @@ final class IssueAdmissionClaimLink implements AuthorizesRows, AuthorizingAction
     public function handle(Admission $admission, ?string $intendedEmail = null): AdmissionClaimLink
     {
         return DB::transaction(function () use ($admission, $intendedEmail): AdmissionClaimLink {
+            // ADR-0085: a locked ticket is not offered to anybody. No row
+            // lock here: a lock is only ever written for a held ticket, which
+            // `guardClaimable()` refuses anyway, and `ClaimAdmission` takes
+            // the link before the admission — locking the admission first
+            // here would invite a deadlock with a claim of the old link.
+            AdmissionLocks::refuseHolderChange($admission);
+
             $this->guardClaimable($admission);
 
             AdmissionClaimLink::withoutBrandScope()

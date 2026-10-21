@@ -18,6 +18,8 @@ use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandSlugs;
+use Konventix\Platform\Events\AdmissionLockReleased;
+use Konventix\Platform\Events\AdmissionLockRequested;
 use Prometheus\CollectorRegistry;
 use Prometheus\RenderTextFormat;
 
@@ -131,4 +133,33 @@ it('counts hub admissions and endings by outcome', function (): void {
     expect($rendered)
         ->toContain('konventix_admission_hub_access_total{brand="'.$slug.'",outcome="admitted"} 1')
         ->toContain('konventix_admission_hub_access_total{brand="'.$slug.'",outcome="concluded"} 1');
+});
+
+// ADR-0085: ticket locks written for another module and how they ended,
+// one outcome word per increment (AdmissionUnlockReason's backing strings).
+it('counts ticket locks by outcome', function (): void {
+    $brand = $this->withBrand();
+    $slug = BrandSlugs::of($brand->getKey());
+    $holder = (string) Str::ulid();
+    $ticket = Admission::factory()->forRegistration((string) Str::ulid())->assigned($holder)->create();
+    $request = fn (string $referenceId, ?string $holderUserId = null): AdmissionLockRequested => new AdmissionLockRequested(
+        admissionId: $ticket->id,
+        brandId: $ticket->brand_id,
+        eventId: $ticket->event_id,
+        holderUserId: $holderUserId ?? $holder,
+        originModule: 'competition',
+        reason: 'competition_entry',
+        referenceId: $referenceId,
+        label: 'die Anmeldung zu „CS2 5on5“',
+    );
+
+    $reference = (string) Str::ulid();
+    event($request($reference));
+    event($request((string) Str::ulid(), (string) Str::ulid()));
+    event(new AdmissionLockReleased($ticket->brand_id, 'competition', $reference));
+
+    expect(metricsRendered())
+        ->toContain('konventix_admission_ticket_locks_total{brand="'.$slug.'",outcome="locked"} 1')
+        ->toContain('konventix_admission_ticket_locks_total{brand="'.$slug.'",outcome="refused"} 1')
+        ->toContain('konventix_admission_ticket_locks_total{brand="'.$slug.'",outcome="released"} 1');
 });
