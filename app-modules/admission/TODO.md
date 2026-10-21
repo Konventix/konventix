@@ -17,6 +17,16 @@
       tagged for Platform's `TicketHolding`; the lock badge and disabled
       holder actions in the ticket manager and on the console ticket page;
       `admission_ticket_locks_total` on the sale dashboard.
+- [x] Lock hardening after review (#596, ADR-0085 points 8–10): one lock
+      order (reference advisory lock, admission rows in ULID order, lock
+      rows) in `LockAdmission`, `ReleaseAdmissionLocks`,
+      `ReleaseLocksOfRevokedAdmission` and `RevokeAdmissionsForRegistration`;
+      keys checked and refused at the Action's door; the repair command
+      `admission:release-locks`. `TicketLockRaceTest` races a lock and its
+      release on two connections.
+- [ ] If orphaned locks turn out to be more than a rarity, add a
+      reconciliation the origin drives (it announces its live references,
+      Admission drops the rest) instead of the hand repair.
 - [x] Wave 2 of 0.34.0: Competition requests a lock per entry member and
       reacts to `AdmissionUnlocked` (D-CMP-39, re-asking `TicketHolding`
       first; F1b, #590); Commerce asks `TicketHolding` before

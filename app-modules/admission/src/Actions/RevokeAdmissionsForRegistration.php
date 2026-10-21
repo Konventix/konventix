@@ -83,9 +83,13 @@ final class RevokeAdmissionsForRegistration implements AuthorizesRows, Authorizi
     public function handle(string $registrationId, ?string $revokedByUserId = null): array
     {
         return DB::transaction(function () use ($registrationId, $revokedByUserId): array {
+            // In ULID order, as every path that locks several admissions
+            // takes them (ADR-0085, #596): `ReleaseAdmissionLocks` locking a
+            // team's tickets beside this would otherwise deadlock.
             $admissions = Admission::withoutBrandScope()
                 ->where('registration_id', $registrationId)
                 ->whereIn('state', [AdmissionState::Issued, AdmissionState::Assigned])
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
 

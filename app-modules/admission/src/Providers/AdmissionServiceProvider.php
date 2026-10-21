@@ -17,6 +17,7 @@ use Konventix\Admission\Audience\AdmissionHolderAudience;
 use Konventix\Admission\Audience\AdmissionTicketHolding;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
+use Konventix\Admission\Console\ReleaseAdmissionLocksCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
 use Konventix\Admission\Enums\Permission;
@@ -155,11 +156,13 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         // The Resources read-model backfill (#292), the entrance signing
         // key's own lifecycle command (#287), the hub window sweep
         // (D-HUB-01, scheduled in registerSchedule()) and the presence
-        // replay behind it (the rollout step and the repair, docs/operations.md);
+        // replay behind it (the rollout step and the repair, docs/operations.md),
+        // and the repair for a ticket lock its origin forgot (ADR-0085, #596);
         // see each command.
         $this->commands([
             AnnounceAdmissionOwnershipCommand::class,
             CloseExpiredPresenceWindowsCommand::class,
+            ReleaseAdmissionLocksCommand::class,
             ReplayPresenceCommand::class,
             RotateEntranceSigningKeyCommand::class,
         ]);
