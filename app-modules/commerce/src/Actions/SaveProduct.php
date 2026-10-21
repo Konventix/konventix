@@ -14,6 +14,7 @@ use Konventix\Commerce\Data\ProductVariantData;
 use Konventix\Commerce\Data\SaveProductData;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -31,6 +32,13 @@ use Konventix\Platform\Models\Brand;
  * submission creates the single implicit variant every product needs
  * (`Product::isSoldOut()`'s contract), capacity from the Data object's
  * top-level `stockCapacity`.
+ *
+ * F5a: the product also takes its category (which must be one of the same
+ * brand — a console selection can name nothing else, but the Action does not
+ * trust the form), the age restriction, the pre-order deadline and the
+ * deposit; a variant takes its own deposit override. A deposit of zero is
+ * stored as given on a variant (it means "none here") and as null on the
+ * product (null and zero mean the same there).
  */
 final class SaveProduct implements AuthorizesRows, AuthorizingAction
 {
@@ -68,6 +76,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
         return DB::transaction(function () use ($brand, $product, $data): Product {
             $this->guardSlug($brand, $data->slug, $product?->getKey());
             $this->guardOwnedMedia($brand, $data->imageMediaId);
+            $this->guardOwnedCategory($brand, $data->categoryId);
 
             $beforeMediaId = $product?->image_media_id;
             $model = $product ?? new Product;
@@ -80,6 +89,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
             }
 
             $model->fill([
+                'category_id' => $data->categoryId,
                 'event_id' => $data->eventId,
                 'name' => $data->name,
                 'slug' => $data->slug,
@@ -88,6 +98,9 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
                 'tax_class' => $data->taxClass,
                 'unit_amount_net' => $data->unitAmountNet,
                 'price_display' => $data->priceDisplay,
+                'age_restriction' => $data->ageRestriction,
+                'pre_order_deadline_at' => $data->preOrderDeadlineInstant(),
+                'deposit_net' => self::depositOrNull($data->depositNet),
                 // Set once: staying published across saves keeps the
                 // original moment, never bumping it forward.
                 'published_at' => $data->published ? ($model->published_at ?? now()) : null,
@@ -112,6 +125,33 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
         if ($taken) {
             throw ValidationException::withMessages(['slug' => __('This brand already has a product with that slug.')]);
         }
+    }
+
+    private function guardOwnedCategory(Brand $brand, ?string $categoryId): void
+    {
+        if ($categoryId === null) {
+            return;
+        }
+
+        $owned = ProductCategory::withoutBrandScope()
+            ->where('brand_id', $brand->getKey())
+            ->whereKey($categoryId)
+            ->exists();
+
+        if (! $owned) {
+            throw ValidationException::withMessages(['categoryId' => __('Choose a category of this brand.')]);
+        }
+    }
+
+    /**
+     * The product's deposit: an amount above zero, else none.
+     *
+     * @param  numeric-string|null  $amount
+     * @return numeric-string|null
+     */
+    private static function depositOrNull(?string $amount): ?string
+    {
+        return $amount === null || bccomp($amount, '0', 2) <= 0 ? null : $amount;
     }
 
     private function guardOwnedMedia(Brand $brand, ?string $mediaId): void
@@ -171,6 +211,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
                 'label' => $variant->label,
                 'sku' => $variant->sku,
                 'unit_amount_net' => $variant->unitAmountNet,
+                'deposit_net' => $variant->depositNet,
                 'stock_capacity' => $variant->stockCapacity,
                 'position' => $variant->position,
             ]);

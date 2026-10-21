@@ -148,9 +148,10 @@ final class OfferedSettlementAccounts
         $lines = OrderLine::withoutBrandScope()->where('order_id', $order->getKey());
 
         return (clone $lines)->exists()
+            // A deposit line (D-COM-26) is goods too: it follows its product line.
             && (clone $lines)->where(fn (Builder $query): Builder => $query
                 ->whereNull('settles_kind')
-                ->orWhere('settles_kind', '!=', ProductTargetProvider::KIND_PRODUCT))
+                ->orWhereNotIn('settles_kind', [ProductTargetProvider::KIND_PRODUCT, OrderLine::KIND_DEPOSIT]))
                 ->doesntExist();
     }
 }

@@ -39,6 +39,7 @@ use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
 use Konventix\Commerce\Exceptions\CouponRefusedException;
+use Konventix\Commerce\Exceptions\PreOrderClosedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
@@ -129,7 +130,7 @@ final class CartController
         // dropped here, with its reason), the discounts, the tax.
         $variantsById = $this->dispatcher
             ->query(CartVariantsQuery::class, $lines->where('kind', CartLineKind::Product)->pluck('ref_id')->all())
-            ->with('product')
+            ->with('product.category')
             ->get()
             ->keyBy('id');
 
@@ -142,10 +143,13 @@ final class CartController
 
         $productUrls = app(ProductPageUrls::class)->forVariantIds($variantsById->keys());
 
-        $lineData = array_values($lines->values()->map(function (CartLine $line) use ($priced, $variantsById, $productUrls): CartLineData {
+        // The goods lines in cart order, each followed by its deposit row
+        // when it carries one (D-COM-26): `flatMap` keeps the Pfand beside
+        // the goods it belongs to.
+        $lineData = array_values($lines->values()->flatMap(function (CartLine $line) use ($priced, $variantsById, $productUrls): array {
             $variant = $line->kind === CartLineKind::Product ? $variantsById->get($line->ref_id) : null;
 
-            return CartLineData::ofLine(
+            $rows = [CartLineData::ofLine(
                 $line,
                 // The list price (spec §11): the subtotal adds these up and
                 // each code's row takes its share off.
@@ -155,7 +159,17 @@ final class CartController
                     CartLineKind::Product => $productUrls[$line->ref_id] ?? null,
                     CartLineKind::Registration => route('registration.mine.show', ['registration' => $line->ref_id], absolute: false),
                 },
-            );
+                ageRestriction: $variant?->product->age_restriction,
+                preOrderClosed: $variant !== null && $variant->product->preOrderClosed(),
+            )];
+
+            $depositGross = $priced?->depositGross[(string) $line->getKey()] ?? null;
+
+            if ($depositGross !== null) {
+                $rows[] = CartLineData::ofDeposit($line, $depositGross);
+            }
+
+            return $rows;
         })->all());
 
         // #219: the lines inside their undo window, alongside the ones
@@ -239,6 +253,9 @@ final class CartController
             throw ValidationException::withMessages([
                 'quantity' => __('Not enough stock remains.'),
             ]);
+        } catch (PreOrderClosedException $e) {
+            // D-COM-33: the message names the product and the moment.
+            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         }
 
         return back();
@@ -254,6 +271,8 @@ final class CartController
             throw ValidationException::withMessages([
                 'quantity' => __('Not enough stock remains.'),
             ]);
+        } catch (PreOrderClosedException $e) {
+            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         } catch (LogicException) {
             throw ValidationException::withMessages([
                 'quantity' => __("This line's quantity is fixed."),
@@ -451,11 +470,26 @@ final class CartController
                     static fn (array $dropped): array => DroppedCouponData::ofDropped($dropped['code'], $dropped['refusal'])->toArray(),
                     $this->droppedNotice($request, $cart, $priced),
                 ),
-                'lines' => array_values($lines->values()->map(fn (CartLine $line): array => [
-                    'label' => $line->label,
-                    'quantity' => $line->quantity,
-                    'lineGross' => $priced->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
-                ])->all()),
+                // Each goods line, followed by its deposit line (D-COM-26).
+                'lines' => array_values($lines->values()->flatMap(function (CartLine $line) use ($priced): array {
+                    $rows = [[
+                        'label' => $line->label,
+                        'quantity' => $line->quantity,
+                        'lineGross' => $priced->listLineGross[(string) $line->getKey()] ?? $line->unit_amount_net,
+                    ]];
+
+                    $depositGross = $priced->depositGross[(string) $line->getKey()] ?? null;
+
+                    if ($depositGross !== null) {
+                        $rows[] = [
+                            'label' => $line->depositLabel(),
+                            'quantity' => $line->quantity,
+                            'lineGross' => $depositGross,
+                        ];
+                    }
+
+                    return $rows;
+                })->all()),
             ],
             'account' => $account === null ? null : CheckoutAccountData::ofAccount(
                 $account,
@@ -611,6 +645,16 @@ final class CartController
             );
         } catch (CartCheckoutRefusedException $e) {
             abort(409, $e->getMessage());
+        } catch (PreOrderClosedException $e) {
+            // D-COM-33: a product in the cart is past its pre-order deadline.
+            // The buyer goes back to the cart with the reason, where the
+            // line is marked and can be removed; the choice goes too, since
+            // the total is about to change.
+            $this->forgetCheckoutState($request, $cart);
+
+            Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return redirect()->route('commerce.cart.show');
         } catch (CouponRefusedException $e) {
             // Spec §6: a code that can no longer be used sends the buyer back
             // to the cart, which re-prices without it — never a higher charge

@@ -56,6 +56,16 @@ class OrderLine extends Model
 {
     use BelongsToBrand;
 
+    /**
+     * `settles_kind` of a deposit (Pfand) line (D-COM-26): the line Commerce
+     * adds beside a goods line whose variant carries a deposit, at the goods'
+     * tax class. Its `settles_ref` is the variant id the goods line carries
+     * too, so the pair is found by `(order_id, settles_ref)` — a cart holds
+     * one line per variant, hence one deposit line per variant and order.
+     * Registration ignores every kind but its own; nothing here is stock.
+     */
+    public const string KIND_DEPOSIT = 'deposit';
+
     /** @use HasFactory<OrderLineFactory> */
     use HasFactory, HasUlids;
 

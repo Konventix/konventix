@@ -6,6 +6,40 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] #566 (F5a, D-COM-26/27/30/33) — the shop catalogue for the drinks
+      pre-order: product categories as their own brand-scoped entity (console
+      CRUD under the product capabilities, shop grouped by category,
+      uncategorised products under "Other"), `age_restriction` (none/16/18) as
+      a mark on the shop, the product page and the cart line, the pre-order
+      deadline per product with a category default (enforced in the cart and
+      at checkout, shown in the shop, `preOrderClosed` never cached), and the
+      deposit (Pfand) per unit on a product or variant — a derived cart row,
+      its own order line at the goods' tax class, a position on the Rechnung,
+      refunded with the goods on a partial refund. See SPEC.md "The shop
+      catalogue's pre-order layer".
+  - [ ] F5b — `fulfillment_type` as a nullable product attribute next to
+        `age_restriction` (SPEC.md, "For F5b"); depends on X01 stations and
+        X02 `TicketHolding`. Pickup code, ticket binding, handover with the
+        age confirmation (D-COM-33), reminder, picking list.
+  - [ ] The deposit is entered **net** like every price in the editor
+        (`unit_amount_net`); an operator who thinks in gross (0.25 for a
+        bottle) has to enter 0.21. A gross entry field with the tax class's
+        rate applied would be kinder — it needs the same treatment for the
+        price, so it was left as one decision for both.
+  - [ ] A coupon never touches the deposit: no discount on it, and it does
+        not count towards a coupon's minimum order. A cart whose goods a
+        coupon makes free therefore still owes the deposit and is not a €0
+        cart (spec §8) — intended; revisit only if an operator wants a free
+        order to be free of deposit too.
+  - [ ] Returns of empties (taking back crates and bottles, crediting the
+        deposit at the info point) are out of scope (D-COM-26); the refund
+        path credits a deposit only together with, or alongside, goods.
+  - [ ] The pre-order deadline is not re-checked for a *resumed* pending order
+        (placed legitimately, owed); if a deadline should also cancel unpaid
+        pre-orders, that is a sweep, not this guard.
+  - [ ] Category ordering is a numeric position field; drag-and-drop
+        reordering (as the variants have) is a refinement.
+
 - [x] 0.24.2 A1 — the waiting-room status poll has a lean path. The
       `/waiting-room/status` route moved to `routes/lean/commerce.php`, in
       Platform's new `lean` middleware group (`EncryptCookies`,

@@ -24,5 +24,7 @@ final class ProductRowData extends Data
         public readonly PriceDisplay $priceDisplay,
         public readonly bool $published,
         public readonly ?string $updatedAt,
+        /** The category heading the product sits under (F5a), or null. */
+        public readonly ?string $categoryName = null,
     ) {}
 }

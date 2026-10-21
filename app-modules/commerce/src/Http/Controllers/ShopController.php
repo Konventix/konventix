@@ -87,10 +87,21 @@ final class ShopController
      */
     private function indexSnapshot(Request $request, ActionDispatcher $dispatcher, BrandContext $brandContext, string $brandId): array
     {
+        // F5a: the shop is grouped by category (D-COM-33) — the categories
+        // by position, products without one last, each group by name. Sorted
+        // here on the loaded heading rather than in SQL: the keys are plain
+        // values of rows already in hand, and the order is part of the cache.
         $products = $this->reader($request, $dispatcher)
             ->query(PublishedProductsQuery::class, $brandId)
-            ->orderBy('name')
-            ->get();
+            ->get()
+            ->sortBy(static fn (Product $product): array => [
+                $product->category === null ? 1 : 0,
+                $product->category->position ?? 0,
+                mb_strtolower($product->category->name ?? ''),
+                (string) $product->category_id,
+                mb_strtolower($product->name),
+            ])
+            ->values();
 
         $smallBusinessScheme = $this->smallBusinessScheme($brandContext);
 

@@ -44,6 +44,10 @@ final class OrderCreditLineData extends Data
         public readonly ?string $listGross = null,
         /** @var list<array{code: string, discountNet: string, discountGross: string}> */
         public readonly array $discounts = [],
+        /** `product`, `registration`, `deposit` (D-COM-26) or null: what the line settles. */
+        public readonly ?string $kind = null,
+        /** D-COM-26: a product line sold with a deposit line, which a refund of the goods takes along. */
+        public readonly bool $hasDeposit = false,
     ) {}
 
     /**
@@ -51,7 +55,7 @@ final class OrderCreditLineData extends Data
      *
      * @param  list<LineDiscount>  $discounts
      */
-    public static function ofLine(OrderLine $line, int $creditedQuantity, array $discounts = []): self
+    public static function ofLine(OrderLine $line, int $creditedQuantity, array $discounts = [], bool $hasDeposit = false): self
     {
         $discountGross = array_reduce(
             $discounts,
@@ -76,6 +80,8 @@ final class OrderCreditLineData extends Data
                 'discountNet' => $discount->discountNet,
                 'discountGross' => $discount->discountGross,
             ], $discounts),
+            kind: $line->settles_kind,
+            hasDeposit: $hasDeposit,
         );
     }
 }

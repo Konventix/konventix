@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Konventix\Commerce\Enums\AgeRestriction;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\Product;
@@ -45,6 +46,14 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * not `unitAmountGross === unitAmountNet`, because a zero rate is an amount
  * and the election is a status.
  *
+ * F5a (D-COM-26, D-COM-33): `category` is the heading the shop groups under
+ * (null for an uncategorised product), `ageRestriction` the youth-protection
+ * mark, `preOrderDeadlineAt` the effective deadline — the product's own, else
+ * its category's default — as an ISO-8601 instant, and `preOrderClosed`
+ * whether it has passed. The deadline is cached with the product; the flag is
+ * not (`ShopProductCache::withLiveStock()` recomputes it for every response),
+ * so a deadline that passes is never shown as open for the cache's lifetime.
+ *
  * `$product->variants` must be eager-loaded before this runs:
  * `Product::isSoldOut()` and the variant list both read the loaded
  * relation, and an unloaded one would N+1 across every product on the
@@ -68,6 +77,12 @@ final class ShopProductData extends Data
         public readonly bool $smallBusinessScheme,
         public readonly bool $soldOut,
         public readonly array $variants,
+        public readonly ?ShopCategoryData $category = null,
+        public readonly AgeRestriction $ageRestriction = AgeRestriction::None,
+        public readonly ?string $preOrderDeadlineAt = null,
+        public readonly bool $preOrderClosed = false,
+        public readonly ?string $depositNet = null,
+        public readonly ?string $depositGross = null,
     ) {}
 
     /**
@@ -90,6 +105,13 @@ final class ShopProductData extends Data
         // to reject it.
         $product->variants->each(fn (ProductVariant $variant): ProductVariant => $variant->setRelation('product', $product));
 
+        // The heading (F5a): the shop eager-loads it; any other caller (the
+        // event landing card) gets the one read here, never a lazy-load
+        // violation.
+        if ($product->category_id !== null) {
+            $product->loadMissing('category');
+        }
+
         // One pass over the product's own price plus every variant's, in
         // that order: line 0 is the product, line n+1 is variant n. No
         // billing party exists on a public shop page — a visitor is a
@@ -97,6 +119,16 @@ final class ShopProductData extends Data
         // charge cannot apply here and only the §19 election can move the
         // rate.
         $variants = array_values($product->variants->all());
+
+        // The deposits (D-COM-26) join the same pass behind the prices, at the
+        // product's tax class: the product's own, then each variant's
+        // effective one, only where there is one.
+        $productDeposit = self::positiveOrNull($product->deposit_net);
+        $depositNets = [
+            'product' => $productDeposit,
+            ...array_map(fn (ProductVariant $variant): ?string => $variant->effectiveDepositNet(), $variants),
+        ];
+        $depositNets = array_filter($depositNets, static fn (?string $net): bool => $net !== null);
 
         $calculation = $taxCalculator->calculate(
             lines: array_map(fn (string $unitAmountNet): array => [
@@ -110,11 +142,23 @@ final class ShopProductData extends Data
                     fn (ProductVariant $variant): string => $variant->effectiveUnitAmountNet(),
                     $variants,
                 ),
+                ...array_values($depositNets),
             ]),
             operatorSmallBusinessScheme: $operatorSmallBusinessScheme,
             billingVatId: null,
             billingCountryCode: null,
         );
+
+        // Where each deposit landed in the calculation: after the product's
+        // price and the variants' prices, in the order of `$depositNets`.
+        $depositGross = [];
+        $next = 1 + count($variants);
+
+        foreach (array_keys($depositNets) as $key) {
+            $depositGross[$key] = $calculation->lines[$next++]->lineGross;
+        }
+
+        $deadline = $product->preOrderDeadline();
 
         return new self(
             id: $product->getKey(),
@@ -131,10 +175,26 @@ final class ShopProductData extends Data
                 fn (ProductVariant $variant, int $index): ShopVariantData => ShopVariantData::ofModel(
                     $variant,
                     $calculation->lines[$index + 1]->lineGross,
+                    $depositGross[$index] ?? null,
                 ),
                 $variants,
                 array_keys($variants),
             ),
+            category: $product->category_id === null ? null : ($product->category === null ? null : ShopCategoryData::ofModel($product->category)),
+            ageRestriction: $product->age_restriction,
+            preOrderDeadlineAt: $deadline?->toIso8601String(),
+            preOrderClosed: $product->preOrderClosed(),
+            depositNet: $productDeposit,
+            depositGross: $depositGross['product'] ?? null,
         );
+    }
+
+    /**
+     * @param  numeric-string|null  $amount
+     * @return numeric-string|null
+     */
+    private static function positiveOrNull(?string $amount): ?string
+    {
+        return $amount === null || bccomp($amount, '0', 2) <= 0 ? null : $amount;
     }
 }

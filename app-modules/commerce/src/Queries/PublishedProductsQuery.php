@@ -18,7 +18,9 @@ use Konventix\Platform\Authorization\Query;
  * lives here and nowhere else (spec D2). Argument `[0]` is the brand the shop
  * page resolved from its host; the ordinary brand scope (ADR-0010) stays in
  * force underneath, so a brand id that is not the host's reads nothing.
- * `published()` is "has a `published_at` that is not in the future".
+ * `published()` is "has a `published_at` that is not in the future". The
+ * variants and the category (F5a, the heading the shop groups under) come
+ * along.
  *
  * @implements Query<Product>
  */
@@ -34,6 +36,6 @@ final class PublishedProductsQuery implements Query
         return Product::query()
             ->forBrand((string) ($arguments[0] ?? ''))
             ->published()
-            ->with('variants');
+            ->with(['variants', 'category']);
     }
 }

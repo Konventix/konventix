@@ -15,6 +15,7 @@ import {
     update as updateLine,
 } from '@/routes/commerce/cart/lines';
 import { index as shopIndex } from '@/routes/commerce/shop';
+import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
 import CartBillingFields from '../../components/CartBillingFields.vue';
 import CartCoupons from '../../components/CartCoupons.vue';
 import CartRemovedLines from '../../components/CartRemovedLines.vue';
@@ -46,6 +47,11 @@ import CartTotals from '../../components/CartTotals.vue';
  * ADR-0079: `CartCoupons` (codes, the field, "Available for you") sits
  * between the lines and `CartTotals` (list subtotal, one row per code,
  * total). A €0 cart (`cart.zeroTotal`) is Task 5's.
+ *
+ * F5a: a product line shows its youth-protection mark, and a line whose
+ * pre-order deadline has passed says so (the checkout refuses it, D-COM-33).
+ * A **deposit row** (`kind === 'deposit'`, D-COM-26) is the line's Pfand: it
+ * has no quantity controls and no remove button — it follows the goods.
  */
 type CartLine = Konventix.Commerce.Data.CartLineData;
 type Cart = Konventix.Commerce.Data.CartData;
@@ -242,6 +248,12 @@ const lapsed = computed(
                     v-for="line in cart.lines"
                     :key="line.id"
                     class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat sm:flex-row sm:items-center sm:justify-between"
+                    :class="line.kind === 'deposit' && 'ml-4 py-3'"
+                    :data-test="
+                        line.kind === 'deposit'
+                            ? 'cart-deposit-line'
+                            : 'cart-line'
+                    "
                 >
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <Link
@@ -254,6 +266,34 @@ const lapsed = computed(
                         <span v-else class="font-medium text-text">{{
                             line.label
                         }}</span>
+                        <span
+                            v-if="
+                                line.ageRestriction &&
+                                line.ageRestriction !== 'none'
+                            "
+                            class="flex flex-wrap items-center gap-2 text-sm text-text-muted"
+                        >
+                            <AgeRestrictionBadge
+                                :restriction="line.ageRestriction"
+                            />
+                            {{
+                                $t(
+                                    'Youth protection: the goods are handed over to people of this age only.',
+                                )
+                            }}
+                        </span>
+                        <span
+                            v-if="line.preOrderClosed"
+                            class="text-sm font-medium text-danger"
+                            role="alert"
+                            data-test="pre-order-closed"
+                        >
+                            {{
+                                $t(
+                                    'The pre-order deadline for this item has passed. Remove it to continue.',
+                                )
+                            }}
+                        </span>
                         <span class="text-sm text-text-muted">
                             {{
                                 $t(':amount each', {
@@ -342,6 +382,7 @@ const lapsed = computed(
                         </span>
 
                         <button
+                            v-if="line.kind !== 'deposit'"
                             type="button"
                             class="inline-flex size-9 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-danger/10 hover:text-danger disabled:pointer-events-none disabled:opacity-50 sm:size-8"
                             :disabled="busyLineId === line.id"
@@ -354,6 +395,12 @@ const lapsed = computed(
                         >
                             <Trash2 class="size-4" />
                         </button>
+                        <!-- Keeps the amounts of a deposit row in their column. -->
+                        <span
+                            v-else
+                            class="hidden size-8 shrink-0 sm:block"
+                            aria-hidden="true"
+                        />
                     </div>
                 </li>
             </ul>
