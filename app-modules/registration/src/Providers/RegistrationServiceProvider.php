@@ -60,6 +60,7 @@ use Konventix\Registration\Audience\ConfirmedRegistrantsAudience;
 use Konventix\Registration\Audience\RegistrationEventAudience;
 use Konventix\Registration\Audience\RegistrationRegistrantAudience;
 use Konventix\Registration\Blocks\TicketsForEventBlock;
+use Konventix\Registration\Blocks\TicketStatsBlock;
 use Konventix\Registration\Console\AnnounceRegistrationOwnershipCommand;
 use Konventix\Registration\Console\AnnounceRegistrationStandingCommand;
 use Konventix\Registration\Console\ExpireWaitlistOffersCommand;
@@ -818,14 +819,17 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * Registration's static-page block (bugfix round 2026-09-21, Task 7):
-     * one event's public offers on any composed page. Same hook Platform's
-     * own `text`/`hero`/`cards` blocks and Event's `event-hero` use, so
-     * Platform never learns Registration exists (ADR-0003).
+     * Registration's static-page blocks: `tickets-for-event` (bugfix round
+     * 2026-09-21, Task 7), one event's public offers on any composed page,
+     * and `ticket-stats` (D-REG-25, D-REG-26), how many of its tickets are
+     * sold. Same hook Platform's own `text`/`hero`/`cards` blocks and Event's
+     * `event-hero` use, so Platform never learns Registration exists
+     * (ADR-0003).
      */
     protected function registerBlockTypes(): void
     {
         $this->app->make(BlockRegistry::class)->register(new TicketsForEventBlock);
+        $this->app->make(BlockRegistry::class)->register(new TicketStatsBlock);
     }
 
     /**
