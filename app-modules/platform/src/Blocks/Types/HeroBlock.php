@@ -7,6 +7,7 @@ namespace Konventix\Platform\Blocks\Types;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Data\Blocks\HeroBlockData;
 use Konventix\Platform\Data\Blocks\HeroResolvedData;
 use Konventix\Platform\Media\MediaLibrary;
@@ -19,8 +20,11 @@ use Konventix\Platform\Media\MediaLibrary;
  * ULID, not a URL (ADR-0043): only `MediaLibrary` may turn a ULID into
  * something renderable (ADR-0035), and the URL it produces depends on which
  * disk the media lives on — which is deployment state, not page content.
+ *
+ * Viewer-independent (D-PLT-15): the image URL depends on the deployment,
+ * never on who looks.
  */
-class HeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+class HeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public function key(): string
     {

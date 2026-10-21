@@ -10,6 +10,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -21,8 +22,11 @@ use Konventix\Platform\Media\MediaLibrary;
  * just the event's ULID (module-map.md: reference foreign entities by ID,
  * never leak an Eloquent model); `resolve()` looks the event up with
  * Event's own model, inside Event, and hands back plain scalars.
+ *
+ * Viewer-independent (D-PLT-15): the schedule and venue are the event's,
+ * the same for everyone.
  */
-final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public function key(): string
     {

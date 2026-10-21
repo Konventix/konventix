@@ -12,6 +12,7 @@ use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 
 /**
  * The "Competition prizes" page block (competition sponsors and prizes
@@ -23,8 +24,11 @@ use Konventix\Platform\Blocks\ResolvesBlockProps;
  * this brand does not have resolves to nothing; odd stored shapes are
  * normalised rather than thrown on, so a hand-edited row cannot take a
  * public page down.
+ *
+ * Viewer-independent (D-PLT-15): a draft resolves to nothing for everyone,
+ * editors included.
  */
-final class CompetitionPrizesBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class CompetitionPrizesBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public const string KEY = 'competition-prizes';
 

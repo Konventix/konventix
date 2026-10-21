@@ -147,6 +147,75 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   implementation against its own `registrations` table (the same inversion as
   `WaitingRoom\WaitingRoomGate`), and with nothing bound the answer is "no"
   for everyone — fail closed.
+
+  **The block contract.** A module contributes a block type from its own
+  `registerBlockTypes()` hook (ADR-0003); Platform keeps no list of other
+  modules' blocks and learns everything about a type from the interfaces it
+  implements beside `Blocks\BlockType` (key, module, component, data class):
+  - `ResolvesBlockProps` — the props are computed server-side, inside the
+    owning module, from the stored payload (an event ULID becomes a name and
+    a schedule).
+  - `HasBlockEditor` — the type appears in the composer with a label, an
+    editor component and a fresh payload.
+  - `ViewerIndependent` (D-PLT-15) — the resolved props read nothing of the
+    viewer: no user, session, role, consent or capability, and no draft that
+    only an editor would see. Only such a type is rendered once per window
+    by `BlockCompositionRenderer::renderCached()` and shared by every viewer
+    of the brand (static pages and footer columns alike); any other type is
+    kept as a placeholder and resolved live on each request. Opt-in on
+    purpose: a type nobody classified costs speed, never a leak between
+    viewers. The marker replaced the renderer's central allow-list of keys;
+    `BlockCompositionCacheTest` pins that every key on that list still
+    declares it and that no gallery block does.
+  - `LimitsCacheTtl` — the rendering goes stale at a known moment (a sale
+    opening): on a viewer-independent type the shared rendering is kept no
+    longer than `cacheTtlFor()`, and on any type the guest page cache keeps
+    the page fresh no longer than that either (below).
+  - `RendersGuestForm` — a guest can post from it, so a page holding it is
+    never stored by the guest page cache.
+  - `ProvidesEditorContext` (D-PLT-15) — the editor needs options of the
+    type's own module beyond the shared context (`brandId`, `media`,
+    `events`): the registration types of each event, the seat plans of each
+    event, the competitions of each event. `editorContext(BlockEditorTarget)`
+    returns the type's own Data object (or null for nothing to offer);
+    `Blocks\BlockEditorContexts` collects it on the static page editor and on
+    the footer column editor, only for the types that composer offers, with
+    the composition's brand in context (`BrandContext::withBrand()`, so a
+    `BelongsToBrand` read narrows to it on the admin host; the target's
+    `brandId` is null for an operator-wide footer column). The result travels
+    as `context.options[<key>]` (`Data\Blocks\BlockEditorContextData`), and
+    `BlockComposer.vue` hands each editor only its own entry as the `options`
+    prop, typed by the editor with `BlockEditorProps<Payload, Options>`
+    (`resources/js/types/blocks.ts`). A provider that throws is reported and
+    costs its own options, never the editor page.
+
+  A new block therefore declares, in its own module: the payload Data class,
+  `ResolvesBlockProps` when it reads anything, `ViewerIndependent` only when
+  the answer is the same for every viewer, `LimitsCacheTtl` when it flips on
+  the clock, and `ProvidesEditorContext` when its editor needs choices.
+- **Per-brand caching** (spec 0.24.0 §4a/§4b, D-PLT-15). `Caching\BrandCache`
+  holds what every request reads, under a per-brand version (and per-scope
+  versions inside it) that a write bumps, with the release in every key.
+  Expiry is stale-while-revalidate: a value is fresh for its TTL and kept for
+  a short grace beyond it (`BrandCache::STALE_SECONDS`, at most the TTL); the
+  first reader past the TTL that wins the value's fill lock
+  (`brand-fill:{key}`, on the store's lock connection, never waited for)
+  recomputes it, and every other reader meanwhile gets the stale value — a
+  hot key expiring under load is one computation, not one per request in
+  flight. A bump changes the key, so a stale value never outlives a write; a
+  value unread for its whole grace, and every value right after a bump, is
+  computed like any miss (accepted, as for the guest page cache).
+  `Caching\GuestPageCache` stores whole pages for guests with the same
+  stale-while-revalidate shape; whatever rendered the page may shorten its
+  freshness for that request (`GuestPageCache::limitTtl()`), and
+  `BlockCompositionRenderer` does so for a composition holding a
+  `LimitsCacheTtl` block — the guest TTL is the shorter of the route's and the
+  composition's remaining window, so a sale start reaches a guest on time.
+  Both fail open (`Caching\CacheOutage`): with the cache instance or its lock
+  connection unreachable, a reader computes directly and nothing is stored.
+  Neither keeps request state outside the scoped `BrandCache` instance and
+  the request's own attributes, so neither leaks between requests on an
+  Octane worker.
 - **The brand menu.** `brand_menu_items` (`Models\BrandMenuItem`,
   `BelongsToBrand`): the entries a brand shows in its topbar after the module
   entries the navigation registry contributes. One level of hierarchy —

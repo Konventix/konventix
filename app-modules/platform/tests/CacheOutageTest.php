@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Caching\BrandCache;
@@ -145,4 +146,43 @@ it('computes scoped values directly and skips scope bumps and forgets while the 
     $cache->forget('b1', 'k');
     expect($cache->scopeVersion('b1', 'policies'))->toBe(0)
         ->and($cache->globalVersion())->toBe(0);
+});
+
+it('computes a stale brand cache value directly when its fill lock cannot be asked for', function (): void {
+    // The values' instance answers; only the lock connection is down — the
+    // split a deployment has when `lock_connection` is its own instance.
+    $prefix = 'brand-lock-outage-'.bin2hex(random_bytes(4)).':';
+    config([
+        'cache.stores.brand-lock-outage' => [
+            'driver' => 'redis',
+            'connection' => 'cache',
+            'lock_connection' => 'cache-outage-test',
+            'prefix' => $prefix,
+        ],
+        'cache.brand_store' => 'brand-lock-outage',
+    ]);
+    app()->forgetScopedInstances();
+
+    try {
+        $cache = app(BrandCache::class);
+        expect($cache->remember('b1', 'menu', fn (): array => ['old'], 10))->toBe(['old']);
+
+        // Past the TTL on the application clock; Redis still holds the entry.
+        $this->travel(11)->seconds();
+        $calls = 0;
+        $value = $cache->remember('b1', 'menu', function () use (&$calls): array {
+            $calls++;
+
+            return ['new'];
+        }, 10);
+
+        expect($value)->toBe(['new'])
+            ->and($calls)->toBe(1)
+            ->and(CacheOutage::isDown())->toBeTrue();
+    } finally {
+        // The entry expires on its own (TTL + grace, real time); the version
+        // key would live a year.
+        CacheOutage::reset();
+        Cache::store('brand-lock-outage')->forget('brand-cache:v:b1');
+    }
 });

@@ -12,6 +12,7 @@ use Inertia\Response;
 use Konventix\Platform\Actions\UpdateFooterColumns;
 use Konventix\Platform\Actions\UpdateFooterLinks;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Blocks\BlockEditorContexts;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\Blocks\BlockTypeOptionData;
 use Konventix\Platform\Data\FooterColumnData;
@@ -41,7 +42,7 @@ use Konventix\Platform\Queries\FooterLinksQuery;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class FooterLinksAdminController
 {
-    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
+    public function edit(Request $request, OperatorContext $context, ConsoleSelection $selection, BlockRegistry $registry, BlockEditorContexts $contexts, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
     {
         $links = $dispatcher->query(FooterLinksQuery::class);
         $columns = $dispatcher->query(FooterColumnsQuery::class);
@@ -58,6 +59,10 @@ class FooterLinksAdminController
         $brandId = $request->string('brand')->toString() ?: $selection->brandId();
         $brand = $brandId === null ? null : $brands->firstWhere('id', $brandId);
 
+        // Both footer block types are Platform's own, so no brand needs to be
+        // in context to answer whether they're active.
+        $types = array_intersect_key($registry->editable(), array_flip(['text', 'social-links']));
+
         return Inertia::render('admin/settings/FooterLinks', [
             'brands' => $brands->map(fn (Brand $candidate): array => [
                 'id' => $candidate->getKey(),
@@ -71,12 +76,15 @@ class FooterLinksAdminController
             'brandLinks' => $brand === null ? null : $this->linksOf(clone $links, $brand->getKey()),
             'operatorColumns' => $this->columnsOf(clone $columns, null),
             'brandColumns' => $brand === null ? null : $this->columnsOf(clone $columns, $brand->getKey()),
-            // Both footer block types are Platform's own, so no brand needs
-            // to be in context to answer whether they're active.
             'types' => array_values(array_map(
                 fn ($type): array => BlockTypeOptionData::ofType($type)->toArray(),
-                array_intersect_key($registry->editable(), array_flip(['text', 'social-links'])),
+                $types,
             )),
+            // Each composer's editor context: the shared keys and the offered
+            // types' own options (D-PLT-15), for the operator-wide columns
+            // and for the picked brand's.
+            'operatorColumnsContext' => $contexts->forFooterColumns(null, $types)->toArray(),
+            'brandColumnsContext' => $brand === null ? null : $contexts->forFooterColumns($brand, $types)->toArray(),
         ]);
     }
 

@@ -492,6 +492,17 @@ declare namespace Konventix {
                     readonly type: string;
                     readonly data: Record<string, any>;
                 };
+                export type BlockEditorContextData = {
+                    readonly brandId: string | null;
+                    readonly media: Konventix.Platform.Data.MediaItemData[];
+                    readonly events: Konventix.Platform.Data.Blocks.BlockEditorEventData[];
+                    readonly options: Record<string, Record<string, any>>;
+                };
+                export type BlockEditorEventData = {
+                    readonly id: string;
+                    readonly name: string;
+                    readonly brandId: string;
+                };
                 export type BlockTypeOptionData = {
                     readonly key: string;
                     readonly label: string;
@@ -597,6 +608,7 @@ declare namespace Konventix {
             }
         }
         namespace Enums {
+            export type BlockEditorSurface = 'page' | 'footer-column';
             export type BrandMenuItemKind = 'page' | 'url' | 'parent';
             export type CommentMode = 'off' | 'open' | 'premoderated';
             export type CommentState =

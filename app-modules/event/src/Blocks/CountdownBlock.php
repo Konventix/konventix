@@ -10,6 +10,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 
 /**
  * Event's countdown static-page block, ticking down to an event's start.
@@ -17,8 +18,11 @@ use Konventix\Platform\Blocks\ResolvesBlockProps;
  * The stored payload is the event ULID plus an optional label; the target
  * instant is computed here via `startsAtInstant()` (ADR-0027) — never a raw
  * `Carbon::parse()` of the wall-clock column, and never in the frontend.
+ *
+ * Viewer-independent (D-PLT-15): the target instant is the event's, the
+ * same for everyone.
  */
-final class CountdownBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class CountdownBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public function key(): string
     {

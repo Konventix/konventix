@@ -10,6 +10,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { edit as editFooter } from '@/routes/admin/settings/footer';
+import type { BlockEditorContext } from '@/types/blocks';
 import FooterColumnsForm from '../../../components/admin/FooterColumnsForm.vue';
 import FooterLinkListForm from '../../../components/admin/FooterLinkListForm.vue';
 
@@ -39,6 +40,8 @@ const props = defineProps<{
     operatorColumns: FooterColumn[];
     brandColumns: FooterColumn[] | null;
     types: TypeOption[];
+    operatorColumnsContext: BlockEditorContext;
+    brandColumnsContext: BlockEditorContext | null;
 }>();
 
 /**
@@ -137,10 +140,11 @@ function switchBrand(value: unknown): void {
             :columns="props.operatorColumns"
             :brand-id="null"
             :types="props.types"
+            :context="props.operatorColumnsContext"
         />
 
         <FooterColumnsForm
-            v-if="props.brand"
+            v-if="props.brand && props.brandColumnsContext"
             :key="`${props.brand.id}-columns`"
             :title="$t(':brand columns', { brand: props.brand.name })"
             :description="
@@ -151,6 +155,7 @@ function switchBrand(value: unknown): void {
             :columns="props.brandColumns ?? []"
             :brand-id="props.brand.id"
             :types="props.types"
+            :context="props.brandColumnsContext"
         />
     </div>
 </template>

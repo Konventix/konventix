@@ -7,6 +7,7 @@ namespace Konventix\Sponsoring\Blocks;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Sponsoring\Data\Blocks\SponsorHeroBlockData;
 use Konventix\Sponsoring\Data\Blocks\SponsorHeroResolvedData;
 use Konventix\Sponsoring\Support\BlankText;
@@ -18,8 +19,11 @@ use Konventix\Sponsoring\Support\VisibleSponsors;
  * The "Sponsor Hero" page block (event sponsors design D-SPO-07): one
  * sponsor's large logo beside a headline and a text, and a "Visit website"
  * button. An inactive sponsor hides the whole block (D-SPO-04 for blocks).
+ *
+ * Viewer-independent (D-PLT-15): an active sponsor is public, the same for
+ * everyone.
  */
-final class SponsorHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class SponsorHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public const string KEY = 'sponsor-hero';
 

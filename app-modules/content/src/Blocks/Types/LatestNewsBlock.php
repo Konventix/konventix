@@ -11,6 +11,7 @@ use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 
 /**
  * The "latest news" CMS block, contributed to **Platform's** existing block
@@ -21,8 +22,11 @@ use Konventix\Platform\Blocks\ResolvesBlockProps;
  * the page renders. Storing them in the block would freeze whichever articles
  * were newest the day an editor dropped it in, and the block would quietly
  * become a list of old news.
+ *
+ * Viewer-independent (D-PLT-15): it lists published public entries only,
+ * the same for everyone.
  */
-final class LatestNewsBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class LatestNewsBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public function key(): string
     {

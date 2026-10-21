@@ -226,6 +226,57 @@ it('caches a static page without a form block', function (): void {
     $this->get('/pages/about')->assertOk()->assertHeader('X-Page-Cache', 'hit');
 });
 
+it('keeps a page with a block that limits its freshness no longer fresh than that block', function (): void {
+    $brand = $this->withBrand();
+    blockCacheProbe('probe-limited', viewerIndependent: true, limit: 15);
+    $page = StaticPage::factory()->published()->make([
+        'slug' => 'sale',
+        'blocks' => [['type' => 'probe-limited', 'data' => []]],
+    ]);
+    $page->brand_id = $brand->getKey();
+    $page->save();
+
+    $this->get('/pages/sale')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+    $entry = app(GuestPageCache::class)->get((string) app(GuestPageCache::class)->key(Request::create(url('/pages/sale')), (string) $brand->getKey()));
+    expect($entry['freshUntil'] - now()->getTimestamp())->toBe(15);
+
+    $this->travel(10)->seconds();
+    pageCacheNextRequest();
+    $this->get('/pages/sale')->assertHeader('X-Page-Cache', 'hit');
+
+    // Past the block's 15 s, well inside the route's 60 s: refilled, not a hit.
+    $this->travel(6)->seconds();
+    pageCacheNextRequest();
+    $this->get('/pages/sale')->assertHeader('X-Page-Cache', 'miss');
+});
+
+it('keeps the route\'s ttl for a page whose blocks set no limit', function (): void {
+    $brand = $this->withBrand();
+    $page = StaticPage::factory()->published()->make(['slug' => 'plain']);
+    $page->brand_id = $brand->getKey();
+    $page->save();
+
+    $this->get('/pages/plain')->assertHeader('X-Page-Cache', 'miss');
+    $entry = app(GuestPageCache::class)->get((string) app(GuestPageCache::class)->key(Request::create(url('/pages/plain')), (string) $brand->getKey()));
+
+    expect($entry['freshUntil'] - now()->getTimestamp())->toBe((int) config('platform.page_cache.ttl'));
+});
+
+it('takes the shortest limit set during a request, never less than a second', function (): void {
+    $request = Request::create('/');
+
+    expect(GuestPageCache::ttlLimit($request))->toBeNull();
+
+    GuestPageCache::limitTtl($request, 30);
+    GuestPageCache::limitTtl($request, 12);
+    GuestPageCache::limitTtl($request, 40);
+    expect(GuestPageCache::ttlLimit($request))->toBe(12);
+
+    GuestPageCache::limitTtl($request, -5);
+    expect(GuestPageCache::ttlLimit($request))->toBe(1)
+        ->and(GuestPageCache::ttlLimit(Request::create('/')))->toBeNull();
+});
+
 it('lets a guest who saw a cached page sign in without a 419', function (): void {
     $this->withBrand();
     ContentEntry::factory()->published()->create();
