@@ -3,15 +3,28 @@
 #
 #   docs/ branch, with or without MR  ~1 min   the docs-only guard, secrets
 #   feature branch, no merge request  ~2 min   format, phpstan, vitest, secrets
-#   merge request                     ~8 min   + eslint, vue-tsc, the Pest suite
-#   develop push                     ~16 min   + the image, built beside all of
-#                                              that and published after it
-#   main push                        ~16 min   + gitlab-advanced-sast and
-#                                              gemnasium-dependency_scanning,
+#   merge request                     varies   + eslint, vue-tsc, and the Pest
+#                                              directories the diff maps to
+#                                              (#565): all of them when the
+#                                              diff reaches every test, holds
+#                                              a path no rule covers, or the
+#                                              target is main. Measured 22-25
+#                                              min with the whole suite, nearly
+#                                              all of it `test:php`; the new
+#                                              time depends on the selection
+#   develop push                   22-25 min   + the whole suite and the image,
+#                                              built beside all of that and
+#                                              published after it
+#   main push                     as develop   + gemnasium-dependency_scanning,
 #                                              automatic alongside the tests
 #                                              (#345), so the commit a release
-#                                              tag names has already been
-#                                              scanned once
+#                                              tag names has already had its
+#                                              dependencies scanned once.
+#                                              `gitlab-advanced-sast`, which
+#                                              made main a 30 min pipeline
+#                                              while it was automatic here, is
+#                                              manual for the 0.34.0 cycle
+#                                              (#565)
 #   a tag                            <2 min    `release:image` alone (#345):
 #                                              it retags the sha image main
 #                                              already published, and fails
@@ -21,19 +34,24 @@
 # The scanners and gates are still advisory: a report full of findings is a
 # successful scanner job, and the manual, `allow_failure: true` gates
 # (`scan:gate`, `scan:gate:image`) are what turn a finding into a verdict, on
-# demand. Nothing in the publishing chain waits for one. Two of the three
-# regular scanners (`gitlab-advanced-sast`, `gemnasium-dependency_scanning`)
-# are the exception since #345: automatic on a push to main, parallel to the
-# tests, because that is the one push per release commit and a release tag is
-# the same commit — scanning the tag too would be the same report twice.
-# `semgrep-sast` stays manual everywhere, including main: it shares
-# gl-sast-report.json with the advanced analyzer and the two must never both
-# be automatic on one ref. `container_scanning` and both gates stay manual
-# throughout, the trade recorded when the cross-file SAST alone took 27-50
-# minutes on every candidate and release tag and the release it existed to
-# protect spent two days blocked on three findings in browser code (v0.6.4,
-# pipelines 1828 and 1833). Press `container_scanning` and the gates by hand
-# on the branch that just built the image, and read the security widget.
+# demand. Nothing in the publishing chain waits for one. One of the three
+# regular scanners (`gemnasium-dependency_scanning`) is the exception since
+# #345: automatic on a push to main, parallel to the tests, because that is
+# the one push per release commit and a release tag is the same commit —
+# scanning the tag too would be the same report twice. `gitlab-advanced-sast`
+# was the second exception until the 0.34.0 cycle (#565): its cross-file
+# analysis took 1787 s of a 30 minute main pipeline (pipelines 3237-3240) and
+# was the critical path, so while `SAST_ON_MAIN` below says "manual" it is
+# playable by hand on main like everywhere else — press it once on the release
+# commit before tagging. `semgrep-sast` stays manual everywhere, including
+# main: it shares gl-sast-report.json with the advanced analyzer and the two
+# must never both be automatic on one ref. `container_scanning` and both
+# gates stay manual throughout, the trade recorded when the cross-file SAST
+# alone took 27-50 minutes on every candidate and release tag and the release
+# it existed to protect spent two days blocked on three findings in browser
+# code (v0.6.4, pipelines 1828 and 1833). Press `container_scanning` and the
+# gates by hand on the branch that just built the image, and read the
+# security widget.
 #
 # develop is the integration branch and the default: feature branches merge into
 # it, and it merges into main for a release.
@@ -141,11 +159,13 @@ workflow:
   # explicit `allow_failure: true` on the job, since the security templates
   # set `false`). No tag entry: a release tag is the same commit main already
   # scanned, and scanning it twice would be the double-write this file warns
-  # about below. `gemnasium-dependency_scanning` uses this tier as-is;
-  # `gitlab-advanced-sast` too, because it is the fuller PHP/Vue analyzer
-  # (`GITLAB_ADVANCED_SAST_ENABLED`); `semgrep-sast` does not — see its own
-  # rules — because it shares `gl-sast-report.json` with the advanced
-  # analyzer and both must never be automatic on the same ref.
+  # about below. Only `gemnasium-dependency_scanning` uses this tier as-is
+  # now. `gitlab-advanced-sast`, the fuller PHP/Vue analyzer
+  # (`GITLAB_ADVANCED_SAST_ENABLED`), has rules of its own since #565 so that
+  # `SAST_ON_MAIN` can make it manual on main without touching this anchor;
+  # `semgrep-sast` has its own too — see its rules — because it shares
+  # `gl-sast-report.json` with the advanced analyzer and both must never be
+  # automatic on the same ref.
   scan: &tier-scan
     - if: $PIPELINE_SHAPE == "docs"
       when: never
@@ -181,6 +201,16 @@ variables:
   # stubs, storage, the dev seeders, and the generated TypeScript types —
   # every one of them walked by both SAST analyzers before this.
   SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, docs, .ai, .claude, contrib, stubs, storage, database/seeders, resources/js/types/generated.d.ts"
+
+  # Whether `gitlab-advanced-sast` starts by itself on a push to main (#565).
+  # "manual" is the operator's decision for the 0.34.0 cycle: it made the
+  # cross-file analysis the critical path of every main pipeline (1787 s of
+  # 30 min, pipelines 3237-3240), so on main it waits to be pressed — once on
+  # the release commit, before the tag. Any other value ("auto") puts it back
+  # to automatic there, as #345 left it; that is the one-line revert after
+  # 0.34.0. Nothing else reads this, and `semgrep-sast` stays manual on main
+  # whatever it says.
+  SAST_ON_MAIN: "manual"
 
   # The CI image is the Dockerfile's `toolchain` stage. Bump the tag when that
   # stage changes in a way the published image must reflect immediately —
@@ -582,6 +612,29 @@ test:php:
     # what makes the first suite request deterministic.
     - nohup php artisan inertia:start-ssr > ssr.log 2>&1 &
     - sleep 3
+    # What runs (#565). develop and main run the whole suite: `publish:image`
+    # needs this job, and the integration branch is where a break between two
+    # modules has to show. A merge request into develop runs only the test
+    # directories its diff maps to — `contrib/ci-test-selection.sh`, built on
+    # the mapping `composer verify` already uses — plus tests/Unit, whose
+    # architecture test guards the module boundaries. The whole suite runs
+    # instead when the diff reaches every test (config, routes, database, the
+    # lockfile, the platform module, the test bootstrap), holds a path no rule
+    # of the mapping covers (lang/, the Dockerfile, this file …), or cannot be
+    # computed at all: a selection that could not be made is never a skipped
+    # test. A merge request into main — the release — runs everything. The
+    # trade is accepted: a change in one module that breaks another module's
+    # tests is first seen on develop. Every branch of this logs a
+    # `test selection:` line, so the log says which suite ran and why.
+    #
+    # The diff is `CI_MERGE_REQUEST_DIFF_BASE_SHA` (the merge base) against
+    # HEAD. The shallow clone usually holds the base already; when it does not,
+    # fetching that one commit by sha is cheaper than `GIT_DEPTH: "0"`, which
+    # `docs:only` can afford only because it is a two-second alpine job.
+    # `--no-renames`: a moved file must list its old path too, or the module
+    # it left would not be tested. The `--parallel` runner takes a single path
+    # (several are "Too many arguments"), so the directories reach it as a
+    # copy of phpunit.xml with one suite of them, `contrib/ci-test-config.sh`.
     # Laravel gives every worker its own database, testing_test_1…n, created
     # and migrated beside `testing`; nothing in the suite shares state across
     # workers (the invoice disk is faked per worker, the numbering probe hands
@@ -602,7 +655,35 @@ test:php:
     - |
       procs=$(nproc)
       [ "$procs" -gt 6 ] && procs=6
-      php artisan test --parallel --processes="$procs"
+
+      selection=full
+      if [ "$CI_PIPELINE_SOURCE" != "merge_request_event" ]; then
+        echo "test selection: full suite (a push to develop or main runs everything)"
+      elif [ "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" = "main" ]; then
+        echo "test selection: full suite (merge request into main)"
+      else
+        base="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+        echo "test selection: merge request diff against ${base:-<no base sha>}"
+        # $selection is split on purpose below: one word per directory.
+        if [ -n "$base" ] \
+           && { git cat-file -e "$base^{commit}" 2>/dev/null \
+                || git fetch --quiet --no-tags --depth=1 origin "$base"; } \
+           && changed=$(git diff --name-only --no-renames "$base" HEAD) \
+           && selection=$(printf '%s\n' "$changed" | bash contrib/ci-test-selection.sh) \
+           && { [ "$selection" = full ] \
+                || bash contrib/ci-test-config.sh $selection > phpunit.selection.xml; }; then
+          :
+        else
+          selection=full
+          echo "test selection: full suite (the merge request diff could not be turned into a selection)"
+        fi
+      fi
+
+      if [ "$selection" = full ]; then
+        php artisan test --parallel --processes="$procs"
+      else
+        php artisan test --parallel --processes="$procs" --configuration=phpunit.selection.xml
+      fi
   artifacts:
     when: always
     expire_in: 1 week
@@ -614,9 +695,11 @@ test:php:
 # findings, and `scan:gate` is the manual job that turns a report into a
 # verdict — its allow_failure only covers a report going missing, not what it
 # finds. `secret_detection` is automatic everywhere it runs; since #345,
-# `gitlab-advanced-sast` and `gemnasium-dependency_scanning` are automatic on
-# main too, alongside the tests, and manual everywhere else (`semgrep-sast`
-# stays manual on main as well — see its own job). All of them carry
+# `gemnasium-dependency_scanning` is automatic on main too, alongside the
+# tests, and manual everywhere else. `gitlab-advanced-sast` was automatic on
+# main as well until the 0.34.0 cycle and is again whenever `SAST_ON_MAIN`
+# (top of this file) is not "manual" (#565); `semgrep-sast` stays manual on
+# main whatever it says — see its own job. All of them carry
 # `needs: []` and need neither the toolchain image nor a green verify, so
 # they are playable from the start. A tag runs none of them (see the top of
 # this file); pressing `container_scanning` and then both gates on the
@@ -648,15 +731,33 @@ gitlab-advanced-sast:
   stage: scan
   # Twenty-seven to fifty minutes for the cross-file taint analysis, which is
   # the part worth having and the part no hardware shortens. Manual on a merge
-  # request and on develop; automatic on main since #345, parallel to the
-  # tests, so the commit a release tag names has already been scanned once —
-  # a tag itself runs no scanner (see the top of this file). Findings land in
-  # the security widget either way; press `scan:gate` for the verdict.
+  # request and on develop. On main it was automatic from #345, parallel to
+  # the tests, so the commit a release tag names had already been scanned
+  # once; for the 0.34.0 cycle (#565) it is manual there too, because at
+  # 1787 s it was the critical path of every main pipeline. `SAST_ON_MAIN`
+  # (top of this file) is the switch: "manual" makes the main rule below
+  # `when: manual`, any other value makes it automatic again. Press it once on
+  # the release commit before tagging — a tag itself runs no scanner (see the
+  # top of this file). Findings land in the security widget either way; press
+  # `scan:gate` for the verdict, and press this first, or the gate fails on
+  # the report it cannot find.
+  #
+  # Rules of its own rather than `*tier-scan`: `gemnasium-dependency_scanning`
+  # keeps that anchor, and its main rule has to stay automatic.
   #
   # Not in the same pipeline as `semgrep-sast`: both write gl-sast-report.json
   # and the gate reads whichever landed last. `semgrep-sast` stays manual on
   # every ref, including main, so the two can never both be automatic there.
-  rules: *tier-scan
+  rules:
+    - if: $PIPELINE_SHAPE == "docs"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "main" && $SAST_ON_MAIN == "manual"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "develop"
+      when: manual
   needs: []
   allow_failure: true
   # The template keys the chunking metrics (`scan_metrics.csv`) by ref, with the
@@ -731,11 +832,12 @@ gitlab-advanced-sast:
 semgrep-sast:
   stage: scan
   # Manual on every ref, including main (#345) — not `*tier-scan`, on purpose.
-  # `gitlab-advanced-sast` is automatic on main now, and both write
-  # gl-sast-report.json: automatic on both would race and leave the gate
-  # reading whichever landed last. The cheap SAST — single-file pattern
-  # matching, no cross-file dataflow, about a minute — stays a press-by-hand
-  # fallback.
+  # `gitlab-advanced-sast` is automatic on main whenever `SAST_ON_MAIN` is
+  # not "manual" (#565), and both write gl-sast-report.json: automatic on
+  # both would race and leave the gate reading whichever landed last. So this
+  # job ignores the variable and stays manual either way. The cheap SAST —
+  # single-file pattern matching, no cross-file dataflow, about a minute —
+  # stays a press-by-hand fallback.
   rules:
     - if: $PIPELINE_SHAPE == "docs"
       when: never

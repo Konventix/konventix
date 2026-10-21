@@ -273,8 +273,10 @@ to what the change can have broken, and formatting is nobody's decision (#64):
   where the single-process suite took twelve — and runs to the end:
   `composer.json` sets `config.process-timeout` to `0`, because Composer's
   own 300-second default killed the run before the suite finished and the
-  failure read like a test failure (#193). Everything else — the whole Pest
-  suite on every merge request, the scanners, the image — is the pipeline's.
+  failure read like a test failure (#193). Everything else — the Pest suite on
+  every merge request (the directories the diff maps to, the whole suite when
+  `composer verify` says it is owed, #565), the scanners, the image — is the
+  pipeline's.
 - Never run two test processes at once; they share one database
   (`.ai/rules/tests.md`).
 - **When the browser disagrees with a passing test, suspect a stale worker.**
