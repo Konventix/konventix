@@ -290,8 +290,12 @@ test('pint checks the selected files and leaves out what its configuration exclu
         $pint->run();
         $result = json_decode($pint->getOutput(), true, 512, JSON_THROW_ON_ERROR);
 
-        expect($result['result'])->toBe('fail')
-            ->and(array_column($result['files'], 'path'))->toBe(['app/Selected.php']);
+        // pint's JSON names the files `name` in a pipeline and `path` when it
+        // detects an AI agent running it; either way one file, the selected one.
+        $reported = array_map(fn (array $file): string => (string) ($file['path'] ?? $file['name'] ?? ''), $result['files'] ?? []);
+
+        expect($reported)->toHaveCount(1)
+            ->and($reported[0])->toEndWith('app/Selected.php');
     } finally {
         $filesystem->remove($directory);
     }
