@@ -14,8 +14,8 @@
 #   `full` from the plan   config, routes, database, the lockfile, the test
 #                          bootstrap, the platform module — every test reads
 #                          them, so every test runs
-#   a path the plan does not cover and that is not documentation (lang/,
-#   bootstrap/, Dockerfile, .gitlab-ci.yml, package.json, frankenphp/ …)
+#   a path the plan does not cover and that is not documentation
+#   (bootstrap/, Dockerfile, .gitlab-ci.yml, package.json, frankenphp/ …)
 #                          nobody has said which tests it reaches, so all of
 #                          them run. An unmapped path never skips a test.
 #   documentation          docs/, .ai/, *.md and LICENSE — the same list the
@@ -58,6 +58,22 @@ while IFS= read -r path || [ -n "$path" ]; do
         # Ahead of the plan, not after it: a module's SPEC.md or TODO.md is
         # documentation too, and the plan would map platform's to `full`.
         docs/*|.ai/*|*.md|LICENSE) continue ;;
+        # Paths the plan answers with "everything" or not at all, although the
+        # tests that read them are known: the root catalogues are read by
+        # tests/Unit's catalogue test and the locale and error-page tests in
+        # tests/Feature, .env.example by HealthAndBackupTest. Platform's Vue
+        # and catalogue reach Pest only through the SSR shell and dry-run
+        # tests in tests/Feature and platform's own page tests — not through
+        # every module's suite, which is what the plan's `full` for platform
+        # is about (its PHP). #578.
+        lang/*|.env.example)
+            mapped_dirs="${mapped_dirs}tests/Feature"$'\n'
+            continue
+            ;;
+        app-modules/platform/resources/js/*|app-modules/platform/lang/*)
+            mapped_dirs="${mapped_dirs}app-modules/platform/tests"$'\n'"tests/Feature"$'\n'
+            continue
+            ;;
     esac
     plan=$(printf '%s\n' "$path" | bash contrib/verify-plan.sh)
     if [ -z "$plan" ]; then
