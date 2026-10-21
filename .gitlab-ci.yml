@@ -270,7 +270,7 @@ variables:
   # documentation and agent rules, the verification scripts, the module
   # stubs, storage, the dev seeders, and the generated TypeScript types —
   # every one of them walked by both SAST analyzers before this.
-  SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, docs, .ai, .claude, contrib, stubs, storage, database/seeders, resources/js/types/generated.d.ts"
+  SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, docs, .ai, .claude, contrib, stubs, storage, database/seeders, resources/js/types/generated"
 
   # Whether `gitlab-advanced-sast` starts by itself on a push to main (#565).
   # "manual" is the operator's decision for the 0.34.0 cycle: it made the
@@ -540,6 +540,20 @@ verify:format:
   script:
     - composer lint:check
     - npm run format:check
+    # The committed TypeScript types must be what the Data classes generate
+    # (#579). The transformer rewrites every file under
+    # resources/js/types/generated and removes the ones no module produces any
+    # more, so anything git reports there afterwards is a missed
+    # `php artisan typescript:transform`. Measured locally at about a second:
+    # no services, no wayfinder, prettier over twenty files.
+    - php artisan typescript:transform
+    - |
+      if [ -n "$(git status --porcelain -- resources/js/types/generated)" ]; then
+        git status --short -- resources/js/types/generated
+        git --no-pager diff --stat -- resources/js/types/generated
+        echo "The committed TypeScript types are stale: run php artisan typescript:transform and commit resources/js/types/generated." >&2
+        exit 1
+      fi
 
 verify:lint:
   stage: verify

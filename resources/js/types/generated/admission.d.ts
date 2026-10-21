@@ -1,0 +1,341 @@
+declare namespace Konventix {
+    namespace Admission {
+        namespace Data {
+            export type AttendeeCheckInStateData = {
+                readonly direction: 'in' | 'out' | null;
+                readonly at: string | null;
+                readonly source: 'door' | 'console' | null;
+                readonly lastKnown: boolean;
+            };
+            export type AttendeeRowData = {
+                readonly admissionId: string;
+                readonly reference: string;
+                readonly state: string;
+                readonly holderUserId: string | null;
+                readonly holderName: string | null;
+                readonly holderUsername: string | null;
+                readonly buyerUserId: string | null;
+                readonly buyerName: string | null;
+                readonly email: string | null;
+                readonly ticketType: string;
+                readonly seat: string | null;
+                readonly seatCategory: string | null;
+                readonly registrationId: string | null;
+                readonly registrationShortId: string | null;
+                readonly registrationStatus: string | null;
+                readonly checkIn: Konventix.Admission.Data.AttendeeCheckInStateData;
+                readonly canCheckIn: boolean;
+                readonly canCheckOut: boolean;
+                readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
+            };
+            export type BadgeLayoutData = {
+                readonly size: string;
+                readonly orientation: string;
+                readonly logoMediaId: string | null;
+                readonly backgroundMediaId: string | null;
+                readonly accentColor: string;
+                readonly showRole: boolean;
+                readonly showQrCode: boolean;
+                readonly footerText: string | null;
+            };
+            export type CheckInHistoryRowData = {
+                readonly id: string;
+                readonly scannedAt: string;
+                readonly direction: 'in' | 'out';
+                readonly result: 'accepted' | 'rejected';
+                readonly reason: string | null;
+                readonly source: 'door' | 'console';
+                readonly checkpointName: string | null;
+                readonly deviceLabel: string | null;
+                readonly actorUserId: string | null;
+                readonly actorName: string | null;
+                readonly cancelledAt: string | null;
+                readonly cancelledByDeviceLabel: string | null;
+            };
+            export type CheckInLogAnswerData = {
+                readonly key: string;
+                readonly outcome: 'confirmed' | 'refused';
+                readonly source: 'type' | 'event';
+                readonly label: string | null;
+            };
+            export type CheckInLogCheckpointData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type CheckInLogRowData = {
+                readonly id: string;
+                readonly scannedAt: string;
+                readonly direction: 'in' | 'out';
+                readonly result: 'accepted' | 'rejected';
+                readonly reason: string | null;
+                readonly source: 'door' | 'console';
+                readonly checkpointName: string | null;
+                readonly deviceLabel: string | null;
+                readonly consoleUserName: string | null;
+                readonly nameTag: string | null;
+                readonly holderName: string | null;
+                readonly ticketReference: string | null;
+                readonly answers: Konventix.Admission.Data.CheckInLogAnswerData[];
+                readonly cancelledAt: string | null;
+                readonly cancelledByDeviceLabel: string | null;
+                readonly cancelledByNameTag: string | null;
+            };
+            export type CheckedInCardData = {
+                readonly events: Konventix.Admission.Data.CheckedInEventData[];
+            };
+            export type CheckedInEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly checkedIn: number;
+                readonly guestTickets: number;
+            };
+            export type CheckpointOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type CheckpointRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly deviceCount: number;
+                readonly checkInCount: number;
+                readonly deletable: boolean;
+            };
+            export type ClaimLandingData = {
+                readonly linkId: string;
+                readonly eventName: string | null;
+                readonly eventSlug: string | null;
+                readonly role: string;
+                readonly managerUsername: string | null;
+                readonly intendedEmail: string | null;
+                readonly expiresAt: string;
+                readonly alreadyHolderOfAnother: boolean;
+                readonly claimUrl: string;
+            };
+            export type ConsoleCheckInData = {
+                readonly conditions: Array<{
+                    key: string;
+                    outcome: 'confirmed' | 'refused';
+                }>;
+            };
+            export type CreateEntranceDeviceData = {
+                readonly label: string;
+                readonly checkpointId: string | null;
+                readonly expiresAt: string;
+            };
+            export type DoorCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly documentHint: string | null;
+                readonly source: 'type' | 'event';
+            };
+            export type DoorChecksData = {
+                readonly checks: Array<{
+                    key: string | null;
+                    label: string;
+                    scope: 'first_entry' | 'every_entry';
+                }>;
+            };
+            export type EntranceDeviceRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly checkpointName: string | null;
+                readonly status: 'active' | 'revoked' | 'expired';
+                readonly lastSeenAt: string | null;
+                readonly expiresAt: string | null;
+                readonly createdByName: string | null;
+                readonly createdAt: string;
+            };
+            export type EntranceOwedCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly hint: string | null;
+                readonly source: 'type' | 'event';
+            };
+            export type EntranceSearchResultData = {
+                readonly admissionId: string;
+                readonly displayName: string | null;
+                readonly handle: string | null;
+                readonly ticketReference: string;
+                readonly typeLabel: string;
+                readonly state: 'valid' | 'revoked';
+                readonly inside: boolean;
+                readonly owedChecks: Konventix.Admission.Data.EntranceOwedCheckData[];
+            };
+            export type EntranceTabsData = {
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly tabs: string[];
+                readonly current: string;
+            };
+            export type EntranceVerdictData = {
+                readonly clientScanId: string;
+                readonly result: 'accepted' | 'rejected';
+                readonly reasonCode: string | null;
+                readonly direction: 'in' | 'out';
+                readonly admissionId: string;
+                readonly ticketReference: string;
+                readonly typeLabel: string;
+                readonly dayId: string | null;
+                readonly duplicate: boolean;
+            };
+            export type EventDoorCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly scope: 'first_entry' | 'every_entry';
+            };
+            export type InviteData = {
+                readonly email: string | null;
+            };
+            export type InviteStateData = {
+                readonly intendedEmail: string | null;
+                readonly expiresAt: string;
+                readonly url: string;
+            };
+            export type IssuedDevicePairingData = {
+                readonly deviceId: string;
+                readonly label: string;
+                readonly token: string;
+                readonly pairUrl: string | null;
+                readonly qrSvg: string | null;
+            };
+            export type ManagedAdmissionData = {
+                readonly id: string;
+                readonly role: string;
+                readonly state: string;
+                readonly holderUserId: string | null;
+                readonly holderUsername: string | null;
+                readonly isSelf: boolean;
+                readonly checkedIn: boolean;
+                readonly invite: Konventix.Admission.Data.InviteStateData | null;
+                readonly seat: Konventix.Admission.Data.TicketSeatData | null;
+            };
+            export type MyTicketData = {
+                readonly id: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly eventSlug: string | null;
+                readonly role: string;
+                readonly state: string;
+                readonly holderUsername: string | null;
+            };
+            export type SaveCheckpointData = {
+                readonly name: string;
+            };
+            export type TicketDetailData = {
+                readonly admissionId: string;
+                readonly reference: string;
+                readonly state: string;
+                readonly role: string;
+                readonly validFrom: string | null;
+                readonly validUntil: string | null;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly holderUserId: string | null;
+                readonly holderName: string | null;
+                readonly holderUsername: string | null;
+                readonly buyerUserId: string | null;
+                readonly buyerName: string | null;
+                readonly buyerUsername: string | null;
+                readonly ticketType: string;
+                readonly registrationId: string | null;
+                readonly registrationShortId: string | null;
+                readonly registrationTypeName: string | null;
+                readonly registrationStatus: string | null;
+                readonly doorChecks: Konventix.Admission.Data.TicketDoorCheckData[];
+                readonly history: Konventix.Admission.Data.CheckInHistoryRowData[];
+                readonly badgeUrl: string | null;
+                readonly canCheckIn: boolean;
+                readonly canCheckOut: boolean;
+                readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
+            };
+            export type TicketDoorCheckData = {
+                readonly key: string;
+                readonly label: string;
+                readonly verification: string;
+                readonly documentHint: string | null;
+                readonly outcome: 'confirmed' | 'refused' | null;
+            };
+            export type TicketManagerData = {
+                readonly registrationId: string;
+                readonly ticketCount: number;
+                readonly holdsOne: boolean;
+                readonly admissions: Konventix.Admission.Data.ManagedAdmissionData[];
+            };
+            export type TicketPageData = {
+                readonly id: string;
+                readonly eventId: string;
+                readonly eventName: string | null;
+                readonly eventSlug: string | null;
+                readonly eventWhen: string | null;
+                readonly venueLabel: string | null;
+                readonly bannerUrl: string | null;
+                readonly bannerAlt: string | null;
+                readonly role: string;
+                readonly state: string;
+                readonly validRange: string;
+                readonly holderUsername: string | null;
+                readonly isHolder: boolean;
+                readonly isManager: boolean;
+                readonly checkedIn: boolean;
+                readonly qrSvg: string;
+                readonly doorCode: string;
+                readonly seat: Konventix.Admission.Data.TicketSeatData | null;
+                readonly registrationId: string | null;
+            };
+            export type TicketSeatData = {
+                readonly bookingId: string;
+                readonly placeRef: string | null;
+                readonly placeLabel: string;
+            };
+            export type TurnoutCardData = {
+                readonly events: Konventix.Admission.Data.TurnoutEventData[];
+                readonly checkedIn: number;
+                readonly guestTickets: number;
+            };
+            export type TurnoutEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly checkedIn: number;
+                readonly guestTickets: number;
+            };
+        }
+        namespace Enums {
+            export type AdmissionState =
+                'issued' | 'assigned' | 'revoked' | 'expired';
+            export type CancelRefusalReason =
+                | 'not_found'
+                | 'other_device'
+                | 'too_late'
+                | 'not_accepted'
+                | 'already_cancelled';
+            export type CheckInRejectionReason =
+                | 'unknown_admission'
+                | 'invalid_signature'
+                | 'token_expired'
+                | 'nonce_superseded'
+                | 'admission_not_valid'
+                | 'outside_event_day'
+                | 'not_valid_on_this_day'
+                | 'reentry_not_permitted'
+                | 'wrong_event';
+            export type CheckInResult = 'accepted' | 'rejected';
+            export type CheckpointKind = 'door' | 'console';
+            export type HubAccessEndReason =
+                'day_ended' | 'concluded' | 'cancelled' | 'revoked';
+            export type Permission =
+                | 'admission.view-admissions'
+                | 'admission.assign-holder'
+                | 'admission.reassign-holder'
+                | 'admission.manage-checkpoints'
+                | 'admission.view-check-in-log'
+                | 'admission.print-badge'
+                | 'admission.check-in-attendees';
+            export type ReentryPolicy =
+                'once_only' | 'once_per_day' | 'unlimited';
+        }
+    }
+}

@@ -25,8 +25,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *
  * In `src/Data/` rather than beside `Targets\TargetDirectory`, because that
  * is the one directory `TypeScriptTransformerServiceProvider` scans: a Data
- * class the console renders has to reach `generated.d.ts`, and hand-writing
- * the shape in the page instead is what ADR-0009 forbids.
+ * class the console renders has to reach `generated/platform.d.ts`, and
+ * hand-writing the shape in the page instead is what ADR-0009 forbids.
  */
 #[TypeScript]
 final class TargetOptionData extends Data
