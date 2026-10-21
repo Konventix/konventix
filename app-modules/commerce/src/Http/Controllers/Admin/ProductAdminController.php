@@ -14,10 +14,13 @@ use Konventix\Commerce\Actions\SaveProduct;
 use Konventix\Commerce\Data\ProductData;
 use Konventix\Commerce\Data\ProductRowData;
 use Konventix\Commerce\Data\SaveProductData;
+use Konventix\Commerce\Enums\AgeRestriction;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Queries\ManagedProductsQuery;
+use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\ProductVariantsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -64,6 +67,7 @@ class ProductAdminController
         $brandNames = $scope->brandNames();
 
         $products = $rows
+            ->with('category')
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
                 $query->where(fn ($inner) => $inner->where('name', 'ilike', $term)->orWhere('slug', 'ilike', $term));
@@ -88,6 +92,7 @@ class ProductAdminController
                 // ISO 8601 with the offset (#243): the table renders it in the
                 // reader's own zone and the operator's format.
                 updatedAt: $product->updated_at?->toIso8601String(),
+                categoryName: $product->category?->name,
             ))->toArray()),
             'brands' => $this->brandOptions(),
             // Commerce has no event read model of its own, so the filter's
@@ -140,6 +145,12 @@ class ProductAdminController
             'product' => ProductData::ofModel($model, $brand->name, $variants)->toArray(),
             'taxClasses' => array_map(fn (TaxClass $case): string => $case->value, TaxClass::cases()),
             'priceDisplays' => array_map(fn (PriceDisplay $case): string => $case->value, PriceDisplay::cases()),
+            'ageRestrictions' => array_map(fn (AgeRestriction $case): string => $case->value, AgeRestriction::cases()),
+            // F5a: the product's own brand's categories, in shop order.
+            'categories' => $dispatcher->query(ProductCategoriesQuery::class, [$model->brand_id])->get()
+                ->map(fn (ProductCategory $category): array => ['id' => $category->getKey(), 'name' => $category->name])
+                ->values()
+                ->all(),
             'media' => $library->pickableImages($brand->getKey()),
             'events' => $events->hasAny() ? $events->eventsFor($brand->getKey()) : [],
         ]);

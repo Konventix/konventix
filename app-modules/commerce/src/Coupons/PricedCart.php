@@ -18,6 +18,12 @@ use Konventix\Commerce\Models\CouponCode;
  * per code, adding up to subtotal − total to the cent — each line's gross
  * reduction is shared out by coupon at the line's rate, the last coupon on
  * the line taking the rounding rest.
+ *
+ * **Deposits (D-COM-26)** ride beside the goods: `calculation->lines` holds
+ * the goods lines first, in cart order, and then one line per entry of
+ * `depositKeys` (the cart line ids that carry a deposit, in the order their
+ * deposit lines follow). `depositGross` is each deposit line's gross, keyed
+ * by the cart line it belongs to. A deposit is never discounted.
  */
 final readonly class PricedCart
 {
@@ -28,6 +34,8 @@ final readonly class PricedCart
      * @param  list<PricedLine>  $lines
      * @param  array<string, numeric-string>  $listLineGross  cart line id => line gross at list price
      * @param  array<string, array<string, numeric-string>>  $discountGross  coupon id => cart line id => gross reduction
+     * @param  list<string>  $depositKeys  cart line ids with a deposit, in the order their lines follow the goods in the calculation
+     * @param  array<string, numeric-string>  $depositGross  cart line id => the gross of its deposit line
      */
     public function __construct(
         public TaxCalculationData $calculation,
@@ -38,6 +46,8 @@ final readonly class PricedCart
         public array $lines = [],
         public array $listLineGross = [],
         public array $discountGross = [],
+        public array $depositKeys = [],
+        public array $depositGross = [],
     ) {}
 
     /**

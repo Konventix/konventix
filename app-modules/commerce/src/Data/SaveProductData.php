@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Carbon\CarbonImmutable;
 use Konventix\Commerce\Actions\SaveProduct;
+use Konventix\Commerce\Enums\AgeRestriction;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\BooleanType;
+use Spatie\LaravelData\Attributes\Validation\Date;
 use Spatie\LaravelData\Attributes\Validation\IntegerType;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
@@ -33,12 +36,21 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * single implicit variant every product needs (`Product::isSoldOut()`'s
  * contract); once the product carries real variants, each row's own
  * `stockCapacity` is what counts.
+ *
+ * F5a (D-COM-26, D-COM-33), appended with defaults so every earlier caller
+ * stays valid: `$categoryId` (a category of the same brand, or none),
+ * `$ageRestriction`, `$preOrderDeadlineAt` (an ISO-8601 instant with an
+ * offset, in and out, like a sales window — the browser resolves its
+ * `datetime-local` value, `preOrderDeadlineInstant()` normalises it to UTC)
+ * and `$depositNet` (the deposit per unit, net like the price; empty or zero
+ * means none, and a variant may override it).
  */
 #[TypeScript]
 final class SaveProductData extends Data
 {
     /**
      * @param  list<ProductVariantData>  $variants
+     * @param  numeric-string|null  $depositNet  validated by the regex below
      */
     public function __construct(
         #[Required, StringType, Max(120)]
@@ -61,5 +73,27 @@ final class SaveProductData extends Data
         public readonly ?int $stockCapacity,
         #[Present, ArrayType, Max(20), DataCollectionOf(ProductVariantData::class)]
         public readonly array $variants,
+        #[Nullable, Ulid]
+        public readonly ?string $categoryId = null,
+        public readonly AgeRestriction $ageRestriction = AgeRestriction::None,
+        #[Nullable, Date]
+        public readonly ?string $preOrderDeadlineAt = null,
+        #[Nullable, Regex('/^\d+(\.\d{1,2})?$/')]
+        public readonly ?string $depositNet = null,
     ) {}
+
+    /**
+     * The submitted deadline as an absolute moment in UTC.
+     *
+     * `products.pre_order_deadline_at` is a zone-less column and Eloquent
+     * writes a Carbon in whatever zone it carries, so a value parsed as
+     * `+02:00` would be stored as its local digits and read back two hours
+     * wrong (#237, the same normalisation `RegistrationTypeData` makes).
+     */
+    public function preOrderDeadlineInstant(): ?CarbonImmutable
+    {
+        return $this->preOrderDeadlineAt === null || $this->preOrderDeadlineAt === ''
+            ? null
+            : CarbonImmutable::parse($this->preOrderDeadlineAt)->utc();
+    }
 }

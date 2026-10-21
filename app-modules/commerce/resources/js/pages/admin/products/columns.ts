@@ -24,6 +24,10 @@ export function productColumns(): ColumnDef<ProductRow>[] {
             label: trans('Brand'),
             muted: true,
         }),
+        col.text<ProductRow>('categoryName', {
+            label: trans('Category'),
+            muted: true,
+        }),
         col.custom<ProductRow>('price', {
             label: trans('Price'),
             cell: (row) =>

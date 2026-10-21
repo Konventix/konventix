@@ -89,6 +89,21 @@ export function priceDisplayLabel(priceDisplay: string): string {
     return labels[priceDisplay] ?? priceDisplay;
 }
 
+/**
+ * The youth-protection mark of a product (`AgeRestriction`, D-COM-33), in
+ * words — what a screen reader hears and a select offers. The visible mark
+ * is the short "16+" of `AgeRestrictionBadge`.
+ */
+export function ageRestrictionLabel(restriction: string): string {
+    const labels: Record<string, string> = {
+        none: trans('No age restriction'),
+        '16': trans('From 16 years'),
+        '18': trans('From 18 years'),
+    };
+
+    return labels[restriction] ?? restriction;
+}
+
 /** The short tax note beside an order total. */
 export function taxTreatmentLabel(treatment: string): string {
     const labels: Record<string, string> = {

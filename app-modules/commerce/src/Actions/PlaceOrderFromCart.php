@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
+use Konventix\Commerce\Actions\Concerns\GuardsPreOrderDeadline;
 use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Coupons\PricedCart;
 use Konventix\Commerce\Data\BillingPartyData;
@@ -21,9 +22,12 @@ use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
 use Konventix\Commerce\Exceptions\CouponRefusedException;
 use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
+use Konventix\Commerce\Exceptions\PreOrderClosedException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Orders\OrderEventLink;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
@@ -78,6 +82,23 @@ use LogicException;
  * enforces it. The snapshot on the line stays for audit and reconciliation
  * only — nothing renders it.
  *
+ * **The pre-order deadline, unlike the sales window above, is checked here**
+ * (D-COM-33): a product line still in the cart after its product's deadline
+ * (its own, else its category's default) refuses the checkout with
+ * `PreOrderClosedException`, before the order exists. The deadline is the
+ * operator's promise about when the goods can be got ready; a cart held past
+ * it must not turn into an order. A resumed pending order is not checked
+ * again, for the reason the resumed branch is not guarded elsewhere: it was
+ * placed legitimately and the payer owes it.
+ *
+ * **Deposit lines (D-COM-26).** A product line whose cart line carries a
+ * deposit gets a second order line right after it — label "Deposit — …", the
+ * same quantity, the goods' tax class, `settles_kind = 'deposit'` and the
+ * variant id as `settles_ref`. `CartPricing` calculates them behind the goods
+ * (`PricedCart::depositKeys`), this Action only writes them; the invoice
+ * renders order lines, so the Pfand appears on it, in the same gapless
+ * series, with no special case.
+ *
  * **The return URL is a `Closure(Order): string`, not a string** (bugfix
  * round 2026-09-21, Task 3): the page every adapter sends the payer back to
  * — for success, cancel and failure alike, that is the `ProvidesHostedCheckout`
@@ -129,6 +150,7 @@ use LogicException;
 final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 {
     use ChecksPayer;
+    use GuardsPreOrderDeadline;
 
     private const string SETTLES_CART = 'cart';
 
@@ -160,6 +182,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
      * @param  (Closure(Order): void)|null  $beforeProvider  Runs with the placed (or reused) order right before the provider is called (see class docblock)
      *
      * @throws CouponRefusedException
+     * @throws PreOrderClosedException
      */
     public function handle(Cart $cart, ?SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
     {
@@ -199,6 +222,8 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             throw CartCheckoutRefusedException::cartEmpty($cart->id);
         }
 
+        $this->guardPreOrdersOpen($lines);
+
         // The confirm page's arithmetic, once more and for real. A code that
         // went invalid since then refuses the checkout instead of silently
         // charging the buyer more (spec §6).
@@ -236,7 +261,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
     {
         $calculation = $priced->calculation;
 
-        if (count($calculation->lines) !== $lines->count()) {
+        if (count($calculation->lines) !== $lines->count() + count($priced->depositKeys)) {
             throw new LogicException("Cart [{$cart->id}] was priced with a different set of lines than it holds.");
         }
 
@@ -272,12 +297,20 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         $order->save();
 
         $orderLineIdsByKey = [];
+        $depositOffsets = array_flip($priced->depositKeys);
+        $position = 0;
 
         foreach ($calculation->lines as $index => $calculatedLine) {
+            // The deposit lines follow the goods in the calculation; they are
+            // written beside their goods line below, not here.
+            if ($index >= $lines->count()) {
+                break;
+            }
+
             $cartLine = $lines[$index];
 
             $orderLine = $order->lines()->make([
-                'position' => $index + 1,
+                'position' => ++$position,
                 'label' => $calculatedLine->label,
                 'settles_kind' => $cartLine->kind->value,
                 'settles_ref' => $cartLine->ref_id,
@@ -298,6 +331,29 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             $orderLine->brand_id = $cart->brand_id;
             $orderLine->save();
             $orderLineIdsByKey[(string) $cartLine->getKey()] = (string) $orderLine->getKey();
+
+            $depositOffset = $depositOffsets[(string) $cartLine->getKey()] ?? null;
+
+            if ($depositOffset !== null) {
+                $deposit = $calculation->lines[$lines->count() + $depositOffset];
+
+                $depositLine = $order->lines()->make([
+                    'position' => ++$position,
+                    'label' => $deposit->label,
+                    'settles_kind' => OrderLine::KIND_DEPOSIT,
+                    'settles_ref' => $cartLine->ref_id,
+                    'quantity' => $deposit->quantity,
+                    'unit_amount_net' => $deposit->unitAmountNet,
+                    'tax_class' => $deposit->taxClass,
+                    'tax_rate' => $deposit->taxRate,
+                    'line_net' => $deposit->lineNet,
+                    'line_tax' => $deposit->lineTax,
+                    'line_gross' => $deposit->lineGross,
+                    'binding_context' => null,
+                ]);
+                $depositLine->brand_id = $cart->brand_id;
+                $depositLine->save();
+            }
         }
 
         // Spec §7: the use is taken here, under lock, inside the order's
@@ -335,6 +391,36 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         ));
 
         return $order;
+    }
+
+    /**
+     * D-COM-33: no product line of the cart may be past its pre-order
+     * deadline. The variants and their products are read in one query each
+     * (the products' categories lazily, one per distinct category at most).
+     *
+     * @param  Collection<int, CartLine>  $lines
+     *
+     * @throws PreOrderClosedException
+     */
+    private function guardPreOrdersOpen(Collection $lines): void
+    {
+        $variantIds = $lines
+            ->where('kind', CartLineKind::Product)
+            ->map(static fn (CartLine $line): string => (string) $line->ref_id)
+            ->all();
+
+        if ($variantIds === []) {
+            return;
+        }
+
+        $variants = ProductVariant::withoutBrandScope()
+            ->with('product')
+            ->whereKey(array_values($variantIds))
+            ->get();
+
+        foreach ($variants as $variant) {
+            $this->guardPreOrderOpen($variant->product);
+        }
     }
 
     /**

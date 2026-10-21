@@ -8,10 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
+import { formatDateTime } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { login } from '@/routes';
 import { store as storeCartLine } from '@/routes/commerce/cart/lines';
+import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
 
 /**
  * One shop product (ADR-0047, Task 8/11). The buy button posts straight to
@@ -20,6 +22,11 @@ import { store as storeCartLine } from '@/routes/commerce/cart/lines';
  * already applies to its own account buttons). A guest sees a sign-in link
  * in its place: `/login` sends them back here once they are, the same
  * round trip every other auth-gated action on a brand host makes.
+ *
+ * F5a: the youth-protection mark, the pre-order deadline (a product past it
+ * cannot be added — the server refuses too, `AddProductToCart`) and the
+ * deposit a variant carries, which is charged on top as its own line in the
+ * cart (D-COM-26).
  */
 type Variant = Konventix.Commerce.Data.ShopVariantData;
 type Product = Konventix.Commerce.Data.ShopProductData;
@@ -52,6 +59,24 @@ const selectedVariant = computed<Variant | null>(
 );
 
 const quantity = ref(1);
+
+// D-COM-33: past the deadline there is nothing to add; the flag is the
+// server's (recomputed for every response, never cached).
+const closed = computed(() => props.product.preOrderClosed);
+
+// D-COM-26: the deposit of the chosen variant, in the product's own net-or-
+// gross terms (a variant carries its own, or inherits the product's).
+const selectedDeposit = computed<string | null>(() => {
+    const variant = selectedVariant.value;
+
+    if (variant === null || variant.depositNet === null) {
+        return null;
+    }
+
+    return props.product.priceDisplay === 'gross'
+        ? (variant.depositGross ?? variant.depositNet)
+        : variant.depositNet;
+});
 
 // PAngV (#3): what a variant costs is shown in the same net-or-gross terms
 // the product is priced in, and both amounts come from the server.
@@ -97,6 +122,9 @@ function addToCart(): void {
         <div class="flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-3">
                 <Heading as="h1" :title="props.product.name" />
+                <AgeRestrictionBadge
+                    :restriction="props.product.ageRestriction"
+                />
                 <span
                     v-if="props.product.soldOut"
                     class="rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
@@ -128,6 +156,47 @@ function addToCart(): void {
                     }}
                 </span>
             </p>
+
+            <p
+                v-if="props.product.ageRestriction !== 'none'"
+                class="text-sm text-text-muted"
+                data-test="age-note"
+            >
+                {{
+                    $t(
+                        'Youth protection: only for people aged :age or older. The goods are handed over to people of that age only.',
+                        {
+                            age: props.product.ageRestriction,
+                        },
+                    )
+                }}
+            </p>
+
+            <p
+                v-if="props.product.preOrderDeadlineAt"
+                class="text-sm"
+                :class="closed ? 'font-medium text-danger' : 'text-text-muted'"
+                data-test="pre-order-deadline"
+            >
+                <template v-if="closed">
+                    {{
+                        $t('Pre-orders closed on :deadline.', {
+                            deadline: formatDateTime(
+                                props.product.preOrderDeadlineAt,
+                            ),
+                        })
+                    }}
+                </template>
+                <template v-else>
+                    {{
+                        $t('Pre-order until :deadline.', {
+                            deadline: formatDateTime(
+                                props.product.preOrderDeadlineAt,
+                            ),
+                        })
+                    }}
+                </template>
+            </p>
         </div>
 
         <div
@@ -138,7 +207,7 @@ function addToCart(): void {
                 <NativeSelect
                     id="shop-variant"
                     v-model="selectedVariantId"
-                    :disabled="props.product.soldOut"
+                    :disabled="props.product.soldOut || closed"
                 >
                     <option
                         v-for="variant in props.product.variants"
@@ -177,10 +246,28 @@ function addToCart(): void {
                     type="number"
                     min="1"
                     :max="selectedVariant?.remaining ?? 1"
-                    :disabled="props.product.soldOut"
+                    :disabled="props.product.soldOut || closed"
                     class="w-24"
                 />
             </div>
+
+            <p
+                v-if="selectedDeposit !== null"
+                class="text-sm text-text-muted"
+                data-test="deposit-note"
+            >
+                {{
+                    $t(
+                        'plus :amount deposit per unit, added as its own line in your cart.',
+                        {
+                            amount: formatMoney(
+                                selectedDeposit,
+                                props.currency,
+                            ),
+                        },
+                    )
+                }}
+            </p>
 
             <p class="text-sm text-text-muted" data-test="hold-hint">
                 {{
@@ -196,7 +283,7 @@ function addToCart(): void {
             <template v-else>
                 <Button
                     type="button"
-                    :disabled="props.product.soldOut || adding"
+                    :disabled="props.product.soldOut || closed || adding"
                     class="w-fit"
                     @click="addToCart"
                 >

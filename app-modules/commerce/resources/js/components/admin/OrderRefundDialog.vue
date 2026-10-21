@@ -419,6 +419,17 @@ function returnFocus(): void {
                                     · {{ $t('nothing left to credit') }}
                                 </template>
                             </p>
+                            <p
+                                v-if="line.hasDeposit"
+                                class="text-xs text-text-muted"
+                                data-test="deposit-follows"
+                            >
+                                {{
+                                    $t(
+                                        'Its deposit goes back with it: the same number of units of the deposit line are credited.',
+                                    )
+                                }}
+                            </p>
                         </div>
                         <div
                             v-if="picked[line.id] !== undefined"

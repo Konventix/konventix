@@ -46,6 +46,97 @@ BaFin/ZAG licensing.
   open a transaction themselves, callers do that under their own Action's
   `DB::transaction`. `sku` is unique per brand only when set, so many
   implicit variants with no sku never collide.
+- **The shop catalogue's pre-order layer — categories, youth protection,
+  pre-order deadline, deposit (F5a, #566; D-COM-26, D-COM-27, D-COM-30,
+  D-COM-33).** The first step of the drinks pre-order (SX31); fulfillment,
+  pickup code, ticket binding and handover are F5b and are *not* here.
+  - **`ProductCategory`** (`product_categories`) is a brand-scoped entity of
+    its own — name, slug (unique per brand), `position`, an optional
+    description and an optional **default pre-order deadline** (an instant,
+    like a registration type's sales window: ISO-8601 with an offset in and
+    out, `SaveProductCategoryData::defaultPreOrderDeadlineInstant()`
+    normalises to UTC). A product belongs to **at most one** category
+    (`products.category_id`, nullable, a within-module foreign key without
+    `ON DELETE SET NULL`). Existing products stay **uncategorised** (the
+    migration invents nothing) and the shop lists them under one default
+    heading, "Other", after every category; a shop none of whose products has
+    a category keeps its plain list without headings. `DeleteProductCategory`
+    **refuses while any product still belongs to the category**: a deleted
+    category's default deadline would silently stop applying and goods that
+    were closed for ordering would open again. Tax stays on the product —
+    drinks at 19 % and food at 7 % share a category. The console is
+    `/admin/product-categories` (`ProductCategoryAdminController`, Queries
+    `ProductCategoriesQuery`/`ManagedProductCategoriesQuery`, Actions
+    `SaveProductCategory`/`DeleteProductCategory`), gated **exactly like the
+    products** (`commerce.view-products` / `commerce.manage-products`, no new
+    capability), ordered by position then name, brand-bound in the console
+    selection; the product editor takes the category from the product's own
+    brand's categories and `SaveProduct` refuses another brand's. The shop
+    (`/shop`) orders categories by `position` (ties by name, then id) and
+    products by name inside each; the order is part of the cached snapshot,
+    and any category write bumps the brand's `shop` scope
+    (`InvalidateShopCatalogue`).
+  - **`products.age_restriction`** (`AgeRestriction`: `none`, `16`, `18`) is a
+    **mark, not a gate**: the shop listing, the product page and the cart line
+    show it (`AgeRestrictionBadge`) and nothing refuses a purchase on it. The
+    confirmation that the person collecting is old enough is the handover's
+    (D-COM-33, F5b).
+  - **The pre-order deadline** is `products.pre_order_deadline_at`; a product
+    without one inherits its category's default (`Product::preOrderDeadline()`:
+    the product's own wins in both directions — it can reopen a closed
+    category or close an open one early). The deadline instant itself is
+    closed. It is enforced where the buyer commits: `AddProductToCart` and an
+    *increase* in `ChangeCartLineQuantity` refuse with
+    `PreOrderClosedException` (the controller shows its message — product name
+    and the moment on the brand's clock in the operator's date format — as a
+    refusal of `quantity`), `PlaceOrderFromCart` refuses a cart that still
+    holds a closed product (the controller sends the buyer back to the cart
+    with the reason; the cart page marks the line, `CartLineData::$preOrderClosed`,
+    and the buyer removes it). Giving units back is always allowed, and a
+    resumed pending order is not re-checked: it was placed legitimately and is
+    owed. The shop shows the effective deadline; `preOrderClosed` is **never
+    cached** — `ShopProductCache::withLiveStock()` recomputes it per response
+    from the cached deadline — so only the guest page cache (10 s) can show a
+    stale state, and the server refuses regardless. No per-person limit
+    (D-COM-30): the limit is the variant stock.
+  - **Deposit (Pfand, D-COM-26).** `deposit_net` per unit on a product and,
+    optionally, on a variant (net, like `unit_amount_net`; the variant's own
+    amount wins, an explicit `0.00` on a variant means "none on this size",
+    zero or empty on a product means none; `ProductVariant::effectiveDepositNet()`).
+    `AddProductToCart` snapshots it on the new cart line (`cart_lines.deposit_net`,
+    kept on a merge like the price). The cart shows it as **its own row**
+    right under the goods ("Pfand — <item>", same quantity, no controls) —
+    derived on every render by `CartPricing` from the goods line, never a
+    second `cart_lines` row, so it cannot drift from the quantity and needs no
+    soft-removal, restore or expiry of its own. It is calculated **behind the
+    goods in the same `TaxCalculator` pass at the goods' tax class** and is
+    never a `PricedLine`: no coupon discounts it, it does not count towards a
+    coupon's minimum order, it is part of the subtotal and the total.
+    `PlaceOrderFromCart` writes it as an **order line of its own** right after
+    the goods line (`settles_kind = 'deposit'`, `settles_ref` = the variant id
+    the goods line carries, `OrderLine::KIND_DEPOSIT`), with the goods' class
+    and snapshotted rate — so it is on the order page, in the mails and on the
+    Rechnung (`InvoiceDocumentRenderer` renders order lines: one more
+    position in the same gapless series, one tax group per rate, totals and
+    ZUGFeRD summation unchanged in shape). Registration ignores the kind;
+    `OfferedSettlementAccounts` treats an order of goods and deposits as goods
+    only (no payment at the door). **A refund of the goods refunds the
+    deposit**: `ResolveCreditNoteLines` adds, for every picked product line
+    that has a deposit line, the same number of units of the deposit line
+    (capped at what it has left, not doubled when the deposit was picked too),
+    so the provider amount and the credit note's lines agree for both callers
+    of `handle()`; picking only the deposit line (a deposit given back alone)
+    stays possible, and the refund dialog says the deposit follows
+    (`OrderCreditLineData::$hasDeposit`). Returns of empties are out of scope.
+  - **Sizes and crates (D-COM-27)** are variants, no new concept: the editor
+    now says to label them with the size ("0,33 l", "Kasten 20 × 0,5 l") and
+    each variant carries its own price, deposit and stock; the shop's variant
+    select shows them.
+  - **For F5b:** `fulfillment_type` is meant to become a nullable attribute of
+    the *product* next to `age_restriction` (a column on `products`, written by
+    `SaveProduct`, shown by `ProductData`), not of the category and not of the
+    order line; the order carries exactly one fulfillment type (D-COM-21).
+    Nothing in these tables stands in its way.
 - **`Cart` and cart lines** — a person-owned reservation with **two
   lifetimes** (ADR-0047): the first Commerce root that belongs to a person
   before any order exists. While `open`, it locks stock as a quota for
@@ -814,7 +905,7 @@ implemented and their payloads are the contract.
 | `CartLineExpired` (ADR-0047) | The sweep expires a registration-kind cart line — a product line releases its stock silently instead. **Registration consumes this** to cancel the still-pending registration the line was holding | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `expired_at` |
 | `CartLineRemoved` (ADR-0047, #219) | A person removed a registration-kind cart line **and did not take it back** — a product line releases its stock silently on the click instead. Since #219 the click only soft-removes (`cart_lines.removed_at`, `Cart::lines()` filters it out while `Cart::removedLines()` sees it) and nothing is emitted; this fires when the undo window closes without an undo, from `ResolveRemovedCartLines` at checkout or from the expiry sweep when the cart hold runs out. `removed_at` is the click, not the close. **Registration consumes this**, the same way it consumes `CartLineExpired`, but with its own reason code `cart_line_removed` (#220) | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `removed_at` |
 | `CartCheckedOut` (ADR-0047, Task 11) | `PlaceOrderFromCart` moves a cart from `open` to `checked_out` and names the `Order` it produced. Fired alongside `OrderPlaced`, inside the same transaction — nothing consumes it yet; it exists for "this cart is spoken for" without reading `Cart` | `cart_id`, `brand_id`, `payer_user_id`, `order_id`, `checked_out_at` |
-| `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line is Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
+| `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line, and the `kind: 'deposit'` line of its Pfand (F5a, D-COM-26), are Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
 | `OrderSettlementDeferred` (ADR-0071) | The payer chose a deferred provider — `bank_transfer` or `on_site` — and `StartDeferredSettlement` wrote the pending payment. The order stays `pending` (or `payment_reversed`), holds its quota and seat, and no sweep cancels it; a person books the money later. Once per start, never for an idempotent repeat; dispatched after commit. **Registration consumes this** for a direct registration order. **Commerce also listens to its own event** (`ConfirmDeferredSettlementOnOrderSettlementDeferred`): for `bank_transfer` it issues the open placement Rechnung (`IssueInvoiceAtPlacement`) and sends the transfer confirmation, for `on_site` the on-site confirmation (mail table below). For a `payment_reversed` order `due_on` is capped at the reversal's `repay_due_on`, so it never names a later day than `commerce:cancel-unpaid-reversals` honours | `order_id`, `brand_id`, `settles_type`, `settles_id`, `provider`, `settlement_account_id`, `due_on` (`Y-m-d`, bank transfer only; null on site) |
 | `OrderLineSettlementDeferred` (ADR-0071) | The deferred twin of `OrderLineSettled`: one per `registration`-kind line of a **cart** order whose payer chose a deferred provider. **Registration consumes this** | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `provider`, `settlement_account_id`, `due_on` |
 
@@ -849,8 +940,8 @@ data, not code (ADR-0013).
 The catalog covers: viewing orders and invoices, issuing and cancelling
 invoices, booking payments manually, issuing refunds and credit notes, running
 dunning, managing coupons, connecting and managing the brand's settlement
-account, viewing and managing the product catalogue, and exporting
-bookkeeping data. Manual payment booking and settlement account management
+account, viewing and managing the product catalogue (which covers its
+categories, F5a, D-COM-33), and exporting bookkeeping data. Manual payment booking and settlement account management
 are deliberately separate capabilities — one is day-to-day treasury work, the
 other changes where a brand's money goes. `commerce.shop-manager` (ADR-0045)
 is the shop's own starting role: the two product capabilities, the waiting-room settings and viewing

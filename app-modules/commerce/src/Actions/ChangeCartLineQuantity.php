@@ -8,9 +8,11 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Actions\Concerns\ChecksCartPayer;
+use Konventix\Commerce\Actions\Concerns\GuardsPreOrderDeadline;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Exceptions\PreOrderClosedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\ProductVariant;
@@ -28,11 +30,16 @@ use LogicException;
  * Product lines only — a registration line's quantity is always one, fixed
  * by the registration itself, so this refuses with a `LogicException` a
  * controller translates to a 422 rather than silently doing nothing.
+ *
+ * An increase is a new order for the product and so honours the pre-order
+ * deadline (D-COM-33, `PreOrderClosedException`); a decrease never does —
+ * giving units back is always allowed.
  */
 final class ChangeCartLineQuantity implements AuthorizesRows, AuthorizingAction
 {
     use AdjustsVariantStockLast;
     use ChecksCartPayer;
+    use GuardsPreOrderDeadline;
     use LocksTheCartBeforeItsLines;
 
     public static function capability(): BackedEnum
@@ -47,13 +54,21 @@ final class ChangeCartLineQuantity implements AuthorizesRows, AuthorizingAction
         return $line instanceof CartLine && $this->mayActOnCartId($actor, (string) $line->cart_id);
     }
 
+    /**
+     * @throws PreOrderClosedException
+     * @throws StockExhaustedException
+     */
     public function handle(CartLine $line, int $quantity): CartLine
     {
         if ($line->kind !== CartLineKind::Product) {
             throw new LogicException('Only a product cart line supports a quantity change.');
         }
 
-        $variant = ProductVariant::query()->whereKey($line->ref_id)->firstOrFail();
+        $variant = ProductVariant::query()->with('product')->whereKey($line->ref_id)->firstOrFail();
+
+        if ($quantity > $line->quantity) {
+            $this->guardPreOrderOpen($variant->product);
+        }
 
         // Cheap pre-check for an increase: a sold-out change takes no lock.
         if ($quantity > $line->quantity && ! $variant->hasStockFor($quantity - $line->quantity)) {

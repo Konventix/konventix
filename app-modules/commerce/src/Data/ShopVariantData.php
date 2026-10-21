@@ -20,6 +20,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * product in one `TaxCalculator` pass and handed in here — never derived
  * in the browser, and never a second calculation that could disagree with
  * the cart's or the invoice's.
+ *
+ * `depositNet`/`depositGross` (F5a, D-COM-26) are the variant's effective
+ * deposit per unit — its own over the product's — or null for none; the
+ * buyer is told it is charged on top, as its own line in the cart.
  */
 #[TypeScript]
 final class ShopVariantData extends Data
@@ -30,9 +34,14 @@ final class ShopVariantData extends Data
         public readonly string $unitAmountNet,
         public readonly string $unitAmountGross,
         public readonly int $remaining,
+        public readonly ?string $depositNet = null,
+        public readonly ?string $depositGross = null,
     ) {}
 
-    public static function ofModel(ProductVariant $variant, string $unitAmountGross): self
+    /**
+     * @param  numeric-string|null  $depositGross  the deposit's end price, when the variant carries one
+     */
+    public static function ofModel(ProductVariant $variant, string $unitAmountGross, ?string $depositGross = null): self
     {
         return new self(
             id: $variant->getKey(),
@@ -40,6 +49,8 @@ final class ShopVariantData extends Data
             unitAmountNet: $variant->effectiveUnitAmountNet(),
             unitAmountGross: $unitAmountGross,
             remaining: $variant->remaining(),
+            depositNet: $variant->effectiveDepositNet(),
+            depositGross: $depositGross,
         );
     }
 }

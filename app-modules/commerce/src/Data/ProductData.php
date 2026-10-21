@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Illuminate\Support\Collection;
+use Konventix\Commerce\Enums\AgeRestriction;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Models\Product;
@@ -36,6 +37,11 @@ final class ProductData extends Data
         public readonly PriceDisplay $priceDisplay,
         public readonly bool $published,
         public readonly array $variants,
+        public readonly ?string $categoryId = null,
+        public readonly AgeRestriction $ageRestriction = AgeRestriction::None,
+        /** ISO-8601 instant; the editor turns it into a wall clock in the reader's zone. */
+        public readonly ?string $preOrderDeadlineAt = null,
+        public readonly ?string $depositNet = null,
     ) {}
 
     /**
@@ -71,8 +77,13 @@ final class ProductData extends Data
                     stockCapacity: $variant->stock_capacity,
                     position: $variant->position,
                     remaining: $variant->remaining(),
+                    depositNet: $variant->deposit_net,
                 ))
                 ->all()),
+            categoryId: $product->category_id,
+            ageRestriction: $product->age_restriction,
+            preOrderDeadlineAt: $product->pre_order_deadline_at?->toIso8601String(),
+            depositNet: $product->deposit_net,
         );
     }
 }

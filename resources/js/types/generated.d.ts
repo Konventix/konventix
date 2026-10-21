@@ -511,6 +511,8 @@ declare namespace Konventix {
                 readonly canChangeQuantity: boolean;
                 readonly maxQuantity: number | null;
                 readonly url: string | null;
+                readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction | null;
+                readonly preOrderClosed: boolean;
             };
             export type CartLineQuantityData = {
                 readonly quantity: number;
@@ -774,6 +776,8 @@ declare namespace Konventix {
                     discountNet: string;
                     discountGross: string;
                 }[];
+                readonly kind: string | null;
+                readonly hasDeposit: boolean;
             };
             export type OrderReversalData = {
                 readonly id: string;
@@ -820,6 +824,26 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
             };
+            export type ProductCategoryData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly position: number;
+                readonly description: string | null;
+                readonly defaultPreOrderDeadlineAt: string | null;
+                readonly productCount: number;
+            };
+            export type ProductCategoryRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly brandName: string;
+                readonly position: number;
+                readonly productCount: number;
+                readonly defaultPreOrderDeadlineAt: string | null;
+            };
             export type ProductData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -834,6 +858,10 @@ declare namespace Konventix {
                 readonly priceDisplay: Konventix.Commerce.Enums.PriceDisplay;
                 readonly published: boolean;
                 readonly variants: Konventix.Commerce.Data.ProductVariantData[];
+                readonly categoryId: string | null;
+                readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
+                readonly preOrderDeadlineAt: string | null;
+                readonly depositNet: string | null;
             };
             export type ProductRowData = {
                 readonly id: string;
@@ -844,6 +872,7 @@ declare namespace Konventix {
                 readonly priceDisplay: Konventix.Commerce.Enums.PriceDisplay;
                 readonly published: boolean;
                 readonly updatedAt: string | null;
+                readonly categoryName: string | null;
             };
             export type ProductVariantData = {
                 readonly id: string | null;
@@ -853,6 +882,7 @@ declare namespace Konventix {
                 readonly stockCapacity: number;
                 readonly position: number;
                 readonly remaining: number | null;
+                readonly depositNet: string | null;
             };
             export type RegistrationCartSettlementData = {
                 readonly status: string;
@@ -931,11 +961,20 @@ declare namespace Konventix {
                 readonly published: boolean;
                 readonly stockCapacity: number | null;
                 readonly variants: Konventix.Commerce.Data.ProductVariantData[];
+                readonly categoryId: string | null;
+                readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
+                readonly preOrderDeadlineAt: string | null;
+                readonly depositNet: string | null;
             };
             export type SaveStripeSettingsData = {
                 readonly secretKey: string;
                 readonly webhookSecret: string;
                 readonly publishableKey: string | null;
+            };
+            export type ShopCategoryData = {
+                readonly id: string;
+                readonly name: string;
+                readonly description: string | null;
             };
             export type ShopProductData = {
                 readonly id: string;
@@ -949,6 +988,12 @@ declare namespace Konventix {
                 readonly smallBusinessScheme: boolean;
                 readonly soldOut: boolean;
                 readonly variants: Konventix.Commerce.Data.ShopVariantData[];
+                readonly category: Konventix.Commerce.Data.ShopCategoryData | null;
+                readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
+                readonly preOrderDeadlineAt: string | null;
+                readonly preOrderClosed: boolean;
+                readonly depositNet: string | null;
+                readonly depositGross: string | null;
             };
             export type ShopVariantData = {
                 readonly id: string;
@@ -956,6 +1001,8 @@ declare namespace Konventix {
                 readonly unitAmountNet: string;
                 readonly unitAmountGross: string;
                 readonly remaining: number;
+                readonly depositNet: string | null;
+                readonly depositGross: string | null;
             };
             export type StripeSetupData = {
                 readonly webhookUrl: string;
@@ -994,6 +1041,7 @@ declare namespace Konventix {
             };
         }
         namespace Enums {
+            export type AgeRestriction = 'none' | '16' | '18';
             export type CartLineKind = 'product' | 'registration';
             export type CartStatus = 'open' | 'expired' | 'checked_out';
             export type CouponAudienceRule =

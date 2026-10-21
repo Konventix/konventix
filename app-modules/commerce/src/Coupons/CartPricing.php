@@ -45,6 +45,14 @@ use Konventix\Platform\Operators\OperatorSettings;
  *    with its reason.
  * 4. `CouponPricer` prices the valid ones; `TaxCalculator` computes the
  *    discounted lines.
+ * 5. **Deposit (D-COM-26).** A product line whose variant carried a deposit
+ *    when it was added (`cart_lines.deposit_net`, per unit) adds one more
+ *    calculator line after all goods lines — "Deposit — <item>", the same
+ *    quantity, the goods' tax class. The deposit is never a `PricedLine`: no
+ *    coupon can discount it and it does not count towards a coupon's minimum
+ *    order; it is part of the subtotal and the total. Derived from the line
+ *    each time, so it can never drift from the quantity — no second cart row
+ *    to keep in step, no second thing to soft-remove, restore or expire.
  *
  * Not an Action (R10): it reads, and its one write is dispatched.
  */
@@ -70,13 +78,22 @@ final class CartPricing
 
         $cartLines = ($liveLines ?? $cart->lines()->get())->values();
         $lines = $this->pricedLines($brandId, $cartLines, $treatment, $variants);
+        $deposits = $this->depositLines($cartLines);
 
-        $list = $this->taxCalculator->calculate($this->calculatorLines($cartLines, null), $smallBusiness, $billingVatId, $billingCountryCode);
+        $list = $this->taxCalculator->calculate([...$this->calculatorLines($cartLines, null), ...$deposits['calculator']], $smallBusiness, $billingVatId, $billingCountryCode);
 
-        [$codes, $coupons, $dropped] = $this->validCodes($cart, $lines, $list->totalGross);
+        // A coupon's minimum order is a question about the goods: the deposit
+        // is neither discounted nor counted towards it.
+        $goodsGross = '0.00';
+
+        foreach ($lines as $index => $line) {
+            $goodsGross = bcadd($goodsGross, $list->lines[$index]->lineGross, 2);
+        }
+
+        [$codes, $coupons, $dropped] = $this->validCodes($cart, $lines, $goodsGross);
 
         $pricing = $this->pricer->price($lines, $coupons);
-        $calculation = $this->taxCalculator->calculate($this->calculatorLines($cartLines, $pricing), $smallBusiness, $billingVatId, $billingCountryCode);
+        $calculation = $this->taxCalculator->calculate([...$this->calculatorLines($cartLines, $pricing), ...$deposits['calculator']], $smallBusiness, $billingVatId, $billingCountryCode);
 
         $listLineGross = [];
         $discountGross = [];
@@ -102,6 +119,14 @@ final class CartPricing
             }
         }
 
+        // The deposit lines sit after the goods in `$calculation->lines`, in
+        // the order `$deposits['keys']` names them.
+        $depositGross = [];
+
+        foreach ($deposits['keys'] as $offset => $cartLineId) {
+            $depositGross[$cartLineId] = $calculation->lines[count($lines) + $offset]->lineGross;
+        }
+
         return new PricedCart(
             calculation: $calculation,
             pricing: $pricing,
@@ -111,7 +136,39 @@ final class CartPricing
             lines: $lines,
             listLineGross: $listLineGross,
             discountGross: $discountGross,
+            depositKeys: $deposits['keys'],
+            depositGross: $depositGross,
         );
+    }
+
+    /**
+     * The calculator lines of the deposits (D-COM-26), one per product line
+     * that carries one, in cart order — they follow the goods lines in the
+     * calculation — and the cart line ids they belong to, in the same order.
+     *
+     * @param  Collection<int, CartLine>  $cartLines
+     * @return array{calculator: list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>, keys: list<string>}
+     */
+    private function depositLines(Collection $cartLines): array
+    {
+        $calculator = [];
+        $keys = [];
+
+        foreach ($cartLines as $line) {
+            if ($line->kind !== CartLineKind::Product || $line->deposit_net === null || bccomp($line->deposit_net, '0', 2) <= 0) {
+                continue;
+            }
+
+            $calculator[] = [
+                'label' => $line->depositLabel(),
+                'quantity' => $line->quantity,
+                'unit_amount_net' => (string) $line->deposit_net,
+                'tax_class' => $line->tax_class->value,
+            ];
+            $keys[] = (string) $line->getKey();
+        }
+
+        return ['calculator' => $calculator, 'keys' => $keys];
     }
 
     /**

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
+import { formatDateTime } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { show as showProduct } from '@/routes/commerce/shop';
+import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
+import { groupByCategory } from '../../lib/shopGroups';
 
 /**
  * The brand's public shop listing (ADR-0047, Task 8) — every published
@@ -18,6 +22,11 @@ import { show as showProduct } from '@/routes/commerce/shop';
  * renders Commerce's card. The empty-shelf line is therefore about the
  * goods alone: a brand with no merchandise and a dozen ticket types is not
  * an empty shop.
+ *
+ * F5a (D-COM-33): the list arrives ordered by category and is cut into one
+ * section per heading; products without a category sit under the default
+ * heading at the end. A product shows its youth-protection mark, its
+ * pre-order deadline and whether that deadline has passed.
  */
 type SlotContribution = {
     module: string;
@@ -37,6 +46,13 @@ const props = defineProps<{
      */
     currency: string;
 }>();
+
+// Headings only when the brand uses categories at all: a shop whose products
+// are all uncategorised keeps its plain list.
+const groups = computed(() => groupByCategory(props.products));
+const hasCategories = computed(() =>
+    props.products.some((product) => product.category !== null),
+);
 </script>
 
 <template>
@@ -60,57 +76,131 @@ const props = defineProps<{
             {{ $t('No merchandise yet.') }}
         </p>
 
-        <ul v-if="props.products.length > 0" class="grid gap-4 sm:grid-cols-2">
-            <li v-for="product in props.products" :key="product.id">
-                <Link
-                    :href="showProduct(product.slug).url"
-                    class="flex h-full flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat transition hover:border-accent"
+        <section
+            v-for="group in groups"
+            :key="group.category?.id ?? 'uncategorised'"
+            class="flex flex-col gap-4"
+            :aria-labelledby="`shop-group-${group.category?.id ?? 'uncategorised'}`"
+            data-test="shop-group"
+        >
+            <div v-if="hasCategories" class="flex flex-col gap-1">
+                <h2
+                    :id="`shop-group-${group.category?.id ?? 'uncategorised'}`"
+                    class="text-lg font-medium text-text"
                 >
-                    <img
-                        v-if="product.imageUrl"
-                        :src="product.imageUrl"
-                        :alt="product.name"
-                        class="aspect-square w-full rounded-surfaces-panel object-cover"
-                    />
+                    {{ group.category?.name ?? $t('Other') }}
+                </h2>
+                <p
+                    v-if="group.category?.description"
+                    class="max-w-prose text-sm text-text-muted"
+                >
+                    {{ group.category.description }}
+                </p>
+            </div>
 
-                    <div class="flex items-start justify-between gap-2">
-                        <span class="min-w-0 font-medium break-words text-text">
-                            {{ product.name }}
-                        </span>
-                        <span
-                            v-if="product.soldOut"
-                            class="shrink-0 rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
-                        >
-                            {{ $t('Sold out') }}
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="product.description"
-                        class="line-clamp-2 text-sm text-text-muted"
+            <ul class="grid gap-4 sm:grid-cols-2">
+                <li v-for="product in group.products" :key="product.id">
+                    <Link
+                        :href="showProduct(product.slug).url"
+                        class="flex h-full flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat transition hover:border-accent"
                     >
-                        {{ product.description }}
-                    </p>
+                        <img
+                            v-if="product.imageUrl"
+                            :src="product.imageUrl"
+                            :alt="product.name"
+                            class="aspect-square w-full rounded-surfaces-panel object-cover"
+                        />
 
-                    <span class="mt-auto text-sm font-medium text-text">
-                        {{
-                            formatMoney(
-                                displayUnitAmount(product),
-                                props.currency,
-                            )
-                        }}
-                        <span class="font-normal text-text-muted">
+                        <div class="flex items-start justify-between gap-2">
+                            <span
+                                class="min-w-0 font-medium break-words text-text"
+                            >
+                                {{ product.name }}
+                            </span>
+                            <span
+                                class="flex shrink-0 flex-wrap justify-end gap-1"
+                            >
+                                <AgeRestrictionBadge
+                                    :restriction="product.ageRestriction"
+                                />
+                                <span
+                                    v-if="product.soldOut"
+                                    class="rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
+                                >
+                                    {{ $t('Sold out') }}
+                                </span>
+                            </span>
+                        </div>
+
+                        <p
+                            v-if="product.description"
+                            class="line-clamp-2 text-sm text-text-muted"
+                        >
+                            {{ product.description }}
+                        </p>
+
+                        <span class="mt-auto text-sm font-medium text-text">
                             {{
-                                taxNote(
-                                    product.priceDisplay,
-                                    product.smallBusinessScheme,
+                                formatMoney(
+                                    displayUnitAmount(product),
+                                    props.currency,
                                 )
                             }}
+                            <span class="font-normal text-text-muted">
+                                {{
+                                    taxNote(
+                                        product.priceDisplay,
+                                        product.smallBusinessScheme,
+                                    )
+                                }}
+                            </span>
                         </span>
-                    </span>
-                </Link>
-            </li>
-        </ul>
+
+                        <span
+                            v-if="product.depositNet"
+                            class="text-xs text-text-muted"
+                            data-test="deposit-note"
+                        >
+                            {{
+                                $t('plus :amount deposit', {
+                                    amount: formatMoney(
+                                        product.priceDisplay === 'gross'
+                                            ? (product.depositGross ??
+                                                  product.depositNet)
+                                            : product.depositNet,
+                                        props.currency,
+                                    ),
+                                })
+                            }}
+                        </span>
+
+                        <span
+                            v-if="product.preOrderDeadlineAt"
+                            class="text-xs"
+                            :class="
+                                product.preOrderClosed
+                                    ? 'font-medium text-danger'
+                                    : 'text-text-muted'
+                            "
+                            data-test="pre-order-deadline"
+                        >
+                            <template v-if="product.preOrderClosed">
+                                {{ $t('Pre-order closed') }}
+                            </template>
+                            <template v-else>
+                                {{
+                                    $t('Pre-order until :deadline', {
+                                        deadline: formatDateTime(
+                                            product.preOrderDeadlineAt,
+                                        ),
+                                    })
+                                }}
+                            </template>
+                        </span>
+                    </Link>
+                </li>
+            </ul>
+        </section>
 
         <template v-for="slot in props.slots" :key="slot.component">
             <component

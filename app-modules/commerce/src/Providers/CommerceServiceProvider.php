@@ -97,6 +97,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
@@ -105,6 +106,7 @@ use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
 use Konventix\Commerce\Queries\CouponsQuery;
 use Konventix\Commerce\Queries\OrdersQuery;
+use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\RevenueQuery;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
@@ -411,6 +413,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // The shop's product DTOs and slug map (0.24.2 A2), in the `shop` scope.
         Product::observe(InvalidateShopCatalogue::class);
         ProductVariant::observe(InvalidateShopCatalogue::class);
+        // F5a: a category's name, order or description is part of the shop page.
+        ProductCategory::observe(InvalidateShopCatalogue::class);
 
         // Offerable settlement accounts per brand (0.24.2 A5), scope `settlement`.
         SettlementAccount::observe(InvalidateSettlementSnapshots::class);
@@ -1808,7 +1812,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                         $products = Product::query()
                             ->published()
                             ->where('event_id', $context['eventId'])
-                            ->with('variants')
+                            ->with(['variants', 'category'])
                             ->orderBy('name')
                             ->get();
 
@@ -2028,6 +2032,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 icon: 'package',
                 order: 24,
                 query: ProductsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        // F5a (D-COM-33): the shop's categories, beside the products and
+        // under the same capability; equal `order` keeps registration order.
+        $registry->add(
+            new NavigationItem(
+                module: 'commerce',
+                label: 'Product categories',
+                url: '/admin/product-categories',
+                icon: 'layers',
+                order: 24,
+                query: ProductCategoriesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

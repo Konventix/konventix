@@ -198,6 +198,8 @@ final class CommerceGdprHandler implements GdprHandler
                     'label' => $line->label,
                     'quantity' => $line->quantity,
                     'unit_amount_net' => $line->unit_amount_net,
+                    // D-COM-26: the deposit per unit the line was created with.
+                    'deposit_net' => $line->deposit_net,
                 ])->all(),
             ])->all(),
             'coupon_codes' => $couponCodes->map(fn (CouponCode $code): array => [

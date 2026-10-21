@@ -13,6 +13,7 @@ use Konventix\Commerce\Exceptions\CreditNoteLineSelectionException;
 use Konventix\Commerce\Models\CreditNoteLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Targets\ProductTargetProvider;
 use Konventix\Commerce\Tax\TaxCalculator;
 
 /**
@@ -69,6 +70,17 @@ use Konventix\Commerce\Tax\TaxCalculator;
  * line (`discount_net` 0) the credit is `unit × k` through `lineAtRate()`,
  * exactly as before coupons, so a 4-decimal unit price never grows a phantom
  * allowance. The unit price printed stays the list price (BT-146).
+ *
+ * **A deposit goes back with its goods** (D-COM-26). Crediting k units of a
+ * product line that was sold with a deposit line credits k units of that
+ * Pfand line too, in the same credit note and at its own snapshotted rate: the
+ * operator picks the goods and the deposit follows, so a refund can never
+ * leave the buyer's deposit behind (or take it twice — the amount is capped
+ * at what the deposit line has left, and a pick that already names the
+ * deposit line is not doubled, the larger of the two counts). Picking only
+ * the deposit line is still possible: a deposit given back on its own.
+ * Both callers of `handle()` get the same expansion, so the amount the
+ * provider is asked for and the credit note's lines agree.
  */
 final class ResolveCreditNoteLines
 {
@@ -82,7 +94,7 @@ final class ResolveCreditNoteLines
      */
     public function handle(Order $order, array $selection): CreditedLinesData
     {
-        $wanted = $this->unitsPerLine($order, $selection);
+        $wanted = $this->withTheirDeposits($order, $this->unitsPerLine($order, $selection));
 
         /** @var array<string, OrderLine> $lines */
         $lines = OrderLine::withoutBrandScope()
@@ -232,6 +244,64 @@ final class ResolveCreditNoteLines
             bcdiv(bcmul($total, (string) $through, TaxCalculator::SCALE), (string) $quantity, TaxCalculator::SCALE),
             2,
         );
+    }
+
+    /**
+     * Adds, for every picked product line that was sold with a deposit, the
+     * same number of units of its deposit line (D-COM-26) — capped at what
+     * the deposit line has left to credit, and never lower than what the
+     * operator already picked on it.
+     *
+     * @param  array<string, int>  $wanted  order line id => units
+     * @return array<string, int>
+     */
+    private function withTheirDeposits(Order $order, array $wanted): array
+    {
+        $goods = OrderLine::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('settles_kind', ProductTargetProvider::KIND_PRODUCT)
+            ->whereIn('id', array_keys($wanted))
+            ->get();
+
+        if ($goods->isEmpty()) {
+            return $wanted;
+        }
+
+        /** @var array<string, OrderLine> $deposits settles_ref (the variant id) => its deposit line */
+        $deposits = OrderLine::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('settles_kind', OrderLine::KIND_DEPOSIT)
+            ->whereIn('settles_ref', $goods->pluck('settles_ref')->all())
+            ->get()
+            ->keyBy('settles_ref')
+            ->all();
+
+        if ($deposits === []) {
+            return $wanted;
+        }
+
+        $credited = CreditNoteLine::creditedTotalsFor($order->brand_id, array_values(array_map(
+            static fn (OrderLine $line): string => (string) $line->getKey(),
+            $deposits,
+        )));
+
+        foreach ($goods as $line) {
+            $deposit = $deposits[$line->settles_ref] ?? null;
+
+            if ($deposit === null) {
+                continue;
+            }
+
+            $depositId = (string) $deposit->getKey();
+            $left = $deposit->quantity - ($credited[$depositId]['quantity'] ?? 0);
+            $follows = min($wanted[(string) $line->getKey()], max(0, $left));
+
+            if ($follows > ($wanted[$depositId] ?? 0)) {
+                $wanted[$depositId] = $follows;
+            }
+        }
+
+        return $wanted;
     }
 
     /**
