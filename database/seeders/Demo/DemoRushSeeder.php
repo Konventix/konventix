@@ -75,11 +75,19 @@ final class DemoRushSeeder
 
     public const string PRODUCT_SLUG = 'rush-shirt';
 
+    /**
+     * `$memberCount` is how many `rush+{n}` accounts `seedMembers()` tops up
+     * to: `MEMBER_COUNT` unless a container binding says otherwise. Only the
+     * seed's own test binds fewer (#585) — creating 1,200 accounts one by one
+     * is what a k6 rush needs, and was 40 s of that test locally, two minutes
+     * on CI, for a loop that proves the same thing at thirty.
+     */
     public function __construct(
         private readonly UpdateBrandFeatures $updateFeatures,
         private readonly SaveProduct $saveProduct,
         private readonly ActionDispatcher $dispatcher,
         private readonly GrantConsent $grantConsent,
+        private readonly int $memberCount = self::MEMBER_COUNT,
     ) {}
 
     /**
@@ -271,7 +279,7 @@ final class DemoRushSeeder
             ->pluck('email')
             ->all();
 
-        for ($n = 1; $n <= self::MEMBER_COUNT; $n++) {
+        for ($n = 1; $n <= $this->memberCount; $n++) {
             $email = "rush+{$n}@konventix.test";
 
             if (in_array($email, $existingEmails, true)) {
