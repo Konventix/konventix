@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\PublicStorageLink;
 use Closure;
 use Database\Seeders\Demo\DemoAdmissionSeeder;
 use Database\Seeders\Demo\DemoCommerceSeeder;
@@ -286,13 +287,13 @@ class SeedDemoDataCommand extends Command
      */
     private function linkPublicStorage(): void
     {
-        if (file_exists(public_path('storage'))) {
-            return;
-        }
-
         // Relative, so the link resolves both inside the container and on the
-        // host that mounts the project directory.
-        Artisan::call('storage:link', ['--relative' => true], $this->output);
+        // host that mounts the project directory. PublicStorageLink tolerates
+        // a parallel seed linking it first.
+        PublicStorageLink::ensure(
+            public_path('storage'),
+            fn (): int => Artisan::call('storage:link', ['--relative' => true], $this->output),
+        );
     }
 
     private function wipeDatabase(): bool
