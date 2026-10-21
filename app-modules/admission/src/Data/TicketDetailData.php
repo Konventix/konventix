@@ -23,6 +23,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * - `canCheckIn`, `canCheckOut` and `owedDoorChecks` follow the list's own
  *   rule (`AttendeeRowData::admits()`, `Support\LatestAcceptedCheckIn` on
  *   the current event day, `Support\OwedDoorChecks`).
+ * - `locks` (ADR-0085) are what holds the ticket in another module's name,
+ *   oldest first: while there is one its holder cannot change.
  */
 #[TypeScript]
 final class TicketDetailData extends Data
@@ -31,6 +33,7 @@ final class TicketDetailData extends Data
      * @param  list<TicketDoorCheckData>  $doorChecks
      * @param  list<CheckInHistoryRowData>  $history
      * @param  list<DoorCheckData>  $owedDoorChecks
+     * @param  list<AdmissionLockData>  $locks
      */
     public function __construct(
         public readonly string $admissionId,
@@ -61,5 +64,7 @@ final class TicketDetailData extends Data
         public readonly bool $canCheckOut,
         #[DataCollectionOf(DoorCheckData::class)]
         public readonly array $owedDoorChecks,
+        #[DataCollectionOf(AdmissionLockData::class)]
+        public readonly array $locks = [],
     ) {}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Data;
 
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -14,6 +15,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *
  * The holder is a handle (ADR-0065) — `@username`, null while unassigned
  * or until the projection knows it; the display name never ships here.
+ *
+ * `locks` (ADR-0085) are what holds the ticket in another module's name,
+ * oldest first; while there is one the row offers no holder change.
  */
 #[TypeScript]
 final class ManagedAdmissionData extends Data
@@ -28,5 +32,8 @@ final class ManagedAdmissionData extends Data
         public readonly bool $checkedIn,
         public readonly ?InviteStateData $invite,
         public readonly ?TicketSeatData $seat,
+        /** @var list<AdmissionLockData> */
+        #[DataCollectionOf(AdmissionLockData::class)]
+        public readonly array $locks = [],
     ) {}
 }

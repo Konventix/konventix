@@ -37,5 +37,9 @@ final class BankTransferMailData extends Data
         public readonly bool $giroCodeAttached,
         public readonly string $orderUrl,
         public readonly string $ordersUrl,
+        /** F5b (ADR-0087): as on `OrderConfirmationMailData`, defaulted. */
+        public readonly string $fulfillmentType = 'none',
+        public readonly ?string $pickupPointName = null,
+        public readonly ?string $pickupAddress = null,
     ) {}
 }

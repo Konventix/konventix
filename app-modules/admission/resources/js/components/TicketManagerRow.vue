@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { Armchair, Check, Copy, Ticket as TicketIcon, X } from '@lucide/vue';
+import {
+    Armchair,
+    Check,
+    Copy,
+    Lock,
+    Ticket as TicketIcon,
+    X,
+} from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import HolderController from '@/actions/Konventix/Admission/Http/Controllers/HolderController';
@@ -19,7 +26,12 @@ import InviteForm from './InviteForm.vue';
  * - unassigned, live invite → *Copy link* (or the address it went to),
  *   *Withdraw*;
  * - assigned, not checked in → *Take back*;
- * - checked in → nothing to change, and the row says so.
+ * - checked in → nothing to change, and the row says so;
+ * - locked by another module (ADR-0085: a competition entry, a pickup
+ *   order) → a *Locked* badge, what holds it in that module's own words,
+ *   and every holder change disabled and described by that line. The
+ *   server refuses them anyway (`AdmissionLockedException`); the row only
+ *   says so before anybody tries. Withdrawing an invitation stays.
  *
  * *Ticket* is offered on every row: the manager may open any ticket of
  * their registration. "This one is mine" is a primary action only while
@@ -42,6 +54,9 @@ const props = defineProps<{
 }>();
 
 const inviting = ref(false);
+
+const locked = computed(() => props.admission.locks.length > 0);
+const lockNoteId = computed(() => `ticket-lock-${props.admission.id}`);
 const copied = ref(false);
 const busy = ref(false);
 
@@ -161,6 +176,28 @@ async function copyInviteLink(): Promise<void> {
                     >
                         {{ $t('Checked in') }}
                     </span>
+                    <span
+                        v-if="locked"
+                        class="inline-flex items-center gap-1 rounded-controls-pill edge-controls-flat bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning shadow-controls-flat"
+                    >
+                        <Lock class="size-3" aria-hidden="true" />
+                        {{ $t('Ticket locked') }}
+                    </span>
+                </span>
+                <span
+                    v-if="locked"
+                    :id="lockNoteId"
+                    class="flex flex-col text-sm text-text-muted"
+                >
+                    <span
+                        v-for="lock in props.admission.locks"
+                        :key="`${lock.originModule}:${lock.reason}:${lock.label}`"
+                    >
+                        {{ $t('Locked by :label', { label: lock.label }) }}
+                    </span>
+                    <span>{{
+                        $t('Its holder cannot change while it is locked.')
+                    }}</span>
                 </span>
                 <span
                     v-if="props.admission.seat"
@@ -203,7 +240,8 @@ async function copyInviteLink(): Promise<void> {
                         type="button"
                         size="sm"
                         :variant="props.managerHoldsOne ? 'outline' : 'default'"
-                        :disabled="busy"
+                        :disabled="busy || locked"
+                        :aria-describedby="locked ? lockNoteId : undefined"
                         @click="claimForMyself"
                     >
                         {{ $t('This one is mine') }}
@@ -212,6 +250,8 @@ async function copyInviteLink(): Promise<void> {
                         type="button"
                         size="sm"
                         variant="outline"
+                        :disabled="locked"
+                        :aria-describedby="locked ? lockNoteId : undefined"
                         :aria-expanded="inviting"
                         @click="inviting = !inviting"
                     >
@@ -256,7 +296,8 @@ async function copyInviteLink(): Promise<void> {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    :disabled="busy"
+                    :disabled="busy || locked"
+                    :aria-describedby="locked ? lockNoteId : undefined"
                     @click="takeBack"
                 >
                     {{ $t('Take back') }}
@@ -291,6 +332,7 @@ async function copyInviteLink(): Promise<void> {
         <InviteForm
             v-if="
                 inviting &&
+                !locked &&
                 !props.admission.holderUserId &&
                 !props.admission.invite
             "

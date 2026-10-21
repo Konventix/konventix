@@ -6,6 +6,31 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] Ticket lock and "holds a valid ticket" (0.34.0 X02, #572, ADR-0085,
+      D-ADM-08, D-PLT-23, D-CMP-40): `admission_locks` with
+      `Actions\{LockAdmission,ReleaseAdmissionLocks,ReleaseLocksOfRevokedAdmission}`
+      off Platform's `AdmissionLockRequested`/`AdmissionLockReleased` and
+      Admission's own `AdmissionRevoked`; `AdmissionLocked`/`AdmissionUnlocked`
+      (`released`/`revoked`/`refused`); guards in `AssignHolder`,
+      `UnassignHolder`, `ClaimAdmission` and `IssueAdmissionClaimLink`
+      (`AdmissionLockedException` naming the labels); `AdmissionTicketHolding`
+      tagged for Platform's `TicketHolding`; the lock badge and disabled
+      holder actions in the ticket manager and on the console ticket page;
+      `admission_ticket_locks_total` on the sale dashboard.
+- [ ] Wave 2 of 0.34.0: Competition requests a lock per entry member and
+      reacts to `AdmissionUnlocked` (D-CMP-39, re-asking `TicketHolding`
+      first); Commerce asks `TicketHolding` before `pickup_at_event`
+      (D-COM-21). Both on ADR-0085's contract, nothing to change here.
+- [ ] The holder's own ticket page (`/my/tickets/{admission}`) does not say
+      the ticket is locked; only the buyer's ticket manager and the console
+      do. Add the badge there if holders ask why a friend cannot take it back.
+- [ ] Lock labels are frozen in the requester's locale (ADR-0085 point 7);
+      revisit with a Platform label registry if mixed-language consoles
+      make that a problem.
+- [ ] Locks are not in the holder's GDPR export (they carry ids and the
+      origin's label only). Add them if a subject request ever asks why a
+      ticket could not move.
+
 - [x] Entrance PWA slice 1 (#328): Einlass page with Devices and Checkpoints
       tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
       IndexedDB, wipe on 401; `admission.entrance-desk` gained

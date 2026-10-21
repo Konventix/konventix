@@ -398,7 +398,13 @@
     "Checked in today": "Heute eingecheckt",
     "No event is running.": "Gerade läuft keine Veranstaltung.",
     "Guest tickets": "Gästetickets",
+    "Its holder cannot change while it is locked.": "Solange die Sperre besteht, kann der Inhaber nicht wechseln.",
+    "Locked by :label": "Gesperrt durch :label",
     "Turnout per event": "Anwesenheit je Veranstaltung",
     "No event ended in this period.": "In diesem Zeitraum ist keine Veranstaltung zu Ende gegangen.",
-    "Show as table": "Als Tabelle anzeigen"
+    "Show as table": "Als Tabelle anzeigen",
+    "since :date": "seit :date",
+    "This ticket is locked by :labels, so its holder cannot change.": "Dieses Ticket ist gesperrt durch :labels, deshalb kann der Inhaber nicht wechseln.",
+    "Ticket lock": "Ticketsperre",
+    "Ticket locked": "Ticket gesperrt"
 }

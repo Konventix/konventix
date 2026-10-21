@@ -104,6 +104,22 @@ export function ageRestrictionLabel(restriction: string): string {
     return labels[restriction] ?? restriction;
 }
 
+/**
+ * How a product's goods reach the buyer (`FulfillmentType`, F5b, D-COM-21) —
+ * the same words the server's `FulfillmentType::label()` prints in mails and
+ * refusals.
+ */
+export function fulfillmentTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+        none: trans('Nothing to collect'),
+        pickup_at_event: trans('Pickup at the event'),
+        pickup: trans('Pickup at the organiser'),
+        shipping: trans('Shipping'),
+    };
+
+    return labels[type] ?? type;
+}
+
 /** The short tax note beside an order total. */
 export function taxTreatmentLabel(treatment: string): string {
     const labels: Record<string, string> = {

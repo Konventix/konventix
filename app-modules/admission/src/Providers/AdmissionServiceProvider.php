@@ -14,6 +14,7 @@ use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Audience\AdmissionEventAttendance;
 use Konventix\Admission\Audience\AdmissionEventAudience;
 use Konventix\Admission\Audience\AdmissionHolderAudience;
+use Konventix\Admission\Audience\AdmissionTicketHolding;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
@@ -23,7 +24,9 @@ use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
+use Konventix\Admission\Events\AdmissionLocked;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Events\AdmissionUnlocked;
 use Konventix\Admission\Events\CheckInRejected;
 use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Events\ClaimLinkRevoked;
@@ -40,10 +43,12 @@ use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
 use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
+use Konventix\Admission\Listeners\LockAdmissionOnLockRequested;
 use Konventix\Admission\Listeners\Metrics\RecordAdmissionTokenMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordCheckInCancelledMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordConsoleCheckInMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordHolderMetrics;
+use Konventix\Admission\Listeners\Metrics\RecordLockMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
 use Konventix\Admission\Listeners\MoveAdmissionDataOnAccountsMerged;
@@ -55,6 +60,8 @@ use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckInCancelled;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
+use Konventix\Admission\Listeners\ReleaseAdmissionLocksOnLockReleased;
+use Konventix\Admission\Listeners\ReleaseLocksOnAdmissionRevoked;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
@@ -83,9 +90,12 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAttendance;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Events\AdmissionLockReleased;
+use Konventix\Platform\Events\AdmissionLockRequested;
 use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
@@ -172,6 +182,10 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         // Coupons spec §5: "was checked in at event X" is a door fact, and
         // this module owns the door.
         $this->app->bind(EventAttendance::class, AdmissionEventAttendance::class);
+
+        // D-PLT-23, ADR-0085: "holds a valid ticket" (D-CMP-40) is answered
+        // from `admissions`; Platform's TicketHolding asks the tagged one.
+        $this->app->tag([AdmissionTicketHolding::class], TicketHolding::TAG);
     }
 
     /**
@@ -394,6 +408,17 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(EventConcluded::class, [EndHubAccessOnEventClosed::class, 'handleConcluded']);
         Event::listen(EventCancelled::class, [EndHubAccessOnEventClosed::class, 'handleCancelled']);
         Event::listen(AdmissionRevoked::class, EndHubAccessOnAdmissionRevoked::class);
+
+        // D-ADM-08, ADR-0085: ticket locks. Another module asks and gives up
+        // through Platform's request events; a revocation releases whatever
+        // the admission held. All three synchronous: the lock must exist the
+        // moment the request returns, and its release belongs to the
+        // revocation's own commit.
+        Event::listen(AdmissionLockRequested::class, LockAdmissionOnLockRequested::class);
+        Event::listen(AdmissionLockReleased::class, ReleaseAdmissionLocksOnLockReleased::class);
+        Event::listen(AdmissionRevoked::class, ReleaseLocksOnAdmissionRevoked::class);
+        Event::listen(AdmissionLocked::class, [RecordLockMetrics::class, 'handleLocked']);
+        Event::listen(AdmissionUnlocked::class, [RecordLockMetrics::class, 'handleUnlocked']);
 
         // ADR-0059, D-HUB-01: hub admissions and endings, by outcome.
         Event::listen(ParticipantAdmitted::class, [RecordPresenceMetrics::class, 'handleAdmitted']);

@@ -39,6 +39,10 @@ use Konventix\Platform\Models\Brand;
  * deposit; a variant takes its own deposit override. A deposit of zero is
  * stored as given on a variant (it means "none here") and as null on the
  * product (null and zero mean the same there).
+ *
+ * F5b (D-COM-21, D-COM-28, ADR-0087): the fulfillment type. `shipping` is not
+ * sold yet and is refused; `pickup_at_event` needs an event, because the
+ * pickup point and the ticket the buyer must hold are that event's.
  */
 final class SaveProduct implements AuthorizesRows, AuthorizingAction
 {
@@ -77,6 +81,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
             $this->guardSlug($brand, $data->slug, $product?->getKey());
             $this->guardOwnedMedia($brand, $data->imageMediaId);
             $this->guardOwnedCategory($brand, $data->categoryId);
+            $this->guardFulfillment($data);
 
             $beforeMediaId = $product?->image_media_id;
             $model = $product ?? new Product;
@@ -101,6 +106,7 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
                 'age_restriction' => $data->ageRestriction,
                 'pre_order_deadline_at' => $data->preOrderDeadlineInstant(),
                 'deposit_net' => self::depositOrNull($data->depositNet),
+                'fulfillment_type' => $data->fulfillmentType,
                 // Set once: staying published across saves keeps the
                 // original moment, never bumping it forward.
                 'published_at' => $data->published ? ($model->published_at ?? now()) : null,
@@ -140,6 +146,17 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
 
         if (! $owned) {
             throw ValidationException::withMessages(['categoryId' => __('Choose a category of this brand.')]);
+        }
+    }
+
+    private function guardFulfillment(SaveProductData $data): void
+    {
+        if (! $data->fulfillmentType->isSelectable()) {
+            throw ValidationException::withMessages(['fulfillmentType' => __(':type is not available yet.', ['type' => $data->fulfillmentType->label()])]);
+        }
+
+        if ($data->fulfillmentType->needsEvent() && $data->eventId === null) {
+            throw ValidationException::withMessages(['eventId' => __('Pickup at the event needs an event: its pickup point and the ticket a buyer must hold are that event’s.')]);
         }
     }
 

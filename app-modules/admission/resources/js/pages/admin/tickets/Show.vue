@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft } from '@lucide/vue';
+import { ArrowLeft, Lock } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
@@ -26,6 +26,11 @@ type Ticket = Konventix.Admission.Data.TicketDetailData;
  * page), type, the door checks with their answers, the full check-in
  * history, the registration as Admission knows it, the existing badge link,
  * and the same Check in / Check out actions as the attendee list.
+ *
+ * A ticket another module holds (ADR-0085: a competition entry, a pickup
+ * order) shows a *Locked* badge beside its holder and what holds it, in
+ * that module's own words. The console offers no holder change here, and
+ * none would pass: the Actions refuse a locked ticket.
  */
 const props = defineProps<{ ticket: Ticket }>();
 
@@ -120,6 +125,41 @@ const validity = computed(() => {
                         @{{ ticket.holderUsername }}
                     </span>
                 </dd>
+                <template v-if="ticket.locks.length > 0">
+                    <dt class="text-text-muted">{{ $t('Ticket lock') }}</dt>
+                    <dd class="flex flex-col items-start gap-1">
+                        <span
+                            class="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"
+                        >
+                            <Lock class="size-3" aria-hidden="true" />
+                            {{ $t('Ticket locked') }}
+                        </span>
+                        <span
+                            v-for="lock in ticket.locks"
+                            :key="`${lock.originModule}:${lock.reason}:${lock.label}`"
+                        >
+                            {{ $t('Locked by :label', { label: lock.label }) }}
+                            <span
+                                v-if="lock.lockedAt !== null"
+                                class="text-text-muted"
+                            >
+                                ·
+                                {{
+                                    $t('since :date', {
+                                        date: formatDateTime(lock.lockedAt),
+                                    })
+                                }}
+                            </span>
+                        </span>
+                        <span class="text-text-muted">
+                            {{
+                                $t(
+                                    'Its holder cannot change while it is locked.',
+                                )
+                            }}
+                        </span>
+                    </dd>
+                </template>
                 <dt class="text-text-muted">{{ $t('Buyer') }}</dt>
                 <dd>
                     <Link

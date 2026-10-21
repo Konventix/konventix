@@ -1,6 +1,12 @@
 declare namespace Konventix {
     namespace Admission {
         namespace Data {
+            export type AdmissionLockData = {
+                readonly originModule: string;
+                readonly reason: string;
+                readonly label: string;
+                readonly lockedAt: string | null;
+            };
             export type AttendeeCheckInStateData = {
                 readonly direction: 'in' | 'out' | null;
                 readonly at: string | null;
@@ -210,6 +216,7 @@ declare namespace Konventix {
                 readonly checkedIn: boolean;
                 readonly invite: Konventix.Admission.Data.InviteStateData | null;
                 readonly seat: Konventix.Admission.Data.TicketSeatData | null;
+                readonly locks: Konventix.Admission.Data.AdmissionLockData[];
             };
             export type MyTicketData = {
                 readonly id: string;
@@ -249,6 +256,7 @@ declare namespace Konventix {
                 readonly canCheckIn: boolean;
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
+                readonly locks: Konventix.Admission.Data.AdmissionLockData[];
             };
             export type TicketDoorCheckData = {
                 readonly key: string;
@@ -306,6 +314,8 @@ declare namespace Konventix {
         namespace Enums {
             export type AdmissionState =
                 'issued' | 'assigned' | 'revoked' | 'expired';
+            export type AdmissionUnlockReason =
+                'released' | 'revoked' | 'refused';
             export type CancelRefusalReason =
                 | 'not_found'
                 | 'other_device'

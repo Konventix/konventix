@@ -2145,13 +2145,123 @@
       "id": 43
     },
     {
+      "type": "timeseries",
+      "title": "Fulfillment refusals per hour by reason",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 127
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, reason) (increase(konventix_fulfillment_refusals_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{reason}}",
+          "range": true
+        }
+      ],
+      "description": "Products refused at the cart or the checkout for how they are handed over (ADR-0087): mixed (two ways in one cart), other_event, no_ticket (pickup at the event without a ticket), no_pickup_point (the event has none, or several), no_event, not_available. A run of no_pickup_point on the sale day is an organiser who has not drawn, or has drawn two, pickup points on the hall plan.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 44
+    },
+    {
+      "type": "timeseries",
+      "title": "Pickup lines per hour by outcome",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 135
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, outcome) (increase(konventix_pickup_lines_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Goods lines of pickup orders moved on (D-COM-24): prepared by the packers, partial (some units handed over), handed_over (the last unit).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 45
+    },
+    {
       "type": "stat",
       "title": "Confirmed seats kept (range)",
       "gridPos": {
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 127
+        "y": 135
       },
       "targets": [
         {
@@ -2201,7 +2311,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 44
+      "id": 46
     },
     {
       "type": "timeseries",
@@ -2210,7 +2320,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 135
+        "y": 143
       },
       "targets": [
         {
@@ -2256,16 +2366,16 @@
           "sort": "desc"
         }
       },
-      "id": 45
+      "id": 47
     },
     {
-      "id": 46,
+      "id": 48,
       "type": "row",
       "title": "Seating",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 143,
+        "y": 151,
         "w": 24,
         "h": 1
       },
@@ -2278,7 +2388,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2332,7 +2442,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 47
+      "id": 49
     },
     {
       "type": "stat",
@@ -2341,7 +2451,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2387,7 +2497,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 48
+      "id": 50
     },
     {
       "type": "stat",
@@ -2396,7 +2506,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2442,7 +2552,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 49
+      "id": 51
     },
     {
       "type": "stat",
@@ -2451,7 +2561,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2504,7 +2614,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 50
+      "id": 52
     },
     {
       "type": "stat",
@@ -2513,7 +2623,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 144
+        "y": 152
       },
       "targets": [
         {
@@ -2567,7 +2677,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 51
+      "id": 53
     },
     {
       "type": "timeseries",
@@ -2576,7 +2686,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 148
+        "y": 156
       },
       "targets": [
         {
@@ -2621,7 +2731,7 @@
           "sort": "desc"
         }
       },
-      "id": 52
+      "id": 54
     },
     {
       "type": "timeseries",
@@ -2630,7 +2740,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 148
+        "y": 156
       },
       "targets": [
         {
@@ -2675,7 +2785,7 @@
           "sort": "desc"
         }
       },
-      "id": 53
+      "id": 55
     },
     {
       "type": "timeseries",
@@ -2684,7 +2794,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 148
+        "y": 156
       },
       "targets": [
         {
@@ -2730,7 +2840,7 @@
           "sort": "desc"
         }
       },
-      "id": 54
+      "id": 56
     },
     {
       "type": "stat",
@@ -2739,7 +2849,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 156
+        "y": 164
       },
       "targets": [
         {
@@ -2785,7 +2895,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 55
+      "id": 57
     },
     {
       "type": "timeseries",
@@ -2794,7 +2904,7 @@
         "w": 8,
         "h": 8,
         "x": 4,
-        "y": 156
+        "y": 164
       },
       "targets": [
         {
@@ -2839,16 +2949,16 @@
           "sort": "desc"
         }
       },
-      "id": 56
+      "id": 58
     },
     {
-      "id": 57,
+      "id": 59,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 164,
+        "y": 172,
         "w": 24,
         "h": 1
       },
@@ -2861,7 +2971,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 165
+        "y": 173
       },
       "targets": [
         {
@@ -2907,7 +3017,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 58
+      "id": 60
     },
     {
       "type": "stat",
@@ -2916,7 +3026,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 165
+        "y": 173
       },
       "targets": [
         {
@@ -2962,7 +3072,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 59
+      "id": 61
     },
     {
       "type": "stat",
@@ -2971,7 +3081,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 165
+        "y": 173
       },
       "targets": [
         {
@@ -3017,7 +3127,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 60
+      "id": 62
     },
     {
       "type": "stat",
@@ -3026,7 +3136,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 165
+        "y": 173
       },
       "targets": [
         {
@@ -3071,7 +3181,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 61
+      "id": 63
     },
     {
       "type": "stat",
@@ -3080,7 +3190,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 165
+        "y": 173
       },
       "targets": [
         {
@@ -3125,7 +3235,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 62
+      "id": 64
     },
     {
       "type": "stat",
@@ -3134,7 +3244,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 165
+        "y": 173
       },
       "targets": [
         {
@@ -3184,7 +3294,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 63
+      "id": 65
     },
     {
       "type": "timeseries",
@@ -3193,7 +3303,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 169
+        "y": 177
       },
       "targets": [
         {
@@ -3238,7 +3348,7 @@
           "sort": "desc"
         }
       },
-      "id": 64
+      "id": 66
     },
     {
       "type": "timeseries",
@@ -3247,7 +3357,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 169
+        "y": 177
       },
       "targets": [
         {
@@ -3292,7 +3402,7 @@
           "sort": "desc"
         }
       },
-      "id": 65
+      "id": 67
     },
     {
       "type": "timeseries",
@@ -3301,7 +3411,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 177
+        "y": 185
       },
       "targets": [
         {
@@ -3346,7 +3456,7 @@
           "sort": "desc"
         }
       },
-      "id": 66
+      "id": 68
     },
     {
       "type": "stat",
@@ -3355,7 +3465,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 177
+        "y": 185
       },
       "targets": [
         {
@@ -3401,7 +3511,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 67
+      "id": 69
     },
     {
       "type": "timeseries",
@@ -3410,7 +3520,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 177
+        "y": 185
       },
       "targets": [
         {
@@ -3456,7 +3566,7 @@
           "sort": "desc"
         }
       },
-      "id": 68
+      "id": 70
     },
     {
       "type": "stat",
@@ -3465,7 +3575,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 185
+        "y": 193
       },
       "targets": [
         {
@@ -3511,7 +3621,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 69
+      "id": 71
     },
     {
       "type": "timeseries",
@@ -3520,7 +3630,7 @@
         "w": 12,
         "h": 8,
         "x": 4,
-        "y": 185
+        "y": 193
       },
       "targets": [
         {
@@ -3565,16 +3675,71 @@
           "sort": "desc"
         }
       },
-      "id": 70
+      "id": 72
     },
     {
-      "id": 71,
+      "type": "timeseries",
+      "title": "Ticket locks per hour by outcome",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 201
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, outcome) (increase(konventix_admission_ticket_locks_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Tickets locked by another module (a competition entry, a pickup order, ADR-0085) and how the locks ended: released by that module, revoked with the ticket, or refused because the ticket could no longer be locked. A run of refused is a holder change racing an entry.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 73
+    },
+    {
+      "id": 74,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 193,
+        "y": 209,
         "w": 24,
         "h": 1
       },
@@ -3587,7 +3752,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 194
+        "y": 210
       },
       "targets": [
         {
@@ -3633,7 +3798,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 72
+      "id": 75
     },
     {
       "type": "stat",
@@ -3642,7 +3807,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 194
+        "y": 210
       },
       "targets": [
         {
@@ -3687,7 +3852,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 73
+      "id": 76
     },
     {
       "type": "stat",
@@ -3696,7 +3861,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 194
+        "y": 210
       },
       "targets": [
         {
@@ -3742,7 +3907,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 74
+      "id": 77
     },
     {
       "type": "timeseries",
@@ -3751,7 +3916,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 194
+        "y": 210
       },
       "targets": [
         {
@@ -3806,7 +3971,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 78
     },
     {
       "type": "timeseries",
@@ -3815,7 +3980,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 202
+        "y": 218
       },
       "targets": [
         {
@@ -3860,7 +4025,7 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 79
     }
   ]
 }

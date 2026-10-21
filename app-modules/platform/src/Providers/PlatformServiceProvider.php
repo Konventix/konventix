@@ -24,6 +24,7 @@ use Konventix\Event\Events\EventHubLayoutChanged;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -387,6 +388,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // D-AUD-01: contributors are tagged by Registration, Admission and Staffing;
         // none bound answers "nobody" (fail closed). Scoped: the memo is per request.
         $this->app->scoped(EventAudience::class, fn (Application $app): EventAudience => new EventAudience($app->tagged(EventAudience::TAG)));
+
+        // D-PLT-23, ADR-0085: "holds a valid ticket" — Admission tags the one
+        // contributor; none tagged answers false/null (fail closed).
+        $this->app->scoped(TicketHolding::class, fn (Application $app): TicketHolding => new TicketHolding($app->tagged(TicketHolding::TAG)));
 
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.

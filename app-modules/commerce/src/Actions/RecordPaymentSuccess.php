@@ -13,6 +13,7 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentUnapplied;
+use Konventix\Commerce\Fulfillment\PaidHandoverLines;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -130,6 +131,10 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
             'status' => OrderStatus::Paid,
             'paid_at' => now(),
         ])->save();
+
+        // F5b (D-COM-24): the goods of a pickup order are now `paid` — the
+        // first step of their handover — in this same transaction.
+        app(PaidHandoverLines::class)->mark($order);
 
         // ADR-0071: the order is paid, so a transfer, door payment or booking the
         // payer was waiting on is no longer awaited. Left pending, it

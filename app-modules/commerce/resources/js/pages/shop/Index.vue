@@ -8,6 +8,7 @@ import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { show as showProduct } from '@/routes/commerce/shop';
 import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
+import { fulfillmentTypeLabel } from '../../lib/labels';
 import { groupByCategory } from '../../lib/shopGroups';
 
 /**
@@ -27,6 +28,10 @@ import { groupByCategory } from '../../lib/shopGroups';
  * section per heading; products without a category sit under the default
  * heading at the end. A product shows its youth-protection mark, its
  * pre-order deadline and whether that deadline has passed.
+ *
+ * F5b (D-COM-21, D-COM-25, D-COM-28): a product to collect says so — at the
+ * event (with its pickup point, or that it cannot be ordered yet) or at the
+ * organiser, whose address the page names once.
  */
 type SlotContribution = {
     module: string;
@@ -45,6 +50,8 @@ const props = defineProps<{
      * on this instance already does.
      */
     currency: string;
+    /** F5b: where `pickup` goods are collected; empty when none is listed. */
+    pickupAddress: string[];
 }>();
 
 // Headings only when the brand uses categories at all: a shop whose products
@@ -74,6 +81,21 @@ const hasCategories = computed(() =>
         -->
         <p v-if="props.products.length === 0" class="text-sm text-text-muted">
             {{ $t('No merchandise yet.') }}
+        </p>
+
+        <p
+            v-if="props.pickupAddress.length > 0"
+            class="text-sm text-text-muted"
+            data-test="pickup-address"
+        >
+            {{
+                $t(
+                    'Goods to collect at the organiser are collected at: :address.',
+                    {
+                        address: props.pickupAddress.join(', '),
+                    },
+                )
+            }}
         </p>
 
         <section
@@ -172,6 +194,42 @@ const hasCategories = computed(() =>
                                     ),
                                 })
                             }}
+                        </span>
+
+                        <span
+                            v-if="product.fulfillmentType !== 'none'"
+                            class="text-xs"
+                            :class="
+                                product.pickupPointMissing
+                                    ? 'font-medium text-danger'
+                                    : 'text-text-muted'
+                            "
+                            data-test="fulfillment"
+                        >
+                            <template v-if="product.pickupPointMissing">
+                                {{
+                                    $t(
+                                        'Cannot be ordered yet: the event has no pickup point.',
+                                    )
+                                }}
+                            </template>
+                            <template v-else-if="product.pickupPointName">
+                                {{
+                                    $t(':type, at “:point”', {
+                                        type: fulfillmentTypeLabel(
+                                            product.fulfillmentType,
+                                        ),
+                                        point: product.pickupPointName,
+                                    })
+                                }}
+                            </template>
+                            <template v-else>
+                                {{
+                                    fulfillmentTypeLabel(
+                                        product.fulfillmentType,
+                                    )
+                                }}
+                            </template>
                         </span>
 
                         <span

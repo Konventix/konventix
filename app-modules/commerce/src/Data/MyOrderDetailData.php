@@ -113,6 +113,12 @@ final class MyOrderDetailData extends Data
         public readonly ?string $paymentMethodLabel = null,
         /** #359: the reference the booking carries, where there is one. */
         public readonly ?string $paymentReference = null,
+        /**
+         * F5b (ADR-0087): how the goods are collected — the event's pickup
+         * point as it is now, or the operator's address; null for an order
+         * with nothing to collect.
+         */
+        public readonly ?FulfillmentData $fulfillment = null,
     ) {}
 
     /**
@@ -135,6 +141,7 @@ final class MyOrderDetailData extends Data
         ?OnSiteInstructionsData $onSite = null,
         bool $settlementOverdue = false,
         ?Payment $settledPayment = null,
+        ?FulfillmentData $fulfillment = null,
     ): self {
         // Spec §11: list price, one row per code, total. The order was read
         // through `MyOrderQuery` (owner = actor) before it got here.
@@ -180,6 +187,7 @@ final class MyOrderDetailData extends Data
             paymentProviderLabel: $settledPayment === null ? null : ProviderLabels::labelFor($settledPayment->provider),
             paymentMethodLabel: $settledPayment?->method?->label(),
             paymentReference: $settledPayment?->reference,
+            fulfillment: $fulfillment,
         );
     }
 }
