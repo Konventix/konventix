@@ -32,15 +32,46 @@
 # module that breaks another's tests; develop runs everything and catches it
 # there.
 #
+# The review pipeline never answers `full` (#583). A merge request has two
+# pipelines, the review (`PIPELINE_ROLE=review`: merged result, on every push)
+# and the merge train (`PIPELINE_ROLE=train`: once queued, on develop's head
+# plus the cars ahead), and GitLab builds the second from scratch — a merge
+# request that owes the whole suite paid it twice, 20-45 minutes each time.
+# The train tests the tree that lands on develop, so the whole suite stays
+# there; where this script would answer `full` for a review it answers the
+# bounded set instead: tests/Unit, tests/Feature (the root suite boots the
+# whole application: the dry run of every console screen, the SSR shell, the
+# catalogues), the test directory of every module the diff touches, and the
+# directories the plan names beside its `full` marker. That is early feedback
+# on the change itself, not the verdict. `REVIEW_PIPELINE_DEPTH=full` turns the
+# bound off (the review is the train again), and so does every other role: the
+# train, develop, main and a local run, where PIPELINE_ROLE is unset, get the
+# answers above. An empty diff is `full` in a review too: nobody computed it.
+#
 # Why it chose goes to stderr, in the words the job log should carry. A
 # non-zero exit means no answer: the caller runs the full suite.
 set -eu
 cd "$(dirname "$0")/.."
 
+role="${PIPELINE_ROLE:-}"
+bounded=
+if [ "$role" = review ] && [ "${REVIEW_PIPELINE_DEPTH:-light}" != full ]; then
+    bounded=yes
+fi
+printf 'test selection: pipeline role %s%s\n' "${role:-unset}" "${bounded:+ (bounded: the merge train runs the whole suite)}" >&2
+
 full() {
     printf 'test selection: full suite (%s)\n' "$1" >&2
     echo full
     exit 0
+}
+
+# A path whose reason is "the whole suite": in a review it is remembered and
+# the bounded set stands in, anywhere else it is the answer.
+wide_reason=
+widen() {
+    [ -n "$bounded" ] || full "$1"
+    [ -n "$wide_reason" ] || wide_reason="$1"
 }
 
 mapped_dirs=
@@ -54,7 +85,10 @@ while IFS= read -r path || [ -n "$path" ]; do
         # Documentation the suite reads: the observability coverage test and
         # the programme rollout walk docs/operations.md, the contract test
         # reads the OpenAPI document. Rare enough to pay the whole suite.
-        docs/operations.md|docs/api/*) full "$path is read by tests" ;;
+        docs/operations.md|docs/api/*)
+            widen "$path is read by tests"
+            continue
+            ;;
         # Ahead of the plan, not after it: a module's SPEC.md or TODO.md is
         # documentation too, and the plan would map platform's to `full`.
         docs/*|.ai/*|*.md|LICENSE) continue ;;
@@ -77,11 +111,15 @@ while IFS= read -r path || [ -n "$path" ]; do
     esac
     plan=$(printf '%s\n' "$path" | bash contrib/verify-plan.sh)
     if [ -z "$plan" ]; then
-        full "$path is not covered by contrib/verify-plan.sh"
+        widen "$path is not covered by contrib/verify-plan.sh"
+        continue
     fi
     if printf '%s\n' "$plan" | grep -qx full; then
-        full "$path reaches every test"
+        widen "$path reaches every test"
     fi
+    # The plan's `full` marker is dropped below, with `js`; what it names
+    # beside it (the platform module's own tests, the root suites) is the fast
+    # answer, and the bounded one keeps it.
     mapped_dirs="$mapped_dirs$plan"$'\n'
     case "$path" in
         # tests/Feature/DryRunTest.php renders every console screen from the
@@ -98,9 +136,12 @@ done
 [ -n "$saw_path" ] || full "no changed paths"
 
 dirs=tests/Unit
+if [ -n "$wide_reason" ]; then
+    dirs="$dirs"$'\n'tests/Feature
+fi
 while IFS= read -r line; do
     case "$line" in
-        ''|js) ;;
+        ''|js|full) ;;
         *)
             # A module the merge request deletes still has a mapping and no
             # directory left to run.
@@ -110,5 +151,10 @@ while IFS= read -r line; do
 done <<< "$mapped_dirs"
 
 dirs=$(printf '%s\n' "$dirs" | LC_ALL=C sort -u)
-printf 'test selection: %s\n' "$(printf '%s\n' "$dirs" | paste -sd' ' -)" >&2
+if [ -n "$wide_reason" ]; then
+    printf 'test selection: %s (review pipeline, bounded: the merge train runs the whole suite, because %s)\n' \
+        "$(printf '%s\n' "$dirs" | paste -sd' ' -)" "$wide_reason" >&2
+else
+    printf 'test selection: %s\n' "$(printf '%s\n' "$dirs" | paste -sd' ' -)" >&2
+fi
 printf '%s\n' "$dirs"

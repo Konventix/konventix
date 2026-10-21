@@ -3,15 +3,29 @@
 #
 #   docs/ branch, with or without MR  ~1 min   the docs-only guard, secrets
 #   feature branch, no merge request  ~2 min   format, phpstan, vitest, secrets
-#   merge request                     varies   + eslint, vue-tsc, and the Pest
-#                                              directories the diff maps to
-#                                              (#565): all of them when the
-#                                              diff reaches every test, holds
-#                                              a path no rule covers, or the
-#                                              target is main. Measured 22-25
-#                                              min with the whole suite, nearly
-#                                              all of it `test:php`; the new
-#                                              time depends on the selection
+#   merge request, review pipeline    varies   + eslint, vue-tsc, and the Pest
+#   (merged result, PIPELINE_ROLE              directories the diff maps to
+#   review)                                    (#565) - never the whole suite
+#                                              (#583): where the diff would
+#                                              owe it, the unit and root
+#                                              feature suites and the touched
+#                                              modules' tests stand in, and
+#                                              `build:image` waits to be
+#                                              pressed. Early feedback; the
+#                                              verdict is the train's
+#   merge request, merge train        varies   the same jobs as the review,
+#   (PIPELINE_ROLE train)                      with the bar #565 set: all the
+#                                              Pest directories the diff maps
+#                                              to, the whole suite when it
+#                                              reaches every test, holds a
+#                                              path no rule covers, or the
+#                                              target is main; `build:image`
+#                                              automatic. Measured 22-25 min
+#                                              with the whole suite, nearly
+#                                              all of it `test:php`. A failed
+#                                              job cancels the rest: the
+#                                              merge request is out of the
+#                                              train anyway
 #   develop push                   22-25 min   + the whole suite and the image,
 #                                              built beside all of that and
 #                                              published after it
@@ -104,14 +118,53 @@ stages:
   - publish
   - release
 
+# A merge request runs two pipelines (#583), both `merge_request_event`:
+#
+#   review  CI_MERGE_REQUEST_EVENT_TYPE merged_result (ref refs/merge-requests/N/merge)
+#           or detached (…/head): on every push, for early feedback. Several per
+#           merge request.
+#   train   CI_MERGE_REQUEST_EVENT_TYPE merge_train (ref …/train): once the merge
+#           request is queued, on develop's head plus every car ahead of it. The
+#           verdict that decides the merge.
+#
+# GitLab builds the train pipeline from scratch (it does not reuse a merged
+# results pipeline, even for the first car on an unmoved develop), so the two
+# cannot share a run. What can be shared is the work: `PIPELINE_ROLE` says which
+# of the two this is, and the review is the cheaper one — it is the train that
+# tests the tree that lands on develop. Anything but `merged_result` or
+# `detached` is the train: if GitLab ever names a third type, or the variable is
+# empty, the pipeline gets the strict role rather than the light one.
+# `REVIEW_PIPELINE_DEPTH: "full"` (below) turns the difference off.
 workflow:
   rules:
     # A docs/ branch gets the documentation shape — see `docs:only` below. The
-    # branch name is read only here; every job reads the variable.
+    # branch name is read only here; every job reads the variable. The role is
+    # carried for completeness: the shape has no job that reads it.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^docs\// && ($CI_MERGE_REQUEST_EVENT_TYPE == "merged_result" || $CI_MERGE_REQUEST_EVENT_TYPE == "detached")
+      variables:
+        PIPELINE_SHAPE: docs
+        PIPELINE_ROLE: review
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^docs\//
       variables:
         PIPELINE_SHAPE: docs
+        PIPELINE_ROLE: train
+      auto_cancel:
+        on_job_failure: all
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_EVENT_TYPE == "merged_result" || $CI_MERGE_REQUEST_EVENT_TYPE == "detached")
+      variables:
+        PIPELINE_ROLE: review
+    # The train. A failed job decides the merge request's fate, but GitLab
+    # drops it only when the whole pipeline has finished: !152's `test:js`
+    # failed after 211 s and the merge request left the train 17 minutes
+    # later, when `test:php` ended, with everything behind it waiting to
+    # restart. So the jobs still running (the Pest suite is 20 minutes of them)
+    # are work for nobody. Only here: a review pipeline lets every job finish,
+    # because the author wants every red job in one push, not one per push.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        PIPELINE_ROLE: train
+      auto_cancel:
+        on_job_failure: all
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_BRANCH == "develop"
@@ -185,6 +238,23 @@ variables:
   # Which shape this pipeline has. `workflow:rules` sets it to `docs` for a
   # docs/ branch; the tiers and the hand-ruled jobs read it, nothing else does.
   PIPELINE_SHAPE: full
+
+  # Which of a merge request's two pipelines this is (#583): `review`
+  # (merged_result, detached) or `train` (merge_train); `push` for every
+  # pipeline that is not a merge request's. Set in `workflow:rules`, read by
+  # `build:image` and by contrib/ci-test-selection.sh — and by any job that
+  # wants to do less in the review than in the train. Treat anything other
+  # than `review` as "the verdict": the train and the long-lived branches run
+  # the whole bar.
+  PIPELINE_ROLE: push
+
+  # How much lighter the review pipeline is than the train (#583). `light`:
+  # the Pest selection never answers `full` in a review (it runs the unit and
+  # root feature suites and the touched modules instead) and `build:image`
+  # waits to be pressed there; the train does both in full. `full`: the review
+  # is the train again, as before #583 — the one-line revert, and what a
+  # workflow that merges on the review's verdict (skip-train) needs.
+  REVIEW_PIPELINE_DEPTH: "light"
 
   # The security templates skip merge request pipelines unless this is set:
   # every scanner's rules read `$AST_ENABLE_MR_PIPELINES == "true" &&
@@ -1026,8 +1096,18 @@ build:image:
     # On a merge request only when the change could plausibly break the build.
     # A one-line Vue change cannot, and making every review wait ten minutes to
     # prove that again is the single biggest thing that was wrong here.
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
+    #
+    # And once, not twice (#583): the build is 445-611 s of dind on a merge
+    # request that touches one of the files below, and the train builds the
+    # tree that lands on develop anyway. So the review pipeline keeps the job
+    # playable — an author who changed the Dockerfile presses it for early
+    # proof — and the train runs it by itself. `allow_failure: true` is not
+    # optional beside `when: manual`, see the scanners. `REVIEW_PIPELINE_DEPTH:
+    # "full"` makes the review build automatically again.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $PIPELINE_ROLE == "review" && $REVIEW_PIPELINE_DEPTH != "full"
+      when: manual
+      allow_failure: true
+      changes: &image-inputs
         - Dockerfile
         - .dockerignore
         - docker/**/*
@@ -1039,6 +1119,8 @@ build:image:
         # that publish an image are develop's and main's, not a review's or
         # a tag's (#345).
         - .gitlab-ci.yml
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *image-inputs
   # Nothing here comes from the rest of the pipeline: the Dockerfile builds
   # from the source tree and generates its own routes and bundle inside. The
   # `needs:` list this job used to carry — verify, analyse, test, scan:gate —
