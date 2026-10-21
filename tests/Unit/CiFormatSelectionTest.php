@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Yaml\Yaml;
 
 /*
 |--------------------------------------------------------------------------
@@ -484,4 +485,24 @@ test('the driver never looks at the merge train event type', function () {
     $code = implode("\n", array_filter(explode("\n", $driver), fn (string $line): bool => ! str_starts_with(ltrim($line), '#')));
 
     expect($code)->not->toContain('CI_MERGE_REQUEST_EVENT_TYPE')->and($code)->not->toContain('merge_train');
+});
+
+test('the generated-types freshness step runs after the formatters, whatever the selection chose', function () {
+    // #579: `php artisan typescript:transform`, then the committed types must be unchanged.
+    // It is its own script entry of the job, so the selection (which lives in
+    // contrib/ci-format.sh) cannot skip it, and it does not read what the selection chose.
+    $pipeline = Yaml::parseFile(dirname(__DIR__, 2).'/.gitlab-ci.yml', Yaml::PARSE_CUSTOM_TAGS);
+    $script = array_map('strval', $pipeline['verify:format']['script']);
+
+    $formatters = array_search('bash contrib/ci-format.sh', $script, true);
+    $transform = array_search('php artisan typescript:transform', $script, true);
+    $freshness = array_values(array_filter(array_keys($script), fn (int $index): bool => str_contains($script[$index], 'git status --porcelain -- resources/js/types/generated')));
+
+    expect($formatters)->toBeInt()
+        ->and($transform)->toBeInt()->toBeGreaterThan($formatters)
+        ->and($freshness)->not->toBeEmpty()
+        ->and($freshness[0])->toBeGreaterThan($transform);
+
+    $driver = (string) file_get_contents(dirname(__DIR__, 2).'/contrib/ci-format.sh');
+    expect($driver)->not->toContain('typescript');
 });
