@@ -28,6 +28,12 @@ ADR-0062). The build order for #32, each item its own merge request:
 - [x] Check-in (D-CMP-18, #298): the presence read model from Admission's
       events, `CheckInEntrant` / `UndoCheckIn`, self-service window, desk
       list.
+- [x] The check-in desk's UI slot (F3c, #593, D-RES-04):
+      `competition.desk.check-in` on the check-in list, resolved by
+      `Platform\Slots\ConsoleSlots`; a "Show seats" toggle per team binds the
+      roster to the panel (`subject-ids`, `subject-names`, heading), Resources
+      fills it with the members' seats on the plan. `CheckInSeatSlotTest`, vitest
+      for the page.
 - [x] Leaderboard format (D-CMP-16, #299): `competition_score_entries`,
       `LeaderboardSettings`, `LeaderboardStandingsCalculator`,
       `SubmitScoreEntry` / `VerifyScoreEntry`; `entry_source` /

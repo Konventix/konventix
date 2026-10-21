@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { absoluteBbox } from './geometry';
+import { highlightBoxes, ringRadiusMm } from './highlights';
 import SeatPlanScene from './SeatPlanScene.vue';
 import { STATION_RADIUS_MM } from './stations';
-import type { Orientation, View } from './transform';
+import type { Bbox, Orientation, View } from './transform';
 
 /**
  * The organiser's plan on screen (D-RES-04): `SeatPlanScene` read-only with
@@ -17,6 +18,12 @@ import type { Orientation, View } from './transform';
  * The rings use the accent token and a non-scaling stroke, so they read at
  * every zoom, and are not the only cue: the details panel and the list name
  * the place, and the viewpoint select names the station.
+ *
+ * `highlightedPlaceIds` (F3c, D-RES-04) marks the places a desk points at —
+ * the guest's seat, a team's seats — with a ring that is never smaller than
+ * 18 px on screen (`highlights.ts`) whatever the zoom, so one seat in a whole
+ * hall can be found. An id the plan does not draw is ignored; the caller says
+ * the places in words as well.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -33,6 +40,8 @@ const props = defineProps<{
     selectedPlaceId: string | null;
     /** Fill the parent's height (beamer, print) instead of 60vh. */
     fill?: boolean;
+    /** The places a desk or a dialog points at (F3c): ringed, however far out the view is. */
+    highlightedPlaceIds?: string[];
 }>();
 
 const orientation = defineModel<Orientation>('orientation', { required: true });
@@ -46,11 +55,21 @@ const selectedBox = computed(() =>
         : absoluteBbox(props.plan.document, props.selectedPlaceId),
 );
 
+const highlights = computed(() =>
+    highlightBoxes(props.plan.document, props.highlightedPlaceIds ?? []),
+);
+
+function ringOf(box: Bbox): { cx: number; cy: number } {
+    return { cx: (box.minX + box.maxX) / 2, cy: (box.minY + box.maxY) / 2 };
+}
+
 const sceneRef = ref<InstanceType<typeof SeatPlanScene> | null>(null);
 
 defineExpose({
     /** The pan and zoom on screen right now, default or not — what "save this view" keeps. */
     currentView: (): View | null => sceneRef.value?.currentView() ?? null,
+    /** Move the view so `box` fills it — "zoom to the seat" (F3c). */
+    fitToBbox: (box: Bbox): void => sceneRef.value?.fitToBbox(box),
 });
 </script>
 
@@ -73,7 +92,7 @@ defineExpose({
         :fill="fill"
         @place="$emit('place', $event)"
     >
-        <template #overlay>
+        <template #overlay="{ pxPerUnit, zoom }">
             <g class="pointer-events-none">
                 <circle
                     v-if="viewpointStation"
@@ -95,6 +114,17 @@ defineExpose({
                     stroke-width="3"
                     vector-effect="non-scaling-stroke"
                     data-selected-ring
+                />
+                <circle
+                    v-for="item in highlights"
+                    :key="item.id"
+                    :cx="ringOf(item.box).cx"
+                    :cy="ringOf(item.box).cy"
+                    :r="ringRadiusMm(item.box, zoom, pxPerUnit)"
+                    class="fill-accent/20 stroke-accent"
+                    stroke-width="4"
+                    vector-effect="non-scaling-stroke"
+                    :data-highlight-ring="item.id"
                 />
             </g>
         </template>

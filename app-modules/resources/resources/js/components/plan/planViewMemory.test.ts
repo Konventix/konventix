@@ -119,3 +119,41 @@ describe('withdrawing the consent', () => {
         expect(localStorage.getItem('staffing.roster.view')).toBe('timeline');
     });
 });
+
+describe('an embedding keeps a view of its own (F3c)', () => {
+    it('names the surface in the key, under the same prefix the consent clears', () => {
+        expect(memoryKey(event, 'assign')).toBe(`${memoryKey(event)}.assign`);
+        expect(memoryKey(event, 'assign')).not.toBe(
+            memoryKey(event, 'admission-desk'),
+        );
+    });
+
+    it("reads and writes the surface's key, never the page's", () => {
+        writeLastView(event, params, 'assign');
+
+        expect(readLastView(event, 'assign')).toEqual(params);
+        expect(readLastView(event)).toBeNull();
+        expect(readLastView(event, 'competition-desk')).toBeNull();
+    });
+
+    it('is cleared with the rest when the consent is withdrawn', () => {
+        writeLastView(event, params);
+        writeLastView(event, params, 'assign');
+        writeLastView(event, params, 'admission-desk');
+
+        clearFunctionalStorage();
+
+        expect(readLastView(event)).toBeNull();
+        expect(readLastView(event, 'assign')).toBeNull();
+        expect(readLastView(event, 'admission-desk')).toBeNull();
+    });
+
+    it('is forgotten when functional storage is refused', () => {
+        writeLastView(event, params, 'assign');
+        consent('no');
+
+        writeLastView(event, params, 'assign');
+
+        expect(localStorage.getItem(memoryKey(event, 'assign'))).toBeNull();
+    });
+});

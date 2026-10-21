@@ -77,6 +77,12 @@ export function attendeeColumns(handlers: {
     onCheckOut: (row: AttendeeListRow) => void;
     /** The door's check-in page lists one search result set and cannot sort. */
     sortable?: boolean;
+    /**
+     * Only the door's check-in page has a panel next to the list that can
+     * show where a guest sits (F3c, a slot other modules fill); the attendee
+     * list offers no such action.
+     */
+    onShowSeat?: (row: AttendeeListRow) => void;
 }): ColumnDef<AttendeeListRow>[] {
     const sortable = handlers.sortable ?? true;
 
@@ -175,6 +181,14 @@ export function attendeeColumns(handlers: {
                               label: trans('Check out'),
                               inline: true,
                               onSelect: () => handlers.onCheckOut(row),
+                          },
+                      ]
+                    : []),
+                ...(handlers.onShowSeat !== undefined
+                    ? [
+                          {
+                              label: trans('Show seat on the plan'),
+                              onSelect: () => handlers.onShowSeat?.(row),
                           },
                       ]
                     : []),

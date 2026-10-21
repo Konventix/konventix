@@ -100,11 +100,35 @@
       entry, the event desk's seats card. `PlanViewTest`, `PlanViewPresetTest`,
       vitest for `viewpoints`, `planViewParams`, `planViewMemory`,
       `usePlanViewState` and the scene.
-- [ ] Wave 2 of F3, the rest: the turn on seat assignment (tap opens the claim
-      dialog), the admission check-in desk (the guest's seat highlighted) and the
-      competition check-in desk (the members' seats) — F3c, D-RES-04; name, team
-      and competition status on the seats — F3d, D-RES-05, which needs read
-      models fed by Competition events.
+- [x] The plan view where the organiser works (F3c, #593, D-RES-04): the
+      seat assignment's plan above the table of `admin/seating/Unplaced.vue`
+      (a tap on a free place → "Give this place to" → the existing
+      `PlaceClaimDialog` with the place prefilled, `prefillPlace`), and Resources'
+      `SeatLocatorPanel` in the `admission.entrance.check-in` and
+      `competition.desk.check-in` slots (the guest's seat, the team's seats,
+      "no seat" said). New: `EventPlanEmbed`, `EmbeddedPlanView`,
+      `useEventPlanData`, `useSeatLocation`, `highlights.ts`, `PlaceAssignControl`;
+      `PlanViewScene`'s `highlightedPlaceIds`, `usePlanViewState`'s `surface`
+      (no URL, a device key of its own), `usePlanOccupancy`'s `poll`;
+      `SeatLocationQuery`, `SeatLocationReader`, `SeatLocationController`,
+      `BuildSeatLocatorSlot`, `SeatLocationData` & co., `plan-data` and `seats`
+      routes; `Platform\Slots\ConsoleSlots` in Platform. `SeatLocationTest`,
+      vitest for `highlights`, the scene's rings, `EmbeddedPlanView`,
+      `SeatLocatorPanel`, `PlaceAssignControl`, `prefillPlace` and the surfaces
+      of `usePlanViewState` and `planViewMemory`; the hosts' slot tests live in
+      Admission and Competition.
+- [ ] Wave 2 of F3, the rest: name, team and competition status on the seats —
+      F3d, D-RES-05, which needs read models fed by Competition events.
+- [ ] Follow-ups from F3c: the demo seed publishes no plan with places, so the
+      seat assignment's plan, the desks' panels and the plan view page show
+      "no seat plan" on a seeded instance (`DemoResourcesSeeder::seedPlan` is an
+      empty draft by design); a ticket whose registration has unbound places
+      *and* other tickets with bound ones is shown the unbound places (the list
+      does the same) although they may belong to a sibling ticket; the seat
+      assignment cannot yet pick several places before opening the dialog (one
+      tap, one dialog — a group is seated place after place); the desk panels
+      show the guest's place only, not the neighbours or the table's other
+      occupants; `GET …/seating/seats` answers 40 tickets or people at most.
 - [ ] Follow-ups from F3b: a merged-away account stays the author of its saved
       plan views (`MoveResourcesDataOnAccountsMerged` leaves `created_by`, like a
       plan's), so only `manage-plans` changes them afterwards — move them with the

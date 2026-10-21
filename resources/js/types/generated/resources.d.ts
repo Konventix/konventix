@@ -34,6 +34,18 @@ declare namespace Konventix {
                 readonly rowSpacing: number | null;
                 readonly startIndex: number;
             };
+            export type LocatedPlaceData = {
+                readonly id: string;
+                readonly planId: string;
+                readonly ref: string;
+                readonly zone: string | null;
+                readonly category: string;
+            };
+            export type LocatedSeatData = {
+                readonly subjectId: string;
+                readonly fromRegistration: boolean;
+                readonly places: Konventix.Resources.Data.LocatedPlaceData[];
+            };
             export type MySeatplanData = {
                 readonly placeIds: string[];
                 readonly pickerUrl: string | null;
@@ -329,6 +341,10 @@ declare namespace Konventix {
                 readonly state: Konventix.Resources.Enums.ClaimState;
                 readonly eventName: string | null;
                 readonly eventSlug: string | null;
+            };
+            export type SeatLocationData = {
+                readonly admissions: Konventix.Resources.Data.LocatedSeatData[];
+                readonly users: Konventix.Resources.Data.LocatedSeatData[];
             };
             export type SeatPickerData = {
                 readonly registrationId: string;

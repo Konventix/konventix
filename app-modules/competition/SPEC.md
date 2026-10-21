@@ -667,6 +667,20 @@ competition's event; the `can*()` answers read with `withoutBrandScope()` and
 the subject's own brand, reachable through the resolved brand or, on the
 admin host, the `ConsoleScope`.
 
+**The check-in desk's seat panel** (F3c, #593, D-RES-04). The desk's check-in
+list (`GET /admin/competitions/{competition}/check-in`) carries the UI slot
+`competition.desk.check-in` (ADR-0003; context `eventId`, `brandId`,
+`competitionId`), resolved with the competition's brand in context
+(`Platform\Slots\ConsoleSlots`). Each team has a "Show seats" toggle
+(`aria-pressed`, named for its team, offered only when a module fills the
+slot); the page binds the selected team's roster to the panels as `subject-ids`
+(the members' user ids) and `subject-names` (their display names) and a heading
+"Seats of :team", and renders what comes back. Resources fills it with the
+members' places on the plan, and says "No seat assigned" for a member without
+one. Competition reads nothing of Resources and nothing changes in its own
+model: the roster is what `CheckInPageReader` already hands the page, and a
+desk account without Resources' `view-resources` gets no panel and no button.
+
 **Prizes and sponsors** (0.23.4, `docs/superpowers/specs/2026-10-11-competition-sponsors-and-prizes-design.md`): the editor's Prizes section; on the competition page a Prizes section and a "Sponsored by" row; on the tournament overview at most three "Presented by" logos, "+N" and a "Prizes to win" hint; the live hub card `competition.prizes` (order 42; the event's published, not cancelled competitions with prizes; withdrawn when none); the page block `competition-prizes` (one competition, optional heading, sponsors switch; nothing for a draft). All read `Prizes\PrizeShowcase`. Sponsors and a prize's sponsor come from Platform's `Sponsors\SponsorDisplay` — Competition never reads Sponsoring; where Sponsoring is off, prizes show without sponsors. Prize pictures are resolved by `Prizes\PrizePictures` only (library access; the architecture test's one doorway). Sponsoring links Competition › Sponsors into the editor through the UI slot `competition.admin.edit` (context `competitionId`, `brandId`), which the editor resolves with the competition's brand set.
 
 ## Pre-signup (0.34.0, Round 11, D-CMP-37 to D-CMP-48)

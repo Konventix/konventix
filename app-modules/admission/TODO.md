@@ -36,6 +36,13 @@
       time and an invitation's expiry as ISO 8601 instants instead of server
       strings (#569, ADR-0088); the PDF words the event's time in the holder's
       language (`OperatorDateTimeFormat::wordedRange()`, D-PLT-22).
+- [x] The check-in desk's UI slot (F3c, #593, D-RES-04): `admission.entrance.check-in`
+      on Einlass → Check-in, resolved by `Platform\Slots\ConsoleSlots`, the
+      selected guest bound as `subject-ids`/`subject-names`, the row menu's
+      "Show seat on the plan" (`attendeeColumns`' `onShowSeat`). Resources fills
+      it with the seat on the plan. `EntranceCheckInSeatSlotTest`, vitest for the
+      page and the row action.
+
 - [x] Entrance PWA slice 1 (#328): Einlass page with Devices and Checkpoints
       tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
       IndexedDB, wipe on 401; `admission.entrance-desk` gained

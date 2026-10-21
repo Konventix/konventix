@@ -21,6 +21,7 @@ use Konventix\Admission\Support\TicketReference;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Slots\ConsoleSlots;
 
 /**
  * Operator console, "Einlass" → Check-in (#328, spec §4.1, D-ENT-08): the
@@ -35,6 +36,12 @@ use Konventix\Platform\Operators\SelectionClass;
  * is then resolved by `Doors\ResolveScannedAdmission`, which verifies the
  * proof (addendum R12). `show` lists nothing until a search has two
  * characters: this is a desk, not a second attendee list.
+ *
+ * The page carries the `admission.entrance.check-in` UI slot (ADR-0003),
+ * resolved with the event's brand in context (`ConsoleSlots`): other modules
+ * show their panel next to the guest the desk has selected — Resources draws
+ * the guest's seat on the plan (D-RES-04). The context is `eventId` and
+ * `brandId`; Admission reads nothing from the contributions.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class EntranceCheckInController
@@ -45,7 +52,7 @@ final class EntranceCheckInController
 
     private const int MIN_SEARCH = 2;
 
-    public function show(Request $request, string $event, ActionDispatcher $dispatcher, BuildAttendeePage $build): Response
+    public function show(Request $request, string $event, ActionDispatcher $dispatcher, BuildAttendeePage $build, ConsoleSlots $slots): Response
     {
         $summary = $this->resolveEvent($dispatcher, AttendeeEventQuery::class, $event);
         $search = trim($request->string('search')->toString());
@@ -76,6 +83,13 @@ final class EntranceCheckInController
             'filters' => ['search' => $search === '' ? null : $search, 'per_page' => self::PER_PAGE],
             'outsideEventDay' => $day->outsideEveryDay,
             'openAdmissionId' => str($open)->isUlid() ? $open : null,
+            // Other modules' panels on the desk (F3c, D-RES-04: Resources'
+            // seat locator). The page binds the ticket it has selected to
+            // them; it knows nothing of what they show.
+            'slots' => $slots->for('admission.entrance.check-in', $summary->brand_id, [
+                'eventId' => $summary->event_id,
+                'brandId' => $summary->brand_id,
+            ]),
         ]);
     }
 

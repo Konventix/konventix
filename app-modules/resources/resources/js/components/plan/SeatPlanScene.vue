@@ -468,9 +468,16 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
                     selection rings, drag ghosts and marquee (S7). It sits
                     inside the world transform, so its children are written
                     in plan millimetres like every other element, and it is
-                    last so it paints over the places.
+                    last so it paints over the places. It is handed the scene's
+                    scale — screen pixels per plan millimetre is
+                    `pxPerUnit * zoom` — for marks that must stay findable
+                    at any zoom (the check-in desks' highlights, F3c).
                 -->
-                <slot name="overlay" />
+                <slot
+                    name="overlay"
+                    :px-per-unit="pxPerUnit"
+                    :zoom="view.zoom"
+                />
             </g>
         </svg>
 

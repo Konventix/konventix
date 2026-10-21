@@ -27,6 +27,7 @@ import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import type { Scanner } from '@/entrance/lib/camera';
 import type * as CameraNs from '@/entrance/lib/camera';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {
@@ -56,6 +57,15 @@ import { resolveScan } from '../../../components/entrance/resolveScan';
  * not pay for it, and server rendering never touches `navigator`. The stream
  * stops when the camera dialog closes, a code is found, a check-in dialog
  * opens, the page is hidden or the tab is left.
+ *
+ * Other modules' panels (`slots`, the `admission.entrance.check-in` UI slot,
+ * ADR-0003) stand next to the guest the desk has selected — the ticket a scan
+ * resolved to, the one a row's check-in or check-out opened, or the row's
+ * "Show seat on the plan" — and are told which one (`subject-ids`,
+ * `subject-names`). Resources' seat locator draws the guest's seat on the plan
+ * (D-RES-04); Admission knows nothing of what a panel shows and renders
+ * nothing for a slot nobody fills. The selection outlives the dialog: the desk
+ * is still telling the guest where to go after the check-in is done.
  */
 type Paginated = {
     data: AttendeeRow[];
@@ -74,6 +84,12 @@ const props = defineProps<{
     filters: DataTableFilters;
     outsideEventDay: boolean;
     openAdmissionId: string | null;
+    /** Other modules' panels for the desk (`admission.entrance.check-in`). */
+    slots: {
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }[];
 }>();
 
 type CameraModule = typeof CameraNs;
@@ -91,10 +107,24 @@ const { filters, setSearch, setPage } = useDataTable(pageUrl, {
 const menuCheckIn = ref<AttendeeListRow | null>(null);
 const menuCheckOut = ref<AttendeeListRow | null>(null);
 
+// The guest the desk has selected, for the panels in the slot.
+const selectedGuest = ref<{ admissionId: string; name: string } | null>(null);
+
+function selectGuest(row: AttendeeListRow): void {
+    selectedGuest.value = { admissionId: row.admissionId, name: row.name };
+}
+
 const columns = attendeeColumns({
     sortable: false,
-    onCheckIn: (row) => (menuCheckIn.value = row),
-    onCheckOut: (row) => (menuCheckOut.value = row),
+    onCheckIn: (row) => {
+        selectGuest(row);
+        menuCheckIn.value = row;
+    },
+    onCheckOut: (row) => {
+        selectGuest(row);
+        menuCheckOut.value = row;
+    },
+    onShowSeat: selectGuest,
 });
 const rows = computed(() => attendeeListRows(props.attendees.data));
 
@@ -182,6 +212,7 @@ watch(
         }
 
         handledAdmissionId = admissionId;
+        selectGuest(attendeeListRows([row])[0]);
 
         if (row.canCheckIn) {
             checkInOpen.value = true;
@@ -395,6 +426,31 @@ const pagination = computed(() => ({
             >
                 {{ notice }}
             </p>
+
+            <template
+                v-for="slot in slots"
+                :key="`${slot.module}-${slot.component}`"
+            >
+                <component
+                    :is="resolveRegisteredComponent(slot.component)"
+                    v-if="resolveRegisteredComponent(slot.component)"
+                    v-bind="slot.props"
+                    :subject-ids="
+                        selectedGuest === null
+                            ? []
+                            : [selectedGuest.admissionId]
+                    "
+                    :subject-names="
+                        selectedGuest === null
+                            ? {}
+                            : {
+                                  [selectedGuest.admissionId]:
+                                      selectedGuest.name,
+                              }
+                    "
+                    :heading="$t('Seat of the guest')"
+                />
+            </template>
 
             <DataTableToolbar
                 :search="filters.search ?? ''"

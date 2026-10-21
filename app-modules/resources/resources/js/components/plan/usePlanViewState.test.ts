@@ -50,7 +50,11 @@ function consent(value: 'yes' | 'no' | 'unset'): void {
 
 function mountState(
     search: string,
-    options: { presets?: Preset[]; stations?: Station[] } = {},
+    options: {
+        presets?: Preset[];
+        stations?: Station[];
+        surface?: string;
+    } = {},
 ) {
     let state!: PlanViewState;
     const wrapper = mount(
@@ -63,6 +67,7 @@ function mountState(
                     presets: () => options.presets ?? [entrance],
                     selectedPlanId: 'plan-1',
                     initialSearch: search,
+                    surface: options.surface,
                 });
 
                 return () => h('div');
@@ -383,5 +388,72 @@ describe('restoring the last view of the event on this device', () => {
 
         expect(readDuringSetup).toBe(false);
         expect(get).toHaveBeenCalled();
+    });
+});
+
+describe('an embedding (F3c: the seat assignment, the check-in desks)', () => {
+    it('never writes the address bar of the page that hosts it', async () => {
+        window.history.replaceState(
+            {},
+            '',
+            '/admin/events/event-1/entrance?search=anna',
+        );
+        vi.useFakeTimers();
+        const { state } = mountState('', { surface: 'admission-desk' });
+
+        state.chooseViewpoint({ kind: 'station', id: 'st1' });
+        await nextTick();
+        vi.advanceTimersByTime(VIEW_SYNC_DELAY_MS);
+
+        expect(window.location.search).toBe('?search=anna');
+    });
+
+    it("remembers its view under a key of its own and leaves the page's alone", async () => {
+        localStorage.setItem(memoryKey('event-1'), 'plan=plan-2&turns=3');
+        vi.useFakeTimers();
+        const { state } = mountState('', { surface: 'assign' });
+
+        // It did not take the page's view either: that one is the organiser's.
+        expect(state.planId.value).toBe('plan-1');
+
+        state.chooseViewpoint({ kind: 'preset', id: 'pr1' });
+        await nextTick();
+        vi.advanceTimersByTime(VIEW_SYNC_DELAY_MS);
+
+        expect(localStorage.getItem(memoryKey('event-1', 'assign'))).toBe(
+            'plan=plan-1&preset=pr1&turns=1&x=3000&y=2000&zoom=2',
+        );
+        expect(localStorage.getItem(memoryKey('event-1'))).toBe(
+            'plan=plan-2&turns=3',
+        );
+    });
+
+    it('restores the last view of its own surface after mount', () => {
+        localStorage.setItem(
+            memoryKey('event-1', 'admission-desk'),
+            'plan=plan-2&turns=2',
+        );
+        localStorage.setItem(
+            memoryKey('event-1', 'competition-desk'),
+            'plan=plan-1&turns=1',
+        );
+
+        const { state } = mountState('', { surface: 'admission-desk' });
+
+        expect(state.planId.value).toBe('plan-2');
+        expect(state.orientation.value.quarterTurns).toBe(2);
+    });
+
+    it('forgets what was kept when functional storage is refused', async () => {
+        consent('no');
+        localStorage.setItem(memoryKey('event-1', 'assign'), 'plan=plan-2');
+        vi.useFakeTimers();
+        const { state } = mountState('', { surface: 'assign' });
+
+        state.chooseViewpoint({ kind: 'station', id: 'st1' });
+        await nextTick();
+        vi.advanceTimersByTime(VIEW_SYNC_DELAY_MS);
+
+        expect(localStorage.getItem(memoryKey('event-1', 'assign'))).toBeNull();
     });
 });

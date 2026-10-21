@@ -59,6 +59,13 @@ export type PlanViewStateOptions = {
     selectedPlanId: string | null;
     /** The page's query string as it arrived (the Inertia page `url`'s), the same on the server and in the browser. */
     initialSearch: string;
+    /**
+     * Where the plan view is embedded (F3c): a place that is not the plan
+     * view's own page. It keeps the view in its own device-memory key and
+     * leaves the address bar alone — the page's URL belongs to the page that
+     * hosts it (a search, a ticket). The plan view's own page names none.
+     */
+    surface?: string;
 };
 
 /**
@@ -83,12 +90,17 @@ export type PlanViewStateOptions = {
  * a pan or a turn after it drops the label, and a link to a preset deleted
  * since still opens the view it was.
  *
+ * An embedding (`surface`, F3c) reads no URL (`initialSearch` is empty), never
+ * writes one, and remembers its last view under a key of its own — otherwise
+ * it is the same state.
+ *
  * Choosing a plan tab fits the new plan whole and keeps the orientation (the
  * organiser's point of view does not change with the floor); stations and
  * saved views belong to one plan, so the label goes.
  */
 export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
     const initial = parsePlanViewParams(options.initialSearch);
+    const surface = options.surface ?? null;
 
     const planId = ref<string | null>(null);
     const orientation = ref<Orientation>(IDENTITY_ORIENTATION);
@@ -281,16 +293,21 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
             return;
         }
 
-        const next = mergePlanViewSearch(window.location.search, params.value);
-        const url = `${window.location.pathname}${next === '' ? '' : `?${next}`}${window.location.hash}`;
+        if (surface === null) {
+            const next = mergePlanViewSearch(
+                window.location.search,
+                params.value,
+            );
+            const url = `${window.location.pathname}${next === '' ? '' : `?${next}`}${window.location.hash}`;
 
-        try {
-            window.history.replaceState(window.history.state, '', url);
-        } catch {
-            // A sandboxed frame may refuse; the page works without a link.
+            try {
+                window.history.replaceState(window.history.state, '', url);
+            } catch {
+                // A sandboxed frame may refuse; the page works without a link.
+            }
         }
 
-        writeLastView(options.eventId, params.value);
+        writeLastView(options.eventId, params.value, surface);
     }
 
     watch(params, () => {
@@ -307,7 +324,7 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
 
     onMounted(() => {
         if (initial.planId === null && !namesAView(initial)) {
-            const remembered = readLastView(options.eventId);
+            const remembered = readLastView(options.eventId, surface);
             const target = options
                 .plans()
                 .find((p) => p.id === remembered?.planId);

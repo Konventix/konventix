@@ -89,6 +89,7 @@ use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
+use Konventix\Resources\Support\BuildSeatLocatorSlot;
 use Konventix\Resources\Support\BuildSeatSummary;
 use Konventix\Resources\Support\BuildTicketSeat;
 use Konventix\Resources\Support\HasFreePlaceForClaim;
@@ -405,6 +406,27 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             props: static fn (array $context): array => [
                 'seat' => app(BuildTicketSeat::class)->handle($context['admissionId'])?->toArray(),
             ],
+            order: 10,
+        );
+
+        // The check-in desks (F3c, D-RES-04): Admission's Einlass → Check-in
+        // page and Competition's check-in list carry a slot each, and the
+        // host binds the tickets or the people it has selected. The panel
+        // fetches the places and the plan from this module's own endpoints
+        // (ADR-0004); the props only say whether to draw anything at all.
+        $slots->add(
+            slot: 'admission.entrance.check-in',
+            module: 'resources',
+            component: 'resources/SeatLocatorPanel',
+            props: static fn (array $context): array => app(BuildSeatLocatorSlot::class)->handle($context, 'admission', 'admission-desk'),
+            order: 10,
+        );
+
+        $slots->add(
+            slot: 'competition.desk.check-in',
+            module: 'resources',
+            component: 'resources/SeatLocatorPanel',
+            props: static fn (array $context): array => app(BuildSeatLocatorSlot::class)->handle($context, 'user', 'competition-desk'),
             order: 10,
         );
     }

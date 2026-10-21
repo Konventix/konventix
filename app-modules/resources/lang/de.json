@@ -460,5 +460,22 @@
     "The turn, the section and the zoom you see now, under a name. Everyone who can see this plan can open it.": "Die Drehung, den Ausschnitt und den Zoom, die du gerade siehst, unter einem Namen. Alle, die diesen Plan sehen können, können sie öffnen.",
     "Rename the saved view": "Gespeicherte Ansicht umbenennen",
     "Only the name changes; the view stays as saved.": "Nur der Name ändert sich; die Ansicht bleibt wie gespeichert.",
-    "Open the plan view": "Planansicht öffnen"
+    "Open the plan view": "Planansicht öffnen",
+    "Pick a place on the plan": "Platz im Plan wählen",
+    "Tap a free place, choose who gets it and confirm in the dialog. The table below does the same by name.": "Tippe auf einen freien Platz, wähle, wer ihn bekommt, und bestätige im Dialog. Die Tabelle darunter erledigt dasselbe nach Namen.",
+    "The plan shows who holds which place. You cannot assign seats with your access.": "Der Plan zeigt, wer welchen Platz belegt. Mit deinem Zugang kannst du keine Plätze zuweisen.",
+    "Give this place to": "Diesen Platz geben an",
+    "Choose a person": "Person wählen",
+    "For :name": "Für :name",
+    "Assign this place…": "Diesen Platz zuweisen …",
+    "That place is not open to this person: it belongs to another category, or it has just been taken.": "Dieser Platz steht der Person nicht offen: Er gehört zu einer anderen Kategorie oder wurde gerade vergeben.",
+    "Every seat of this person has a place already. Clear one first to give them the place you chose.": "Jeder Sitz dieser Person hat schon einen Platz. Gib zuerst einen frei, um den gewählten Platz zu vergeben.",
+    "Zoom to the highlighted seats": "Auf die markierten Plätze zoomen",
+    "The plan could not be loaded.": "Der Plan konnte nicht geladen werden.",
+    "Seat on the plan": "Platz im Plan",
+    "Hide the plan": "Plan ausblenden",
+    "Show the plan": "Plan anzeigen",
+    "The seat could not be looked up.": "Der Platz konnte nicht abgefragt werden.",
+    "No seat assigned": "Kein Platz zugewiesen",
+    "These places belong to the ticket’s registration and are not tied to this ticket.": "Diese Plätze gehören zur Anmeldung der Karte und sind nicht an diese Karte gebunden."
 }

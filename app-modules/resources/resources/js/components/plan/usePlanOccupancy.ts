@@ -19,11 +19,19 @@ const EMPTY: Occupancy = { places: {} };
  *
  * A failed refresh keeps the last occupancy on screen and says so
  * (`failed`): a stale seat map is worse when it looks current.
+ *
+ * `poll: false` (F3c, the check-in desks' compact plan) takes the interval
+ * away and keeps the rest: the occupancy the page arrived with, the fetch of
+ * a plan's first occupancy, and `refresh()` for a host that knows something
+ * changed. A desk looks at one seat for a moment; five desks polling a hall
+ * every 15 s all day would be load for nothing.
  */
 export function usePlanOccupancy(options: {
     planId: Ref<string | null>;
     opening: { planId: string | null; occupancy: Occupancy };
     url: (planId: string) => string;
+    /** Refresh every 15 s while the tab is visible (the default). */
+    poll?: boolean;
 }) {
     const byPlan = ref<Record<string, Occupancy>>(
         options.opening.planId === null
@@ -66,7 +74,7 @@ export function usePlanOccupancy(options: {
     usePollWhileVisible(
         AVAILABILITY_POLL_MS,
         () => void refresh(),
-        computed(() => options.planId.value !== null),
+        computed(() => options.poll !== false && options.planId.value !== null),
     );
 
     watch(options.planId, (id) => {

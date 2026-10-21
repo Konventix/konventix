@@ -92,6 +92,18 @@ final class PlanViewController
     }
 
     /**
+     * The same prop as JSON, for the places the plan view is embedded in
+     * (F3c, D-RES-04): the seat assignment's plan, and the seat locator the
+     * admission and competition check-in desks carry. They load it when they
+     * are first needed instead of shipping every plan document with a page
+     * that is mostly a table. Same Queries, same 403 and 404 as the page.
+     */
+    public function data(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $window, PlanOrganiserViewReader $reader): JsonResponse
+    {
+        return response()->json($this->view($request, $event, $dispatcher, $scope, $window, $reader));
+    }
+
+    /**
      * Who holds what on one plan, for the poll: the editor's occupancy, behind
      * `view-resources` instead of `manage-plans`.
      */

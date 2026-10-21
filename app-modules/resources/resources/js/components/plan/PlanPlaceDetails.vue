@@ -53,13 +53,16 @@ const holder = computed(() => holderText(props.occupancy));
                 </Link>
                 <template v-else>{{ holder }}</template>
             </span>
-            <button
-                type="button"
-                class="ml-auto inline-flex min-h-11 items-center text-text-muted underline underline-offset-4 hover:text-text"
-                @click="$emit('close')"
-            >
-                {{ $t('Close details') }}
-            </button>
+            <div class="ml-auto flex flex-wrap items-center gap-3">
+                <slot name="actions" />
+                <button
+                    type="button"
+                    class="inline-flex min-h-11 items-center text-text-muted underline underline-offset-4 hover:text-text"
+                    @click="$emit('close')"
+                >
+                    {{ $t('Close details') }}
+                </button>
+            </div>
         </div>
     </div>
 </template>

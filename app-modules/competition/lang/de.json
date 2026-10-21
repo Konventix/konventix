@@ -836,5 +836,8 @@
     "A ticket without a name": "Ein Ticket ohne Namen",
     "Only a ticket in your own name lets you join a team. You bought one that has no name on it yet:": "Einem Team beitreten kannst du nur mit einem Ticket auf deinen eigenen Namen. Du hast eines gekauft, auf dem noch kein Name steht:",
     "Tournament ticket locks": "Turnier-Ticketsperren",
-    "Tournament entries after a ticket became invalid": "Turnieranmeldungen nach einem ungültig gewordenen Ticket"
+    "Tournament entries after a ticket became invalid": "Turnieranmeldungen nach einem ungültig gewordenen Ticket",
+    "Seats of :team": "Plätze von :team",
+    "Show seats of :team": "Plätze von :team zeigen",
+    "Show seats": "Plätze zeigen"
 }

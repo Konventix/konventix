@@ -211,3 +211,36 @@ export function buildRows(
 
     return rows;
 }
+
+/** What `prefillPlace` did with the place a tap on the plan chose. */
+export type PrefillOutcome =
+    'filled' | 'already-there' | 'not-offered' | 'no-empty-row';
+
+/**
+ * The tap on the plan (F3c, D-RES-04) chose `placeId` for a claim: which row
+ * of the dialog takes it. The first row without a place, as long as the claim
+ * may have the place at all — it is one of the `offered` places (eligible and
+ * free for this claim, plus its own). A place the claim already holds needs
+ * nothing; a place that is not offered (another category, or taken since the
+ * plan was drawn) and a claim with a place on every row are said to the
+ * orga, not silently ignored. Pure: the dialog sets the row it is told.
+ */
+export function prefillPlace(
+    rows: readonly { placeId: string }[],
+    placeId: string,
+    offered: readonly { id: string }[],
+): { outcome: PrefillOutcome; index: number | null } {
+    if (rows.some((row) => row.placeId === placeId)) {
+        return { outcome: 'already-there', index: null };
+    }
+
+    if (!offered.some((place) => place.id === placeId)) {
+        return { outcome: 'not-offered', index: null };
+    }
+
+    const index = rows.findIndex((row) => row.placeId === '');
+
+    return index === -1
+        ? { outcome: 'no-empty-row', index: null }
+        : { outcome: 'filled', index };
+}
