@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Data;
 use Carbon\CarbonImmutable;
 use Konventix\Commerce\Actions\SaveProduct;
 use Konventix\Commerce\Enums\AgeRestriction;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
@@ -44,6 +45,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `datetime-local` value, `preOrderDeadlineInstant()` normalises it to UTC)
  * and `$depositNet` (the deposit per unit, net like the price; empty or zero
  * means none, and a variant may override it).
+ *
+ * F5b (D-COM-21, D-COM-28): `$fulfillmentType`, defaulted to `none` so every
+ * earlier caller stays valid. `SaveProduct` refuses `shipping` (an enum case
+ * only) and a `pickup_at_event` product without an event.
  */
 #[TypeScript]
 final class SaveProductData extends Data
@@ -80,6 +85,7 @@ final class SaveProductData extends Data
         public readonly ?string $preOrderDeadlineAt = null,
         #[Nullable, Regex('/^\d+(\.\d{1,2})?$/')]
         public readonly ?string $depositNet = null,
+        public readonly FulfillmentType $fulfillmentType = FulfillmentType::None,
     ) {}
 
     /**

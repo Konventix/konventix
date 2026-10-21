@@ -15,14 +15,21 @@ use Konventix\Resources\Actions\ConfirmResourceBooking;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\CreateSeatClaims;
 use Konventix\Resources\Actions\HoldResourceBooking;
+use Konventix\Resources\Actions\PublishPlan;
+use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Data\PlanData;
+use Konventix\Resources\Data\PlanDocumentData;
+use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Enums\CapacityMode;
+use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Enums\SeatingMode;
+use Konventix\Resources\Enums\StationType;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\Station;
 
 /**
  * The bookable inventory the archetype declares: a LAN's seat grid, a fair's
@@ -117,6 +124,47 @@ final class DemoResourcesSeeder
             ),
             null,
         );
+    }
+
+    /**
+     * F5b (D-COM-25, ADR-0086, ADR-0087): one station of type `pickup` on the
+     * event's plan, and the plan published, so the LAN's drinks pre-order has
+     * the one pickup point it needs — drawn and published through the real
+     * Actions, so Commerce learns it from `StationChanged` like any other.
+     * The plan has no places, so publishing it offers no seat. Idempotent on
+     * the plan already carrying a station.
+     */
+    public function seedPickupPoint(Plan $plan): void
+    {
+        if (Station::withoutBrandScope()->withTrashed()->where('plan_id', $plan->id)->exists()) {
+            return;
+        }
+
+        $system = $this->dispatcher->as(Actor::system('resources:demo-seeder'));
+        $document = $plan->document->toArray();
+        $document['elements'][] = [
+            'id' => (string) Str::ulid(),
+            'kind' => 'station',
+            'parentId' => null,
+            'label' => 'Infopoint',
+            'layer' => 'default',
+            'x' => 2000,
+            'y' => 1500,
+            'rotation' => 180,
+            'shape' => ['type' => 'point'],
+            'stationType' => StationType::Pickup->value,
+            'active' => true,
+        ];
+
+        $system->dispatch(
+            SavePlan::class,
+            $plan,
+            new PlanSaveData(expectedVersion: $plan->version, document: PlanDocumentData::from($document), resolutions: []),
+            null,
+            PlanVersionSource::Editor,
+        );
+
+        $system->dispatch(PublishPlan::class, $plan->fresh());
     }
 
     /**

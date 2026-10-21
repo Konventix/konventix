@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Http\Controllers;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +33,7 @@ use Konventix\Commerce\Data\CartLineData;
 use Konventix\Commerce\Data\CartLineQuantityData;
 use Konventix\Commerce\Data\CheckoutAccountData;
 use Konventix\Commerce\Data\DroppedCouponData;
+use Konventix\Commerce\Data\FulfillmentData;
 use Konventix\Commerce\Data\RemovedCartLineData;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CouponRefusal;
@@ -39,13 +41,17 @@ use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
 use Konventix\Commerce\Exceptions\CouponRefusedException;
+use Konventix\Commerce\Exceptions\FulfillmentRefusedException;
 use Konventix\Commerce\Exceptions\PreOrderClosedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
+use Konventix\Commerce\Fulfillment\CartFulfillment;
+use Konventix\Commerce\Fulfillment\DescribeFulfillment;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Queries\CartVariantsQuery;
 use Konventix\Commerce\Queries\MyCartQuery;
@@ -91,6 +97,8 @@ final class CartController
         private readonly OfferedSettlementAccounts $offered,
         private readonly CartPricing $cartPricing,
         private readonly ValidateCouponCode $coupons,
+        private readonly CartFulfillment $fulfillment,
+        private readonly DescribeFulfillment $describeFulfillment,
     ) {}
 
     public function show(Request $request, BrandContext $brandContext): Response|RedirectResponse
@@ -230,8 +238,44 @@ final class CartController
                 $cart === null || $priced === null ? [] : $this->droppedNotice($request, $cart, $priced),
                 // #182: a buyer back after the sweep sees why, not an empty cart.
                 $cart === null && $this->dispatcher->query(MyExpiredCartQuery::class)->exists(),
+                ...$this->fulfillmentOf($cart, $lines, $variantsById),
             )->toArray(),
         ]);
+    }
+
+    /**
+     * F5b (ADR-0087): how the cart's goods would reach the buyer, and what
+     * would stop the checkout — the same `CartFulfillment` question the
+     * checkout asks, without counting a refusal nobody met yet.
+     *
+     * @param  Collection<int, CartLine>  $lines
+     * @param  SupportCollection<string, ProductVariant>  $variants
+     * @return array{fulfillment: ?FulfillmentData, fulfillmentProblem: ?string}
+     */
+    private function fulfillmentOf(?Cart $cart, Collection $lines, SupportCollection $variants): array
+    {
+        if ($cart === null || $lines->isEmpty()) {
+            return ['fulfillment' => null, 'fulfillmentProblem' => null];
+        }
+
+        return [
+            'fulfillment' => $this->describedFulfillment($cart, $lines, $variants),
+            'fulfillmentProblem' => $this->fulfillment->problemWith($cart, $lines, $variants),
+        ];
+    }
+
+    /**
+     * The cart's one way of handing over, described; null for a cart whose
+     * lines name more than one.
+     *
+     * @param  Collection<int, CartLine>  $lines
+     * @param  SupportCollection<string, ProductVariant>  $variants
+     */
+    private function describedFulfillment(Cart $cart, Collection $lines, SupportCollection $variants): ?FulfillmentData
+    {
+        $targets = $this->fulfillment->targetsOf($lines, $variants);
+
+        return count($targets) === 1 ? $this->describeFulfillment->forTarget($cart->brand_id, $targets[0]) : null;
     }
 
     public function storeLine(AddToCartData $data, Request $request, BrandContext $brandContext): RedirectResponse
@@ -255,6 +299,10 @@ final class CartController
             ]);
         } catch (PreOrderClosedException $e) {
             // D-COM-33: the message names the product and the moment.
+            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
+        } catch (FulfillmentRefusedException $e) {
+            // ADR-0087: another way of handing over than the cart's, no
+            // ticket to the event, no pickup point — said as it stands.
             throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         }
 
@@ -444,6 +492,9 @@ final class CartController
         $priced = $this->cartPricing->price($cart, liveLines: $lines);
         $calculation = $priced->calculation;
 
+        // F5b (ADR-0087): the pickup point or address the order will name.
+        $fulfillment = $this->describedFulfillment($cart, $lines, $this->fulfillment->variantsFor($cart, $lines));
+
         // "No payment needed" for a cart that costs money again (a code
         // dropped since step one): back to step one.
         if ($noPayment && bccomp($calculation->totalGross, '0', 2) > 0) {
@@ -490,6 +541,7 @@ final class CartController
 
                     return $rows;
                 })->all()),
+                'fulfillment' => $fulfillment !== null && $fulfillment->type->needsHandover() ? $fulfillment->toArray() : null,
             ],
             'account' => $account === null ? null : CheckoutAccountData::ofAccount(
                 $account,
@@ -645,11 +697,13 @@ final class CartController
             );
         } catch (CartCheckoutRefusedException $e) {
             abort(409, $e->getMessage());
-        } catch (PreOrderClosedException $e) {
+        } catch (PreOrderClosedException|FulfillmentRefusedException $e) {
             // D-COM-33: a product in the cart is past its pre-order deadline.
-            // The buyer goes back to the cart with the reason, where the
-            // line is marked and can be removed; the choice goes too, since
-            // the total is about to change.
+            // ADR-0087: the cart mixes ways of handing over, or the ticket or
+            // the pickup point a pickup at the event needs is gone. The buyer
+            // goes back to the cart with the reason, where the line is marked
+            // (or the cart says what is wrong) and can be removed; the choice
+            // goes too, since the total is about to change.
             $this->forgetCheckoutState($request, $cart);
 
             Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);

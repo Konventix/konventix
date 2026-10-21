@@ -46,6 +46,8 @@ final class CommerceMetrics
             new MetricDefinition('payment_webhook_last_received_timestamp_seconds', MetricKind::Gauge, 'When a webhook from the provider last arrived; seeded with the first scrape after deploy.', ['provider']),
             new MetricDefinition('coupon_redemptions_total', MetricKind::Counter, 'Coupon uses by transition: spent (the order was paid) or released (a use came back).', ['brand', 'state']),
             new MetricDefinition('coupon_discount_gross_cents_total', MetricKind::Counter, 'Gross discount granted by spent coupon uses, in cents, per brand and currency.', ['brand', 'currency']),
+            new MetricDefinition('fulfillment_refusals_total', MetricKind::Counter, 'Products refused at the cart or the checkout for a fulfillment reason (ADR-0087): mixed, other_event, no_ticket, no_pickup_point, no_event, not_available.', ['brand', 'reason']),
+            new MetricDefinition('pickup_lines_total', MetricKind::Counter, 'Goods lines of pickup orders moved on (D-COM-24): prepared, partial (some units handed over), handed_over (the last unit).', ['brand', 'outcome']),
         ];
     }
 }

@@ -11,12 +11,17 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\DeleteProduct;
 use Konventix\Commerce\Actions\SaveProduct;
+use Konventix\Commerce\Data\PickupPointStatusData;
 use Konventix\Commerce\Data\ProductData;
 use Konventix\Commerce\Data\ProductRowData;
 use Konventix\Commerce\Data\SaveProductData;
 use Konventix\Commerce\Enums\AgeRestriction;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
+use Konventix\Commerce\Fulfillment\OperatorPickupAddress;
+use Konventix\Commerce\Fulfillment\PickupPointResolution;
+use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Queries\ManagedProductsQuery;
@@ -130,8 +135,15 @@ class ProductAdminController
         return to_route('admin.products.edit', $product->getKey());
     }
 
-    public function edit(string $product, ActionDispatcher $dispatcher, MediaLibrary $library, ConsoleEventSources $events, ConsoleScope $scope): Response
-    {
+    public function edit(
+        string $product,
+        ActionDispatcher $dispatcher,
+        MediaLibrary $library,
+        ConsoleEventSources $events,
+        ConsoleScope $scope,
+        PickupPoints $pickupPoints,
+        OperatorPickupAddress $pickupAddress,
+    ): Response {
         /** @var Product|null $model */
         $model = $dispatcher->query(ProductsQuery::class, $scope->brandIds())->find($product);
 
@@ -140,6 +152,8 @@ class ProductAdminController
         $brand = $scope->brand($model->brand_id) ?? abort(404);
 
         $variants = $dispatcher->query(ProductVariantsQuery::class, $model)->get();
+        $brandEvents = $events->hasAny() ? $events->eventsFor($brand->getKey()) : [];
+        $resolutions = $pickupPoints->forEvents($brand->getKey(), array_column($brandEvents, 'id'));
 
         return Inertia::render('admin/products/Edit', [
             'product' => ProductData::ofModel($model, $brand->name, $variants)->toArray(),
@@ -152,7 +166,17 @@ class ProductAdminController
                 ->values()
                 ->all(),
             'media' => $library->pickableImages($brand->getKey()),
-            'events' => $events->hasAny() ? $events->eventsFor($brand->getKey()) : [],
+            'events' => $brandEvents,
+            // F5b (D-COM-25, D-COM-28): how each event of the brand stands
+            // for pickup at the event — the editor warns when the chosen
+            // event has none or several — and where `pickup` is collected.
+            'fulfillmentTypes' => array_map(fn (FulfillmentType $case): array => ['value' => $case->value, 'selectable' => $case->isSelectable()], FulfillmentType::cases()),
+            'pickupPoints' => array_map(
+                fn (string $eventId, PickupPointResolution $resolution): array => PickupPointStatusData::ofResolution($eventId, $resolution)->toArray(),
+                array_keys($resolutions),
+                array_values($resolutions),
+            ),
+            'pickupAddress' => $pickupAddress->linesFor($brand->getKey()),
         ]);
     }
 

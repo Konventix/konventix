@@ -82,6 +82,18 @@ final class CartData extends Data
          * reservation instead of a silently empty cart.
          */
         public readonly bool $expiredRecently = false,
+        /**
+         * F5b (ADR-0087): how this cart's goods would reach the buyer — null
+         * for an empty cart and for one whose lines name more than one way.
+         */
+        public readonly ?FulfillmentData $fulfillment = null,
+        /**
+         * F5b: why the checkout would refuse this cart for a fulfillment
+         * reason (mixed kinds, no ticket, no pickup point), in the buyer's
+         * words; null when nothing stands in the way. The checkout asks
+         * again (`PlaceOrderFromCart`), this is the page saying it first.
+         */
+        public readonly ?string $fulfillmentProblem = null,
     ) {}
 
     /**
@@ -110,6 +122,8 @@ final class CartData extends Data
         bool $acceptsCodes = false,
         ?array $dropped = null,
         bool $expiredRecently = false,
+        ?FulfillmentData $fulfillment = null,
+        ?string $fulfillmentProblem = null,
     ): self {
         return new self(
             lines: $lines,
@@ -135,6 +149,8 @@ final class CartData extends Data
             acceptsCodes: $acceptsCodes,
             zeroTotal: $priced !== null && $priced->isZeroTotal(),
             expiredRecently: $expiredRecently,
+            fulfillment: $fulfillment,
+            fulfillmentProblem: $fulfillmentProblem,
         );
     }
 }

@@ -14,6 +14,7 @@ import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { login } from '@/routes';
 import { store as storeCartLine } from '@/routes/commerce/cart/lines';
 import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
+import FulfillmentNote from '../../components/FulfillmentNote.vue';
 
 /**
  * One shop product (ADR-0047, Task 8/11). The buy button posts straight to
@@ -27,6 +28,10 @@ import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
  * cannot be added — the server refuses too, `AddProductToCart`) and the
  * deposit a variant carries, which is charged on top as its own line in the
  * cart (D-COM-26).
+ *
+ * F5b: how the goods reach the buyer (`FulfillmentNote`) — for pickup at the
+ * event its pickup point, and no buy button while the event has none
+ * (`pickupPointMissing`; the server refuses too).
  */
 type Variant = Konventix.Commerce.Data.ShopVariantData;
 type Product = Konventix.Commerce.Data.ShopProductData;
@@ -35,6 +40,8 @@ const props = defineProps<{
     product: Product;
     /** The brand's currency (#234) — never a hardcoded symbol. */
     currency: string;
+    /** F5b (D-COM-28): where `pickup` goods are collected; empty otherwise. */
+    pickupAddress: string[];
 }>();
 
 const page = usePage();
@@ -62,7 +69,9 @@ const quantity = ref(1);
 
 // D-COM-33: past the deadline there is nothing to add; the flag is the
 // server's (recomputed for every response, never cached).
-const closed = computed(() => props.product.preOrderClosed);
+const closed = computed(
+    () => props.product.preOrderClosed || props.product.pickupPointMissing,
+);
 
 // D-COM-26: the deposit of the chosen variant, in the product's own net-or-
 // gross terms (a variant carries its own, or inherits the product's).
@@ -172,13 +181,24 @@ function addToCart(): void {
                 }}
             </p>
 
+            <FulfillmentNote
+                :type="props.product.fulfillmentType"
+                :pickup-point-name="props.product.pickupPointName"
+                :missing="props.product.pickupPointMissing"
+                :pickup-address="props.pickupAddress"
+            />
+
             <p
                 v-if="props.product.preOrderDeadlineAt"
                 class="text-sm"
-                :class="closed ? 'font-medium text-danger' : 'text-text-muted'"
+                :class="
+                    props.product.preOrderClosed
+                        ? 'font-medium text-danger'
+                        : 'text-text-muted'
+                "
                 data-test="pre-order-deadline"
             >
-                <template v-if="closed">
+                <template v-if="props.product.preOrderClosed">
                     {{
                         $t('Pre-orders closed on :deadline.', {
                             deadline: formatDateTime(

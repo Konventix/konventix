@@ -23,6 +23,7 @@ import {
     index as productsIndex,
     update as updateProduct,
 } from '@/routes/admin/products';
+import ProductFulfillmentField from '../../../components/admin/ProductFulfillmentField.vue';
 import {
     ageRestrictionLabel,
     priceDisplayLabel,
@@ -41,6 +42,15 @@ const props = defineProps<{
     categories: { id: string; name: string }[];
     media: Konventix.Platform.Data.MediaItemData[];
     events: { id: string; name: string; brandId: string }[];
+    /** F5b (D-COM-21, D-COM-28): every type, `shipping` not selectable yet. */
+    fulfillmentTypes: {
+        value: Konventix.Commerce.Enums.FulfillmentType;
+        selectable: boolean;
+    }[];
+    /** F5b (D-COM-25): each event of the brand and its pickup point. */
+    pickupPoints: Konventix.Commerce.Data.PickupPointStatusData[];
+    /** F5b (D-COM-28): where `pickup` is collected, one line per part. */
+    pickupAddress: string[];
 }>();
 const { canManageMedia } = useAdminCapabilities();
 
@@ -60,6 +70,8 @@ const form = useForm<{
     ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
     preOrderDeadlineAt: string;
     depositNet: string | null;
+    // F5b: how the goods reach the buyer; one type per order (D-COM-21).
+    fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
     // Only read by the server when `variants` is empty — the capacity of
     // the single implicit variant a product with none still needs.
     stockCapacity: number;
@@ -78,6 +90,7 @@ const form = useForm<{
     ageRestriction: props.product.ageRestriction,
     preOrderDeadlineAt: toLocalDateTimeInput(props.product.preOrderDeadlineAt),
     depositNet: props.product.depositNet,
+    fulfillmentType: props.product.fulfillmentType,
     stockCapacity: props.product.variants[0]?.stockCapacity ?? 0,
     variants: props.product.variants.map((variant) => ({ ...variant })),
 });
@@ -223,11 +236,21 @@ async function remove(): Promise<void> {
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'Optional — ties this product to one edition, for display only.',
+                                    'Optional — ties this product to one edition. Pickup at the event needs it.',
                                 )
                             }}
                         </p>
                         <InputError :message="form.errors.eventId" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <ProductFulfillmentField
+                            v-model="form.fulfillmentType"
+                            :event-id="form.eventId"
+                            :fulfillment-types="props.fulfillmentTypes"
+                            :pickup-points="props.pickupPoints"
+                            :pickup-address="props.pickupAddress"
+                            :error="form.errors.fulfillmentType"
+                        />
                     </div>
                     <div class="grid gap-2">
                         <MediaPicker

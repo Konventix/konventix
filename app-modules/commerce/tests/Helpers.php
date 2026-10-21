@@ -5,13 +5,16 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Konventix\Admission\Models\Admission;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Models\EventStation;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
@@ -503,4 +506,70 @@ function commerceAwaitingBankTransferOrder(Brand $brand, string $dueOn): Order
     $payment->save();
 
     return $order;
+}
+
+/**
+ * F5b (ADR-0087) fixtures, shared by the fulfillment test files — names
+ * prefixed `fulfillment*` (Pest helpers are process-global). A brand with an
+ * operator whose address is set, so `pickup` has somewhere to be collected.
+ */
+function fulfillmentBrand(): Brand
+{
+    $brand = test()->withBrand();
+    $brand->operator()->associate(Operator::factory()->create([
+        'legal_name' => 'SXLAN e.V.',
+        'address_line' => 'Hauptstraße 1',
+        'postal_code' => '24937',
+        'city' => 'Flensburg',
+    ]))->save();
+
+    return $brand;
+}
+
+/**
+ * A published product of the given fulfillment type with one variant of
+ * twenty units; `pickup_at_event` products name `$eventId`.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function fulfillmentVariant(FulfillmentType $type = FulfillmentType::None, ?string $eventId = null, array $attributes = []): ProductVariant
+{
+    $product = Product::factory()->published()->create([
+        'name' => match ($type) {
+            FulfillmentType::PickupAtEvent => 'Club Mate',
+            FulfillmentType::Pickup => 'Hoodie',
+            FulfillmentType::Shipping => 'Poster',
+            FulfillmentType::None => 'Sticker',
+        },
+        'unit_amount_net' => '2.00',
+        'fulfillment_type' => $type,
+        'event_id' => $eventId,
+        ...$attributes,
+    ]);
+
+    return ProductVariant::factory()->for($product, 'product')->withCapacity(20)->create();
+}
+
+/** The one offered pickup point of `$eventId`, as Commerce's read model holds it. */
+function fulfillmentPickupPoint(string $eventId, string $name = 'Infopoint', array $attributes = []): EventStation
+{
+    return EventStation::factory()->forEvent($eventId)->create(['name' => $name, ...$attributes]);
+}
+
+/** A valid ticket (an assigned admission) of `$userId` to `$eventId` (D-CMP-40). */
+function fulfillmentTicket(string $eventId, string $userId): Admission
+{
+    return Admission::factory()->assigned($userId)->create(['event_id' => $eventId]);
+}
+
+/** A `pickup_at_event` setup: the event, its pickup point, a buyer holding a ticket, a product. */
+function fulfillmentPickupAtEvent(): array
+{
+    $eventId = (string) Str::ulid();
+    $buyer = User::factory()->create();
+
+    fulfillmentPickupPoint($eventId);
+    $ticket = fulfillmentTicket($eventId, (string) $buyer->getKey());
+
+    return [$eventId, $buyer, $ticket, fulfillmentVariant(FulfillmentType::PickupAtEvent, $eventId)];
 }

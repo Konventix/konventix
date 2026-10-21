@@ -62,13 +62,16 @@ function productWith(overrides: Partial<Product> = {}): Product {
         preOrderClosed: false,
         depositNet: null,
         depositGross: null,
+        fulfillmentType: 'none',
+        pickupPointName: null,
+        pickupPointMissing: false,
         ...overrides,
     };
 }
 
-function mountShow(product: Product) {
+function mountShow(product: Product, pickupAddress: string[] = []) {
     return mount(Show, {
-        props: { currency: 'EUR', product },
+        props: { currency: 'EUR', product, pickupAddress },
         global: {
             mocks: { $t: (key: string) => key },
             stubs: { Heading: true },
@@ -143,5 +146,58 @@ describe('shop product page', () => {
         );
 
         expect(wrapper.find('[data-test="deposit-note"]').exists()).toBe(true);
+    });
+
+    it('names the pickup point of goods collected at the event', () => {
+        const wrapper = mountShow(
+            productWith({
+                fulfillmentType: 'pickup_at_event',
+                pickupPointName: 'Infopoint',
+            }),
+        );
+
+        const note = wrapper.find('[data-test="fulfillment-note"]');
+
+        expect(note.exists()).toBe(true);
+        expect(note.text()).toContain('Collected at the event, at “:point”.');
+        expect(
+            wrapper.find('select#shop-variant').attributes('disabled'),
+        ).toBeUndefined();
+    });
+
+    it('closes the form while the event has no pickup point', () => {
+        const wrapper = mountShow(
+            productWith({
+                fulfillmentType: 'pickup_at_event',
+                pickupPointMissing: true,
+            }),
+        );
+
+        expect(wrapper.find('[data-test="fulfillment-note"]').text()).toContain(
+            'Cannot be ordered yet: the event has no pickup point.',
+        );
+        expect(
+            wrapper.find('select#shop-variant').attributes('disabled'),
+        ).toBeDefined();
+    });
+
+    it('names the organiser’s address for pickup there', () => {
+        const wrapper = mountShow(productWith({ fulfillmentType: 'pickup' }), [
+            'SXLAN e.V.',
+            'Hauptstraße 1',
+            '24937 Flensburg',
+        ]);
+
+        expect(wrapper.find('[data-test="fulfillment-note"]').text()).toContain(
+            'Collected at the organiser: :address.',
+        );
+    });
+
+    it('says nothing about collecting for goods without a handover', () => {
+        const wrapper = mountShow(productWith());
+
+        expect(wrapper.find('[data-test="fulfillment-note"]').exists()).toBe(
+            false,
+        );
     });
 });

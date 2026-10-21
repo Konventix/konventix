@@ -12,6 +12,7 @@ use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Data\OrderConfirmationMailData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Fulfillment\DescribeFulfillment;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -142,6 +143,9 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
         // Spec §11: each line at its list price, then one row per code.
         $discounts = $this->lineDiscounts->forOrder($order);
 
+        // F5b (ADR-0087): where the goods are collected, as it is now.
+        $fulfillment = app(DescribeFulfillment::class)->mailFieldsFor($order);
+
         $this->sendMessage->handle(new SendMessageRequest(
             recipientId: $order->payer_user_id,
             templateKey: 'commerce.order-confirmation',
@@ -176,6 +180,9 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
                     static fn (array $row): array => ['code' => $row['code'], 'discountGross' => $row['discountGross']],
                     $discounts->perCode(),
                 ),
+                fulfillmentType: $fulfillment['fulfillmentType'],
+                pickupPointName: $fulfillment['pickupPointName'],
+                pickupAddress: $fulfillment['pickupAddress'],
             ),
             brandId: $event->brandId,
             correlationKey: $correlationKey,

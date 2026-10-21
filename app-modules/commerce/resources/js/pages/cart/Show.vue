@@ -20,6 +20,7 @@ import CartBillingFields from '../../components/CartBillingFields.vue';
 import CartCoupons from '../../components/CartCoupons.vue';
 import CartRemovedLines from '../../components/CartRemovedLines.vue';
 import CartTotals from '../../components/CartTotals.vue';
+import FulfillmentNote from '../../components/FulfillmentNote.vue';
 
 /**
  * The person-owned cart (ADR-0047, Task 11): line list with quantity
@@ -52,6 +53,12 @@ import CartTotals from '../../components/CartTotals.vue';
  * pre-order deadline has passed says so (the checkout refuses it, D-COM-33).
  * A **deposit row** (`kind === 'deposit'`, D-COM-26) is the line's Pfand: it
  * has no quantity controls and no remove button — it follows the goods.
+ *
+ * F5b (ADR-0087): how the goods reach the buyer (`cart.fulfillment`, e.g.
+ * the event's pickup point) and, where the checkout would refuse the cart
+ * for a fulfillment reason (two kinds of handover, no ticket, no pickup
+ * point), that reason — `cart.fulfillmentProblem` — with the Continue
+ * buttons disabled and described by it. The server refuses regardless.
  */
 type CartLine = Konventix.Commerce.Data.CartLineData;
 type Cart = Konventix.Commerce.Data.CartData;
@@ -72,6 +79,19 @@ const quantityError = computed(() => page.props.errors.quantity);
  * are wired inside `CartBillingFields`.
  */
 const accountField = useFormField('account', { scope: 'cart' });
+const fulfillmentProblemId = 'cart-fulfillment-problem';
+
+/** The Continue buttons' description: the refusal, else the blocking reason. */
+function continueDescribedBy(): string | undefined {
+    return (
+        [
+            props.cart.fulfillmentProblem ? fulfillmentProblemId : null,
+            accountField.describedBy(accountError.value) ?? null,
+        ]
+            .filter((id): id is string => id !== null)
+            .join(' ') || undefined
+    );
+}
 const cartQuantity = useFormField('quantity', { scope: 'cart' });
 const quantityLineId = ref<string | null>(null);
 
@@ -440,6 +460,24 @@ const lapsed = computed(
                 :errors="page.props.errors"
             />
 
+            <FulfillmentNote
+                v-if="cart.fulfillment"
+                :type="cart.fulfillment.type"
+                :pickup-point-name="cart.fulfillment.pickupPointName"
+                :pickup-address="cart.fulfillment.pickupAddress"
+                context="order"
+            />
+
+            <p
+                v-if="cart.fulfillmentProblem"
+                :id="fulfillmentProblemId"
+                class="rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 text-sm font-medium text-danger shadow-surfaces-flat"
+                role="alert"
+                data-test="fulfillment-problem"
+            >
+                {{ cart.fulfillmentProblem }}
+            </p>
+
             <!--
                 #75: how and when what was bought arrives has to be stated
                 before the order is placed, not only in the confirmation.
@@ -455,8 +493,11 @@ const lapsed = computed(
                 <Button
                     v-for="account in cart.accounts"
                     :key="account.id"
-                    :disabled="startingAccount === account.id"
-                    :aria-describedby="accountField.describedBy(accountError)"
+                    :disabled="
+                        startingAccount === account.id ||
+                        cart.fulfillmentProblem !== null
+                    "
+                    :aria-describedby="continueDescribedBy()"
                     @click="choose(account.id)"
                 >
                     <CreditCard class="size-4" />
@@ -484,8 +525,11 @@ const lapsed = computed(
             -->
             <div v-if="cart.zeroTotal" class="flex flex-col items-start gap-2">
                 <Button
-                    :disabled="startingAccount === 'none'"
-                    :aria-describedby="accountField.describedBy(accountError)"
+                    :disabled="
+                        startingAccount === 'none' ||
+                        cart.fulfillmentProblem !== null
+                    "
+                    :aria-describedby="continueDescribedBy()"
                     @click="choose('none')"
                 >
                     {{ $t('Continue — no payment needed') }}

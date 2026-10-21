@@ -13,6 +13,7 @@ use Konventix\Commerce\Actions\SaveProductCategory;
 use Konventix\Commerce\Data\ProductVariantData;
 use Konventix\Commerce\Data\SaveProductCategoryData;
 use Konventix\Commerce\Data\SaveProductData;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PriceDisplay;
@@ -119,6 +120,12 @@ final class DemoCommerceSeeder
      * the real `SaveProductCategory` action like the products themselves, so
      * the category console and the grouped shop have rows to render against.
      *
+     * F5b (D-COM-21, D-COM-28, ADR-0087): a "Drinks" category with Club-Mate
+     * to collect at the first event's pickup point (`pickup_at_event`, two
+     * sizes, a deposit — the SX31 pre-order's shape; `seedPickupPoint()` in
+     * the Resources seed draws the point), and a lanyard collected at the
+     * operator's address (`pickup`). Both go through `SaveProduct` too.
+     *
      * Idempotent on any product already existing for the brand, and a
      * no-op outright for a brand this archetype does not sell merch for.
      */
@@ -181,6 +188,53 @@ final class DemoCommerceSeeder
             stockCapacity: 0,
             variants: [],
             categoryId: $prints->getKey(),
+        ));
+
+        if ($event === null) {
+            return;
+        }
+
+        $drinks = $this->saveProductCategory->handle($brand, null, new SaveProductCategoryData(
+            name: 'Drinks',
+            slug: 'drinks',
+            position: 3,
+            description: 'Pre-order now, collect at the event.',
+        ));
+
+        $this->saveProduct->handle($brand, null, new SaveProductData(
+            name: 'Club-Mate',
+            slug: 'club-mate',
+            description: 'Collected at the Infopoint once you are on site.',
+            eventId: $event->getKey(),
+            imageMediaId: null,
+            taxClass: TaxClass::Standard,
+            unitAmountNet: '1.85',
+            priceDisplay: PriceDisplay::Gross,
+            published: true,
+            stockCapacity: null,
+            variants: [
+                new ProductVariantData(id: null, label: '0,33 l', sku: null, unitAmountNet: null, stockCapacity: 200, position: 0),
+                new ProductVariantData(id: null, label: 'Kasten 20 × 0,5 l', sku: null, unitAmountNet: '25.00', stockCapacity: 30, position: 1, depositNet: '3.36'),
+            ],
+            categoryId: $drinks->getKey(),
+            depositNet: '0.13',
+            fulfillmentType: FulfillmentType::PickupAtEvent,
+        ));
+
+        $this->saveProduct->handle($brand, null, new SaveProductData(
+            name: 'Lanyard',
+            slug: 'lanyard',
+            description: 'Collected at the organiser’s office.',
+            eventId: null,
+            imageMediaId: null,
+            taxClass: TaxClass::Standard,
+            unitAmountNet: '4.20',
+            priceDisplay: PriceDisplay::Gross,
+            published: true,
+            stockCapacity: 100,
+            variants: [],
+            categoryId: $apparel->getKey(),
+            fulfillmentType: FulfillmentType::Pickup,
         ));
     }
 

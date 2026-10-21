@@ -10,6 +10,8 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Commerce\Enums\FulfillmentType;
+use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductCategory;
@@ -85,14 +87,24 @@ it('seeds a LAN party and a trade fair from the same code', function () {
 
     // The LAN archetype sells merch, the trade fair does not (ADR-0080: the
     // shop is on everywhere; what differs is whether it has anything in it).
-    expect(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->count())->toBe(2)
+    expect(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->count())->toBe(4)
         ->and(Product::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0);
 
-    // F5a: the merch sits under two categories, so the category console and
-    // the grouped shop have rows to render against; the fair has none.
-    expect(ProductCategory::withoutBrandScope()->where('brand_id', $lan->getKey())->orderBy('position')->pluck('name')->all())->toBe(['Apparel', 'Prints'])
+    // F5a: the merch sits under categories, so the category console and the
+    // grouped shop have rows to render against; the fair has none.
+    expect(ProductCategory::withoutBrandScope()->where('brand_id', $lan->getKey())->orderBy('position')->pluck('name')->all())->toBe(['Apparel', 'Prints', 'Drinks'])
         ->and(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->whereNull('category_id')->count())->toBe(0)
         ->and(ProductCategory::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0);
+
+    // F5b (ADR-0087): drinks to collect at the first event, whose plan carries
+    // the one published pickup station Commerce learnt from StationChanged,
+    // and a lanyard collected at the operator's address.
+    $drinks = Product::withoutBrandScope()->where('brand_id', $lan->getKey())->where('slug', 'club-mate')->sole();
+
+    expect($drinks->fulfillment_type)->toBe(FulfillmentType::PickupAtEvent)
+        ->and($drinks->event_id)->not->toBeNull()
+        ->and(app(PickupPoints::class)->forEvent($lan->getKey(), (string) $drinks->event_id)->name())->toBe('Infopoint')
+        ->and(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->where('slug', 'lanyard')->sole()->fulfillment_type)->toBe(FulfillmentType::Pickup);
 
     // Nothing was seeded behind the closed gate.
     expect(Entrant::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0)

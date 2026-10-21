@@ -45,6 +45,9 @@ declare namespace Konventix {
                 readonly giroCodeAttached: boolean;
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
+                readonly fulfillmentType: string;
+                readonly pickupPointName: string | null;
+                readonly pickupAddress: string | null;
             };
             export type BillingPartyData = {
                 readonly organizationName: string | null;
@@ -80,6 +83,8 @@ declare namespace Konventix {
                 readonly acceptsCodes: boolean;
                 readonly zeroTotal: boolean;
                 readonly expiredRecently: boolean;
+                readonly fulfillment: Konventix.Commerce.Data.FulfillmentData | null;
+                readonly fulfillmentProblem: string | null;
             };
             export type CartLineData = {
                 readonly id: string;
@@ -208,6 +213,11 @@ declare namespace Konventix {
                 readonly code: string;
                 readonly reason: string;
             };
+            export type FulfillmentData = {
+                readonly type: Konventix.Commerce.Enums.FulfillmentType;
+                readonly pickupPointName: string | null;
+                readonly pickupAddress: string[];
+            };
             export type MyCouponData = {
                 readonly id: string;
                 readonly code: string;
@@ -279,6 +289,7 @@ declare namespace Konventix {
                 readonly paymentProviderLabel: string | null;
                 readonly paymentMethodLabel: string | null;
                 readonly paymentReference: string | null;
+                readonly fulfillment: Konventix.Commerce.Data.FulfillmentData | null;
             };
             export type MyOrderLineData = {
                 readonly label: string;
@@ -339,6 +350,9 @@ declare namespace Konventix {
                     code: string;
                     discountGross: string;
                 }[];
+                readonly fulfillmentType: string;
+                readonly pickupPointName: string | null;
+                readonly pickupAddress: string | null;
             };
             export type OrderCreditLineData = {
                 readonly id: string;
@@ -405,6 +419,11 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
             };
+            export type PickupPointStatusData = {
+                readonly eventId: string;
+                readonly state: 'none' | 'one' | 'several';
+                readonly names: string[];
+            };
             export type ProductCategoryData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -443,6 +462,7 @@ declare namespace Konventix {
                 readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
                 readonly preOrderDeadlineAt: string | null;
                 readonly depositNet: string | null;
+                readonly fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
             };
             export type ProductRowData = {
                 readonly id: string;
@@ -546,6 +566,7 @@ declare namespace Konventix {
                 readonly ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
                 readonly preOrderDeadlineAt: string | null;
                 readonly depositNet: string | null;
+                readonly fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
             };
             export type SaveStripeSettingsData = {
                 readonly secretKey: string;
@@ -575,6 +596,9 @@ declare namespace Konventix {
                 readonly preOrderClosed: boolean;
                 readonly depositNet: string | null;
                 readonly depositGross: string | null;
+                readonly fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
+                readonly pickupPointName: string | null;
+                readonly pickupPointMissing: boolean;
             };
             export type ShopVariantData = {
                 readonly id: string;
@@ -653,6 +677,16 @@ declare namespace Konventix {
                 | 'archived';
             export type CouponTargetKind =
                 'event' | 'registration_type' | 'product' | 'product_variant';
+            export type FulfillmentRefusal =
+                | 'mixed'
+                | 'other_event'
+                | 'no_ticket'
+                | 'no_pickup_point'
+                | 'no_event'
+                | 'not_available';
+            export type FulfillmentStatus = 'paid' | 'prepared' | 'handed_over';
+            export type FulfillmentType =
+                'none' | 'pickup_at_event' | 'pickup' | 'shipping';
             export type HostedPaymentState =
                 | 'paid'
                 | 'not_paid'

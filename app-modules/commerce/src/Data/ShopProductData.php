@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Konventix\Commerce\Enums\AgeRestriction;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxTreatment;
+use Konventix\Commerce\Fulfillment\PickupPointResolution;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Tax\TaxCalculator;
@@ -54,6 +56,15 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * not (`ShopProductCache::withLiveStock()` recomputes it for every response),
  * so a deadline that passes is never shown as open for the cache's lifetime.
  *
+ * F5b (D-COM-21, D-COM-25, ADR-0087): `fulfillmentType` says how the goods
+ * reach the buyer; for `pickup_at_event` `pickupPointName` is the event's one
+ * pickup point and `pickupPointMissing` says the event has none (or several)
+ * — the shop then shows the product but no buy button. Both are part of the
+ * cached snapshot: Commerce's station projection bumps the shop scope
+ * whenever a station changes (`ProjectEventStation`). Where `pickup` is
+ * collected is the operator's address, a page prop beside the products
+ * (`ShopController`), not a field repeated on each.
+ *
  * `$product->variants` must be eager-loaded before this runs:
  * `Product::isSoldOut()` and the variant list both read the loaded
  * relation, and an unloaded one would N+1 across every product on the
@@ -83,18 +94,23 @@ final class ShopProductData extends Data
         public readonly bool $preOrderClosed = false,
         public readonly ?string $depositNet = null,
         public readonly ?string $depositGross = null,
+        public readonly FulfillmentType $fulfillmentType = FulfillmentType::None,
+        public readonly ?string $pickupPointName = null,
+        public readonly bool $pickupPointMissing = false,
     ) {}
 
     /**
      * @param  bool  $operatorSmallBusinessScheme  the operator's §19 UStG
      *                                             election (ADR-0030), which zeroes VAT for every buyer — resolved by
      *                                             the caller through Platform's `OperatorSettings`, never read here.
+     * @param  PickupPointResolution|null  $pickupPoint  for a `pickup_at_event` product, its event's pickup point (F5b); null reads as none
      */
     public static function ofModel(
         Product $product,
         ?string $imageUrl,
         TaxCalculator $taxCalculator,
         bool $operatorSmallBusinessScheme,
+        ?PickupPointResolution $pickupPoint = null,
     ): self {
         // `ShopVariantData::ofModel()` reads `effectiveUnitAmountNet()`,
         // which falls back to `$variant->product->unit_amount_net` for a
@@ -186,6 +202,9 @@ final class ShopProductData extends Data
             preOrderClosed: $product->preOrderClosed(),
             depositNet: $productDeposit,
             depositGross: $depositGross['product'] ?? null,
+            fulfillmentType: $product->fulfillment_type,
+            pickupPointName: $product->fulfillment_type->needsEvent() ? $pickupPoint?->name() : null,
+            pickupPointMissing: $product->fulfillment_type->needsEvent() && ($pickupPoint === null || ! $pickupPoint->isResolved()),
         );
     }
 

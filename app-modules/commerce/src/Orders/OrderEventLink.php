@@ -14,17 +14,23 @@ use Konventix\Commerce\Models\RegistrationEvent;
  * Commerce's own `commerce_registration_events` read model.
  *
  * An order is linked only when every registration reference resolves to the
- * same event. Product lines carry no registration reference and are not
- * passed in; a product-only order, a multi-event cart and an order with a
- * registration the read model does not know all stay unlinked (null) — they
- * are on no event list, a known limit.
+ * same event. Since F5b (ADR-0087) a product that names an event joins the
+ * vote with its own `event_id` (Commerce's own column — the product is
+ * Commerce's), and a product without one abstains: "this year's shirt" links
+ * its order to the edition, a generic sticker does not unlink a ticket order.
+ * A product order whose products name no event, a multi-event cart and an
+ * order with a registration the read model does not know all stay unlinked
+ * (null) — they are on no event list, a known limit. A `pickup_at_event`
+ * order is linked by `PlaceOrderFromCart` itself: its products all name the
+ * one event.
  */
 final class OrderEventLink
 {
     /**
      * @param  iterable<string|null>  $registrationIds  the registration reference of each registration line of the order
+     * @param  iterable<string|null>  $productEventIds  the `event_id` of the product behind each product line; null abstains
      */
-    public static function eventIdFor(iterable $registrationIds): ?string
+    public static function eventIdFor(iterable $registrationIds, iterable $productEventIds = []): ?string
     {
         $ids = [];
 
@@ -36,20 +42,28 @@ final class OrderEventLink
             $ids[$registrationId] = true;
         }
 
-        if ($ids === []) {
-            return null;
+        $eventIds = [];
+
+        foreach ($productEventIds as $productEventId) {
+            if (is_string($productEventId) && $productEventId !== '') {
+                $eventIds[$productEventId] = true;
+            }
         }
 
-        $known = RegistrationEvent::withoutBrandScope()
-            ->whereIn('registration_id', array_keys($ids))
-            ->pluck('event_id', 'registration_id');
+        if ($ids !== []) {
+            $known = RegistrationEvent::withoutBrandScope()
+                ->whereIn('registration_id', array_keys($ids))
+                ->pluck('event_id', 'registration_id');
 
-        if ($known->count() !== count($ids)) {
-            return null;
+            if ($known->count() !== count($ids)) {
+                return null;
+            }
+
+            foreach ($known as $eventId) {
+                $eventIds[(string) $eventId] = true;
+            }
         }
 
-        $eventIds = $known->unique();
-
-        return $eventIds->count() === 1 ? (string) $eventIds->first() : null;
+        return count($eventIds) === 1 ? (string) array_key_first($eventIds) : null;
     }
 }

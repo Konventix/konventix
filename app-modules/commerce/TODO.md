@@ -17,10 +17,48 @@
       its own order line at the goods' tax class, a position on the Rechnung,
       refunded with the goods on a partial refund. See SPEC.md "The shop
       catalogue's pre-order layer".
-  - [ ] F5b — `fulfillment_type` as a nullable product attribute next to
-        `age_restriction` (SPEC.md, "For F5b"); depends on X01 stations and
-        X02 `TicketHolding`. Pickup code, ticket binding, handover with the
-        age confirmation (D-COM-33), reminder, picking list.
+  - [x] #587 (F5b, D-COM-21/22/24/25/28/31/33, ADR-0087) — the fulfillment
+        model: `products.fulfillment_type` (none, pickup_at_event, pickup;
+        shipping an enum case only) in the editor and the shop; one target
+        per cart and order (refused at add-to-cart under the cart lock and
+        again at checkout, the cart page saying why first); `pickup_at_event`
+        only with a ticket the buyer holds (`TicketHolding`, at add and at
+        checkout), the order bound to the product's event and the ticket
+        (`orders.event_id`, `orders.admission_id`, no lock); product orders
+        linked to their products' event; the pickup point from Commerce's own
+        station read model (`commerce_event_stations` from `StationChanged`,
+        one published active pickup station per event, the editor warning on
+        none or several); the operator's address for `pickup`; the pickup
+        point or address on the confirmation mails, the order page, the cart
+        and its confirmation step; the line status paid → prepared → handed
+        over with partial handovers (`MarkLinePrepared`, `HandOverLines`,
+        audited, `commerce.manage-products`); two metrics on the sale
+        dashboard; demo drinks with a pickup station on the LAN's plan. See
+        SPEC.md "The shop's fulfillment model".
+  - [ ] F5c — the pickup code (opaque `XXXX-XXXX` plus QR on the order,
+        ADR-0087 point 5), the pickup notice in the confirmation and the
+        reminder the morning before the event (D-COM-32, needs an event-start
+        read model in Commerce); the paid mail (`commerce.payment-received`)
+        does not name the pickup point yet.
+  - [ ] F5d — the pickup point's console on `MarkLinePrepared` and
+        `HandOverLines`: open pickups of the event, search by code, name or
+        ticket, the ticket holder's name and check-in state as a hint
+        (D-COM-23), manual handover with the age confirmation, the picking
+        list (view and CSV).
+  - [ ] The entrance PWA's pickup scan mode through Platform's
+        `PickupHandover` (ADR-0087 point 6), bound by Commerce; may slip to
+        0.34.x (D-PLT-24).
+  - [ ] After the F5b deploy, run `resources:replay-stations` once so plans
+        drawn before Commerce listened have their pickup points in
+        `commerce_event_stations` (ADR-0087 Consequences).
+  - [ ] Changing a product's fulfillment type or event while it sits in
+        carts is not announced to those carts: their checkout refuses a cart
+        that no longer has one target, and the cart page says so. A console
+        hint ("N carts hold this product") would make the effect visible.
+  - [ ] A cart of goods for a pickup at the event cannot be split: a buyer
+        with a ticket line and drinks in one cart removes one of them. Two
+        open carts per payer (one per target) would remove that step, at
+        the price of `carts_one_open_per_payer` and the cart badge.
   - [ ] The deposit is entered **net** like every price in the editor
         (`unit_amount_net`); an operator who thinks in gross (0.25 for a
         bottle) has to enter 0.21. A gross entry field with the tax class's

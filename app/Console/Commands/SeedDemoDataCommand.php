@@ -517,7 +517,13 @@ class SeedDemoDataCommand extends Command
         // `.occupancy`) otherwise have nothing seeded to open — independent
         // of the catalogue and the registrations below, so it can be seeded
         // as soon as the event's window exists.
-        $this->inBrand($brand, fn (): Plan => $this->resources->seedPlan($event));
+        $plan = $this->inBrand($brand, fn (): Plan => $this->resources->seedPlan($event));
+
+        // F5b (D-COM-25): a LAN sells drinks to collect at the event, and
+        // that needs the event's one pickup point on its published plan.
+        if ($archetype === EventArchetype::Lan) {
+            $this->inBrand($brand, fn () => $this->resources->seedPickupPoint($plan));
+        }
 
         $confirmed = $this->inBrand($brand, fn (): Collection => $this->registrations->handle(
             $event,

@@ -48,6 +48,8 @@ use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CouponRedeemed;
 use Konventix\Commerce\Events\CouponRedemptionReleased;
 use Konventix\Commerce\Events\OrderCancelled;
+use Konventix\Commerce\Events\OrderLineHandedOver;
+use Konventix\Commerce\Events\OrderLinePrepared;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Events\OrderRefunded;
@@ -58,6 +60,7 @@ use Konventix\Commerce\Events\PaymentReversalRecorded;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Http\WebhookThrottle;
 use Konventix\Commerce\Imports\CommerceImportSummary;
@@ -68,6 +71,7 @@ use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordCouponMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
+use Konventix\Commerce\Listeners\Metrics\RecordPickupMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
 use Konventix\Commerce\Listeners\MoveCouponReservationsOnWaitlistEntryConverted;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnOrderSettlementDeferred;
@@ -76,6 +80,7 @@ use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
+use Konventix\Commerce\Listeners\ProjectEventStation;
 use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
 use Konventix\Commerce\Listeners\ProjectRegistrationEvent;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
@@ -184,6 +189,7 @@ use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Events\WaitlistEntryConverted;
 use Konventix\Registration\Events\WaitlistOfferExpired;
+use Konventix\Resources\Events\StationChanged;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
 use Stripe\ApiRequestor;
@@ -199,6 +205,59 @@ use Stripe\StripeClient;
  */
 class CommerceServiceProvider extends ModuleServiceProvider
 {
+    /**
+     * F5b (ADR-0087): where the goods of a pickup order are collected, one
+     * block shared by the order confirmation and the bank-transfer
+     * confirmation. Every directive on a line of its own (the Blade trap in
+     * `.ai/rules/app-modules-src.md`). Nothing for an order without goods to
+     * collect (`fulfillmentType` `none`).
+     */
+    private const string FULFILLMENT_MAIL_DE = <<<'BLADE'
+        @if ($fulfillmentType === 'pickup_at_event')
+        <p><strong>Abholung bei der Veranstaltung</strong></p>
+        @if ($pickupPointName)
+        <p>Du holst deine Bestellung bei der Veranstaltung an der Abholstation
+        <strong>{{ $pickupPointName }}</strong> ab.</p>
+        @else
+        <p>Du holst deine Bestellung bei der Veranstaltung ab; die Abholstation
+        nennen wir dir rechtzeitig vorher.</p>
+        @endif
+        <p>Was bis zum Ende der Veranstaltung nicht abgeholt ist, verfällt.</p>
+        @endif
+        @if ($fulfillmentType === 'pickup')
+        <p><strong>Abholung beim Veranstalter</strong></p>
+        @if ($pickupAddress)
+        <p>Du holst deine Bestellung hier ab: {{ $pickupAddress }}</p>
+        @else
+        <p>Wo du deine Bestellung abholst, sagt dir der Veranstalter.</p>
+        @endif
+        @endif
+
+        BLADE;
+
+    private const string FULFILLMENT_MAIL_EN = <<<'BLADE'
+        @if ($fulfillmentType === 'pickup_at_event')
+        <p><strong>Pickup at the event</strong></p>
+        @if ($pickupPointName)
+        <p>You collect your order at the event, at the pickup point
+        <strong>{{ $pickupPointName }}</strong>.</p>
+        @else
+        <p>You collect your order at the event; we will tell you the pickup
+        point in good time.</p>
+        @endif
+        <p>Goods not collected by the end of the event are forfeited.</p>
+        @endif
+        @if ($fulfillmentType === 'pickup')
+        <p><strong>Pickup at the organiser</strong></p>
+        @if ($pickupAddress)
+        <p>You collect your order here: {{ $pickupAddress }}</p>
+        @else
+        <p>The organiser will tell you where to collect your order.</p>
+        @endif
+        @endif
+
+        BLADE;
+
     /**
      * Core module: always active for every brand, never gated.
      */
@@ -464,6 +523,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectIssuedAdmission::class, 'handleAnnounced']);
         Event::listen(AdmissionRevoked::class, [ProjectIssuedAdmission::class, 'handleRevoked']);
 
+        // F5b (ADR-0087, D-COM-25): the stations of the events' hall plans,
+        // so an event's pickup point resolves from Commerce's own read model.
+        Event::listen(StationChanged::class, ProjectEventStation::class);
+
         // ADR-0048: a paid order gets its Rechnung the moment it is paid —
         // card-paid registrations and every cart order got no document
         // before this.
@@ -513,6 +576,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen([CouponRedeemed::class, CouponRedemptionReleased::class], RecordCouponMetrics::class);
         Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
+        Event::listen([OrderLinePrepared::class, OrderLineHandedOver::class], RecordPickupMetrics::class);
     }
 
     /**
@@ -955,6 +1019,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     @endif
                     <p>Gesamt: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
                     @if ($reservationUntil)
                     <p>Deine Reservierung gilt bis {{ $reservationUntil }} — schließ die
                     Zahlung bis dahin ab.</p>
@@ -991,6 +1057,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     @endif
                     <p>Total: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
                     @if ($reservationUntil)
                     <p>Your reservation holds until {{ $reservationUntil }} — please
                     complete payment before then.</p>
@@ -1020,6 +1088,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'ordersUrl' => 'https://example.test/my/orders',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'payUrl' => 'https://example.test/cart',
+                'fulfillmentType' => 'pickup_at_event',
+                'pickupPointName' => 'Infopoint',
+                'pickupAddress' => null,
             ],
         ));
 
@@ -1066,7 +1137,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @if ($invoiceNumber)
                     <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt dieser Mail bei.</p>
                     @endif
+                    @if ($fulfillmentType === 'none')
                     <p>Dein Ticket bekommst du, sobald die Überweisung bei uns eingegangen ist.</p>
+                    @endif
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1102,7 +1177,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @if ($invoiceNumber)
                     <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached.</p>
                     @endif
+                    @if ($fulfillmentType === 'none')
                     <p>Your ticket follows once the transfer has reached us.</p>
+                    @endif
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1123,6 +1202,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'giroCodeAttached' => true,
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
+                'fulfillmentType' => 'none',
+                'pickupPointName' => null,
+                'pickupAddress' => null,
             ],
         ));
 
@@ -1829,6 +1911,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                             ? false
                             : app(OperatorSettings::class)->sellerForBrand($first->brand_id)->smallBusinessScheme;
 
+                        // F5b (D-COM-25): the event's pickup point, for the
+                        // goods collected there — one read, only when any is.
+                        $pickupPoint = $first === null || ! $products->contains(static fn (Product $product): bool => $product->fulfillment_type->needsEvent())
+                            ? null
+                            : app(PickupPoints::class)->forEvent($first->brand_id, $context['eventId']);
+
                         return [
                             // Whether the amounts below carry any VAT at all
                             // (branch review NEW-4) now travels on each priced
@@ -1851,6 +1939,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                                     $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
                                     $taxCalculator,
                                     $smallBusinessScheme,
+                                    $pickupPoint,
                                 )->toArray())
                                 ->all(),
                         ];

@@ -12,8 +12,10 @@ use Konventix\Commerce\Actions\Concerns\GuardsPreOrderDeadline;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Exceptions\FulfillmentRefusedException;
 use Konventix\Commerce\Exceptions\PreOrderClosedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
+use Konventix\Commerce\Fulfillment\CartFulfillment;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\ProductVariant;
@@ -43,6 +45,14 @@ use Konventix\Platform\Authorization\Capability;
  * snapshotted per unit on a new line like the price is (`effectiveDepositNet()`,
  * the variant's own amount over the product's); a second add merges into the
  * line and keeps the snapshot it was created with.
+ *
+ * **The fulfillment rule** (F5b, D-COM-21, ADR-0087): the product must be
+ * orderable by the payer — never `shipping`; for `pickup_at_event` an event
+ * with exactly one pickup point and a valid ticket of the payer's to it
+ * (`TicketHolding`), asked before any lock — and it must share the cart's one
+ * fulfillment target, asked under the cart's row lock so two concurrent adds
+ * of different types cannot both land. Either refusal is a
+ * `FulfillmentRefusedException` whose message the controller shows.
  */
 final class AddProductToCart implements AuthorizesRows, AuthorizingAction
 {
@@ -50,6 +60,8 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
     use ChecksPayer;
     use GuardsPreOrderDeadline;
     use LocksTheCartBeforeItsLines;
+
+    public function __construct(private readonly CartFulfillment $fulfillment) {}
 
     public static function capability(): BackedEnum
     {
@@ -64,6 +76,7 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
     }
 
     /**
+     * @throws FulfillmentRefusedException
      * @throws PreOrderClosedException
      * @throws StockExhaustedException
      */
@@ -78,6 +91,7 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
             ->firstOrFail();
 
         $this->guardPreOrderOpen($fresh->product);
+        $this->fulfillment->guardOrderable($fresh->product, (string) $cart->payer_user_id);
 
         if (! $fresh->hasStockFor($quantity)) {
             throw StockExhaustedException::forVariant($fresh);
@@ -86,6 +100,9 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
         return DB::transaction(function () use ($cart, $fresh, $quantity): CartLine {
             // Global order (#233, 0.24.2): carts, cart_lines, product_variants.
             $this->lockCart($cart->getKey());
+
+            // D-COM-21: one fulfillment target per cart, under the lock.
+            $this->fulfillment->guardJoins($cart, $fresh->product);
 
             $line = CartLine::query()
                 ->where('cart_id', $cart->getKey())
