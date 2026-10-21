@@ -10,8 +10,10 @@
 # a FrankenPHP or Caddy release reached production unannounced, and the
 # toolchain stage — the CI image — moved with it. This is the digest the dev
 # cluster ran on 2026-10-12. Next bump: tag and digest together, and keep the
-# Debian release (bookworm) in step with NODE_IMAGE.
-ARG PHP_IMAGE=dunglas/frankenphp:1.13.1-php8.5.11-bookworm@sha256:cbe891d9411baf58a3da2b4e05b47edda54410a487a818b4e7605882d796b1bb
+# Debian release (bookworm) in step with NODE_IMAGE. 2026-10-21: PHP 8.5.12
+# for php2shell (CVE-2026-109618, CVE-2026-109619); the multi-arch index
+# digest of the tag FrankenPHP published that evening.
+ARG PHP_IMAGE=dunglas/frankenphp:1.13.1-php8.5.12-bookworm@sha256:0e36938ef0ec00d872c1cbadecf3fdcea15e445b9d86e0f2fc8ab07ed17686de
 
 # Node for the Vite build, taken from the official image and pinned to a
 # digest (#255). It used to be `curl -fsSL https://deb.nodesource.com/... |
