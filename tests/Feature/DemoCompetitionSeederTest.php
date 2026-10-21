@@ -69,11 +69,18 @@ function demoCompetitionSeederConfirmed(Event $event, string $userId, bool $hold
         grants: [],
     ));
 
-    // The ticket in the registrant's own name, announced by Admission's event
-    // the way a named admission is (the presence projection carries the gate).
+    // The ticket in the registrant's own name: Admission's row, which the
+    // gate asks through Platform's `TicketHolding` (ADR-0085) and an entry
+    // locks, announced by Admission's event for the presence projection.
     if ($holdsTicket) {
+        $ticket = Admission::factory()->forRegistration($registrationId)->assigned($userId)->create([
+            'brand_id' => $event->brand_id,
+            'event_id' => (string) $event->getKey(),
+            'buyer_user_id' => $userId,
+        ]);
+
         event(new AdmissionIssued(
-            admissionId: (string) Str::ulid(),
+            admissionId: (string) $ticket->getKey(),
             registrationId: $registrationId,
             eventId: (string) $event->getKey(),
             brandId: $event->brand_id,
