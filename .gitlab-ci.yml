@@ -21,12 +21,15 @@
 #                                              path no rule covers, or the
 #                                              target is main; `build:image`
 #                                              automatic. Measured 22-25 min
-#                                              with the whole suite, nearly
-#                                              all of it `test:php`. A failed
-#                                              job cancels the rest: the
-#                                              merge request is out of the
-#                                              train anyway
-#   develop push                   22-25 min   + the whole suite and the image,
+#                                              with the whole suite in one
+#                                              `test:php` job, 12-15 min split
+#                                              over three shards behind one
+#                                              build (#582, pipelines 3311,
+#                                              3317, 3323). A failed job
+#                                              cancels the rest: the merge
+#                                              request is out of the train
+#                                              anyway
+#   develop push                   12-15 min   + the whole suite and the image,
 #                                              built beside all of that and
 #                                              published after it
 #   main push                     as develop   + gemnasium-dependency_scanning,
@@ -728,13 +731,14 @@ test:php:
   # name stays `test:php`: `needs: [test:php]` (publish:image) waits for every
   # instance, and that is the whole gate.
   #
-  # Three, not more: every shard pays its own install (~50 s), artifact
-  # download, service start and one `migrate:fresh` per worker, so the fixed
-  # cost grows with N while the test time shrinks as 1/N; a merge request
-  # pipeline and its merge train pipeline (or two agents' merge requests) run
-  # at the same time, and 2 × 3 shards still leave two of the eight slots for
-  # everything else. Raise it when the shards' test time, not their setup,
-  # dominates and the runners have room.
+  # Three, not more. Pipeline 3311 measured 8054 s of summed test time: 2685 s
+  # per shard, ~447 s on six workers — and tests/Unit/ArchitectureTest.php
+  # alone is ~435 s, a floor no fourth shard lowers. Every shard also pays
+  # its own install, artifact download, services and one `migrate:fresh` per
+  # worker (~130 s before the first test), and a merge request pipeline and
+  # its merge train pipeline run at the same time: 2 × 3 shards still leave
+  # two of the eight slots for everything else. Raise it once that file is
+  # faster and the shards' test time, not their setup, dominates.
   parallel: 3
   rules: *tier-reviewed
   # The shards no longer build: `build:test-assets` hands them the manifest,
@@ -776,9 +780,13 @@ test:php:
     # longest first onto the shard with the least so far — deterministic, so
     # every shard computes the same partition and keeps its own part, and
     # every file runs in exactly one shard (tests/Unit/CiTestShardTest.php).
-    # A selection estimated under four minutes runs whole in shard 1; the
-    # others log why and exit 0. Paratest's own `--shard` splits by count
-    # and cannot be fed a selection, so it is not used.
+    # A selection that splitting would not speed up runs whole in shard 1
+    # and the others log why and exit 0: under four minutes on one shard, or
+    # held up by one long file — tests/Unit is in every selection, and its
+    # ArchitectureTest alone was ~435 s in pipeline 3311, so three shards
+    # would all wait on it. The whole suite is always split. Paratest's own
+    # `--shard` splits by count and cannot be fed a selection, so it is not
+    # used.
     #
     # The files reach the runner the way the selection's directories used
     # to: `--parallel` takes a single path (several are "Too many arguments"),

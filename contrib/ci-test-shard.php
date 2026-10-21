@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Which test files does one shard of `test:php` run? (#582)
  *
- *   php contrib/ci-test-shard.php <shard> <total> [directory ...]
+ *   php contrib/ci-test-shard.php [--timings=file] [--small=s] [--min-gain=s] <shard> <total> [directory ...]
  *
  * `test:php` runs as `parallel: N` jobs; each asks this script for its share
  * of the suite and hands the answer to `contrib/ci-test-config.sh`. In: the
@@ -27,40 +27,60 @@ declare(strict_types=1);
  * computes the same partition from the same inputs and keeps its own part, so
  * every file lands in exactly one shard. Nothing here may depend on the
  * runner — not `nproc`, not the clock — or two shards could disagree about
- * the partition and drop a file between them.
+ * the partition and drop a file between them. Without a single timing it
+ * balances by file count.
  *
- * A selection small enough not to be worth spreading — under SMALL_SECONDS
- * of estimated wall time on WORKERS workers — runs whole in shard 1, and the
- * other shards get nothing: each shard costs its own install and its own
- * migrations, which a four-minute run does not earn back.
+ * A shard's wall time is estimated as its seconds over WORKERS workers, but
+ * never less than its longest file: paratest hands out whole files, so one
+ * slow file is a floor no number of workers or shards lowers. A *selection*
+ * (directories given) runs whole in shard 1, and the other shards get
+ * nothing, when that estimate for one shard is under SMALL_SECONDS, or when
+ * splitting it would save less than MIN_GAIN_SECONDS — every merge request
+ * selection carries tests/Unit, whose ArchitectureTest alone was ~435 s in
+ * pipeline 3311, and three shards waiting on that one file are no faster
+ * than one. Each extra shard costs an install, services and the per-worker
+ * migrations on a shared runner. The whole suite is always split.
  *
  * Exits 2 on bad arguments and 1 when the directories hold no test file at
  * all: a shard plan over nothing would run nothing and pass.
  * tests/Unit/CiTestShardTest.php pins it.
  */
 
-const WORKERS = 6;          // test:php's `--processes` cap: the estimate divides by it
-const SMALL_SECONDS = 240;  // below this estimated wall time, shard 1 runs everything
+const WORKERS = 6;             // test:php's `--processes` cap: the estimate divides by it
+const SMALL_SECONDS = 240;     // a selection estimated under this on one shard is not split
+const MIN_GAIN_SECONDS = 120;  // ... nor one whose split would save less than this
 const TEST_SUFFIX = 'Test.php'; // phpunit's default `<directory>` suffix, which phpunit.xml uses
 
 $root = dirname(__DIR__);
 chdir($root);
 
+$usage = static function (string $why): never {
+    fwrite(STDERR, "ci-test-shard: {$why}\nusage: php contrib/ci-test-shard.php [--timings=file] [--small=s] [--min-gain=s] <shard> <total> [directory ...]\n");
+    exit(2);
+};
+
+// The job passes none of the options: they exist so the tests can state
+// exact cases, and so other thresholds can be tried against a timings file.
 $timingsPath = 'contrib/test-timings.json';
+$small = SMALL_SECONDS;
+$minGain = MIN_GAIN_SECONDS;
 $positional = [];
 foreach (array_slice($argv, 1) as $arg) {
-    if (str_starts_with($arg, '--timings=')) {
-        $timingsPath = substr($arg, strlen('--timings='));
+    if (preg_match('/^--(timings|small|min-gain)=(.*)$/', $arg, $option) === 1) {
+        if ($option[1] === 'timings') {
+            $timingsPath = $option[2];
+        } elseif (! is_numeric($option[2])) {
+            $usage("--{$option[1]} takes a number of seconds");
+        } elseif ($option[1] === 'small') {
+            $small = (float) $option[2];
+        } else {
+            $minGain = (float) $option[2];
+        }
 
         continue;
     }
     $positional[] = $arg;
 }
-
-$usage = static function (string $why): never {
-    fwrite(STDERR, "ci-test-shard: {$why}\nusage: php contrib/ci-test-shard.php [--timings=file] <shard> <total> [directory ...]\n");
-    exit(2);
-};
 
 if (count($positional) < 2 || ! ctype_digit($positional[0]) || ! ctype_digit($positional[1])) {
     $usage('a shard index and a shard count are required');
@@ -91,8 +111,9 @@ $suiteDirectories = static function (): array {
 };
 
 $directories = array_slice($positional, 2);
-$scope = $directories === [] ? 'the whole suite' : 'the selection';
-if ($directories === []) {
+$isSelection = $directories !== [];
+$scope = $isSelection ? 'the selection' : 'the whole suite';
+if (! $isSelection) {
     $directories = $suiteDirectories();
 }
 
@@ -150,54 +171,65 @@ foreach ($files as $path) {
     }
 }
 
-// Longest first, then by path: the order the shards are filled in.
+// Longest first, then by path: the order the shards are filled in, and the
+// order each shard hands its files to paratest.
 $order = $files;
 usort($order, static fn (string $a, string $b): int => [$weights[$b], $a] <=> [$weights[$a], $b]);
 
-$sum = array_sum($weights);
-$estimate = $sum / WORKERS;
-// Without a single timing there is nothing to estimate from: spread by count
-// rather than guess that the run is small and put it all on one shard.
-$small = $timings !== [] && $estimate < SMALL_SECONDS;
-$loads = array_fill(1, $total, 0.0);
-$assigned = array_fill(1, $total, []);
+/** @param list<string> $part */
+$wall = static fn (array $part): float => $part === []
+    ? 0.0
+    : max(array_sum(array_map(static fn (string $path): float => $weights[$path], $part)) / WORKERS, $weights[$part[0]]);
 
-if ($small) {
-    $assigned[1] = $order;
-    $loads[1] = $sum;
-} else {
-    foreach ($order as $path) {
-        $target = 1;
-        for ($candidate = 2; $candidate <= $total; $candidate++) {
-            if ($loads[$candidate] < $loads[$target]) {
-                $target = $candidate;
-            }
+$assigned = array_fill(1, $total, []);
+$loads = array_fill(1, $total, 0.0);
+foreach ($order as $path) {
+    $target = 1;
+    for ($candidate = 2; $candidate <= $total; $candidate++) {
+        if ($loads[$candidate] < $loads[$target]) {
+            $target = $candidate;
         }
-        $assigned[$target][] = $path;
-        $loads[$target] += $weights[$path];
     }
+    $assigned[$target][] = $path;
+    $loads[$target] += $weights[$path];
+}
+
+$alone = $wall($order);
+$split = max(array_map($wall, $assigned));
+$whole = $isSelection && $timings !== [] && $total > 1
+    && ($alone < $small || $alone - $split < $minGain);
+if ($whole) {
+    $assigned = array_fill(1, $total, []);
+    $assigned[1] = $order;
 }
 
 $mine = $assigned[$shard];
 $untimed = $unknown === 0 ? '' : sprintf('; %d file(s) without a timing counted at %.1f s', $unknown, $default);
+$here = $shard === 1 ? 'this shard runs all of it' : 'nothing to run here, shard 1 runs all of it';
 
 if ($timings === []) {
     $line = sprintf(
         '%d of %d file(s) of %s, balanced by file count: %s holds no timings',
         count($mine), count($files), $scope, $timingsPath,
     );
-} elseif ($small && $total > 1) {
+} elseif ($whole && $alone < $small) {
     $line = sprintf(
-        '%s is %d file(s), ~%d s of tests on %d workers, under the %d s worth spreading — %s%s',
-        $scope, count($files), (int) round($estimate), WORKERS, SMALL_SECONDS,
-        $shard === 1 ? 'this shard runs all of it' : 'nothing to run here, shard 1 runs all of it', $untimed,
+        '%s is %d file(s), ~%d s on one shard of %d workers, under the %d s worth splitting — %s%s',
+        $scope, count($files), (int) round($alone), WORKERS, (int) $small, $here, $untimed,
+    );
+} elseif ($whole) {
+    $line = sprintf(
+        '%s is %d file(s), ~%d s on one shard and ~%d s split %d ways (its longest file alone is %d s), '
+        .'which saves under the %d s worth splitting — %s%s',
+        $scope, count($files), (int) round($alone), (int) round($split), $total,
+        (int) round($weights[$order[0]]), (int) $minGain, $here, $untimed,
     );
 } else {
     $line = sprintf(
-        '%d of %d file(s) of %s, ~%d s of measured test time (shards: %s s, ~%d s each on %d workers)%s',
-        count($mine), count($files), $scope, (int) round($loads[$shard]),
+        '%d of %d file(s) of %s, ~%d s of measured test time (shards: %s s; ~%d s wall on %d workers for the slowest, ~%d s unsplit)%s',
+        count($mine), count($files), $scope, (int) round(array_sum(array_map(static fn (string $path): float => $weights[$path], $mine))),
         implode(' / ', array_map(static fn (float $load): string => (string) (int) round($load), $loads)),
-        (int) round($sum / $total / WORKERS), WORKERS, $untimed,
+        (int) round($split), WORKERS, (int) round($alone), $untimed,
     );
 }
 fwrite(STDERR, "test shard {$shard}/{$total}: {$line}\n");

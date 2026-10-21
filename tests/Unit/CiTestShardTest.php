@@ -96,17 +96,18 @@ test('every file of the whole suite lands in exactly one shard, whatever the sha
     }
 });
 
-test('a selection is split over its own directories only, and still runs every file once', function () use ($plan, $fixture) {
+test('a selection worth splitting is split over its own directories only, and still runs every file once', function () use ($plan, $fixture) {
+    // 30 files of 60 s: ~300 s on one shard, ~100 s on each of three.
     $weights = [];
-    foreach (range(1, 9) as $i) {
-        $weights["Heavy{$i}Test.php"] = 200.0;
+    foreach (range(10, 39) as $i) {
+        $weights["Even{$i}Test.php"] = 60.0;
     }
     $f = $fixture($weights);
 
     $all = [];
     foreach ([1, 2, 3] as $shard) {
         $result = $plan(["--timings={$f['timings']}", (string) $shard, '3', $f['dir']]);
-        expect($result['files'])->toHaveCount(3);
+        expect($result['files'])->toHaveCount(10);
         $all = [...$all, ...$result['files']];
     }
     sort($all);
@@ -119,7 +120,10 @@ test('the files go longest first to the shard with the least time so far', funct
         'ATest.php' => 600.0, 'BTest.php' => 500.0, 'CTest.php' => 400.0,
         'DTest.php' => 300.0, 'ETest.php' => 200.0, 'FTest.php' => 100.0,
     ]);
-    $shard = fn (int $index): array => array_map('basename', $plan(["--timings={$f['timings']}", (string) $index, '3', $f['dir']])['files']);
+    // The thresholds off: six files are a selection no shard count speeds up
+    // (its longest file is the floor), and this test is about the split.
+    $args = ["--timings={$f['timings']}", '--small=0', '--min-gain=0'];
+    $shard = fn (int $index): array => array_map('basename', $plan([...$args, (string) $index, '3', $f['dir']])['files']);
 
     // 600 | 500 | 400, then 300 joins the 400, 200 the 500, 100 the 600:
     // 700 s each. Within a shard the heaviest file comes first, because that
@@ -129,8 +133,8 @@ test('the files go longest first to the shard with the least time so far', funct
         ->and($shard(3))->toBe(['CTest.php', 'DTest.php'])
         ->and($shard(2))->toBe($shard(2));
 
-    expect($plan(["--timings={$f['timings']}", '1', '3', $f['dir']])['log'])
-        ->toContain('test shard 1/3: 2 of 6 file(s) of the selection, ~700 s of measured test time (shards: 700 / 700 / 700 s');
+    expect($plan([...$args, '1', '3', $f['dir']])['log'])
+        ->toContain('test shard 1/3: 2 of 6 file(s) of the selection, ~700 s of measured test time (shards: 700 / 700 / 700 s; ~600 s wall on 6 workers for the slowest, ~600 s unsplit)');
 });
 
 test('a file the timings do not know weighs the median of the files they do', function () use ($plan, $fixture) {
@@ -138,7 +142,7 @@ test('a file the timings do not know weighs the median of the files they do', fu
         'ATest.php' => 900.0, 'BTest.php' => 500.0, 'CTest.php' => 300.0,
         'NewTest.php' => null,
     ]);
-    $result = $plan(["--timings={$f['timings']}", '2', '2', $f['dir']]);
+    $result = $plan(["--timings={$f['timings']}", '--small=0', '--min-gain=0', '2', '2', $f['dir']]);
 
     // Median of 300, 500, 900 is 500: shard 1 takes A (900), shard 2 B (500)
     // and the new file (500), shard 1 C.
@@ -156,13 +160,34 @@ test('a selection under four minutes runs whole in shard 1 and the other shards 
 
     $first = $plan(["--timings={$f['timings']}", '1', '3', $f['dir']]);
     expect($first['files'])->toHaveCount(10)
-        ->and($first['log'])->toContain('~167 s of tests on 6 workers, under the 240 s worth spreading — this shard runs all of it');
+        ->and($first['log'])->toContain('~167 s on one shard of 6 workers, under the 240 s worth splitting — this shard runs all of it');
 
     foreach (['2', '3'] as $shard) {
         $other = $plan(["--timings={$f['timings']}", $shard, '3', $f['dir']]);
         expect($other['exit'])->toBe(0)
             ->and($other['files'])->toBe([])
             ->and($other['log'])->toContain('nothing to run here, shard 1 runs all of it');
+    }
+});
+
+test('a selection held up by one long file runs whole in shard 1: more shards would wait on it just the same', function () use ($plan, $fixture) {
+    // ArchitectureTest is in every selection (tests/Unit) and was ~435 s in
+    // pipeline 3311. Here: 600 s of one file beside 90 s of others.
+    $weights = ['ArchitectureTest.php' => 600.0];
+    foreach (range(1, 9) as $i) {
+        $weights["Quick{$i}Test.php"] = 10.0;
+    }
+    $f = $fixture($weights);
+
+    expect($plan(["--timings={$f['timings']}", '1', '3', $f['dir']])['files'])->toHaveCount(10);
+    $other = $plan(["--timings={$f['timings']}", '3', '3', $f['dir']]);
+    expect($other['files'])->toBe([])
+        ->and($other['log'])->toContain('~600 s on one shard and ~600 s split 3 ways (its longest file alone is 600 s), which saves under the 120 s worth splitting — nothing to run here');
+});
+
+test('the whole suite is always split, whatever a selection of the same size would get', function () use ($plan) {
+    foreach (['1', '2', '3'] as $shard) {
+        expect($plan([$shard, '3'])['files'])->not->toBeEmpty();
     }
 });
 
@@ -178,6 +203,7 @@ test('without any timings the split is by file count, never everything on one sh
 
 test('a shard that does not exist and a selection without a test file are refused, not planned as empty', function () use ($plan, $fixture) {
     expect($plan(['0', '3'])['exit'])->toBe(2)
+        ->and($plan(['--small=soon', '1', '3'])['exit'])->toBe(2)
         ->and($plan(['4', '3'])['exit'])->toBe(2)
         ->and($plan(['one', '3'])['exit'])->toBe(2)
         ->and($plan(['1'])['exit'])->toBe(2);
