@@ -308,6 +308,12 @@ variables:
   services:
     - name: docker:29.1.4-dind
       alias: docker
+      # The project runners on WSL and the operator's laptop sit behind a
+      # tunnel with MTU 1420; dind's own bridge defaults to 1500, so every
+      # TLS download inside the build (composer, npm) stalled with "SSL
+      # connection timeout" (pipeline 3342, #586). 1400 fits under every
+      # runner here and costs the shared hosts nothing measurable.
+      command: ["--mtu=1400"]
   variables:
     # dind's TLS certificates live in a volume the job container only sees when
     # the runner is configured to share `/certs/client`; these runners are not,
