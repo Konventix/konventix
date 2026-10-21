@@ -88,8 +88,9 @@ while IFS= read -r path || [ -n "$path" ]; do
         # route table against the demo seed: a module's new route or a change
         # to its demo seeders can break it without touching anything the
         # module's own tests read (F5a's product-category screen did, on
-        # develop, 2026-10-21).
-        app-modules/*/routes/*|app-modules/*/database/seeders/*)
+        # develop, 2026-10-21). The module's own list of what the dry run
+        # skips (`tests/dry-run.php`) is read by that test alone.
+        app-modules/*/routes/*|app-modules/*/database/seeders/*|app-modules/*/tests/dry-run.php)
             mapped_dirs="${mapped_dirs}tests/Feature"$'\n'
             ;;
     esac

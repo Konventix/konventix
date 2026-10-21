@@ -1,5 +1,6 @@
 import { Puzzle } from '@lucide/vue';
 import { describe, expect, it } from 'vitest';
+import type { Component } from 'vue';
 import { iconFor } from './navIcons';
 
 /**
@@ -12,11 +13,28 @@ import { iconFor } from './navIcons';
  * The entries are PHP (`NavigationItem`s in each module's provider,
  * ADR-0003), read here as text through `import.meta.glob` the way
  * `moduleImports.test.ts` reads Vue files.
+ *
+ * The icons themselves are module-owned: `app-modules/<module>/resources/js/
+ * navIcons.ts` exports the Lucide icons that module's entries name, and
+ * `navIcons.ts` in this folder collects them. Two rules keep that honest —
+ * a module registers only icons its own providers name (a list that outlives
+ * its entry is dead weight), and one name is never two different icons (the
+ * merge would silently pick one).
  */
 const providers = import.meta.glob<string>(
     '/app-modules/*/src/Providers/*.php',
     { query: '?raw', import: 'default', eager: true },
 );
+
+const registered = import.meta.glob<Record<string, Component>>(
+    '/app-modules/*/resources/js/navIcons.ts',
+    { eager: true, import: 'navIcons' },
+);
+
+/** `commerce` for `/app-modules/commerce/…`. */
+function moduleOf(path: string): string {
+    return /^\/app-modules\/([^/]+)\//.exec(path)?.[1] ?? '?';
+}
 
 type ConsoleEntry = { module: string; label: string; icon: string | null };
 
@@ -72,5 +90,57 @@ describe('console navigation icons', () => {
             .map(([icon, labels]) => `${icon}: ${labels.join(', ')}`);
 
         expect(shared).toEqual([]);
+    });
+
+    it('finds the icons the modules register', () => {
+        expect(Object.keys(registered).length).toBeGreaterThan(15);
+    });
+
+    it('lets a module register only icons its own providers name', () => {
+        const named = new Map<string, Set<string>>();
+
+        for (const [path, source] of Object.entries(providers)) {
+            const module = moduleOf(path);
+            const names = named.get(module) ?? new Set<string>();
+
+            for (const match of source.matchAll(/\bicon:\s*'([^']+)'/g)) {
+                names.add(match[1]);
+            }
+
+            named.set(module, names);
+        }
+
+        const unnamed = Object.entries(registered).flatMap(([path, icons]) =>
+            Object.keys(icons)
+                .filter((name) => !named.get(moduleOf(path))?.has(name))
+                .map((name) => `${moduleOf(path)}: ${name}`),
+        );
+
+        expect(unnamed).toEqual([]);
+    });
+
+    it('never points one icon name at two different icons', () => {
+        const byName = new Map<string, Map<Component, string[]>>();
+
+        for (const [path, icons] of Object.entries(registered)) {
+            for (const [name, component] of Object.entries(icons)) {
+                const components = byName.get(name) ?? new Map();
+
+                components.set(component, [
+                    ...(components.get(component) ?? []),
+                    moduleOf(path),
+                ]);
+                byName.set(name, components);
+            }
+        }
+
+        const clashes = [...byName.entries()]
+            .filter(([, components]) => components.size > 1)
+            .map(
+                ([name, components]) =>
+                    `${name}: ${[...components.values()].map((modules) => modules.join('+')).join(' vs ')}`,
+            );
+
+        expect(clashes).toEqual([]);
     });
 });

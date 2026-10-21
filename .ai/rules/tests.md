@@ -2,6 +2,8 @@
 paths:
   - 'app-modules/*/tests/**'
   - 'tests/**'
+  - 'lang/**'
+  - 'app-modules/*/lang/**'
 ---
 
 # Tests
@@ -52,3 +54,10 @@ See app-modules/commerce/tests/InvoiceNumberingProbeTest.php.
 
 ## A second full-page GET in one test gets the first one's SSR body
 Inertia keeps the server-rendered HTML in `Inertia\Ssr\SsrState`, bound `scoped()` and dispatched once (`$dispatched` stays true), and a test's requests share one container that nothing flushes between them. So the second full-page (non-`X-Inertia`) GET in a test renders the *first* page's SSR body into its `<x-inertia::app />`. That only bites where an SSR process answers — CI starts one (`inertia:start-ssr`), a local run usually has none and falls back to the page JSON — so an `assertSee()` on the second page passes locally and fails in the pipeline (`CompetitionAdminTest`, pipeline 1950). `assertInertia()` is unaffected: it reads the response's own page data. Call `$this->app->forgetScopedInstances()` between the two requests, which is the request boundary FPM and Octane give, or assert HTML on the first request only.
+
+## Lists that every feature used to edit are module-owned: add your entry in your module, never in a root test
+Three shared lists conflicted in nearly every parallel merge request; each is now a file in the module that needs the entry, and the root test only merges them (#581).
+
+- *Words German keeps as they are* (`tests/Unit/TranslationCatalogTest.php`): `app-modules/<module>/lang/de.as-is.txt`, one lowercase word per line, `#` starts a comment. A catalog line whose German equals its English key passes when every word of it is in its own module's list or in the root `lang/de.as-is.txt`. Add the word to YOUR module's file — if another module lists it too, list it again; the root file is for the root catalog's words and the few words several modules share. A word no line of that catalog uses any more fails the test, so the word leaves with the line. A hyphenated word is one word (`check-in`); a word is only added when German writes it the same way, everything else gets translated.
+- *Routes the dry run does not walk* (`tests/Feature/DryRunTest.php`): `app-modules/<module>/tests/dry-run.php` returns `skipped` (route name => why it is not a screen), `gated` (route-name prefix => the feature that gates it, for a gateable module the demo seed switches on for the LAN only), `redirectAllowed` (console routes that redirect by design) and `redirectTargets`; leave a key out when it is empty. The same route in two files is an error, and an entry that names no route fails `declares only routes that exist`. The parameter resolvers (`dryRunParameters()`) are code and stay in the test. A change to the file runs `tests/Feature` in the merge request pipeline.
+- *Navigation icons*: `.ai/rules/js.md`.
