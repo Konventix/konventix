@@ -33,5 +33,7 @@ final class PickupReminderMailData extends Data
         public readonly ?string $eventStartsAt,
         public readonly string $orderUrl,
         public readonly string $ordersUrl,
+        /** The Content-ID of the embedded QR PNG (`cid:`); null where the mail carries none (a console preview). */
+        public readonly ?string $qrContentId = null,
     ) {}
 }

@@ -886,7 +886,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // F5c (D-COM-32): the pickup reminder is due at 09:00 on the
             // event's own clock, so the sweep runs every quarter hour and
             // asks each event's zone. Offset from the other sweeps.
-            $schedule->command(RemindPickupOrdersCommand::class)->cron('11,26,41,56 * * * *')->withoutOverlapping();
+            // `withoutOverlapping(15)`: the mutex expires after one cadence, so a
+            // run that was killed cannot silence the reminders for a day (the
+            // default lock lives 24 hours). Overlap is harmless anyway — the
+            // order's stamp is taken under its row lock.
+            $schedule->command(RemindPickupOrdersCommand::class)->cron('11,26,41,56 * * * *')->withoutOverlapping(15);
         });
     }
 
@@ -1526,8 +1530,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     </table>
 
                     BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
-                    <p>Den QR-Code zum Abholcode findest du im Anhang (pickup-code.svg) und auf
-                    der Bestellseite.</p>
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR-Code zum Abholcode {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>Den QR-Code findest du auch auf der Bestellseite.</p>
                     <p><a href="{{ $orderUrl }}">Bestellung mit QR-Code ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1558,8 +1564,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     </table>
 
                     BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
-                    <p>The QR code for the pickup code is attached (pickup-code.svg) and on the
-                    order page.</p>
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR code for pickup code {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>You will also find the QR code on the order page.</p>
                     <p><a href="{{ $orderUrl }}">View order with QR code</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1580,6 +1588,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'eventStartsAt' => '20.11.2026 16:00 CET',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
+                // A preview cannot resolve `cid:`.
+                'qrContentId' => null,
             ],
         ));
 
@@ -1624,7 +1634,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     </table>
 
                     BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
-                    <p>Den QR-Code findest du im Anhang (pickup-code.svg) und auf der Bestellseite.</p>
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR-Code zum Abholcode {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>Den QR-Code findest du auch auf der Bestellseite.</p>
                     <p><a href="{{ $orderUrl }}">Bestellung mit QR-Code ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1658,7 +1671,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     </table>
 
                     BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
-                    <p>The QR code is attached (pickup-code.svg) and on the order page.</p>
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR code for pickup code {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>You will also find the QR code on the order page.</p>
                     <p><a href="{{ $orderUrl }}">View order with QR code</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1679,6 +1695,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'eventStartsAt' => '20.11.2026 16:00 CET',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
+                // A preview cannot resolve `cid:`.
+                'qrContentId' => null,
             ],
         ));
 

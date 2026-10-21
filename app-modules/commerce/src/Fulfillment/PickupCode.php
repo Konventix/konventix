@@ -39,6 +39,14 @@ final class PickupCode
     public const string QR_PREFIX = 'KVXP1.';
 
     /**
+     * What a typed or pasted code may carry that is not part of it: any
+     * whitespace or separator (a non-breaking space included), any dash
+     * (`\p{Pd}`: hyphen-minus, en and em dash, non-breaking hyphen ...), the
+     * minus sign, the soft hyphen and the zero-width and byte-order marks.
+     */
+    private const string NOISE = '/[\s\p{Z}\p{Pd}\x{2212}\x{00AD}\x{200B}-\x{200D}\x{2060}\x{FEFF}]+/u';
+
+    /**
      * A fresh code in its canonical `XXXX-XXXX` form. Not checked for
      * uniqueness here — that is the brand's question, asked by `PickupCodes`.
      */
@@ -76,7 +84,7 @@ final class PickupCode
      */
     public static function isScan(string $scanned): bool
     {
-        return str_starts_with(trim($scanned), self::QR_PREFIX);
+        return str_starts_with(mb_strtoupper((string) preg_replace('/^[\s\p{Z}\x{200B}-\x{200D}\x{2060}\x{FEFF}]+/u', '', $scanned)), self::QR_PREFIX);
     }
 
     /**
@@ -107,17 +115,22 @@ final class PickupCode
 
     /**
      * The typed input reduced to its code characters — prefix, whitespace and
-     * hyphens dropped, upper-cased — for a search that accepts the first
-     * half of a code as well. Nothing is validated.
+     * every kind of dash dropped, upper-cased — for a search that accepts the
+     * first half of a code as well. Nothing is validated.
+     *
+     * A code that was pasted from a mail, a chat or a document arrives with
+     * whatever the program made of the hyphen: an en or em dash, a
+     * non-breaking hyphen, a minus sign, a soft hyphen, and non-breaking or
+     * zero-width spaces around it. None of those is part of a code.
      */
     public static function fragment(string $typedOrScanned): string
     {
-        $text = strtoupper(trim($typedOrScanned));
+        $text = mb_strtoupper((string) preg_replace(self::NOISE, '', $typedOrScanned));
 
         if (str_starts_with($text, self::QR_PREFIX)) {
             $text = substr($text, strlen(self::QR_PREFIX));
         }
 
-        return (string) preg_replace('/[\s\-]+/', '', $text);
+        return $text;
     }
 }

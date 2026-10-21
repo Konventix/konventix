@@ -160,7 +160,8 @@ it('reminds a guest once, at nine on the day before the event in the event\'s zo
         ->and($payload['eventName'])->toBe('SX31')
         ->and($payload['eventStartsAt'])->toContain('16:00')->toContain('CET')
         ->and($message->attachments)->toHaveCount(1)
-        ->and($message->attachments[0]->as)->toBe('pickup-code.svg')
+        ->and($message->attachments[0]->as)->toBe('pickup-code.png')
+        ->and($message->attachments[0]->contentId)->toBe('pickup-code@konventix.invalid')
         ->and($body)->toContain($code)
         ->and($body)->toContain('Infopoint')
         ->and($body)->toContain('morgen')
@@ -204,6 +205,36 @@ it('asks each event\'s zone: nine in New York is not nine in Berlin', function (
     pickupReminderSweep('2026-11-19 14:00:00');
     expect(pickupReminderMails())->toHaveCount(1);
 });
+
+it('reminds an order paid early on the day before in a zone west of UTC', function (): void {
+    $brand = fulfillmentBrand();
+    // 12:00 UTC is 07:00 in New York, two hours before the 09:00 morning
+    // (14:00 UTC): the order was paid before the reminder is due.
+    [$order] = pickupReminderPaidOrder($brand, '2026-11-20 16:00:00', 'America/New_York', paidAt: '2026-11-19 12:00:00');
+
+    pickupReminderSweep('2026-11-19 14:30:00');
+
+    expect(pickupReminderMails())->toHaveCount(1)
+        ->and($order->fresh()->pickup_reminder_sent_at)->not->toBeNull();
+});
+
+it('compares the payment with the morning as instants in zones on both sides of UTC', function (string $timezone, string $wallClock, string $paidAt, string $sweepAt, int $reminders): void {
+    $brand = fulfillmentBrand();
+    pickupReminderPaidOrder($brand, $wallClock, $timezone, paidAt: $paidAt);
+
+    pickupReminderSweep($sweepAt);
+
+    expect(pickupReminderMails())->toHaveCount($reminders);
+})->with([
+    // New York, due 14:00 UTC.
+    'New York, paid 13:59 UTC, just before' => ['America/New_York', '2026-11-20 16:00:00', '2026-11-19 13:59:00', '2026-11-19 15:00:00', 1],
+    'New York, paid 14:01 UTC, just after' => ['America/New_York', '2026-11-20 16:00:00', '2026-11-19 14:01:00', '2026-11-19 15:00:00', 0],
+    // Tokyo, due 00:00 UTC on the 19th.
+    'Tokyo, paid 23:59 UTC the evening before, before' => ['Asia/Tokyo', '2026-11-20 16:00:00', '2026-11-18 23:59:00', '2026-11-19 01:00:00', 1],
+    'Tokyo, paid 00:01 UTC, just after' => ['Asia/Tokyo', '2026-11-20 16:00:00', '2026-11-19 00:01:00', '2026-11-19 01:00:00', 0],
+    // Honolulu, UTC-10: due 19:00 UTC.
+    'Honolulu, paid 18:30 UTC, before' => ['Pacific/Honolulu', '2026-11-20 16:00:00', '2026-11-19 18:30:00', '2026-11-19 20:00:00', 1],
+]);
 
 it('keeps nine o\'clock across the clock change', function (): void {
     $brand = fulfillmentBrand();
@@ -364,5 +395,7 @@ it('is scheduled every quarter hour, offset from the other sweeps', function ():
         ->filter(fn ($event): bool => str_contains((string) $event->command, 'commerce:remind-pickups'));
 
     expect($entries)->toHaveCount(1)
-        ->and($entries->first()->expression)->toBe('11,26,41,56 * * * *');
+        ->and($entries->first()->expression)->toBe('11,26,41,56 * * * *')
+        // A killed run frees its mutex after a quarter hour, not a day.
+        ->and($entries->first()->expiresAt)->toBe(15);
 });

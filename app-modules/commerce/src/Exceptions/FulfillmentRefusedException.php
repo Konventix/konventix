@@ -55,12 +55,31 @@ final class FulfillmentRefusedException extends RuntimeException
         ]));
     }
 
-    /** No valid ticket to the product's event in the buyer's own name (D-PLT-23). */
-    public static function noTicket(string $productName): self
+    /**
+     * No valid ticket to the product's event in the buyer's own name
+     * (D-PLT-23). Most buyers who meet this do hold a ticket they never
+     * assigned to themselves — a ticket is issued without a holder, to be
+     * assigned under "My tickets" — so the message says that way out, and
+     * where `$boughtOne` the buyer is told so outright (they paid for a ticket
+     * to this event, and it is not in their name).
+     */
+    public static function noTicket(string $productName, bool $boughtOne = false): self
     {
-        return new self(FulfillmentRefusal::NoTicket, __('“:product” is collected at the event and can only be ordered with a ticket to it in your own name.', [
-            'product' => $productName,
-        ]));
+        return new self(FulfillmentRefusal::NoTicket, $boughtOne
+            ? __('“:product” is collected at the event and needs a ticket to it in your own name. You bought a ticket for this event, but it is not assigned to you yet: assign it to yourself under “My tickets” first, then order.', ['product' => $productName])
+            : __('“:product” is collected at the event and can only be ordered with a ticket to it in your own name. If you bought a ticket and have not assigned it to yourself yet, do that under “My tickets” first.', ['product' => $productName]));
+    }
+
+    /**
+     * Where the buyer assigns a ticket to themselves (the ticket manager,
+     * `admission.tickets.mine`) — the way out of `no_ticket`; null for every
+     * other reason. A relative URL: it is shown on the brand's own host.
+     */
+    public function ticketsUrl(): ?string
+    {
+        return $this->reason === FulfillmentRefusal::NoTicket
+            ? route('admission.tickets.mine', absolute: false)
+            : null;
     }
 
     /** The event has no pickup point, or several competing ones (D-COM-25). */

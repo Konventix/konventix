@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Events\CallQueuedListener;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -114,11 +115,44 @@ it('sends the code, the point, the forfeit note and the QR the moment a card pay
         ->and($body)->toContain('Was bis zum Ende der Veranstaltung nicht abgeholt ist, verfällt.')
         ->and($body)->toContain('wer den Code zeigt');
 
-    // The QR rides as an attachment, the SVG of exactly this code.
+    // The QR is a PNG embedded in the body (Gmail and Outlook do not render an
+    // SVG attachment), base64 so the delivery log's JSON column keeps it; the
+    // typed code is in the text beside it.
+    $png = app(PickupCodeImage::class)->png($order->pickup_code);
+
     expect($message->attachments)->toHaveCount(1)
-        ->and($message->attachments[0]->as)->toBe('pickup-code.svg')
-        ->and($message->attachments[0]->mime)->toBe('image/svg+xml')
-        ->and($message->attachments[0]->content)->toBe(app(PickupCodeImage::class)->svg($order->pickup_code));
+        ->and($message->attachments[0]->as)->toBe('pickup-code.png')
+        ->and($message->attachments[0]->mime)->toBe('image/png')
+        ->and($message->attachments[0]->contentId)->toBe(PickupCodeImage::CONTENT_ID)
+        ->and($message->attachments[0]->base64)->toBeTrue()
+        ->and(base64_decode($message->attachments[0]->content, true))->toBe($png)
+        ->and(substr($png, 0, 8))->toBe("\x89PNG\r\n\x1a\n")
+        ->and($payload['qrContentId'])->toBe(PickupCodeImage::CONTENT_ID)
+        ->and($body)->toContain('src="cid:'.PickupCodeImage::CONTENT_ID.'"')
+        ->and(json_encode($message->attachments->toArray()))->toBeString();
+});
+
+it('delivers the embedded QR through the real mail pipeline, the code in its text part', function (): void {
+    $brand = fulfillmentBrand();
+    $buyer = pickupCodeBuyer($brand);
+    $order = pickupCodeOrder($brand, $buyer);
+    pickupMailCardPayment($order);
+    $code = $order->fresh()->pickup_code;
+
+    // The queued job renders, wraps the body in the brand's layout and sends
+    // through the (array) mailer, exactly as a worker would.
+    $job = Queue::pushed(SendQueuedMessage::class)
+        ->first(fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.pickup-code');
+    app()->call([$job, 'handle']);
+
+    $sent = Mail::mailer()->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+    $inline = collect($sent->getAttachments())->first(fn ($part): bool => $part->getFilename() === 'pickup-code.png');
+
+    expect($inline)->not->toBeNull()
+        ->and($inline->getBody())->toBe(app(PickupCodeImage::class)->png($code))
+        ->and($sent->getHtmlBody())->toContain('cid:'.PickupCodeImage::CONTENT_ID)
+        ->and($sent->getHtmlBody())->toContain($code)
+        ->and($sent->getTextBody())->toContain($code);
 });
 
 it('sends it in English to an English reader, with the photo-ID line for restricted goods', function (): void {

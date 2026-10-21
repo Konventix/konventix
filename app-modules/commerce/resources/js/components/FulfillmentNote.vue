@@ -71,6 +71,13 @@ const shows = computed(
                         )
                     }}
                 </p>
+                <p v-if="props.context === 'shop'" class="text-text-muted">
+                    {{
+                        $t(
+                            'Bought your ticket but not assigned it to yourself yet? Do that under “My tickets” first.',
+                        )
+                    }}
+                </p>
                 <p class="text-text-muted">
                     {{
                         $t(

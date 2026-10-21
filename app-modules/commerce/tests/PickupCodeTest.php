@@ -57,6 +57,34 @@ it('reads back whatever a person typed or a scanner read', function (): void {
         ->and(PickupCode::fragment('kvxp1.k7q'))->toBe('K7Q');
 });
 
+it('reads a code pasted from a mail, a chat or a document, whatever the program made of its hyphen', function (string $pasted): void {
+    expect(PickupCode::normalise($pasted))->toBe('K7QM-4XWD')
+        ->and(PickupCode::fragment($pasted))->toStartWith('K7QM');
+})->with([
+    'en dash' => ["K7QM\u{2013}4XWD"],
+    'em dash' => ["K7QM\u{2014}4XWD"],
+    'non-breaking hyphen' => ["K7QM\u{2011}4XWD"],
+    'figure dash' => ["K7QM\u{2012}4XWD"],
+    'minus sign' => ["K7QM\u{2212}4XWD"],
+    'soft hyphen' => ["K7QM\u{00AD}4XWD"],
+    'non-breaking space around' => ["\u{00A0}K7QM-4XWD\u{00A0}"],
+    'narrow no-break space instead of the hyphen' => ["K7QM\u{202F}4XWD"],
+    'zero-width space and byte-order mark' => ["\u{FEFF}K7QM\u{200B}-4XWD"],
+    'tabs and a line break' => ["\tK7QM-4XWD\r\n"],
+    'lower case with an en dash' => ["k7qm\u{2013}4xwd"],
+    'the QR payload with an en dash' => ["KVXP1.K7QM\u{2013}4XWD"],
+    'the QR payload, lower case, with a space' => ['kvxp1.k7qm 4xwd'],
+]);
+
+it('does not read a pasted string that is not a code', function (string $pasted): void {
+    expect(PickupCode::normalise($pasted))->toBeNull();
+})->with([
+    'a ticket reference with a zero' => ["K7QM\u{2013}4XW0"],
+    'one character short' => ["K7QM\u{2013}4XW"],
+    'a word' => ['Abholung'],
+    'invalid UTF-8' => ["\xC3\x28"],
+]);
+
 it('puts a recognisable prefix and nothing else on the QR', function (): void {
     expect(PickupCode::qrPayload('K7QM-4XWD'))->toBe('KVXP1.K7QM-4XWD')
         ->and(PickupCode::QR_PREFIX)->toBe('KVXP1.')
@@ -67,7 +95,7 @@ it('puts a recognisable prefix and nothing else on the QR', function (): void {
         ->and(PickupCode::isScan('K7QM-4XWD'))->toBeFalse();
 });
 
-it('renders the QR as an inline SVG of the prefixed payload, one per code', function (): void {
+it('renders the QR as an inline SVG for the page and a PNG for the mails, one per code', function (): void {
     $images = new PickupCodeImage;
     $svg = $images->svg('K7QM-4XWD');
 
@@ -76,7 +104,12 @@ it('renders the QR as an inline SVG of the prefixed payload, one per code', func
         // Deterministic for a code, different for another.
         ->and($images->svg('K7QM-4XWD'))->toBe($svg)
         ->and($images->svg('K7QM-4XWE'))->not->toBe($svg)
-        ->and(PickupCodeImage::ATTACHMENT)->toBe('pickup-code.svg');
+        // The PNG for the mails: a real PNG, deterministic, different per code.
+        ->and(substr($images->png('K7QM-4XWD'), 0, 8))->toBe("\x89PNG\r\n\x1a\n")
+        ->and($images->png('K7QM-4XWD'))->toBe($images->png('K7QM-4XWD'))
+        ->and($images->png('K7QM-4XWE'))->not->toBe($images->png('K7QM-4XWD'))
+        ->and(strlen($images->png('K7QM-4XWD')))->toBeLessThan(10 * 1024)
+        ->and(PickupCodeImage::ATTACHMENT)->toBe('pickup-code.png');
 });
 
 /** A pending pickup order of `$brand`, paid by a card payment through the webhook-side transition. */

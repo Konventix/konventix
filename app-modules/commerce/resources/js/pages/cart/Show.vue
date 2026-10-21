@@ -476,6 +476,14 @@ const lapsed = computed(
                 data-test="fulfillment-problem"
             >
                 {{ cart.fulfillmentProblem }}
+                <Link
+                    v-if="cart.fulfillmentProblemUrl"
+                    :href="cart.fulfillmentProblemUrl"
+                    class="ml-1 underline underline-offset-4"
+                    data-test="fulfillment-problem-link"
+                >
+                    {{ $t('Open My tickets') }}
+                </Link>
             </p>
 
             <!--

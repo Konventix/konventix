@@ -136,7 +136,10 @@ final class RemindPickupOrders implements AuthorizesRows, AuthorizingAction
             ->whereNull('pickup_reminder_sent_at')
             ->whereNotNull('pickup_code')
             ->whereNotNull('payer_user_id')
-            ->where('paid_at', '<=', $dueAt)
+            // `paid_at` is stored in UTC and a bound Carbon is written as its own
+            // wall clock: the event-zone `$dueAt` has to be converted first, or
+            // west of UTC an order paid early on the day before is never found.
+            ->where('paid_at', '<=', $dueAt->copy()->utc())
             // Orders collected in full drop out here, so a long window does not
             // re-read them every tick; a line a refund credited back in full
             // keeps its status and is settled under the lock.

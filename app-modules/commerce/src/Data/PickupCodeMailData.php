@@ -10,7 +10,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * The typed payload for `commerce.pickup-code` (F5c, D-COM-22, ADR-0087
  * point 5): the mail a pickup order's payer gets the moment it is paid, with
- * the code in the text and its QR as the attachment `pickup-code.svg`.
+ * the code in the text and its QR as a PNG embedded in the body (`qrContentId`, the
+ * Content-ID of `pickup-code.png`).
  *
  * `fulfillmentType`, `pickupPointName`, `pickupAddress`, `pickupCode` and
  * `minimumAge` are the scalars `Fulfillment\DescribeFulfillment::mailFieldsFor()`
@@ -38,5 +39,7 @@ final class PickupCodeMailData extends Data
         public readonly ?string $eventStartsAt,
         public readonly string $orderUrl,
         public readonly string $ordersUrl,
+        /** The Content-ID of the embedded QR PNG (`cid:`); null where the mail carries none (a console preview). */
+        public readonly ?string $qrContentId = null,
     ) {}
 }

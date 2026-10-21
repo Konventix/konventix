@@ -64,6 +64,9 @@ it('finds an order by its code, however it is typed or scanned', function (): vo
         str_replace('-', '', $code),
         '  '.strtolower($code).' ',
         PickupCode::qrPayload($code),
+        // Pasted from a mail or a chat: an en dash for the hyphen, a
+        // non-breaking space around it.
+        "\u{00A0}".str_replace('-', "\u{2013}", strtolower($code))."\u{00A0}",
         substr($code, 0, 4),
         substr($code, 0, 6),
     ] as $typed) {

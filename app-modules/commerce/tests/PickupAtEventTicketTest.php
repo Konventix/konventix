@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Commerce\Actions\AddProductToCart;
@@ -10,12 +11,16 @@ use Konventix\Commerce\Actions\OpenCart;
 use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Enums\FulfillmentRefusal;
 use Konventix\Commerce\Enums\FulfillmentType;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Exceptions\FulfillmentRefusedException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
+use Konventix\Commerce\Models\IssuedAdmission;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\RegistrationEvent;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Models\Brand;
 
 /**
  * F5b (D-COM-21, D-PLT-23, ADR-0085, ADR-0087 point 2): goods collected at
@@ -181,4 +186,142 @@ it('leaves a product order unlinked when its products name two events', function
     app(PlaceOrderFromCart::class)->handle($cart->fresh(), cartCheckoutAccount(), cartCheckoutReturnUrl(), cartCheckoutBillingParty($buyer));
 
     expect(Order::query()->sole()->event_id)->toBeNull();
+});
+
+/**
+ * A ticket `$buyer` paid for and that is not in their name: a paid registration
+ * order of theirs for `$eventId` and the admission issued for it (Commerce's
+ * projection of it), the admission itself assigned to somebody else.
+ */
+function pickupTicketBoughtForSomeoneElse(Brand $brand, User $buyer, string $eventId): Order
+{
+    $registrationId = (string) Str::ulid();
+    $order = Order::factory()->paid()->forPayer((string) $buyer->getKey())->settles('registration', $registrationId)->create(['event_id' => $eventId]);
+    $admission = Admission::factory()->assigned((string) User::factory()->create()->getKey())->create(['event_id' => $eventId, 'buyer_user_id' => $buyer->getKey()]);
+
+    $issued = new IssuedAdmission([
+        'admission_id' => $admission->getKey(),
+        'registration_id' => $registrationId,
+        'ticket_reference' => 'ABCD-EFGH',
+        'issued_at' => now(),
+    ]);
+    $issued->brand_id = $brand->getKey();
+    $issued->save();
+
+    return $order;
+}
+
+it('tells a buyer without a ticket to assign the one they bought to themselves, and where', function (): void {
+    $brand = fulfillmentBrand();
+    [, , , $variant] = fulfillmentPickupAtEvent();
+    $stranger = User::factory()->create();
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $stranger->getKey());
+
+    try {
+        app(AddProductToCart::class)->handle($cart, $variant, 1);
+        $this->fail('The goods were put into the cart without a ticket.');
+    } catch (FulfillmentRefusedException $e) {
+        // Nothing was bought: the general advice, no claim about a purchase.
+        expect($e->reason)->toBe(FulfillmentRefusal::NoTicket)
+            ->and($e->getMessage())->toContain('My tickets')
+            ->and($e->getMessage())->toContain('assigned it to yourself')
+            ->and($e->getMessage())->not->toContain('You bought a ticket')
+            ->and($e->ticketsUrl())->toBe('/my/tickets');
+    }
+});
+
+it('says outright that the ticket the buyer paid for is not assigned to them', function (): void {
+    $brand = fulfillmentBrand();
+    [$eventId, , , $variant] = fulfillmentPickupAtEvent();
+    $buyer = User::factory()->create();
+    pickupTicketBoughtForSomeoneElse($brand, $buyer, $eventId);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $buyer->getKey());
+
+    try {
+        app(AddProductToCart::class)->handle($cart, $variant, 1);
+        $this->fail('The goods were put into the cart without a ticket in the buyer\'s name.');
+    } catch (FulfillmentRefusedException $e) {
+        expect($e->getMessage())->toContain('You bought a ticket for this event')
+            ->and($e->getMessage())->toContain('assign it to yourself under “My tickets”')
+            ->and($e->ticketsUrl())->toBe('/my/tickets');
+    }
+});
+
+it('does not claim a purchase for a ticket that was revoked, another event, another buyer or an unpaid order', function (): void {
+    $brand = fulfillmentBrand();
+    [$eventId, , , $variant] = fulfillmentPickupAtEvent();
+    $buyer = User::factory()->create();
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $buyer->getKey());
+
+    // Another event's ticket, another buyer's ticket, an order not paid yet.
+    pickupTicketBoughtForSomeoneElse($brand, $buyer, (string) Str::ulid());
+    pickupTicketBoughtForSomeoneElse($brand, User::factory()->create(), $eventId);
+    pickupTicketBoughtForSomeoneElse($brand, $buyer, $eventId)->forceFill(['status' => OrderStatus::Pending])->save();
+
+    try {
+        app(AddProductToCart::class)->handle($cart, $variant, 1);
+        $this->fail('The goods were put into the cart.');
+    } catch (FulfillmentRefusedException $e) {
+        expect($e->getMessage())->not->toContain('You bought a ticket');
+    }
+
+    // The projection empties when the admission is revoked: nothing to assign.
+    IssuedAdmission::withoutBrandScope()->delete();
+    $paid = pickupTicketBoughtForSomeoneElse($brand, $buyer, $eventId);
+    IssuedAdmission::withoutBrandScope()->delete();
+
+    try {
+        app(AddProductToCart::class)->handle($cart, $variant, 1);
+        $this->fail('The goods were put into the cart.');
+    } catch (FulfillmentRefusedException $e) {
+        expect($e->getMessage())->not->toContain('You bought a ticket')
+            ->and($paid->status->value)->toBe('paid');
+    }
+});
+
+it('counts a ticket bought with a registration line of a cart order too', function (): void {
+    $brand = fulfillmentBrand();
+    [$eventId, , , $variant] = fulfillmentPickupAtEvent();
+    $buyer = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    $order = Order::factory()->paid()->forPayer((string) $buyer->getKey())->settles('cart', (string) Str::ulid())->create(['event_id' => $eventId]);
+    OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'registration', 'settles_ref' => $registrationId]);
+    $issued = new IssuedAdmission(['admission_id' => (string) Str::ulid(), 'registration_id' => $registrationId, 'ticket_reference' => 'ABCD-EFGH', 'issued_at' => now()]);
+    $issued->brand_id = $brand->getKey();
+    $issued->save();
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $buyer->getKey());
+
+    expect(fn () => app(AddProductToCart::class)->handle($cart, $variant, 1))
+        ->toThrow(fn (FulfillmentRefusedException $e) => expect($e->getMessage())->toContain('You bought a ticket for this event'));
+});
+
+it('hands the product page and the cart page the way to My tickets', function (): void {
+    $brand = fulfillmentBrand();
+    [$eventId, , $ticket, $variant] = fulfillmentPickupAtEvent();
+    $stranger = User::factory()->create();
+
+    $this->actingAs($stranger)
+        ->post('/cart/lines', ['variantId' => $variant->getKey(), 'quantity' => 1])
+        ->assertSessionHasErrors(['quantity', 'ticketsUrl']);
+
+    expect(session('errors')->get('ticketsUrl')[0])->toBe('/my/tickets');
+
+    // The cart page: a buyer whose ticket was revoked after the goods went in.
+    $buyer = User::factory()->create();
+    $own = fulfillmentTicket($eventId, (string) $buyer->getKey());
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $buyer->getKey());
+    app(AddProductToCart::class)->handle($cart, $variant, 1);
+    $own->forceFill(['state' => AdmissionState::Revoked])->save();
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($buyer)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('cart.fulfillmentProblem', fn (string $problem): bool => str_contains($problem, 'My tickets'))
+            ->where('cart.fulfillmentProblemUrl', '/my/tickets'));
+});
+
+it('offers no ticket link for the other refusals', function (): void {
+    expect(FulfillmentRefusedException::noPickupPoint('Club Mate')->ticketsUrl())->toBeNull()
+        ->and(FulfillmentRefusedException::otherEvent('Club Mate')->ticketsUrl())->toBeNull()
+        ->and(FulfillmentRefusedException::mixedCart([FulfillmentType::None, FulfillmentType::Pickup])->ticketsUrl())->toBeNull();
 });

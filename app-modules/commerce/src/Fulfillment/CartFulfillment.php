@@ -175,7 +175,11 @@ final class CartFulfillment
         $admissionId = app(TicketHolding::class)->admissionIdFor($payerUserId, $eventId);
 
         if ($admissionId === null) {
-            throw $this->refused($brandId, FulfillmentRefusedException::noTicket($product->name), $count);
+            // A buyer who paid for a ticket to this event and still meets this
+            // has not assigned it to themselves: say so (asked here only).
+            $boughtOne = app(BoughtTickets::class)->forEvent($brandId, $payerUserId, $eventId);
+
+            throw $this->refused($brandId, FulfillmentRefusedException::noTicket($product->name, $boughtOne), $count);
         }
 
         return new CheckedFulfillment($type, $eventId, $admissionId, $pickupPoint->name());
@@ -227,10 +231,22 @@ final class CartFulfillment
      */
     public function problemWith(Cart $cart, Collection $lines, SupportCollection $variants): ?string
     {
+        return $this->refusalFor($cart, $lines, $variants)?->getMessage();
+    }
+
+    /**
+     * The same question as `problemWith()`, answered with the refusal itself:
+     * the cart page also wants its way out (`ticketsUrl()`).
+     *
+     * @param  Collection<int, CartLine>  $lines
+     * @param  SupportCollection<string, ProductVariant>  $variants
+     */
+    public function refusalFor(Cart $cart, Collection $lines, SupportCollection $variants): ?FulfillmentRefusedException
+    {
         try {
             $this->forCheckout($cart, $lines, $variants, count: false);
         } catch (FulfillmentRefusedException $e) {
-            return $e->getMessage();
+            return $e;
         }
 
         return null;

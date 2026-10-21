@@ -87,6 +87,7 @@ declare namespace Konventix {
                 readonly expiredRecently: boolean;
                 readonly fulfillment: Konventix.Commerce.Data.FulfillmentData | null;
                 readonly fulfillmentProblem: string | null;
+                readonly fulfillmentProblemUrl: string | null;
             };
             export type CartLineData = {
                 readonly id: string;
@@ -452,6 +453,7 @@ declare namespace Konventix {
                 readonly eventStartsAt: string | null;
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
+                readonly qrContentId: string | null;
             };
             export type PickupLineData = {
                 readonly orderLineId: string;
@@ -499,6 +501,7 @@ declare namespace Konventix {
                 readonly eventStartsAt: string | null;
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
+                readonly qrContentId: string | null;
             };
             export type ProductCategoryData = {
                 readonly id: string;

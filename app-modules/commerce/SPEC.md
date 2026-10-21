@@ -255,13 +255,18 @@ BaFin/ZAG licensing.
     is what the entrance app's prefix dispatch (ADR-0087 point 6) recognises —
     `PickupCode::isScan()` — so a pickup QR is never taken for a `KVX1.`
     ticket token and the other way round; no secret in it, the lookup is online
-    only. `PickupCodeImage` renders it server-side as SVG (bacon-qr-code,
-    error correction M, four-module quiet zone) for the order page and as the
-    mails' attachment `pickup-code.svg` (SVG for the reason `girocode.svg` is:
-    an inline attachment is logged into a JSON column). `PickupCode::normalise()`
-    reads a typed or scanned string back to the canonical code (case, spaces,
-    the hyphen and the prefix are all forgiven; a character outside the
-    alphabet is not).
+    only. `PickupCodeImage` renders it server-side (bacon-qr-code,
+    error correction M, four-module quiet zone) as SVG for the order page and
+    as a **PNG embedded in the mails' HTML body** (`<img src="cid:…">`, inline
+    part `pickup-code.png`, base64 in the delivery log's JSON column —
+    Messaging's `AttachmentData` `contentId` and `base64` options, SPEC.md of
+    Messaging): Gmail and Outlook do not render an SVG attachment. The code is
+    in the text beside the image, so a client that blocks images loses nothing
+    but the picture. `PickupCode::normalise()` reads a typed, pasted or scanned
+    string back to the canonical code: case, any whitespace, every kind of dash
+    (hyphen, en and em dash, non-breaking hyphen, minus sign, soft hyphen),
+    zero-width characters and the prefix are all forgiven; a character outside
+    the alphabet is not.
   - **The order page** (`MyOrderDetailData::$pickup`, `MyPickupData`,
     `PickupCodeCard.vue`) shows, for a `paid` order only, the code in large
     type beside the QR, a line saying who shows it collects, the photo-ID
@@ -293,7 +298,9 @@ BaFin/ZAG licensing.
     --with-state`, which includes the cancellation) rebuilds it. `startsAtInstant()`
     reads the wall clock in the zone (ADR-0027).
   - **The reminder (D-COM-32).** `commerce:remind-pickups`, every quarter hour
-    (`11,26,41,56`), dispatches `RemindPickupOrders` as the system actor of
+    (`11,26,41,56`; `withoutOverlapping(15)` — a killed run frees its mutex after
+    a quarter hour, not a day, and overlap is harmless since the stamp is taken
+    under the order's lock), dispatches `RemindPickupOrders` as the system actor of
     that name. `PickupReminderClock` says when an event's reminder is due:
     09:00 on the calendar day before the event's first day, read in the
     event's zone (the day is subtracted from the wall-clock date, so the hour
@@ -301,18 +308,31 @@ BaFin/ZAG licensing.
     for a cancelled event or one whose start is unknown. It reminds **paid
     `pickup_at_event` orders of that event that still have a unit left to hand
     over** (`PickupStanding`: handed-over and credited units do not count),
-    have a payer, and were paid **before** the reminder's morning (an order paid
-    later got its code mail within the day). Exactly once per order:
+    have a payer, and were paid **before** the reminder's morning, compared as
+    instants (the sweep binds `paid_at <= due` in UTC; an order paid later got
+    its code mail within the day). Exactly once per order:
     `orders.pickup_reminder_sent_at` is set under the order's row lock before
     the mail is queued, so overlapping runs cannot both send, and a moved date
     does not re-arm it; a send that threw gives the stamp back (the next tick
     retries), one refused for want of an address keeps it. `commerce.pickup-reminder`
     names what is still to collect and repeats the code, the point, the forfeit
-    note and the ID line, with the QR attached. Transactional, like the code
+    note and the ID line, with the QR embedded. Transactional, like the code
     mail (it repeats what the guest needs for goods they paid for). Counted by
     `konventix_pickup_reminders_total{brand, outcome}` (`sent`, `refused`,
     `failed`; the module-internal `PickupReminderSent`), on the sale
     dashboard.
+  - **A buyer without a ticket in their own name is told how to get one.**
+    Most buyers who meet `no_ticket` do hold a ticket they never assigned to
+    themselves (a ticket is issued without a holder and assigned under "My
+    tickets"). The refusal says so and names the way: `FulfillmentRefusedException::noTicket()`
+    and `ticketsUrl()` (`admission.tickets.mine`). `Fulfillment\BoughtTickets`
+    detects the case "you bought a ticket for this event" from Commerce's own
+    rows — a paid order of this payer for the event (`orders.event_id`) whose
+    registration still has an admission in `commerce_issued_admissions`, which
+    `TicketHolding` did not find in their name — and the message then says it
+    outright; asked only on the refusal path. The product page shows the link
+    (the error bag's `ticketsUrl`), the cart page too (`CartData::$fulfillmentProblemUrl`),
+    and the shop note says it before anyone is refused.
   - **The lookup (for F5d and the entrance app).** `Queries\PickupOrdersQuery`
     (capability `commerce.manage-products`, the one the handover needs; the
     system actor may read it for the contract) returns the paid orders with
@@ -1174,8 +1194,8 @@ in-app + mail default, push opt-in) is suppressible, not digestable.
 | `commerce.order-confirmation-on-site` | `ConfirmDeferredSettlementOnOrderSettlementDeferred` on `OrderSettlementDeferred` with `provider = on_site` | The order's payer | — (contractual) |
 | `commerce.payment-reminder` | `SendSettlementInstructions::handle()` with `REMIND_BANK_TRANSFER`, only from a person's click (#359; ADR-0071 point 7, never a sweep) | The order's payer | — (contractual) |
 | `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
-| `commerce.pickup-code` | `SendPickupCodeMailOnOrderPaid` on `OrderPaid`, for an order with goods to collect (`pickup_at_event`, `pickup`) — queued after the commit, once per order (F5c, D-COM-22): the code, the lines, the pickup point or address, the forfeit note (D-COM-29), the photo-ID line (D-COM-33), `pickup-code.svg` attached | The order's payer | — (contractual) |
-| `commerce.pickup-reminder` | `RemindPickupOrders` (`commerce:remind-pickups`): the morning before the event at 09:00 in its zone, once per order, for a paid pickup order with units left (F5c, D-COM-32): what is still to collect, the same passage, `pickup-code.svg` attached | The order's payer | — (transactional) |
+| `commerce.pickup-code` | `SendPickupCodeMailOnOrderPaid` on `OrderPaid`, for an order with goods to collect (`pickup_at_event`, `pickup`) — queued after the commit, once per order (F5c, D-COM-22): the code, the lines, the pickup point or address, the forfeit note (D-COM-29), the photo-ID line (D-COM-33), the QR embedded as `pickup-code.png` | The order's payer | — (contractual) |
+| `commerce.pickup-reminder` | `RemindPickupOrders` (`commerce:remind-pickups`): the morning before the event at 09:00 in its zone, once per order, for a paid pickup order with units left (F5c, D-COM-32): what is still to collect, the same passage, the QR embedded | The order's payer | — (transactional) |
 | `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
 | `commerce.payment-reversed` / `commerce.payment-reversed-manual` | `SendPaymentReversedMailOnPaymentReversed` on `PaymentReversed`, only for an order now `payment_reversed` (ADR-0057 point 8): `-manual` where there is no pay link (a cart order). Both carry the amount, the reason, the `repay_due_on` deadline and, when the brand has a live `bank_transfer` row, its bank details with the order reference (#188) | The order's payer | — |
 | `commerce.coupon-issued` | `IssuePersonalCouponCodesJob` (via `Coupons\CouponIssuedNotices`), only with "Notify recipients" ticked on the issue screen; once per newly issued code | The code's owner | `commerce.coupons` |

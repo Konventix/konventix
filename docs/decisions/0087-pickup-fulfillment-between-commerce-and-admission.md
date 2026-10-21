@@ -167,7 +167,9 @@ console, the picking list) and the PWA handover, which may slip to 0.34.x
      codes can never be taken for one another, and a later change of what the
      QR carries is a new prefix beside this one. No secret, no signature —
      the lookup is online only and behind a device's or a person's authority
-     (D-COM-23: whoever shows the code collects). Rendered server-side as SVG.
+     (D-COM-23: whoever shows the code collects). Rendered server-side: SVG for
+     the order page, a PNG embedded in the body of the mails (Gmail and
+     Outlook do not render an SVG attachment), the typed code beside it.
    - **The mails.** `commerce.pickup-code` goes to the payer when a pickup
      order is paid, whichever way (a card payment gets no other mail with the
      code); `commerce.payment-received` and the confirmations render the same

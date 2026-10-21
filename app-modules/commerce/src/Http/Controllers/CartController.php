@@ -250,17 +250,21 @@ final class CartController
      *
      * @param  Collection<int, CartLine>  $lines
      * @param  SupportCollection<string, ProductVariant>  $variants
-     * @return array{fulfillment: ?FulfillmentData, fulfillmentProblem: ?string}
+     * @return array{fulfillment: ?FulfillmentData, fulfillmentProblem: ?string, fulfillmentProblemUrl: ?string}
      */
     private function fulfillmentOf(?Cart $cart, Collection $lines, SupportCollection $variants): array
     {
         if ($cart === null || $lines->isEmpty()) {
-            return ['fulfillment' => null, 'fulfillmentProblem' => null];
+            return ['fulfillment' => null, 'fulfillmentProblem' => null, 'fulfillmentProblemUrl' => null];
         }
+
+        $refusal = $this->fulfillment->refusalFor($cart, $lines, $variants);
 
         return [
             'fulfillment' => $this->describedFulfillment($cart, $lines, $variants),
-            'fulfillmentProblem' => $this->fulfillment->problemWith($cart, $lines, $variants),
+            'fulfillmentProblem' => $refusal?->getMessage(),
+            // The way out of a missing ticket: assign it to yourself.
+            'fulfillmentProblemUrl' => $refusal?->ticketsUrl(),
         ];
     }
 
@@ -302,8 +306,13 @@ final class CartController
             throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         } catch (FulfillmentRefusedException $e) {
             // ADR-0087: another way of handing over than the cart's, no
-            // ticket to the event, no pickup point — said as it stands.
-            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
+            // ticket to the event, no pickup point — said as it stands. A
+            // missing ticket also names its way out (`ticketsUrl`, "My
+            // tickets"), which the product page shows as a link.
+            throw ValidationException::withMessages(array_filter([
+                'quantity' => $e->getMessage(),
+                'ticketsUrl' => $e->ticketsUrl(),
+            ]));
         }
 
         return back();

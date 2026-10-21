@@ -10,6 +10,8 @@ use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Konventix\Messaging\Data\AttachmentData;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Part\DataPart;
 
 /**
  * An already-rendered, already brand-wrapped message as a Mailable so it can
@@ -38,7 +40,25 @@ final class TemplatedMail extends Mailable
         private readonly ?string $replyToAddress,
         /** @var list<AttachmentData> Named to dodge Mailable's own `$attachments`. */
         private readonly array $fileAttachments = [],
-    ) {}
+    ) {
+        // An inline picture (`AttachmentData::$contentId`) is part of the HTML
+        // body, not a listed attachment: Content has no way to name one, so it
+        // is added to the Symfony message, where `cid:` resolves it.
+        foreach ($this->fileAttachments as $attachment) {
+            if ($attachment->contentId === null || $attachment->content === null) {
+                continue;
+            }
+
+            $bytes = $attachment->base64 ? (string) base64_decode($attachment->content, true) : $attachment->content;
+            $name = $attachment->as;
+            $mime = $attachment->mime ?? 'application/octet-stream';
+            $contentId = $attachment->contentId;
+
+            $this->withSymfonyMessage(function (Email $email) use ($bytes, $name, $mime, $contentId): void {
+                $email->addPart((new DataPart($bytes, $name, $mime))->asInline()->setContentId($contentId));
+            });
+        }
+    }
 
     public function envelope(): Envelope
     {
@@ -63,13 +83,16 @@ final class TemplatedMail extends Mailable
      */
     public function attachments(): array
     {
-        return array_map($this->buildAttachment(...), $this->fileAttachments);
+        return array_map(
+            $this->buildAttachment(...),
+            array_values(array_filter($this->fileAttachments, static fn (AttachmentData $attachment): bool => $attachment->contentId === null)),
+        );
     }
 
     private function buildAttachment(AttachmentData $attachment): Attachment
     {
         if ($attachment->content !== null) {
-            $content = $attachment->content;
+            $content = $attachment->base64 ? (string) base64_decode($attachment->content, true) : $attachment->content;
             $built = Attachment::fromData(fn (): string => $content, $attachment->as);
         } else {
             $built = Attachment::fromStorageDisk($attachment->disk, $attachment->path)->as($attachment->as);

@@ -27,7 +27,8 @@ use Spatie\LaravelData\DataCollection;
  * `commerce.pickup-reminder` the morning before the event. Both are
  * transactional (no topic, no opt-out — they carry what the guest needs to
  * collect what they paid for), both attach the code's QR as
- * `pickup-code.svg` and render the one passage every pickup mail shares
+ * `pickup-code.png` (embedded in the body, the typed code beside it) and
+ * render the one passage every pickup mail shares
  * (`CommerceServiceProvider::FULFILLMENT_MAIL_*`: the point or address, the
  * forfeit note, the code, the photo-ID line).
  *
@@ -95,6 +96,7 @@ final class PickupMails
             eventStartsAt: $parts['eventStartsAt'],
             orderUrl: $this->urls->order($order),
             ordersUrl: $this->urls->orders((string) $order->brand_id),
+            qrContentId: PickupCodeImage::CONTENT_ID,
         ), $correlationKey);
     }
 
@@ -128,6 +130,7 @@ final class PickupMails
             eventStartsAt: $parts['eventStartsAt'],
             orderUrl: $this->urls->order($order),
             ordersUrl: $this->urls->orders((string) $order->brand_id),
+            qrContentId: PickupCodeImage::CONTENT_ID,
         ), "order:{$order->getKey()}:pickup-reminder");
     }
 
@@ -205,10 +208,14 @@ final class PickupMails
                 payload: $payload,
                 brandId: (string) $order->brand_id,
                 attachments: new DataCollection(AttachmentData::class, [
+                    // Embedded in the body (`cid:`), base64 so the delivery log's
+                    // JSON column can keep it: Gmail and Outlook render a PNG.
                     new AttachmentData(
                         as: PickupCodeImage::ATTACHMENT,
-                        content: $this->images->svg((string) $order->pickup_code),
-                        mime: 'image/svg+xml',
+                        content: base64_encode($this->images->png((string) $order->pickup_code)),
+                        mime: 'image/png',
+                        contentId: PickupCodeImage::CONTENT_ID,
+                        base64: true,
                     ),
                 ]),
                 correlationKey: $correlationKey,

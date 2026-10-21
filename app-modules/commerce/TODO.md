@@ -56,9 +56,11 @@
         listened (`docs/operations.md`); until then no reminder goes out for
         them. Pickup orders paid before the deploy get their code from the
         migration.
-  - [ ] The QR in the pickup mails is an SVG attachment, like the GiroCode: a
-        mail client that does not open SVG shows only the typed code. A PNG
-        needs `SendMessage::log()` to store inline attachments base64-safe.
+  - [ ] `girocode.svg` (the bank-transfer mails' GiroCode) has the problem the
+        pickup QR had: Gmail and Outlook do not render an SVG attachment. It
+        could be embedded as a PNG the way the pickup QR now is
+        (`AttachmentData` `contentId` + `base64`); the transfer block in the
+        text is the accessible form meanwhile.
   - [ ] The reminder does not repeat on a moved date and does not exist for
         `pickup` at the organiser (no event, no date). Multi-day events are
         reminded the day before their first day only. A per-brand switch for

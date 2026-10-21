@@ -94,6 +94,12 @@ final class CartData extends Data
          * again (`PlaceOrderFromCart`), this is the page saying it first.
          */
         public readonly ?string $fulfillmentProblem = null,
+        /**
+         * F5c follow-up: where the buyer fixes `fulfillmentProblem` when it is
+         * a missing ticket — "My tickets", to assign one to themselves; null
+         * for every other reason.
+         */
+        public readonly ?string $fulfillmentProblemUrl = null,
     ) {}
 
     /**
@@ -124,6 +130,7 @@ final class CartData extends Data
         bool $expiredRecently = false,
         ?FulfillmentData $fulfillment = null,
         ?string $fulfillmentProblem = null,
+        ?string $fulfillmentProblemUrl = null,
     ): self {
         return new self(
             lines: $lines,
@@ -151,6 +158,7 @@ final class CartData extends Data
             expiredRecently: $expiredRecently,
             fulfillment: $fulfillment,
             fulfillmentProblem: $fulfillmentProblem,
+            fulfillmentProblemUrl: $fulfillmentProblemUrl,
         );
     }
 }
