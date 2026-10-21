@@ -26,8 +26,7 @@
       `StationQueryTest`.
 - [ ] Wave 2 on top of stations: the point of view (F3) reads the heading and
       the station list through `EventStationsQuery` (a `StationData` for the
-      props is not written yet); the public plan block (F2, D-RES-07) draws
-      stations and decides what an inactive one looks like; Commerce (F5) keeps
+      props is not written yet); Commerce (F5) keeps
       its pickup point from `StationChanged` and owns "one active pickup point
       per event" (D-COM-25) — Resources neither warns nor refuses a second
       pickup station, and a `PlanWarningCode` for it is the place to add that if
@@ -37,6 +36,41 @@
       `absolutePosition` limitation as every other element, see the plan
       editor follow-ups below); the accessible list view of the picker lists
       places only, not stations.
+- [x] The public seat plan block (F2b, #594, D-RES-07): `public-seatplan`,
+      one published plan of one publicly listed event per block, read-only,
+      registered by Resources (the "does not own" line in `SPEC.md` is
+      corrected). `ViewerIndependent` + `ProvidesEditorContext` (the brand's
+      published plans, each with whether its event is listed); the event's
+      listing state is projected into `resource_event_windows`
+      (`public_since`, `visibility`, `archived_at`, backfilled from `events`)
+      by `ProjectEventWindow`. Two public `lean` answers — the plan's public
+      subset (`PublicSeatplanDocument`: a whitelist by kind and by field,
+      inactive stations out) and the occupancy `free|occupied|blocked` without
+      identity (`ComputePlanAvailability::publicStates()` over the picker's
+      three-second map) — cached as JSON strings in `seating:{event}`
+      (`PublicSeatplanReader`), `Cache-Control: public` with an ETag and 304,
+      invalidated by `InvalidatePublicSeatplan` and the listing events. The
+      signed-in holder's own seat is `GET /my/seatplans/{event}/{plan}`
+      (`MyEventSeatClaimsQuery`, `MyEventSeatTicketsQuery`,
+      `MySeatplanReader`), a client fetch, so the block stays the same for
+      everyone. Front end: `SeatPlanScene` `readonly` (no tap, page keeps its
+      scrolling, a cross-hatch for "not available"), `PlanListView` without a
+      claim as the accessible list, `PublicSeatplanLegend`, `usePublicSeatplan`
+      (no polling, a Refresh button). `PublicSeatplanBlockTest`,
+      `PublicSeatplanEndpointTest`, `MySeatplanEndpointTest`,
+      `PublicSeatplanDocumentTest`, `EventWindowListingTest`; vitest for the
+      block, the scene's readonly mode, the list view and the pure rules; the
+      demo seeds `/pages/seating` for the LAN.
+- [ ] Follow-ups of the public seat plan: names on the seats (D-RES-08,
+      ADR-0089, opt-in default off, may slip to 0.34.x — the occupancy answer
+      would then need a per-viewer variant or a second opt-in answer, because
+      today's is identity-free by construction); the demo plan has a pickup
+      station and no places (the demo's 24 seats are seeded straight into
+      `resources`, not drawn), so `/pages/seating` shows an empty plan;
+      polling is deliberately absent (the page view is the freshness, "Refresh"
+      asks again) — add it only with a load test, the shared map is three
+      seconds fresh already; a block showing several floors as tabs is
+      several blocks today; the console has no preview of the block.
 - [x] Point-of-view orientation in the shared renderer (F3a, D-RES-02): an
       `Orientation { quarterTurns }` folded into `transform.ts`'s one world
       transform (`svg = R·(world − pan)·zoom + c`, `R⁻¹` in `svgToWorld`,

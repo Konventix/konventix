@@ -6,11 +6,15 @@ namespace Konventix\Resources\Listeners;
 
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
+use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Caching\BrandCache;
 use Konventix\Resources\Actions\ShiftEventBookings;
 use Konventix\Resources\Models\ResourceEventWindow;
 
@@ -36,6 +40,16 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * A reschedule also moves the event's occupying bookings from the old to the
  * new window (ShiftEventBookings, #28).
  *
+ * The window also carries whether the event may be named on a public page
+ * (D-RES-07): `visibility` off `EventCreated` and `EventDetailsUpdated`,
+ * `public_since` off `EventAnnounced` and `EventPublished` (the first moment
+ * the event left `Draft`; nothing clears it, because `UnpublishEvent` returns
+ * an event to `Announced`, where its landing page still resolves) and
+ * `archived_at` off `EventArchived` — the same three facts Registration's
+ * `ProjectEventSummary` keeps for `/shop`. Each change bumps the event's
+ * `seating:{event}` cache scope after commit, so the public seat plan stops
+ * or starts being served on the next request.
+ *
  * Deliberately **not** short-circuited on the Pennant gate, unlike claim
  * fulfilment: a brand that switches Resources on mid-event must find the
  * window already there, or its first booking would have no interval to use.
@@ -49,7 +63,10 @@ final class ProjectEventWindow
             'ends_at' => $this->instant($event->endsAt, $event->timezone),
             'name' => $event->name,
             'slug' => $event->slug,
+            ...$this->visibilityOf($event->visibility),
         ]);
+
+        $this->bumpPublicSeatplan($event->brandId, $event->eventId);
     }
 
     public function handleRescheduled(EventRescheduled $event): void
@@ -91,7 +108,69 @@ final class ProjectEventWindow
         ResourceEventWindow::withoutBrandScope()
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
-            ->update(['name' => $event->name, 'slug' => $event->slug]);
+            ->update(['name' => $event->name, 'slug' => $event->slug, ...$this->visibilityOf($event->visibility)]);
+
+        $this->bumpPublicSeatplan($event->brandId, $event->eventId);
+    }
+
+    /**
+     * The event left `Draft` (D-RES-07). Both transitions count, as for
+     * Registration's `public_since`: an announced event's landing page
+     * resolves. The *first* moment is the fact, so a second transition does
+     * not move it.
+     */
+    public function handleAnnounced(EventAnnounced $event): void
+    {
+        $this->markPublic($event->eventId, $event->brandId, $event->announcedAt);
+    }
+
+    public function handlePublished(EventPublished $event): void
+    {
+        $this->markPublic($event->eventId, $event->brandId, $event->publishedAt);
+    }
+
+    public function handleArchived(EventArchived $event): void
+    {
+        ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->where('event_id', $event->eventId)
+            ->update(['archived_at' => $event->archivedAt]);
+
+        $this->bumpPublicSeatplan($event->brandId, $event->eventId);
+    }
+
+    private function markPublic(string $eventId, string $brandId, string $since): void
+    {
+        $rows = ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->whereNull('public_since')
+            ->update(['public_since' => $since]);
+
+        if ($rows > 0) {
+            $this->bumpPublicSeatplan($brandId, $eventId);
+        }
+    }
+
+    /**
+     * A payload without the visibility (it was added to the contract events
+     * after they existed) leaves what is projected alone rather than
+     * blanking the column.
+     *
+     * @return array<string, string>
+     */
+    private function visibilityOf(?string $visibility): array
+    {
+        return $visibility === null ? [] : ['visibility' => $visibility];
+    }
+
+    /**
+     * A query-builder update fires no model event, so the public seat-plan
+     * cache (`seating:{event}`) is bumped by hand, after the commit.
+     */
+    private function bumpPublicSeatplan(string $brandId, string $eventId): void
+    {
+        app(BrandCache::class)->bumpScopeAfterCommit($brandId, 'seating:'.$eventId);
     }
 
     /**

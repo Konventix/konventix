@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Reason } from './eligibility';
-import { hintFor, isSelectable, placeReason, stateText } from './eligibility';
+import {
+    hintFor,
+    isSelectable,
+    placeReason,
+    readOnlyReason,
+    stateText,
+} from './eligibility';
 import { planTree } from './geometry';
 import { placeLabel } from './labels';
 
@@ -11,6 +17,12 @@ import { placeLabel } from './labels';
  * rather than `disabled` so an ineligible place still explains itself on
  * activation instead of being skipped by the tab order. Every place the
  * scene renders is here, with its state as text.
+ *
+ * Without a `claim` nobody is choosing (the public seat plan, D-RES-07), so
+ * the same tree is a read-only list: each place a plain list item with its
+ * label, its state and its category as text — no button, because nothing
+ * happens on activation and a control that does nothing is noise for a
+ * screen reader and the tab order. The viewer's own place reads "Yours".
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -18,13 +30,16 @@ type Claim = Konventix.Resources.Data.SeatClaimData;
 type Element = Konventix.Resources.Data.PlanElementData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 
-const props = defineProps<{
-    plan: Plan;
-    categories: Category[];
-    claim: Claim;
-    availability: Record<string, PlaceState>;
-    selectedIds: string[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        plan: Plan;
+        categories: Category[];
+        claim?: Claim | null;
+        availability: Record<string, PlaceState>;
+        selectedIds?: string[];
+    }>(),
+    { claim: null, selectedIds: () => [] },
+);
 
 const emit = defineEmits<{
     toggle: [placeId: string];
@@ -37,6 +52,10 @@ const categoryName = computed(
 );
 
 function reasonOf(element: Element): Reason {
+    if (props.claim === null) {
+        return readOnlyReason(element.id, props.availability[element.id]);
+    }
+
     return placeReason({
         placeId: element.id,
         resourceTypeId: element.resourceTypeId,
@@ -45,6 +64,12 @@ function reasonOf(element: Element): Reason {
         selectedIds: props.selectedIds,
         quantity: props.claim.quantity,
     });
+}
+
+function categoryOf(element: Element): string | undefined {
+    return element.resourceTypeId
+        ? categoryName.value.get(element.resourceTypeId)
+        : undefined;
 }
 
 function onActivate(element: Element): void {
@@ -61,9 +86,7 @@ function onActivate(element: Element): void {
 
 function describe(element: Element): string {
     const reason = reasonOf(element);
-    const category = element.resourceTypeId
-        ? categoryName.value.get(element.resourceTypeId)
-        : undefined;
+    const category = categoryOf(element);
 
     return [category, stateText(reason), hintFor(reason)]
         .filter(Boolean)
@@ -96,7 +119,33 @@ function describe(element: Element): string {
                 <h4 class="text-sm text-text-muted">{{ group.label }}</h4>
                 <ul class="flex flex-wrap gap-2">
                     <li v-for="element in group.places" :key="element.id">
+                        <span
+                            v-if="claim === null"
+                            :data-list-place-id="element.id"
+                            :data-state="reasonOf(element)"
+                            class="inline-flex min-h-11 min-w-11 flex-col items-center justify-center rounded-controls edge-controls px-3 py-1 text-sm"
+                            :class="
+                                reasonOf(element) === 'mine'
+                                    ? 'border-success text-success'
+                                    : reasonOf(element) === 'free'
+                                      ? 'border-border'
+                                      : 'border-border text-text-muted'
+                            "
+                        >
+                            <span class="font-medium">{{
+                                placeLabel(element)
+                            }}</span>
+                            <span class="text-xs">{{
+                                stateText(reasonOf(element))
+                            }}</span>
+                            <span
+                                v-if="categoryOf(element)"
+                                class="text-xs text-text-muted"
+                                >{{ categoryOf(element) }}</span
+                            >
+                        </span>
                         <button
+                            v-else
                             type="button"
                             class="inline-flex min-h-11 min-w-11 flex-col items-center justify-center rounded-controls edge-controls px-3 py-1 text-sm shadow-controls-flat aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
                             :class="

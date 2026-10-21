@@ -34,6 +34,10 @@ declare namespace Konventix {
                 readonly rowSpacing: number | null;
                 readonly startIndex: number;
             };
+            export type MySeatplanData = {
+                readonly placeIds: string[];
+                readonly pickerUrl: string | null;
+            };
             export type OperatorPlacementData = {
                 readonly assignments: {
                     admissionId: string | null;
@@ -184,6 +188,47 @@ declare namespace Konventix {
                 readonly code: Konventix.Resources.Enums.PlanWarningCode;
                 readonly placeIds: string[];
                 readonly message: string;
+            };
+            export type PublicSeatplanBlockData = {
+                readonly eventId: string;
+                readonly planId: string;
+                readonly showLegend: boolean;
+                readonly showStations: boolean;
+                readonly showAnnotations: boolean;
+            };
+            export type PublicSeatplanData = {
+                readonly eventId: string;
+                readonly plan: Konventix.Resources.Data.PlanViewData;
+                readonly categories: Konventix.Resources.Data.CategoryData[];
+            };
+            export type PublicSeatplanEditorOptionsData = {
+                readonly plans: Konventix.Resources.Data.PublicSeatplanEditorPlanData[];
+            };
+            export type PublicSeatplanEditorPlanData = {
+                readonly id: string;
+                readonly eventId: string;
+                readonly name: string;
+                readonly floorLabel: string | null;
+                readonly eventListed: boolean;
+            };
+            export type PublicSeatplanOccupancyData = {
+                readonly eventId: string;
+                readonly planId: string;
+                readonly places: Record<
+                    string,
+                    Konventix.Resources.Enums.PublicPlaceState
+                >;
+            };
+            export type PublicSeatplanResolvedData = {
+                readonly found: boolean;
+                readonly planName: string | null;
+                readonly floorLabel: string | null;
+                readonly showLegend: boolean;
+                readonly showStations: boolean;
+                readonly showAnnotations: boolean;
+                readonly planUrl: string | null;
+                readonly occupancyUrl: string | null;
+                readonly mineUrl: string | null;
             };
             export type RegistrationSeatCardData = {
                 readonly registrantName: string | null;
@@ -337,6 +382,7 @@ declare namespace Konventix {
                 'free' | 'mine' | 'held' | 'booked' | 'unavailable';
             export type PlanVersionSource = 'editor' | 'import' | 'copy';
             export type PlanWarningCode = 'overlap' | 'outside_zone';
+            export type PublicPlaceState = 'free' | 'occupied' | 'blocked';
             export type SeatingMode = 'pick' | 'assign';
             export type ShapeKind = 'point' | 'rect' | 'ellipse' | 'polygon';
             export type StationType =

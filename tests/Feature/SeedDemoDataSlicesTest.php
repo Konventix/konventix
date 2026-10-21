@@ -26,6 +26,7 @@ use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
@@ -41,6 +42,8 @@ use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Models\WaitlistEntry;
+use Konventix\Resources\Blocks\PublicSeatplanBlock;
+use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Staffing\Models\Assignment;
@@ -108,6 +111,29 @@ it('seeds registration states, waitlists and invitation tokens', function () {
     $tokens = InvitationToken::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
     expect($tokens)->toHaveCount(2)
         ->and($tokens->firstWhere('max_uses', 1)->uses)->toBe(1);
+});
+
+/**
+ * The public seat plan block (D-RES-07) has a page to be seen on: the LAN's
+ * first event publishes a plan with its pickup point, and `/pages/seating`
+ * holds the block pointing at it — which resolves only because the demo event
+ * is listed in Resources' own projection of Event's listing state.
+ */
+it('seeds a page with the public seat plan block for the LAN\'s published plan', function () {
+    $brand = seededDemoBrandForTest();
+
+    $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('slug', 'seating')->firstOrFail();
+    $block = $page->blocks->toArray()[0];
+    $plan = Plan::withoutBrandScope()->where('brand_id', $brand->getKey())->whereNotNull('published_at')->firstOrFail();
+
+    expect($block['type'])->toBe('public-seatplan')
+        ->and($block['data']['planId'])->toBe($plan->getKey())
+        ->and($block['data']['eventId'])->toBe($plan->event_id);
+
+    $props = app(BrandContext::class)->withBrand($brand, fn (): array => (new PublicSeatplanBlock)->resolve($block['data']));
+
+    expect($props['found'])->toBeTrue()
+        ->and($props['planName'])->toBe($plan->name);
 });
 
 /**

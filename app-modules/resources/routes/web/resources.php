@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\AdmissionSeatController;
+use Konventix\Resources\Http\Controllers\MySeatplanController;
 use Konventix\Resources\Http\Controllers\SeatAvailabilityController;
 use Konventix\Resources\Http\Controllers\SeatPickController;
 
@@ -48,4 +49,10 @@ Route::middleware(['auth'])->group(function (): void {
         ->name('resources.admission-seat.destroy');
     Route::get('/my/admissions/{admission}/seat/availability', [AdmissionSeatController::class, 'availability'])
         ->name('resources.admission-seat.availability');
+
+    // The signed-in viewer's own seats on a public plan (D-RES-07): the
+    // block fetches it after load, so the block stays the same for everyone.
+    Route::get('/my/seatplans/{event}/{plan}', [MySeatplanController::class, 'show'])
+        ->whereUlid(['event', 'plan'])
+        ->name('resources.public-seatplan.mine');
 });

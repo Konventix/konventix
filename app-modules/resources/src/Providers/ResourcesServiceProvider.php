@@ -13,8 +13,11 @@ use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
@@ -23,6 +26,7 @@ use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
@@ -41,6 +45,7 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
+use Konventix\Resources\Blocks\PublicSeatplanBlock;
 use Konventix\Resources\Console\AssignPlaceCommand;
 use Konventix\Resources\Console\ExpireResourceHoldsCommand;
 use Konventix\Resources\Console\PlanExportCommand;
@@ -74,7 +79,10 @@ use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationCancelled;
 use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationRejected;
 use Konventix\Resources\Metrics\ResourcesGauges;
 use Konventix\Resources\Metrics\ResourcesMetrics;
+use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Observers\InvalidatePublicSeatplan;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
@@ -134,6 +142,16 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         $this->app->make(MetricCatalog::class)->register(...ResourcesMetrics::definitions());
 
         Prometheus::registerCollectorClasses([ResourcesGauges::class]);
+    }
+
+    /**
+     * The public seat plan (D-RES-07): Resources registers its own block
+     * type (ADR-0003); Platform keeps no list. Gateable like the module — a
+     * brand with Resources off neither offers nor renders it.
+     */
+    protected function registerBlockTypes(): void
+    {
+        $this->app->make(BlockRegistry::class)->register(new PublicSeatplanBlock);
     }
 
     /**
@@ -411,6 +429,17 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(EventCreated::class, [ProjectEventWindow::class, 'handleCreated']);
         Event::listen(EventRescheduled::class, [ProjectEventWindow::class, 'handleRescheduled']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventWindow::class, 'handleDetailsUpdated']);
+
+        // Whether the event may be named on a public page (D-RES-07), the
+        // projection of Event's listing rule — ungated like the window.
+        Event::listen(EventAnnounced::class, [ProjectEventWindow::class, 'handleAnnounced']);
+        Event::listen(EventPublished::class, [ProjectEventWindow::class, 'handlePublished']);
+        Event::listen(EventArchived::class, [ProjectEventWindow::class, 'handleArchived']);
+
+        // The public seat plan's cached answer (D-RES-07), in the event's
+        // `seating:{event}` scope: a plan or a category written drops it.
+        Plan::observe(InvalidatePublicSeatplan::class);
+        ResourceType::observe(InvalidatePublicSeatplan::class);
 
         // The event's venues, for the plan dialog's venue select (#378).
         Event::listen(VenueAssigned::class, [ProjectEventVenue::class, 'handleAssigned']);
