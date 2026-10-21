@@ -733,7 +733,9 @@ test:php:
   #
   # Three, not more. Pipeline 3311 measured 8054 s of summed test time: 2685 s
   # per shard, ~447 s on six workers — and tests/Unit/ArchitectureTest.php
-  # alone is ~435 s, a floor no fourth shard lowers. Every shard also pays
+  # alone is ~435-466 s, a floor no fourth shard lowers. Two shards can land
+  # on one host (`-alpha`/`-bravo` are slots of the same machine; 3317's
+  # shards 1 and 2 did, 622 s and 626 s of tests against 441 s alone). Every shard also pays
   # its own install, artifact download, services and one `migrate:fresh` per
   # worker (~130 s before the first test), and a merge request pipeline and
   # its merge train pipeline run at the same time: 2 × 3 shards still leave
