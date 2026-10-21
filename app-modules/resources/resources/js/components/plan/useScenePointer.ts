@@ -1,6 +1,6 @@
 import type { Ref } from 'vue';
-import { panFrom, pinch, svgToWorld, zoomAt } from './transform';
-import type { Point, View, Viewport } from './transform';
+import { MAX_ZOOM, panFrom, pinch, svgToWorld, zoomAt } from './transform';
+import type { Orientation, Point, View, Viewport } from './transform';
 
 /**
  * Pointer, wheel and pinch handling for `SeatPlanScene.vue` (design §7.4),
@@ -20,6 +20,13 @@ import type { Point, View, Viewport } from './transform';
  * object, mutated in place so the caller's own template keeps working
  * without extra plumbing.
  *
+ * The view may be turned (`orientation`, D-RES-02): every screen-to-plan
+ * conversion here — a drag's delta, a pinch's drift, the wheel's anchor,
+ * the tap's world point — goes through the one inverse in transform.ts, so
+ * dragging right still moves the plan right and a tap still finds the seat
+ * under the finger. `viewport` is then the *rendered* viewBox (swapped for
+ * a quarter turn).
+ *
  * A tap is reported from `pointerup`, not from `click` (2026-09-21 bugfix
  * round): `onPointerDown` takes pointer capture on the `<svg>` so pan and
  * pinch keep receiving moves outside it, and under capture the browser
@@ -36,6 +43,7 @@ export function useScenePointer(
     svgRef: Ref<SVGSVGElement | null>,
     view: View,
     viewport: Ref<Viewport>,
+    orientation: Ref<Orientation>,
     minZoom: Ref<number>,
     pxPerUnit: Ref<number>,
     onTap?: (point: Point, event: PointerEvent) => void,
@@ -45,6 +53,7 @@ export function useScenePointer(
         startSvg: Point;
         startPan: Point;
         zoom: number;
+        orientation: Orientation;
         pending: Point;
         raf: number | null;
     } | null = null;
@@ -115,6 +124,7 @@ export function useScenePointer(
                 startSvg: svgPointRaw(event),
                 startPan: { x: view.panX, y: view.panY },
                 zoom: view.zoom,
+                orientation: orientation.value,
                 pending: { x: view.panX, y: view.panY },
                 raf: null,
             };
@@ -153,6 +163,8 @@ export function useScenePointer(
                         nowB,
                         viewport.value,
                         minZoom.value,
+                        MAX_ZOOM,
+                        orientation.value,
                     ),
                 );
                 moved = true;
@@ -165,7 +177,13 @@ export function useScenePointer(
             return;
         }
 
-        pan.pending = panFrom(pan.startSvg, current, pan.startPan, pan.zoom);
+        pan.pending = panFrom(
+            pan.startSvg,
+            current,
+            pan.startPan,
+            pan.zoom,
+            pan.orientation,
+        );
 
         if (
             Math.hypot(current.x - pan.startSvg.x, current.y - pan.startSvg.y) *
@@ -206,7 +224,12 @@ export function useScenePointer(
     }
 
     function onWheel(event: WheelEvent): void {
-        const anchor = svgToWorld(svgPointRaw(event), view, viewport.value);
+        const anchor = svgToWorld(
+            svgPointRaw(event),
+            view,
+            viewport.value,
+            orientation.value,
+        );
         Object.assign(
             view,
             zoomAt(view, anchor, event.deltaY > 0 ? 0.9 : 1.1, minZoom.value),
@@ -231,6 +254,7 @@ export function useScenePointer(
             svgPointRaw({ clientX, clientY }),
             view,
             viewport.value,
+            orientation.value,
         );
     }
 

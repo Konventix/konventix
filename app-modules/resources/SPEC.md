@@ -280,6 +280,60 @@ Geometry is edited only in the document; occupancy is read from the
 projection and never from the document. Operator reservations go through
 the `reserve`/`unreserve` actions behind `BookOnBehalf`.
 
+## The seat plan scene: transform, orientation and labels
+
+One renderer draws every plan (`components/plan/SeatPlanScene.vue`, plain
+SVG): the booking picker, the plan editor and, in the next wave, the
+organiser's plan view and the public block. It keeps a fixed viewBox of the
+plan page in millimetres and one world `<g>` whose `transform` is the whole
+view. The math is pure and lives in `transform.ts`; with `c` the viewBox
+centre and `R` the orientation:
+
+    svg   = R · (world − pan) · zoom + c
+    world = R⁻¹ · (svg − c) / zoom + pan
+
+`pan` is the plan point shown at the centre, so **a turn pivots about the
+view centre** (D-RES-02). `R` is `Orientation { quarterTurns: 0|1|2|3 }`,
+clockwise quarter turns on screen: **90° steps only, no mirror** (D-RES-02).
+It is a pure view transform: the document, the projection and the export
+format are never rotated. It is not part of `View` — the host owns it
+(`v-model:orientation` on the scene, or nothing for the identity) — and the
+default identity renders the picker, the editor and any other host exactly
+as before, down to the `transform` string (`translate() scale()`); a turn is
+one exact `matrix()`.
+
+- **Where `R⁻¹` applies:** `svgToWorld` (the tap's world point and the wheel
+  anchor), `panFrom` (a drag's screen delta, so dragging right moves the plan
+  right whichever way it is turned) and `pinch` (the drift of the midpoint).
+  `zoomAt` is world-space and needs no `R`. Hit testing (`hitTestPlaces`)
+  therefore works on plan coordinates unchanged.
+- **Viewport and fit:** `viewport` is always the rendered viewBox; a quarter
+  or three-quarter turn swaps its width and height (`orientedViewport`). The
+  fit functions (`fitZoom`, `minZoomFor`, `fitToBbox`) compare it with the
+  *rotated* extent of the content, so they give the same zoom for all four
+  turns and a turn keeps pan and zoom as they are.
+- **Labels stay horizontal and are never mirrored** (D-RES-02). Every text and
+  glyph is counter-rotated about its anchor (`counterRotation`,
+  `uprightFrame` in `labels.ts`) and the anchor moves so the label keeps its
+  place *on screen*: a group's name sits above the group at its left edge,
+  a zone's name in its top-left corner (`orientedCorner` in `geometry.ts`),
+  a fixture's name on its middle, the category symbol on the place's middle,
+  the "mine" badge in the corner that is top-right on screen. A free-text
+  annotation runs along the plan's x axis and cannot be kept in place by one
+  upright anchor, so a turned one is centred on the estimated middle of its
+  text (0.55 em per glyph) with `text-anchor: middle`. Unturned, the markup is
+  unchanged. Labels still sit on the *unrotated* box of an element that is
+  itself rotated in the document (an older limitation, `TODO.md`).
+- **Controls and a11y:** `SceneZoomControls` shows rotate left, rotate right
+  and reset (to the plan's own orientation) only when the host passes
+  `rotatable` — the picker and the editor do not. They are native 44 px
+  buttons in a named group, and the new orientation is spoken in a polite
+  `role="status"` region ("View rotated by 180°"; not on first render). The
+  editor stays in plan orientation: no editing in a turned view.
+- **Out of this slice** (wave 2, D-RES-03/04): stations as viewpoints, named
+  presets per plan, remembering the last view per device, the read-only
+  organiser plan view, the view in the URL, and the embeddings.
+
 ## Settled questions
 
 - Capacity greater than one: per type, `unit` or `quantity` mode (ADR-0034).
@@ -295,5 +349,8 @@ the `reserve`/`unreserve` actions behind `BookOnBehalf`.
   deferred.
 - Where a seat plan lives: in this module as a document behind a typed cast,
   projected into `resources`; element id equals resource id (ADR-0060).
+- The organiser's point of view of a plan: a view-only quarter-turn
+  orientation of the shared renderer, no mirror, labels upright, pivot at the
+  view centre, editor unrotated (D-RES-02).
 - When a registrant picks: after confirmation, never in the registration
   form and never with a hold at submit (operator decision 2026-09-10).

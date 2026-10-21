@@ -18,8 +18,16 @@ import PlanBackdrop from './PlanBackdrop.vue';
 import PlanDefs from './PlanDefs.vue';
 import PlanPlace from './PlanPlace.vue';
 import SceneZoomControls from './SceneZoomControls.vue';
-import type { Bbox, Point, View } from './transform';
-import { fitToBbox, minZoomFor, worldTransform } from './transform';
+import type { Bbox, Orientation, Point, View } from './transform';
+import {
+    FIT_PADDING,
+    IDENTITY_ORIENTATION,
+    fitToBbox,
+    minZoomFor,
+    orientedViewport,
+    rotateOrientation,
+    worldTransform,
+} from './transform';
 import { useScenePointer } from './useScenePointer';
 
 /**
@@ -39,6 +47,16 @@ import { useScenePointer } from './useScenePointer';
  * (`hitRadiusWorld`) or under the point — no enlarged invisible hit
  * circles, whose paint order let one seat swallow its neighbours' taps.
  * Hovering a place shows its label as the native `<title>` tooltip.
+ *
+ * The view can be turned in quarter turns (`orientation`, D-RES-02): a pure
+ * view transform folded into the one world transform (transform.ts), with
+ * the viewBox swapped for a quarter turn, every label and glyph stood
+ * upright again (PlanBackdrop, PlanPlace) and the tap's world point
+ * carried back through the inverse, so hit testing is unchanged. The host
+ * owns it — `v-model:orientation`, or nothing, for the identity — and
+ * `rotatable` adds the turn buttons (SceneZoomControls); the picker and the
+ * plan editor pass neither and render exactly as before. A turn keeps pan
+ * and zoom: both are the same in viewBox units for all four turns.
  *
  * Not the keyboard path: the SVG is an image with a pointer; the list the
  * picker's Accessibility button reveals is the same choice as buttons.
@@ -71,9 +89,15 @@ const props = withDefaults(
         availability: Record<string, PlaceState>;
         claim?: Claim | null;
         selectedIds?: string[];
+        /** Offer the turn buttons — the organiser's point of view, not the picker or the editor. */
+        rotatable?: boolean;
     }>(),
-    { claim: null, selectedIds: () => [] },
+    { claim: null, selectedIds: () => [], rotatable: false },
 );
+
+const orientation = defineModel<Orientation>('orientation', {
+    default: () => IDENTITY_ORIENTATION,
+});
 
 const emit = defineEmits<{
     toggle: [placeId: string];
@@ -83,10 +107,16 @@ const emit = defineEmits<{
 const svgRef = ref<SVGSVGElement | null>(null);
 const { width: clientWidth, height: clientHeight } = useElementSize(svgRef);
 
-const viewport = computed(() => ({
+/** The plan's page in plan orientation, in mm. */
+const page = computed(() => ({
     width: props.plan.widthMm,
     height: props.plan.heightMm,
 }));
+
+/** The viewBox actually rendered: the page, with width and height swapped for a quarter turn. */
+const viewport = computed(() =>
+    orientedViewport(page.value, orientation.value),
+);
 
 /** Screen pixels per viewBox unit under `preserveAspectRatio="xMidYMid meet"`. */
 const pxPerUnit = computed(() => {
@@ -102,17 +132,22 @@ const pxPerUnit = computed(() => {
 
 const index = computed(() => elementIndex(props.plan.document));
 const bbox = computed(() => contentBbox(props.plan.document));
-const minZoom = computed(() => minZoomFor(bbox.value, viewport.value));
+const minZoom = computed(() =>
+    minZoomFor(bbox.value, viewport.value, FIT_PADDING, orientation.value),
+);
 
 function initialView(): View {
     const box = bbox.value ?? {
         minX: 0,
         minY: 0,
-        maxX: viewport.value.width,
-        maxY: viewport.value.height,
+        maxX: page.value.width,
+        maxY: page.value.height,
     };
 
-    return fitToBbox(box, viewport.value, { minZoom: minZoom.value });
+    return fitToBbox(box, viewport.value, {
+        minZoom: minZoom.value,
+        orientation: orientation.value,
+    });
 }
 
 const view = reactive<View>(initialView());
@@ -129,9 +164,19 @@ const {
     onWheel,
     zoomStep,
     svgPoint,
-} = useScenePointer(svgRef, view, viewport, minZoom, pxPerUnit, onTap);
+} = useScenePointer(
+    svgRef,
+    view,
+    viewport,
+    orientation,
+    minZoom,
+    pxPerUnit,
+    onTap,
+);
 
-const transform = computed(() => worldTransform(view, viewport.value));
+const transform = computed(() =>
+    worldTransform(view, viewport.value, orientation.value),
+);
 const showLabels = computed(() =>
     labelsVisible(view.zoom, pxPerUnit.value, CONTAINER_LABEL_MM),
 );
@@ -228,11 +273,19 @@ function resetView(): void {
     Object.assign(view, initialView());
 }
 
+/** One quarter turn: positive clockwise, negative counter-clockwise. */
+function turn(quarterTurns: number): void {
+    orientation.value = rotateOrientation(orientation.value, quarterTurns);
+}
+
 /** Move the view so `box` fills it — the editor's "fit" button and "reveal this element". */
 function fitToBboxExposed(box: Bbox): void {
     Object.assign(
         view,
-        fitToBbox(box, viewport.value, { minZoom: minZoom.value }),
+        fitToBbox(box, viewport.value, {
+            minZoom: minZoom.value,
+            orientation: orientation.value,
+        }),
     );
 }
 
@@ -248,6 +301,11 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
             :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
             preserveAspectRatio="xMidYMid meet"
             class="block h-[60vh] w-full touch-none select-none"
+            :data-quarter-turns="
+                orientation.quarterTurns === 0
+                    ? undefined
+                    : orientation.quarterTurns
+            "
             role="img"
             :aria-label="
                 $t(
@@ -267,6 +325,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                 <PlanBackdrop
                     :document="plan.document"
                     :show-labels="showLabels"
+                    :orientation="orientation"
                 />
 
                 <g
@@ -289,6 +348,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                         :center="item.center"
                         :category="item.category"
                         :reason="item.reason"
+                        :orientation="orientation"
                     />
                 </g>
 
@@ -304,9 +364,14 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
         </svg>
 
         <SceneZoomControls
+            :rotatable="rotatable"
+            :orientation="orientation"
             @zoom-in="zoomStep(1.25)"
             @zoom-out="zoomStep(0.8)"
             @reset="resetView"
+            @rotate-left="turn(-1)"
+            @rotate-right="turn(1)"
+            @reset-rotation="orientation = IDENTITY_ORIENTATION"
         />
     </div>
 </template>
