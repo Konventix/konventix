@@ -465,3 +465,51 @@ it('computes a value past its grace like any miss, and never serves a stale valu
     $cache->bump('b1');
     expect($cache->remember('b1', 'k', fn (): string => 'three', 10))->toBe('three');
 });
+
+/**
+ * A write is never followed by a stale read (D-PLT-15): the stale value is
+ * only ever served under the key it was stored at, and a bump moves the key
+ * while a forget removes the entry, so the reader after either computes —
+ * even while another request still holds the old value's fill lock.
+ */
+it('reads fresh after a bump or a forget, even while another request is refilling the stale value', function (): void {
+    $cache = app(BrandCache::class);
+    $cache->remember('b1', 'menu', fn (): string => 'before', 10);
+    $cache->rememberIn('b1', 'shop', 'k', fn (): string => 'before', 10);
+    $cache->remember('b1', 'avatar', fn (): string => 'before', 10);
+    $this->travel(11)->seconds();
+
+    $seen = [];
+    $cache->remember('b1', 'avatar', function () use (&$seen): string {
+        // While this request holds the avatar's fill lock, another one writes
+        // and reads back in the same request flow.
+        $writer = new BrandCache;
+        $writer->forget('b1', 'avatar');
+        $seen['forget'] = $writer->remember('b1', 'avatar', fn (): string => 'after', 10);
+
+        return 'before, refilled';
+    }, 10);
+
+    $cache->rememberIn('b1', 'shop', 'k', function () use (&$seen): string {
+        $writer = new BrandCache;
+        $writer->bumpScope('b1', 'shop');
+        $seen['scope'] = $writer->rememberIn('b1', 'shop', 'k', fn (): string => 'after', 10);
+
+        return 'before, refilled';
+    }, 10);
+
+    // The next request reads the scope's new generation, never the late
+    // refill of the old one.
+    expect((new BrandCache)->rememberIn('b1', 'shop', 'k', fn (): string => 'x', 10))->toBe('after');
+
+    $cache->remember('b1', 'menu', function () use (&$seen): string {
+        $writer = new BrandCache;
+        $writer->bump('b1');
+        $seen['brand'] = $writer->remember('b1', 'menu', fn (): string => 'after', 10);
+
+        return 'before, refilled';
+    }, 10);
+
+    expect($seen)->toBe(['forget' => 'after', 'scope' => 'after', 'brand' => 'after'])
+        ->and((new BrandCache)->remember('b1', 'menu', fn (): string => 'x', 10))->toBe('after');
+});
