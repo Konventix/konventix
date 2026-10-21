@@ -6,6 +6,22 @@
 
 ## Next
 
+- [x] Point-of-view orientation in the shared renderer (F3a, D-RES-02): an
+      `Orientation { quarterTurns }` folded into `transform.ts`'s one world
+      transform (`svg = R·(world − pan)·zoom + c`, `R⁻¹` in `svgToWorld`,
+      `panFrom` and `pinch`), the viewBox swapped and the fit computed on the
+      rotated extent for a quarter turn, `SeatPlanScene`'s optional
+      `v-model:orientation` and `rotatable` props (the picker and the editor
+      pass neither and render as before), upright labels and glyphs in
+      `PlanBackdrop`/`PlanPlace` with moved anchors, and the turn buttons plus
+      live region in `SceneZoomControls`. No page uses it yet.
+- [ ] Wave 2 of F3 (D-RES-03/04): the read-only organiser plan view (live
+      occupancy, full screen, the view in the URL, `view-resources`), stations
+      as viewpoints and named presets per plan, the last view remembered per
+      device, the turn on seat assignment and both check-in desks, browser
+      print (D-RES-06). A station's label (X01's `PlanStation.vue`) must be
+      counter-rotated with `uprightFrame` like the other labels.
+
 - [x] Seat claims shrink with a reduced registration (round 4, Task 23,
       D-REG-15): `Actions\ReduceSeatClaim` +
       `ReduceSeatClaimOnRegistrationQuantityReduced` (ungated, like the
@@ -45,7 +61,10 @@
       `SeatPickPageTest` and `AdmissionSeatControllerTest`.
 - [ ] Follow-ups from that round: `PlanBackdrop`'s group and fixture
       labels sit on the unrotated bbox (`geometry.ts` docblock), so a
-      rotated row's name lands beside, not above, it; the editor's
+      rotated row's name lands beside, not above, it (still open after F3a:
+      the view orientation moves the anchor along the unrotated box, the
+      element's own rotation is a separate fix in `shapeBbox`, which would
+      change today's output for rotated groups); the editor's
       `PlanCanvas.vue` still gets a `toggle` emit from the scene on a tap
       with the pan tool (harmless, unbound) — a `claim`-less scene could
       skip the hit test entirely.

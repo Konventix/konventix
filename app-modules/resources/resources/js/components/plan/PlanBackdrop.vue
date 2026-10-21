@@ -3,13 +3,21 @@ import { computed } from 'vue';
 import {
     absoluteOrigin,
     elementIndex,
+    orientedCorner,
     shapeBbox,
     shapeCenter,
 } from './geometry';
-import { CONTAINER_LABEL_MM, containerLabel, placeLabel } from './labels';
+import {
+    CONTAINER_LABEL_MM,
+    annotationFrame,
+    containerLabel,
+    uprightFrame,
+    placeLabel,
+} from './labels';
 import PlanShape from './PlanShape.vue';
 import { STATE_FILL, tokenVar } from './tokens';
-import type { Bbox, Point } from './transform';
+import type { Bbox, Orientation, Point } from './transform';
+import { IDENTITY_ORIENTATION } from './transform';
 
 /**
  * The scene's non-interactive layer (design §7.4): the millimetre grid,
@@ -20,14 +28,27 @@ import type { Bbox, Point } from './transform';
  * and tables around them carry the orientation), and free-text
  * annotations. Split out of `SeatPlanScene.vue` purely for size — nothing
  * here reads state or emits; only the scene's places respond to a pointer.
+ *
+ * Under a turned view (`orientation`, D-RES-02) the shapes turn with the
+ * world `<g>` but every text stays horizontal: each label is hung on the
+ * world point where its place on *screen* is — the group's name on the
+ * corner that is top-left on screen, so it stays above the group — and
+ * counter-rotated about it (`uprightFrame` in labels.ts). Unturned, the
+ * markup is what it always was. The labels still sit on the *unrotated*
+ * box of an element that is itself rotated in the document (see the
+ * `geometry.ts` docblock); that is a separate, older limitation.
  */
 type Document = Konventix.Resources.Data.PlanDocumentData;
 type Element = Konventix.Resources.Data.PlanElementData;
 type Placed = { element: Element; origin: Point; center: Point; box: Bbox };
 
 const props = withDefaults(
-    defineProps<{ document: Document; showLabels?: boolean }>(),
-    { showLabels: true },
+    defineProps<{
+        document: Document;
+        showLabels?: boolean;
+        orientation?: Orientation;
+    }>(),
+    { showLabels: true, orientation: () => IDENTITY_ORIENTATION },
 );
 
 const index = computed(() => elementIndex(props.document));
@@ -44,16 +65,60 @@ function place(element: Element): Placed {
 }
 
 const zones = computed(() =>
-    props.document.elements.filter((e) => e.kind === 'zone').map(place),
+    props.document.elements
+        .filter((e) => e.kind === 'zone')
+        .map(place)
+        .map((zone) => ({
+            ...zone,
+            // Inside the zone's top-left corner as seen on screen.
+            frame: uprightFrame(
+                orientedCorner(zone.box, props.orientation, 'top-left'),
+                { x: 200, y: 500 },
+                props.orientation,
+            ),
+        })),
 );
 const groups = computed(() =>
-    props.document.elements.filter((e) => e.kind === 'group').map(place),
+    props.document.elements
+        .filter((e) => e.kind === 'group')
+        .map(place)
+        .map((group) => ({
+            ...group,
+            // Just above the group's top-left corner as seen on screen.
+            frame: uprightFrame(
+                orientedCorner(group.box, props.orientation, 'top-left'),
+                { x: 0, y: -CONTAINER_LABEL_MM / 4 },
+                props.orientation,
+            ),
+        })),
 );
 const fixtures = computed(() =>
-    props.document.elements.filter((e) => e.kind === 'fixture').map(place),
+    props.document.elements
+        .filter((e) => e.kind === 'fixture')
+        .map(place)
+        .map((fixture) => ({
+            ...fixture,
+            // Centred on the fixture, a third of a label height below its middle.
+            frame: uprightFrame(
+                fixture.center,
+                { x: 0, y: CONTAINER_LABEL_MM / 3 },
+                props.orientation,
+            ),
+        })),
 );
 const annotations = computed(() =>
-    props.document.elements.filter((e) => e.kind === 'annotation').map(place),
+    props.document.elements
+        .filter((e) => e.kind === 'annotation')
+        .map(place)
+        .map((note) => ({
+            ...note,
+            frame: annotationFrame(
+                note.origin,
+                note.element.text ?? '',
+                note.element.fontSizeMm ?? 300,
+                props.orientation,
+            ),
+        })),
 );
 </script>
 
@@ -78,8 +143,9 @@ const annotations = computed(() =>
                 :opacity="0.12"
             />
             <text
-                :x="zone.box.minX + 200"
-                :y="zone.box.minY + 500"
+                :x="zone.frame.x"
+                :y="zone.frame.y"
+                :transform="zone.frame.transform"
                 font-size="400"
                 :fill="STATE_FILL.text"
             >
@@ -98,8 +164,9 @@ const annotations = computed(() =>
             />
             <text
                 v-if="showLabels && placeLabel(fixture.element) !== ''"
-                :x="fixture.center.x"
-                :y="fixture.center.y + CONTAINER_LABEL_MM / 3"
+                :x="fixture.frame.x"
+                :y="fixture.frame.y"
+                :transform="fixture.frame.transform"
                 text-anchor="middle"
                 :font-size="CONTAINER_LABEL_MM"
                 :fill="STATE_FILL.textMuted"
@@ -114,8 +181,9 @@ const annotations = computed(() =>
             <text
                 v-for="group in groups"
                 :key="group.element.id"
-                :x="group.box.minX"
-                :y="group.box.minY - CONTAINER_LABEL_MM / 4"
+                :x="group.frame.x"
+                :y="group.frame.y"
+                :transform="group.frame.transform"
                 :font-size="CONTAINER_LABEL_MM"
                 :fill="STATE_FILL.textMuted"
             >
@@ -126,8 +194,10 @@ const annotations = computed(() =>
         <text
             v-for="note in annotations"
             :key="note.element.id"
-            :x="note.origin.x"
-            :y="note.origin.y"
+            :x="note.frame.x"
+            :y="note.frame.y"
+            :transform="note.frame.transform"
+            :text-anchor="note.frame.textAnchor"
             :font-size="note.element.fontSizeMm ?? 300"
             :fill="STATE_FILL.textMuted"
         >
