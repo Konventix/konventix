@@ -49,6 +49,25 @@ function pickupPointTestStation(string $brandId, string $eventId, array $overrid
     return new StationChanged(...$fields);
 }
 
+it('takes the same station announced again, even under another brand, without a second row', function (): void {
+    $brand = fulfillmentBrand();
+    $other = Brand::factory()->create();
+    $eventId = (string) Str::ulid();
+    $first = pickupPointTestStation($brand->getKey(), $eventId);
+
+    event($first);
+    event($first);
+    // A replay or a fixture names the station for another brand: the station
+    // id is the key, the latest announcement stands.
+    event(pickupPointTestStation($other->getKey(), $eventId, ['stationId' => $first->stationId, 'name' => 'Moved']));
+
+    $row = EventStation::withoutBrandScope()->sole();
+
+    expect($row->station_id)->toBe($first->stationId)
+        ->and($row->brand_id)->toBe($other->getKey())
+        ->and($row->name)->toBe('Moved');
+});
+
 it('projects a station from StationChanged, with its brand from the payload', function (): void {
     $brand = fulfillmentBrand();
     $eventId = (string) Str::ulid();
