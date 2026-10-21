@@ -9,7 +9,9 @@ use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Actions\RaiseDunningLevel;
 use Konventix\Commerce\Actions\SaveProduct;
+use Konventix\Commerce\Actions\SaveProductCategory;
 use Konventix\Commerce\Data\ProductVariantData;
+use Konventix\Commerce\Data\SaveProductCategoryData;
 use Konventix\Commerce\Data\SaveProductData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
@@ -55,6 +57,7 @@ final class DemoCommerceSeeder
         private readonly IssueCreditNote $issueCreditNote,
         private readonly RaiseDunningLevel $raiseDunning,
         private readonly SaveProduct $saveProduct,
+        private readonly SaveProductCategory $saveProductCategory,
     ) {}
 
     /**
@@ -112,6 +115,10 @@ final class DemoCommerceSeeder
      * stock; the other's sole variant is created with zero capacity, which
      * is what `Product::isSoldOut()` actually reads — not a fixture flag.
      *
+     * The two products sit under two categories (F5a, D-COM-33), made through
+     * the real `SaveProductCategory` action like the products themselves, so
+     * the category console and the grouped shop have rows to render against.
+     *
      * Idempotent on any product already existing for the brand, and a
      * no-op outright for a brand this archetype does not sell merch for.
      */
@@ -124,6 +131,18 @@ final class DemoCommerceSeeder
         if (Product::query()->exists()) {
             return;
         }
+
+        $apparel = $this->saveProductCategory->handle($brand, null, new SaveProductCategoryData(
+            name: 'Apparel',
+            slug: 'apparel',
+            position: 1,
+            description: 'Wear the event.',
+        ));
+        $prints = $this->saveProductCategory->handle($brand, null, new SaveProductCategoryData(
+            name: 'Prints',
+            slug: 'prints',
+            position: 2,
+        ));
 
         $this->saveProduct->handle($brand, null, new SaveProductData(
             name: 'Event T-Shirt',
@@ -141,6 +160,7 @@ final class DemoCommerceSeeder
                 new ProductVariantData(id: null, label: 'M', sku: null, unitAmountNet: null, stockCapacity: 40, position: 1),
                 new ProductVariantData(id: null, label: 'L', sku: null, unitAmountNet: null, stockCapacity: 20, position: 2),
             ],
+            categoryId: $apparel->getKey(),
         ));
 
         // Sold out on purpose: the shop's badge and the disabled variant
@@ -160,6 +180,7 @@ final class DemoCommerceSeeder
             published: true,
             stockCapacity: 0,
             variants: [],
+            categoryId: $prints->getKey(),
         ));
     }
 

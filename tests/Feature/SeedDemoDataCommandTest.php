@@ -14,6 +14,7 @@ use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Event\Enums\EventLifecycleState;
@@ -81,6 +82,12 @@ it('seeds a LAN party and a trade fair from the same code', function () {
     // shop is on everywhere; what differs is whether it has anything in it).
     expect(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->count())->toBe(2)
         ->and(Product::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0);
+
+    // F5a: the merch sits under two categories, so the category console and
+    // the grouped shop have rows to render against; the fair has none.
+    expect(ProductCategory::withoutBrandScope()->where('brand_id', $lan->getKey())->orderBy('position')->pluck('name')->all())->toBe(['Apparel', 'Prints'])
+        ->and(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->whereNull('category_id')->count())->toBe(0)
+        ->and(ProductCategory::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0);
 
     // Nothing was seeded behind the closed gate.
     expect(Entrant::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0)

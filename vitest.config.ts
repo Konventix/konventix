@@ -64,6 +64,14 @@ export default defineConfig({
         },
     },
     test: {
+        // A busy shared runner pays several seconds just to transform and
+        // mount a component the first time: the real emoji picker
+        // (EmojiPickerPanel), the user and coupon-recipient comboboxes and the
+        // status field each timed out at the default 5 s while unchanged code
+        // passed on retry (pipelines 3269, 3273, 3278). CI gets four times the
+        // budget; locally the default stays, so a test that really hangs is
+        // still loud where it is written.
+        testTimeout: process.env.CI ? 20_000 : 5_000,
         include: [
             'resources/js/**/*.{test,spec}.{ts,tsx}',
             'app-modules/*/resources/js/**/*.{test,spec}.{ts,tsx}',

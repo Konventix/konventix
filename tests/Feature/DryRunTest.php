@@ -16,6 +16,7 @@ use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
@@ -718,6 +719,13 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // three questions; the fair runs no FAQ, and this walk runs the
             // console against the LAN.
             $parameter === 'category' && str_starts_with($name, 'admin.faq.') => FaqCategory::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
+            // The shop's category console (`admin.product-categories.edit`,
+            // F5a). `DemoCommerceSeeder` files the LAN's two merch products
+            // under two categories; the fair sells none, and this walk runs
+            // the console against the LAN.
+            $parameter === 'category' && str_starts_with($name, 'admin.product-categories.') => ProductCategory::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             // The GameOps game editor (`admin.game-ops.games.edit`), where
