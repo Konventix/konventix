@@ -31,12 +31,15 @@ class BrandFactory extends Factory
             'currency' => 'EUR',
             'theme_tokens' => [],
             // `brands.operator_id` is NOT NULL, so every brand needs one.
-            // Reuses whichever operator already exists rather than minting one
-            // per brand: the instance runs as a single operator (ADR-0001),
-            // and a fixture that quietly produced several would make
-            // single-operator assumptions look wrong in tests that never asked
-            // for a second. `->for($operator)` still overrides this.
-            'operator_id' => Operator::query()->value('id') ?? Operator::factory(),
+            // Reuses the oldest operator that already exists rather than
+            // minting one per brand: the instance runs as a single operator
+            // (ADR-0001), and a fixture that quietly produced several would
+            // make single-operator assumptions look wrong in tests that never
+            // asked for a second. `->for($operator)` still overrides this.
+            // The order is pinned (like the tests' `instanceOperator()`): an
+            // unordered pick follows Postgres row order, which flipped between
+            // the baseline and a test's own operator (#526, #602).
+            'operator_id' => Operator::query()->orderBy('created_at')->orderBy('id')->value('id') ?? Operator::factory(),
             // Also set by the model's `creating` hook; stated here so factory
             // use under WithoutModelEvents still yields broadcastable brands.
             'reverb_app_key' => Str::random(40),
