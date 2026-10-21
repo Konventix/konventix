@@ -39,10 +39,13 @@ use Konventix\Platform\Users\UserDirectory;
  * The term finds an order by its **pickup code**, typed in any case, with or
  * without the hyphen, as the QR payload, or just the first characters; by its
  * **order reference** (the last eight characters of the order id, what every
- * mail names); or by the **buyer's name or e-mail** (the billing party and the
- * payer's account). Escapes `BrandScope` because the admin host resolves no
- * brand (ADR-0029). The server does the searching; nothing is filtered on the
- * client.
+ * mail names); by the **ticket reference** of the ticket the order was bound
+ * to at checkout (F5d: the last eight characters of the admission id, as the
+ * ticket and the attendee list print them, `XXXX-XXXX`, typed with or without
+ * the hyphen — at least four of them); or by the **buyer's name or e-mail**
+ * (the billing party and the payer's account). Escapes `BrandScope` because
+ * the admin host resolves no brand (ADR-0029). The server does the searching;
+ * nothing is filtered on the client.
  *
  * @implements Query<Order>
  */
@@ -100,9 +103,16 @@ final class PickupOrdersQuery implements Query
             ? addcslashes($fragment, '\\%_').'%'
             : null;
 
+        // The ticket reference is the tail of the admission id (Admission's
+        // `TicketReference`); Commerce keeps the id on the order, not the
+        // reference, so the tail is what is compared — typed with any dash or
+        // space, like the code.
+        $ticketLike = strlen($fragment) >= 4 && ctype_alnum($fragment) ? '%'.$fragment : null;
+
         return $orders->where(fn (Builder $match) => $match
             ->when($code !== null, fn (Builder $query) => $query->where('orders.pickup_code', $code))
             ->when($code === null && $codeLike !== null, fn (Builder $query) => $query->whereRaw("replace(orders.pickup_code, '-', '') like ?", [$codeLike]))
+            ->when($ticketLike !== null, fn (Builder $query) => $query->orWhere('orders.admission_id', 'ilike', $ticketLike))
             ->orWhere('orders.id', 'ilike', $endsWith)
             ->orWhere('orders.billing_party->recipientName', 'ilike', $contains)
             ->orWhere('orders.billing_party->organizationName', 'ilike', $contains)

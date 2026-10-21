@@ -63,15 +63,15 @@ it('seeds orders, invoices and payments through the settlement chain', function 
         ->and($brand->operator_id)->not->toBeNull();
 
     // 6 registrations / 3 = 2 supporters (index 0 paid, index 1 pending),
-    // plus 2 invoice-settled sponsors, plus F5c's one paid drinks pre-order
-    // (a pickup order with its code).
+    // plus 2 invoice-settled sponsors, plus the five paid drinks pre-orders
+    // of F5c/F5d (pickup orders with their codes, one at each step).
     $orders = Order::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($orders)->toHaveCount(5)
-        ->and($orders->where('status', OrderStatus::Paid))->toHaveCount(2)
+    expect($orders)->toHaveCount(9)
+        ->and($orders->where('status', OrderStatus::Paid))->toHaveCount(6)
         ->and($orders->where('status', OrderStatus::Pending))->toHaveCount(3);
 
     $invoices = Invoice::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
-    expect($invoices)->toHaveCount(5)
+    expect($invoices)->toHaveCount(9)
         ->and($invoices->first()->invoice_number)->toStartWith('SXLAN-');
 
     // The paid one is corrected by a credit note (ADR-0031), and one open
@@ -88,7 +88,7 @@ it('seeds orders, invoices and payments through the settlement chain', function 
     // the Supporter type's existence, like events are on their slug.
     seedDemoDataForTest($this, registrations: 6);
 
-    expect(Order::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(5)
+    expect(Order::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(9)
         ->and(RegistrationType::withoutBrandScope()
             ->where('brand_id', $brand->getKey())
             ->where('name', 'Supporter')

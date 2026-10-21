@@ -438,6 +438,23 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly bankTransfer: Konventix.Commerce.Data.BankTransferInstructionsData | null;
             };
+            export type PickingListData = {
+                readonly eventId: string;
+                readonly pickupPoint: Konventix.Commerce.Data.PickupPointStatusData;
+                readonly orderCount: number;
+                readonly rows: Konventix.Commerce.Data.PickingListRowData[];
+            };
+            export type PickingListRowData = {
+                readonly variantId: string;
+                readonly label: string;
+                readonly sku: string | null;
+                readonly total: number;
+                readonly prepared: number;
+                readonly open: number;
+                readonly handedOver: number;
+                readonly depositGross: string | null;
+                readonly currency: string;
+            };
             export type PickupCodeMailData = {
                 readonly orderNumberShort: string;
                 readonly recipientName: string | null;
@@ -455,6 +472,25 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
                 readonly qrContentId: string | null;
+            };
+            export type PickupConsoleData = {
+                readonly eventId: string;
+                readonly pickupPoint: Konventix.Commerce.Data.PickupPointStatusData;
+                readonly orders: Konventix.Commerce.Data.PickupOrderData[];
+                readonly selected: Konventix.Commerce.Data.PickupOrderData | null;
+                readonly counts: Konventix.Commerce.Data.PickupCountsData;
+                readonly truncated: boolean;
+                readonly status: Konventix.Commerce.Enums.PickupListFilter;
+                readonly search: string | null;
+                readonly limit: number;
+            };
+            export type PickupCountsData = {
+                readonly all: number;
+                readonly open: number;
+                readonly paid: number;
+                readonly prepared: number;
+                readonly partial: number;
+                readonly done: number;
             };
             export type PickupLineData = {
                 readonly orderLineId: string;
@@ -479,6 +515,7 @@ declare namespace Konventix {
                 readonly ticketCheckedIn: boolean | null;
                 readonly lines: Konventix.Commerce.Data.PickupLineData[];
                 readonly open: boolean;
+                readonly progress: Konventix.Commerce.Enums.PickupProgress;
                 readonly minimumAge: number | null;
             };
             export type PickupPointStatusData = {
@@ -810,6 +847,10 @@ declare namespace Konventix {
                 | 'commerce.view-products'
                 | 'commerce.manage-products'
                 | 'commerce.manage-waiting-room';
+            export type PickupListFilter =
+                'open' | 'paid' | 'prepared' | 'partial' | 'done' | 'all';
+            export type PickupProgress =
+                'paid' | 'prepared' | 'partial' | 'done';
             export type PriceDisplay = 'net' | 'gross';
             export type RefundReason =
                 | 'customer-request'

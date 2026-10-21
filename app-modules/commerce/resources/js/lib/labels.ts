@@ -134,6 +134,37 @@ export function fulfillmentStatusLabel(status: string): string {
     return labels[status] ?? status;
 }
 
+/**
+ * Where a whole pickup order stands (`PickupProgress`, F5d) — the same words
+ * the server's `PickupProgress::label()` prints. `paid` reads "Paid" because it
+ * is the order-level counterpart of the line status of the same name: paid and
+ * not packed yet.
+ */
+export function pickupProgressLabel(progress: string): string {
+    const labels: Record<string, string> = {
+        paid: trans('Paid'),
+        prepared: trans('Prepared'),
+        partial: trans('Partly handed over'),
+        done: trans('Done'),
+    };
+
+    return labels[progress] ?? progress;
+}
+
+/** The status filter of the pickup console (`PickupListFilter`, F5d). */
+export function pickupFilterLabel(filter: string): string {
+    const labels: Record<string, string> = {
+        open: trans('Open'),
+        paid: trans('Paid'),
+        prepared: trans('Prepared'),
+        partial: trans('Partly handed over'),
+        done: trans('Done'),
+        all: trans('All'),
+    };
+
+    return labels[filter] ?? pickupProgressLabel(filter);
+}
+
 /** The short tax note beside an order total. */
 export function taxTreatmentLabel(treatment: string): string {
     const labels: Record<string, string> = {

@@ -482,6 +482,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // The catalogue's screens take a catalogue theme; the demo seed
             // creates "Retro 90s" (DemoPlatformSeeder::seedThemeCatalogue).
             $parameter === 'theme' => Theme::query()->catalogue()->orderBy('name')->first(),
+            // F5d: the pickup point's console is walked on the event whose drinks
+            // `DemoCommerceSeeder` sold, so the list, the open panel's data and
+            // the picking list have rows to render rather than the empty page.
+            $parameter === 'event' && str_starts_with($name, 'admin.events.pickups.') => $eventQuery()
+                ->whereIn('id', Order::withoutBrandScope()->where('brand_id', $brand->getKey())->where('fulfillment_type', 'pickup_at_event')->select('event_id'))
+                ->first() ?? $eventQuery()->first(),
             $parameter === 'event' => $eventQuery()->first(),
             $parameter === 'user' => User::query()->firstWhere('email', 'admin@konventix.test'),
             $parameter === 'role' => Role::query()->where('brand_id', $brand->getKey())->first(),

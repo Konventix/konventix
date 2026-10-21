@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Fulfillment;
 
 use Konventix\Commerce\Data\PickupOrderData;
+use Konventix\Commerce\Enums\PickupProgress;
 use Konventix\Commerce\Models\CheckedInAdmission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\SettlementInstructions;
@@ -77,6 +78,7 @@ final class PickupOrderViews
                 ticketCheckedIn: $order->admission_id === null ? null : isset($checkedIn[$order->admission_id]),
                 lines: $orderLines,
                 open: $open,
+                progress: PickupProgress::of($orderLines),
                 minimumAge: PickupStanding::highestAge($orderLines),
             );
         }, $coded);

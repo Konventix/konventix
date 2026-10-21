@@ -373,6 +373,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         RateLimiter::for('commerce-pos-poll', static fn (Request $request): Limit => Limit::perMinute(240)
             ->by('commerce-pos-poll:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
+        // F5d: the pickup console's reads and writes, including its 15 s refresh.
+        RateLimiter::for('commerce-pickups', static fn (Request $request): Limit => Limit::perMinute(240)
+            ->by('commerce-pickups:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
         RateLimiter::for('coupon-apply', static fn (Request $request): array => [
             Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
             Limit::perMinute(120)->by('coupon-apply:ip:'.(string) $request->ip()),
