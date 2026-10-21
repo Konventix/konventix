@@ -26,6 +26,19 @@ starting point for that phase.
       event and so cannot reach an archived event's conclusion); decide whether the close belongs
       outside the gate, since it builds no read model and only starts a
       retention clock on rows that already exist.
+- [ ] A profile link on a room's handle (ADR-0065 point 2). The chat and the
+      presence list print `@handle` as plain text because the room's payload
+      is one message for every subscriber of the channel, and a link depends
+      on the viewer (`OpenableProfiles` / `ProfileLinks`). Options: the client
+      asks one batch endpoint for the handles on screen, or the page builds
+      links for the lines it renders and the socket's lines stay plain until
+      the next catch-up. Decide with the product side whether the link is worth
+      a request per page.
+- [ ] `authorUserId` still travels on every line (own-line detection in
+      `useRoomWall` / `RoomWall`, the report button and the moderators' mute
+      target). It is an account id, not a name. A viewer-relative `mine` flag
+      cannot ride the broadcast, so replacing it means comparing the handle with
+      the viewer's own and fetching the mute target for moderators only.
 - [ ] An attendee-list entry stays after a block (Registration's opt-in, not the
       profile) — revisit if moderators ask (#110).
 - [ ] Slice 8 (account merge, #285): a `hidden_*` block on the closed account's
@@ -41,6 +54,18 @@ starting point for that phase.
 
 ## Done
 
+- [x] Handles, not real names, in the rooms a participant reads (0.34.0,
+      D-CMM-09, #600, ADR-0065), `SPEC.md` "Personal data": the chat panel on
+      the competition and match pages, the event room, the hub card and the
+      "Wer ist da" list print `@username` (a neutral "Participant" without a
+      handle), and `ShoutboxLineData` / `ShoutboxPresenceData` carry no display
+      name in the Inertia props, the JSON answers or the Reverb payloads. The
+      desk inbox of the console still gets the real name (`WallReader`'s
+      `forDesk`), the shoutbox moderation page is unchanged, and the messages
+      store no name, so nothing is migrated. This is the Community half that
+      the competition fix (D-CMP-50, #598) left open; it belonged to issue #324's
+      "Doku / Datenschutz" group, whose list is not edited here — tick it when
+      #324 is next triaged.
 - [x] Live state for every room (0.21.0 slice 3, #352, part of #324).
       `AnnounceRoomStateChanges` observes `Room` and pushes `room.locked`,
       `room.unlocked`, `room.closed` and `room.reopened`; `MuteChanged` pushes

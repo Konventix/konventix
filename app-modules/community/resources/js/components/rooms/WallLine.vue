@@ -4,6 +4,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { formatTime } from '@/lib/datetime';
+import { handleLabel } from './handle';
 import { systemLineText } from './systemLines';
 import type { WallEntry } from './wall';
 import { isTombstone } from './wall';
@@ -18,6 +19,10 @@ import { isTombstone } from './wall';
  * a sentence. Icons are decorative; their meaning is in an `sr-only` text.
  * A removed line is the tombstone, with neither body nor author (spec §4.2).
  * The `actions` slot is the report button; the hub card has none.
+ *
+ * A person is `@handle` (ADR-0065, D-CMM-09): a participant's line carries no
+ * real name. The console's desk inbox gets `authorDisplayName` beside the
+ * handle (ADR-0029) and shows it there.
  */
 const props = withDefaults(
     defineProps<{ entry: WallEntry; sideNames?: Record<string, string> }>(),
@@ -41,9 +46,17 @@ const systemText = computed(() =>
 const inGameName = computed(() =>
     line.value !== null &&
     source.value === 'game' &&
-    line.value.authorDisplayName === null
+    line.value.authorUserId === null
         ? (line.value.authorLabel ?? trans('Unknown'))
         : null,
+);
+
+/** The handle, or on the desk the real name; "Participant" for nobody known. */
+const authorName = computed(() =>
+    line.value === null
+        ? ''
+        : (line.value.authorDisplayName ??
+          handleLabel(line.value.authorUsername)),
 );
 
 function sideLabel(position: string): string {
@@ -101,7 +114,7 @@ const role = computed((): { chip: string; label: string } | null => {
                     {{ $t(':name (in game)', { name: inGameName }) }}
                 </span>
                 <span v-else class="text-sm font-medium text-text">
-                    {{ line.authorDisplayName ?? $t('Unknown') }}
+                    {{ authorName }}
                 </span>
                 <Badge
                     v-if="role"

@@ -85,7 +85,7 @@ it('lets an admitted participant post to the wall and read it, creating the room
         ->postJson('/live/shoutbox/messages', ['body' => 'Wo ist die Schlange zum Lötkurs?'])
         ->assertCreated()
         ->assertJsonPath('authorUserId', $bob->id)
-        ->assertJsonPath('authorDisplayName', 'Bob')
+        ->assertJsonPath('authorUsername', communityLiveHandle($bob))
         ->assertJsonPath('body', 'Wo ist die Schlange zum Lötkurs?');
 
     // Lazily, on the first read, keyed on the brand as well as the subject
@@ -104,7 +104,7 @@ it('lets an admitted participant post to the wall and read it, creating the room
             ->where('room.eventName', 'Kon Fest')
             ->where('room.wall.roomId', $room->id)
             ->has('room.wall.lines', 1)
-            ->where('room.wall.lines.0.authorDisplayName', 'Bob')
+            ->where('room.wall.lines.0.authorUsername', communityLiveHandle($bob))
             ->where('room.wall.lines.0.body', 'Wo ist die Schlange zum Lötkurs?')
             ->where('room.wall.hasOlder', false)
             ->where('room.wall.notice', null)
@@ -223,7 +223,7 @@ it('replays everything after a cursor, a removed line as nothing but the broadca
             'id' => $kept->id,
             'roomId' => $room->id,
             'authorUserId' => $bob->id,
-            'authorDisplayName' => 'Bob',
+            'authorUsername' => communityLiveHandle($bob),
             'body' => 'Zweite Zeile',
             'postedAt' => $kept->created_at?->toIso8601String(),
         ])
@@ -440,7 +440,7 @@ it('records the heartbeat and answers with who is here, the badge beside the dot
         $room = Room::withoutBrandScope()->sole();
 
         expect($beat->json('presence'))->toBe([
-            ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $ada->id)],
+            ['username' => communityLiveHandle($ada), 'status' => 'online', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $ada->id)],
         ]);
 
         expect(app(ConnectionState::class)->forRoom($room))->toHaveKey($ada->id);
@@ -484,8 +484,8 @@ it('lists the people present in the room with their badge, and not a checked-in 
         $beat = $this->actingAs($bob)->postJson('/live/shoutbox/presence', ['status' => 'away'])->assertOk();
 
         $room = Room::withoutBrandScope()->sole();
-        $adaRow = ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $ada->id)];
-        $bobRow = ['displayName' => 'Bob', 'status' => 'away', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $bob->id)];
+        $adaRow = ['username' => communityLiveHandle($ada), 'status' => 'online', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $ada->id)];
+        $bobRow = ['username' => communityLiveHandle($bob), 'status' => 'away', 'checkedIn' => true, 'ref' => PresenceRef::of($room->id, $bob->id)];
 
         expect($beat->json('presence'))->toBe([$adaRow, $bobRow])
             ->and($beat->getContent())->not->toContain('Cara')
