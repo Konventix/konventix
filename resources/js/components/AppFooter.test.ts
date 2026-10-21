@@ -46,3 +46,19 @@ describe('AppFooter support address', () => {
         expect(mountFooter().find('a[href^="mailto:"]').exists()).toBe(false);
     });
 });
+
+describe('AppFooter version line', () => {
+    beforeEach(() => {
+        footer = { links: [], columns: [], version: null };
+    });
+
+    it('prints the version it is handed — the server shares Major.Minor only (D-PLT-16)', () => {
+        footer = { ...footer, version: '0.34' };
+
+        expect(mountFooter().text()).toContain('Version 0.34');
+    });
+
+    it('draws no version line without one', () => {
+        expect(mountFooter().text()).not.toContain('Version');
+    });
+});

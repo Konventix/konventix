@@ -33,7 +33,10 @@ final class DeploymentEnvironment
      */
     public const UNDECLARED = 'undeclared';
 
-    public function __construct(private readonly ConfigRepository $config) {}
+    public function __construct(
+        private readonly ConfigRepository $config,
+        private readonly InstanceVersion $version,
+    ) {}
 
     public function name(): string
     {
@@ -59,17 +62,6 @@ final class DeploymentEnvironment
     }
 
     /**
-     * The release this instance runs — a tag or a commit, set at deploy time
-     * (config/app.php `version`), the same value the footer shows.
-     */
-    public function release(): string
-    {
-        $release = $this->config->get('app.version');
-
-        return is_string($release) && $release !== '' ? $release : 'dev';
-    }
-
-    /**
      * The ribbon to render, or null when this instance wears none: shown
      * unless the environment is production, and `app.environment_ribbon.visible`
      * forces it either way — off for a demo that must look real, on for a
@@ -91,7 +83,9 @@ final class DeploymentEnvironment
             name: $this->name(),
             label: $this->label(),
             color: $this->color(),
-            release: $this->release(),
+            // The ribbon is on every page of a staging or development
+            // instance, visitors included: Major.Minor only (D-PLT-16).
+            release: $this->version->public(),
         );
     }
 

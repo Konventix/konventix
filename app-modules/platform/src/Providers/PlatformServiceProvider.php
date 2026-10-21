@@ -52,6 +52,7 @@ use Konventix\Platform\Dashboard\NoEventTimeline;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Platform\Events\ReportFiled;
 use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
@@ -487,6 +488,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Config-derived and request-free: which kind of instance this is
         // does not change between two requests a worker serves.
         $this->app->singleton(DeploymentEnvironment::class);
+
+        // The same, for which build runs (D-PLT-16, D-PLT-17): the one reader
+        // of `app.version`, `app.commit` and `app.build_date`.
+        $this->app->singleton(InstanceVersion::class);
 
         // The locale vocabulary reads config, the resolver reads models it is
         // handed and the scoped contexts at call time (ADR-0068 §4) — neither

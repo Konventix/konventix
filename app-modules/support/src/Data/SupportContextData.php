@@ -34,7 +34,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * The dialog lists these field names to the person before they send, which
  * is only honest if the list stays the whole truth.
  *
- * `commit` is null until the image build passes a sha (flagged, §14).
+ * `commit` is the sha the image was built from (`APP_COMMIT`), null for a
+ * build that passed none.
  */
 #[TypeScript]
 final class SupportContextData extends Data

@@ -1342,12 +1342,22 @@ build:image:
       # start, so the running app still shows the release version there.
       # Only a bare `docker run`/compose.prod-local.yaml of this image would
       # now see the commit sha instead of a semver string.
+      #
+      # The same two facts the console shows (D-PLT-16, D-PLT-17) travel as
+      # APP_COMMIT and APP_BUILD_DATE. They are what the chart does not set:
+      # APP_VERSION is the SemVer the chart's ConfigMap writes, while the
+      # commit and the moment can only come from the build, so they are baked
+      # in and survive into the cluster. The date is the build's own clock in
+      # UTC, ISO 8601, taken once so the ENV and the OCI label agree.
+      build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       # shellcheck disable=SC2086
       docker buildx build \
         --load \
         --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
         --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
         --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
+        --build-arg "APP_COMMIT=$CI_COMMIT_SHA" \
+        --build-arg "APP_BUILD_DATE=$build_date" \
         --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/cache:build" \
         $cache_to \
         .
@@ -1388,6 +1398,19 @@ build:image:
       grep -qE '^opcache.validate_timestamps => Off => Off$' php-i.txt || { echo "opcache.validate_timestamps is not off in the runtime image" >&2; docker stop smoke; exit 1; }
       grep -qE '^opcache.enable_cli => Off => Off$' php-i.txt || { echo "opcache.enable_cli is on, which makes validate_timestamps=0 unsafe for the entrypoint's cache calls" >&2; docker stop smoke; exit 1; }
       grep -qE '^zend.assertions => -1 => -1$' php-i.txt || { echo "zend.assertions is not -1 in the runtime image" >&2; docker stop smoke; exit 1; }
+    # D-PLT-16/D-PLT-17: the console's "which build is this" comes from these
+    # two variables and the OCI labels, and none of them is visible to a test
+    # of the application — only the built image shows that the build arguments
+    # reached the runtime stage's ENV and LABEL. The commit must be the one
+    # this job built; the date only has to be the ISO 8601 UTC form
+    # `InstanceVersion` parses, since the clock is the build's own.
+    - |
+      commit=$(docker exec smoke printenv APP_COMMIT || true)
+      test "$commit" = "$CI_COMMIT_SHA" || { echo "APP_COMMIT in the runtime image is '$commit', not $CI_COMMIT_SHA" >&2; docker stop smoke; exit 1; }
+      built=$(docker exec smoke printenv APP_BUILD_DATE || true)
+      echo "$built" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' || { echo "APP_BUILD_DATE in the runtime image is '$built', not an ISO 8601 UTC timestamp" >&2; docker stop smoke; exit 1; }
+      revision=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG")
+      test "$revision" = "$CI_COMMIT_SHA" || { echo "the image label org.opencontainers.image.revision is '$revision', not $CI_COMMIT_SHA" >&2; docker stop smoke; exit 1; }
     # #257: root owns the artifact and the runtime user owns only the two
     # directories it has to write. The Dockerfile test pins the text of the
     # COPY lines; only the running container can show the result — a base image

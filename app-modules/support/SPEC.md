@@ -138,8 +138,12 @@ No IP address is stored anywhere — the limiters hash it and forget it.
 §5 is applied: the browser is believed about what only the browser knows
 (the URL, the visit buffer, the viewport, the last client error, the page's
 own correlation id, each length- or shape-bounded), and every other field —
-route, release, brand, event, account, user agent, arrival time, the submit
-correlation id — is derived by the server and overwrites whatever arrived.
+route, release, commit, brand, event, account, user agent, arrival time, the
+submit correlation id — is derived by the server and overwrites whatever
+arrived. Release and commit come from Platform's `Environment\InstanceVersion`
+(D-PLT-17) and are the exact build, not the Major.Minor a visitor sees
+(D-PLT-16): the report goes to the operator's own staff. The commit is null
+for a build that passed none (`APP_COMMIT`).
 
 `Links\SupportLinks` builds every link a Support mail carries, always
 absolute: the brand's own origin for a reporter link, the operator's console
@@ -494,6 +498,5 @@ it. A window below one day is refused by the sweep rather than obeyed.
   instead of the address.
 - Which triage holders a console-filed request (no brand) notifies once the
   instance has more than one operator.
-- `context.commit`: null until the image build passes a sha (`APP_COMMIT`).
 - UI copy language: English like the rest of the application until the
   platform decides on i18n.

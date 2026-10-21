@@ -22,14 +22,25 @@ return [
     | Application Version
     |--------------------------------------------------------------------------
     |
-    | Shown in the footer of every brand-facing page, so that a bug report
-    | can name the build it came from. Set it at deploy time — from a tag or
-    | a commit — because nothing inside the container can work it out: there
-    | is no git checkout in a built image.
+    | Which build this instance runs, read through
+    | `Konventix\Platform\Environment\InstanceVersion` and nowhere else
+    | (D-PLT-16, D-PLT-17). `version` is the SemVer the Helm chart sets at
+    | deploy time; `commit` and `build_date` are baked into the image by
+    | `build:image` (`APP_COMMIT`, `APP_BUILD_DATE`, ISO 8601). Nothing inside
+    | the container can work any of them out: there is no git checkout in a
+    | built image.
+    |
+    | Brand-facing pages show only Major.Minor of the version; the exact
+    | version, the commit and the build date appear in the operator console.
+    | The cache keys carry the full version.
     |
     */
 
     'version' => env('APP_VERSION', 'dev'),
+
+    'commit' => env('APP_COMMIT'),
+
+    'build_date' => env('APP_BUILD_DATE'),
 
     /*
     |--------------------------------------------------------------------------

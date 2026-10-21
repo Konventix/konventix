@@ -94,7 +94,7 @@ it('files a console report with no brand and the console label', function (): vo
 */
 
 it('overwrites every field the server can derive, whatever the client claimed', function (): void {
-    config(['app.version' => '0.8.0-test']);
+    config(['app.version' => '0.8.0-test', 'app.commit' => 'f3b9c2a17d6e4a58b0c1d2e3f4a5b6c7d8e9f012']);
     $brand = $this->withBrand();
 
     $this->postJson('/support/requests', supportSubmission([
@@ -105,6 +105,7 @@ it('overwrites every field the server can derive, whatever the client claimed', 
             // survive into the stored snapshot.
             'route' => 'admin.orders.index',
             'release' => '99.99.99',
+            'commit' => 'client-made-this-up',
             'brand' => 'some-other-brand',
             'userId' => '01K5MZ6V4N8YQ2W3J7R9T1X0ZZ',
             'userAgent' => 'I am the operator',
@@ -115,7 +116,10 @@ it('overwrites every field the server can derive, whatever the client claimed', 
 
     $context = SupportRequest::query()->sole()->context;
 
+    // Support staff read the exact build: the full version and the full sha,
+    // not the Major.Minor a visitor sees (D-PLT-16).
     expect($context->release)->toBe('0.8.0-test')
+        ->and($context->commit)->toBe('f3b9c2a17d6e4a58b0c1d2e3f4a5b6c7d8e9f012')
         ->and($context->brand)->toBe($brand->slug)
         ->and($context->userId)->toBeNull()
         ->and($context->userAgent)->toBe('RealBrowser/1.0')

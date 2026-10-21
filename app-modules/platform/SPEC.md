@@ -273,6 +273,32 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   (`dateStyle: 'medium'`, `Intl` `formatRange`, D-PLT-21), naming the zone by its
   short `Intl` name only when the viewer's own clock differs (D-PLT-20). The
   console settings page offers "Automatic (follows the language)" for both.
+- **The instance version** (D-PLT-16, D-PLT-17, D-PLT-18, #568).
+  `Environment\InstanceVersion` is the one reader of `app.version`,
+  `app.commit` and `app.build_date` (`tests/Unit/InstanceVersionSourceTest`
+  fails on a second one). The SemVer stays Helm's: the chart writes
+  `APP_VERSION` at deploy time, and the image build bakes the other two in
+  (`APP_COMMIT`, `APP_BUILD_DATE`, ISO 8601 UTC, plus the OCI labels
+  `revision`, `created` and `version`); a build that passed none answers
+  `dev` and null. There is no VERSION file, no `/version` endpoint and no
+  meta tag. The service answers in two forms. **`full()`** is the exact
+  value, for the console, support reports, the `konventix_build_info`
+  gauge, the log context and the cache keys (`BrandCache`, `GuestPageCache`
+  keep the *full* version: two patch releases of one minor must not read
+  each other's entries during a rolling deploy). **`public()`** is
+  Major.Minor of a SemVer (`0.34.2`, `v0.34.2` and `0.34.0-rc.1` all read
+  `0.34`) and `dev` for anything that is not one — a commit hash included,
+  because a hash names the build exactly, which is what the public form
+  exists to avoid. Every brand-facing surface shows only `public()`: the
+  shared `footer.version` and the environment ribbon on a non-production
+  instance. The exact version, the short commit and the build date reach
+  the browser only as `admin.instance` (`Data\InstanceVersionData`), and
+  only for a signed-in holder of `platform.access-admin`, never on the
+  console's sign-in page; the console sidebar's footer
+  (`AdminInstanceVersion.vue`) renders it. The hard-coded "Version" line in
+  the brand footer (`AppFooter.vue`) is a stopgap that shows the public form
+  until the `instance-version` block, which belongs in a footer column
+  (D-PLT-18), replaces it — see TODO.
 - **Interactions and the event audience** (ADR-0076, #408). Comments,
   reactions and reports for every module, keyed by a subject triple and
   stored in `interaction_comments`, `interaction_reactions`,

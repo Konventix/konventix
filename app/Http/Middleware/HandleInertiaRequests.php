@@ -23,7 +23,9 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Data\BrandIdentityData;
 use Konventix\Platform\Data\BrandMenuEntryData;
 use Konventix\Platform\Data\FooterLinkData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
@@ -211,6 +213,14 @@ class HandleInertiaRequests extends Middleware
                 // whether the button is drawn.
                 // R3/R66: the upload's capability, asked of the actor.
                 'canManageMedia' => $request->user() !== null && Actor::fromPrincipal($request->user())->can(UploadMediaItem::capability()),
+                // The exact build: version, commit, build date (D-PLT-16,
+                // D-PLT-18). The `admin` prop is present on the console's
+                // sign-in page too, where the visitor is nobody yet, so this
+                // one asks for the console capability itself instead of
+                // leaning on the route group.
+                'instance' => $request->user() !== null && Actor::fromPrincipal($request->user())->can(Permission::AccessAdmin)
+                    ? app(InstanceVersion::class)->details()->toArray()
+                    : null,
             ] : null,
             // The operator's footer, rendered by the brand shell on every
             // page (the operator console has its own chrome and renders
@@ -218,7 +228,12 @@ class HandleInertiaRequests extends Middleware
             'footer' => [
                 'links' => $this->footerLinks(),
                 'columns' => $this->footerColumns($request),
-                'version' => config('app.version'),
+                // Public: Major.Minor only (D-PLT-16). The exact version is
+                // the console's, `admin.instance`.
+                // TODO(D-PLT-18): the hard-coded footer line goes once the
+                // `instance-version` block (after the block infrastructure of
+                // D-PLT-15) is in the default footer column.
+                'version' => app(InstanceVersion::class)->public(),
                 'supportEmail' => $this->supportEmail(),
             ],
             // The corner ribbon a non-production instance wears (GitLab #68):
