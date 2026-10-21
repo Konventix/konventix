@@ -67,6 +67,16 @@ while IFS= read -r path || [ -n "$path" ]; do
         full "$path reaches every test"
     fi
     mapped_dirs="$mapped_dirs$plan"$'\n'
+    case "$path" in
+        # tests/Feature/DryRunTest.php renders every console screen from the
+        # route table against the demo seed: a module's new route or a change
+        # to its demo seeders can break it without touching anything the
+        # module's own tests read (F5a's product-category screen did, on
+        # develop, 2026-10-21).
+        app-modules/*/routes/*|app-modules/*/database/seeders/*)
+            mapped_dirs="${mapped_dirs}tests/Feature"$'\n'
+            ;;
+    esac
 done
 
 [ -n "$saw_path" ] || full "no changed paths"

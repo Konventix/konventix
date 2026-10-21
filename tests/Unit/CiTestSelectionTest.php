@@ -186,3 +186,10 @@ test('documentation the suite reads runs the whole suite', function () use ($sel
     expect($selection(['docs/operations.md']))->toBe(['full']);
     expect($selection(['docs/api/openapi.json', 'app-modules/commerce/src/Actions/PlaceOrder.php']))->toBe(['full']);
 });
+
+test('a module route or demo seeder change also runs the root feature suite, where the dry run renders every console screen', function () use ($selection) {
+    expect($selection(['app-modules/commerce/routes/admin/commerce.php']))
+        ->toBe(['app-modules/commerce/tests', 'tests/Feature', 'tests/Unit']);
+    expect($selection(['app-modules/commerce/database/seeders/CommerceDemoSeeder.php']))
+        ->toBe(['app-modules/commerce/tests', 'tests/Feature', 'tests/Unit']);
+});
