@@ -105,6 +105,8 @@ it('renders the operator\'s and the brand\'s columns through the block pipeline'
 });
 
 it('keeps the footer composition fresh only as long as the guest page cache keeps a page fresh', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     config(['platform.page_cache.ttl' => 45]);
     $brand = $this->withBrand();
     $operator = Operator::factory()->create();

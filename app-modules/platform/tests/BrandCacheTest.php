@@ -379,6 +379,8 @@ it('does not bump a scope when the transaction rolls back', function (): void {
  * still inside its refill.
  */
 it('keeps a value fresh for its ttl and in the store a short grace beyond it', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     $written = [];
     Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
         if (str_ends_with($event->key, ':long') || str_ends_with($event->key, ':short')) {
@@ -395,6 +397,7 @@ it('keeps a value fresh for its ttl and in the store a short grace beyond it', f
 });
 
 it('serves the stale value to a second reader while the first refills it', function (): void {
+    $this->freezeTime();
     $cache = app(BrandCache::class);
     $cache->remember('b1', 'menu', fn (): array => ['old'], 10);
     $this->travel(11)->seconds();
@@ -414,6 +417,7 @@ it('serves the stale value to a second reader while the first refills it', funct
 });
 
 it('serves the stale scoped value while the scope is refilled', function (): void {
+    $this->freezeTime();
     $cache = app(BrandCache::class);
     $cache->rememberIn('b1', 'shop', 'k', fn (): string => 'old', 10);
     $this->travel(11)->seconds();
@@ -429,6 +433,7 @@ it('serves the stale scoped value while the scope is refilled', function (): voi
 });
 
 it('gives the fill lock back after a refill, also when the refill throws', function (): void {
+    $this->freezeTime();
     $cache = app(BrandCache::class);
     $calls = 0;
     $read = function (string $answer) use ($cache, &$calls): string {
@@ -455,6 +460,7 @@ it('gives the fill lock back after a refill, also when the refill throws', funct
 });
 
 it('computes a value past its grace like any miss, and never serves a stale value across a bump', function (): void {
+    $this->freezeTime();
     $cache = app(BrandCache::class);
     $cache->remember('b1', 'k', fn (): string => 'one', 10);
 
@@ -473,6 +479,7 @@ it('computes a value past its grace like any miss, and never serves a stale valu
  * even while another request still holds the old value's fill lock.
  */
 it('reads fresh after a bump or a forget, even while another request is refilling the stale value', function (): void {
+    $this->freezeTime();
     $cache = app(BrandCache::class);
     $cache->remember('b1', 'menu', fn (): string => 'before', 10);
     $cache->rememberIn('b1', 'shop', 'k', fn (): string => 'before', 10);

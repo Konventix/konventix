@@ -80,6 +80,8 @@ it('shares only what a type declares viewer-independent and resolves everything 
 });
 
 it('tells the guest page cache how long a limiting block stays true, counting down on a hit', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     $brand = $this->withBrand();
     blockCacheProbe('probe-limited', viewerIndependent: true, limit: 20);
     $blocks = [['type' => 'probe-limited', 'data' => []]];
@@ -97,6 +99,7 @@ it('tells the guest page cache how long a limiting block stays true, counting do
 });
 
 it('limits the guest page cache by a live block too, and not at all without a limiting block', function (): void {
+    $this->freezeTime();
     $brand = $this->withBrand();
     blockCacheProbe('probe-live-limited', viewerIndependent: false, limit: 7);
     blockCacheProbe('probe-plain', viewerIndependent: true);

@@ -149,6 +149,8 @@ it('computes scoped values directly and skips scope bumps and forgets while the 
 });
 
 it('computes a stale brand cache value directly when its fill lock cannot be asked for', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     // The values' instance answers; only the lock connection is down — the
     // split a deployment has when `lock_connection` is its own instance.
     $prefix = 'brand-lock-outage-'.bin2hex(random_bytes(4)).':';

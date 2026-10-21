@@ -264,6 +264,8 @@ it('drops a sale-over type from the cached tickets block and the cached event of
  * the sale start rather than up to a page TTL (and its grace) later.
  */
 it('flips the tickets block for guests served from the page cache once the sale starts', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     config([
         'cache.stores.tickets-page-cache' => ['driver' => 'array', 'serialize' => true],
         'cache.brand_store' => 'tickets-page-cache',

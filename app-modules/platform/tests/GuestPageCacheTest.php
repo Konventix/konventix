@@ -227,6 +227,8 @@ it('caches a static page without a form block', function (): void {
 });
 
 it('keeps a page with a block that limits its freshness no longer fresh than that block', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     $brand = $this->withBrand();
     blockCacheProbe('probe-limited', viewerIndependent: true, limit: 15);
     $page = StaticPage::factory()->published()->make([
@@ -251,6 +253,7 @@ it('keeps a page with a block that limits its freshness no longer fresh than tha
 });
 
 it('keeps the route\'s ttl for a page whose blocks set no limit', function (): void {
+    $this->freezeTime();
     $brand = $this->withBrand();
     $page = StaticPage::factory()->published()->make(['slug' => 'plain']);
     $page->brand_id = $brand->getKey();
