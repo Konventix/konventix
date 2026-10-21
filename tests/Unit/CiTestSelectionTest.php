@@ -185,6 +185,19 @@ test('the selected directories become one suite of a copy of phpunit.xml', funct
     expect((string) $copy['bootstrap'])->toBe((string) $original['bootstrap']);
 });
 
+test('a shard\'s test files become <file> entries of the one suite, in the order given', function () use ($config) {
+    // contrib/ci-test-shard.php hands its files heaviest first, and paratest
+    // gives them to its workers in this order (#582).
+    $process = $config(['tests/Unit/CiTestShardTest.php', 'tests/Unit/CiTestSelectionTest.php', 'app-modules/commerce/tests']);
+    expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+
+    $suite = simplexml_load_string($process->getOutput())->testsuites->testsuite;
+
+    expect(array_map('strval', iterator_to_array($suite->file, false)))
+        ->toBe(['tests/Unit/CiTestShardTest.php', 'tests/Unit/CiTestSelectionTest.php'])
+        ->and(array_map('strval', iterator_to_array($suite->directory, false)))->toBe(['app-modules/commerce/tests']);
+});
+
 test('asked for no directories the config script refuses rather than writing a suite that runs nothing', function () use ($config) {
     $process = $config([]);
 
