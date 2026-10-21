@@ -16,6 +16,7 @@ use Konventix\Resources\Enums\CategoryToken;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Queries\PlansAdminQuery;
+use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 
 /**
@@ -251,20 +252,24 @@ it('renders the category list and editor pages', function (): void {
         ->assertSee('Gamer');
 });
 
-it('contributes two admin navigation entries gated by capability', function (): void {
+it('contributes three admin navigation entries gated by capability', function (): void {
     // Admin-area entries gate on their capability and on the module being on
     // for the console's brands (#420) — `NavigationRegistry`.
     $entries = app(NavigationRegistry::class)->all()
         ->filter(fn (NavigationItem $item): bool => $item->module === 'resources' && $item->area === NavigationItem::AREA_ADMIN)
         ->values();
 
-    expect($entries)->toHaveCount(2)
+    expect($entries)->toHaveCount(3)
         ->and($entries[0]->label)->toBe('Categories')
         ->and($entries[0]->url)->toBe('/admin/resource-types')
         ->and($entries[0]->query)->toBe(ResourceTypesAdminQuery::class)
         ->and($entries[1]->label)->toBe('Seating plans')
         ->and($entries[1]->url)->toBe('/admin/plans')
-        ->and($entries[1]->query)->toBe(PlansAdminQuery::class);
+        ->and($entries[1]->query)->toBe(PlansAdminQuery::class)
+        // F3b: the organiser's read-only plan view, for view-resources.
+        ->and($entries[2]->label)->toBe('Plan view')
+        ->and($entries[2]->url)->toBe('/admin/seating/plan')
+        ->and($entries[2]->query)->toBe(PlansViewQuery::class);
 });
 
 /** Prefixed helper: Pest helpers are process-global (.ai/rules/tests.md). */

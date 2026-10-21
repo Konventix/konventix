@@ -1240,3 +1240,37 @@ function seatplanBlockData(string $eventId, string $planId, array $overrides = [
         ...$overrides,
     ];
 }
+
+/**
+ * A further user of the operator `seatingOperator()` built, holding exactly
+ * `$permissions` through a role of their own — for a test that needs two
+ * people with different capabilities on the same admin host (the author of a
+ * saved plan view and a colleague, F3b). `seatingOperator()` cannot be called
+ * twice: it re-creates the "Operator Admin" role of the one instance operator.
+ *
+ * @param  list<string>  $permissions
+ */
+function seatingOperatorUser(Operator $operator, array $permissions): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Seating role '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+    $registrar->forgetCachedPermissions();
+
+    return $user;
+}

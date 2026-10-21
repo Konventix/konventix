@@ -1,4 +1,4 @@
-import { Armchair, Tags } from '@lucide/vue';
+import { Armchair, Eye, Tags } from '@lucide/vue';
 import type { Component } from 'vue';
 
 /**
@@ -8,5 +8,6 @@ import type { Component } from 'vue';
  */
 export const navIcons: Record<string, Component> = {
     armchair: Armchair,
+    eye: Eye,
     tags: Tags,
 };

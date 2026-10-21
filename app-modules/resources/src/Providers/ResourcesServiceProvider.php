@@ -86,6 +86,7 @@ use Konventix\Resources\Observers\InvalidatePublicSeatplan;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
+use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
 use Konventix\Resources\Support\BuildSeatSummary;
@@ -211,10 +212,10 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * Design §8.1: the two console screens, in the operator area
-     * (ADR-0029). Admin entries carry no brand gate — there is no brand on
-     * that host — so the capability is the only filter; the registry
-     * applies it at render time.
+     * Design §8.1: the console screens, in the operator area (ADR-0029) —
+     * categories, the plan list and, F3b, the organiser's plan view. Admin
+     * entries carry no brand gate — there is no brand on that host — so the
+     * capability is the only filter; the registry applies it at render time.
      */
     protected function registerNavigation(): void
     {
@@ -235,6 +236,17 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 icon: 'armchair',
                 order: 41,
                 query: PlansAdminQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // F3b (D-RES-04): the organiser's read-only plan view, open to
+            // `view-resources` — the Resource Desk role has no "Seating plans".
+            new NavigationItem(
+                module: 'resources',
+                label: 'Plan view',
+                url: '/admin/seating/plan',
+                icon: 'eye',
+                order: 42,
+                query: PlansViewQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

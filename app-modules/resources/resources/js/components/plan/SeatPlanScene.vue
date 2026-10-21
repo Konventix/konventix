@@ -34,6 +34,7 @@ import {
     worldTransform,
 } from './transform';
 import { useScenePointer } from './useScenePointer';
+import { sameView } from './viewpoints';
 
 /**
  * The plan as an SVG scene (design §7.4): a fixed viewBox of the plan's
@@ -62,6 +63,18 @@ import { useScenePointer } from './useScenePointer';
  * `rotatable` adds the turn buttons (SceneZoomControls); the picker and the
  * plan editor pass neither and render exactly as before. A turn keeps pan
  * and zoom: both are the same in viewBox units for all four turns.
+ *
+ * The organiser's plan view (F3b) drives the scene further: `v-model:view` is
+ * the pan and zoom the host wants to keep — in the URL, on the device — and
+ * is `null` while the view is the default one (the whole plan fitted), so a
+ * link to an untouched view stays bare; a host that sets it moves the scene,
+ * and one that sets `null` fits it again. `showUnavailable` draws a blocked
+ * place as unavailable instead of free (the editor keeps its look), `fill`
+ * lets the scene take the height its parent gives it (beamer, print) instead
+ * of `60vh`, `description` (the public plan's too) replaces the picker's
+ * description of the image, and `place` reports every tap that hits a place
+ * — what the organiser's view opens its details with — besides `toggle` and
+ * `hint`.
  *
  * Not the keyboard path: the SVG is an image with a pointer; the list the
  * picker's Accessibility button reveals is the same choice as buttons.
@@ -110,8 +123,12 @@ const props = withDefaults(
         rotatable?: boolean;
         /** Show only: no tap, no choosing — the public seat plan (D-RES-07). */
         readonly?: boolean;
-        /** What the image announces; the host's, once it is not a picker. */
+        /** What the image announces; the host's, once it is not a picker (the public plan, the organiser's view). */
         description?: string | null;
+        /** Draw a blocked place as unavailable (hatched, muted) rather than free, when there is no claim. */
+        showUnavailable?: boolean;
+        /** Take the height of the parent instead of 60vh. */
+        fill?: boolean;
     }>(),
     {
         claim: null,
@@ -119,6 +136,8 @@ const props = withDefaults(
         rotatable: false,
         readonly: false,
         description: null,
+        showUnavailable: false,
+        fill: false,
     },
 );
 
@@ -126,9 +145,13 @@ const orientation = defineModel<Orientation>('orientation', {
     default: () => IDENTITY_ORIENTATION,
 });
 
+/** Pan and zoom to keep; `null` is the default view, the whole plan fitted. */
+const viewModel = defineModel<View | null>('view', { default: null });
+
 const emit = defineEmits<{
     toggle: [placeId: string];
     hint: [reason: Reason];
+    place: [placeId: string];
 }>();
 
 const svgRef = ref<SVGSVGElement | null>(null);
@@ -177,11 +200,35 @@ function initialView(): View {
     });
 }
 
-const view = reactive<View>(initialView());
+const view = reactive<View>(viewModel.value ?? initialView());
+
+/** The host's view, or the whole plan fitted when it has none. */
+function wantedView(): View {
+    return viewModel.value ?? initialView();
+}
 
 watch(
     () => props.plan.id,
-    () => Object.assign(view, initialView()),
+    () => Object.assign(view, wantedView()),
+);
+
+watch(viewModel, () => {
+    const wanted = wantedView();
+
+    if (!sameView(wanted, view)) {
+        Object.assign(view, wanted);
+    }
+});
+
+watch(
+    () => [view.panX, view.panY, view.zoom],
+    () => {
+        const next = sameView(view, initialView()) ? null : { ...view };
+
+        if (!sameView(next, viewModel.value)) {
+            viewModel.value = next;
+        }
+    },
 );
 
 const {
@@ -252,6 +299,8 @@ function reasonFor(element: Element): Reason {
             case 'held':
             case 'booked':
                 return 'taken';
+            case 'unavailable':
+                return props.showUnavailable ? 'unavailable' : 'free';
             default:
                 return 'free';
         }
@@ -298,6 +347,8 @@ function onTap(point: Point): void {
         return;
     }
 
+    emit('place', item.element.id);
+
     if (isSelectable(item.reason)) {
         emit('toggle', item.element.id);
 
@@ -339,19 +390,25 @@ function fitToBboxExposed(box: Bbox): void {
     );
 }
 
-defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
+/** The pan and zoom on screen right now, default or not — what "save this view" keeps. */
+function currentView(): View {
+    return { ...view };
+}
+
+defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
 </script>
 
 <template>
     <div
         class="relative overflow-hidden rounded-surfaces edge-surfaces border-border bg-surface-raised shadow-surfaces-flat"
+        :class="fill ? 'h-full' : ''"
     >
         <svg
             ref="svgRef"
             :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
             preserveAspectRatio="xMidYMid meet"
-            class="block h-[60vh] w-full select-none"
-            :class="touchAction"
+            class="block w-full select-none"
+            :class="[fill ? 'h-full' : 'h-[60vh]', touchAction]"
             :data-quarter-turns="
                 orientation.quarterTurns === 0
                     ? undefined

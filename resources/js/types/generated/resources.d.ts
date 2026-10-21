@@ -145,6 +145,17 @@ declare namespace Konventix {
                 readonly holderName: string | null;
                 readonly registrationUrl: string | null;
             };
+            export type PlanOrganiserViewData = {
+                readonly eventId: string;
+                readonly eventName: string | null;
+                readonly plans: Konventix.Resources.Data.PlanViewData[];
+                readonly categories: Konventix.Resources.Data.CategoryData[];
+                readonly stations: Konventix.Resources.Data.StationData[];
+                readonly presets: Konventix.Resources.Data.PlanViewPresetData[];
+                readonly selectedPlanId: string | null;
+                readonly occupancy: Konventix.Resources.Data.PlanOccupancyData;
+                readonly canManagePresets: boolean;
+            };
             export type PlanRowData = {
                 readonly id: string;
                 readonly name: string;
@@ -183,6 +194,34 @@ declare namespace Konventix {
                 readonly heightMm: number;
                 readonly background: Konventix.Resources.Data.BackgroundData | null;
                 readonly document: Konventix.Resources.Data.PlanDocumentData;
+            };
+            export type PlanViewEventData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandName: string | null;
+                readonly plans: number;
+            };
+            export type PlanViewPresetData = {
+                readonly id: string;
+                readonly planId: string;
+                readonly name: string;
+                readonly quarterTurns: number;
+                readonly panX: number;
+                readonly panY: number;
+                readonly zoom: number;
+                readonly stationId: string | null;
+                readonly mine: boolean;
+            };
+            export type PlanViewPresetRenameData = {
+                readonly name: string;
+            };
+            export type PlanViewPresetSaveData = {
+                readonly name: string;
+                readonly quarterTurns: number;
+                readonly panX: number;
+                readonly panY: number;
+                readonly zoom: number;
+                readonly stationId: string | null;
             };
             export type PlanWarningData = {
                 readonly code: Konventix.Resources.Enums.PlanWarningCode;
@@ -337,6 +376,16 @@ declare namespace Konventix {
                 readonly rx: number | null;
                 readonly ry: number | null;
                 readonly points: number[][] | null;
+            };
+            export type StationData = {
+                readonly id: string;
+                readonly planId: string;
+                readonly name: string;
+                readonly type: Konventix.Resources.Enums.StationType;
+                readonly xMm: number;
+                readonly yMm: number;
+                readonly headingDegrees: number;
+                readonly active: boolean;
             };
             export type TicketSeatActionData = {
                 readonly admissionId: string;

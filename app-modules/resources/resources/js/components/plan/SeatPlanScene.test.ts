@@ -302,3 +302,122 @@ describe('SeatPlanScene turn buttons', () => {
         });
     });
 });
+
+describe("SeatPlanScene as the organiser's plan (F3b)", () => {
+    it('keeps the view null while it is the whole plan fitted, and reports a pan as a view', async () => {
+        const wrapper = mountScene({ view: null });
+
+        expect(wrapper.emitted('update:view')).toBeUndefined();
+
+        const start = { x: 6000, y: 3000 };
+        pointer(wrapper, 'pointerdown', start);
+        pointer(wrapper, 'pointermove', { x: 5000, y: 3000 });
+        pointer(wrapper, 'pointerup', { x: 5000, y: 3000 });
+        await flushPromises();
+
+        const updates = wrapper.emitted('update:view') ?? [];
+        const last = updates.at(-1)?.[0] as { panX: number; zoom: number };
+
+        expect(last).not.toBeNull();
+        expect(last.zoom).toBe(1);
+        expect(last.panX).toBeGreaterThan(5500);
+    });
+
+    it('moves to the view the host sets and fits again when the host sets none', async () => {
+        const wrapper = mountScene({ view: null });
+
+        await wrapper.setProps({ view: { panX: 2000, panY: 1500, zoom: 2 } });
+
+        expect(wrapper.get('svg > g').attributes('transform')).toBe(
+            'translate(2000 0) scale(2)',
+        );
+
+        await wrapper.setProps({ view: null });
+
+        expect(wrapper.get('svg > g').attributes('transform')).toBe(
+            'translate(500 0) scale(1)',
+        );
+    });
+
+    it('opens on the view the host already holds', () => {
+        const wrapper = mountScene({
+            view: { panX: 2000, panY: 1500, zoom: 2 },
+        });
+
+        expect(wrapper.get('svg > g').attributes('transform')).toBe(
+            'translate(2000 0) scale(2)',
+        );
+    });
+
+    it('applies a view and a turn set together, as choosing a viewpoint does', async () => {
+        const wrapper = mountScene({ orientation: { quarterTurns: 0 } });
+
+        await wrapper.setProps({
+            orientation: { quarterTurns: 2 },
+            view: { panX: 6000, panY: 3000, zoom: 1 },
+        });
+
+        expect(wrapper.get('svg').attributes('data-quarter-turns')).toBe('2');
+        expect(worldMatrix(wrapper)).toEqual(
+            parseTransform('matrix(-1 0 0 -1 12000 6000)'),
+        );
+    });
+
+    it('draws a blocked place as unavailable only when asked, and the editor keeps its look', () => {
+        const states = { a1: 'unavailable', a2: 'booked' };
+        const asked = mountScene({
+            availability: states,
+            showUnavailable: true,
+        });
+        const editor = mountScene({ availability: states });
+
+        expect(asked.get('[data-place-id="a1"]').attributes('data-state')).toBe(
+            'unavailable',
+        );
+        expect(asked.get('[data-place-id="a2"]').attributes('data-state')).toBe(
+            'taken',
+        );
+        expect(
+            editor.get('[data-place-id="a1"]').attributes('data-state'),
+        ).toBe('free');
+    });
+
+    it('reports every tap on a place, free or taken, beside the toggle and the hint', () => {
+        const wrapper = mountScene({
+            availability: { a1: 'booked' },
+            showUnavailable: true,
+        });
+        const taken = placeOnScreen(wrapper, 'a1');
+        const free = placeOnScreen(wrapper, 'a2');
+
+        pointer(wrapper, 'pointerdown', taken);
+        pointer(wrapper, 'pointerup', taken);
+        pointer(wrapper, 'pointerdown', free);
+        pointer(wrapper, 'pointerup', free);
+
+        expect(wrapper.emitted('place')).toEqual([['a1'], ['a2']]);
+        expect(wrapper.emitted('hint')).toEqual([['taken']]);
+        expect(wrapper.emitted('toggle')).toEqual([['a2']]);
+    });
+
+    it("takes the parent's height instead of 60vh, and names the image as the host says", () => {
+        const wrapper = mountScene({
+            fill: true,
+            description: 'Occupancy of Hall',
+        });
+        const svg = wrapper.get('svg');
+
+        expect(svg.classes()).toContain('h-full');
+        expect(svg.classes()).not.toContain('h-[60vh]');
+        expect(svg.attributes('aria-label')).toBe('Occupancy of Hall');
+        expect(mountScene().get('svg').classes()).toContain('h-[60vh]');
+    });
+
+    it('exposes the pan and zoom on screen, default or not', () => {
+        const wrapper = mountScene();
+
+        expect(
+            (wrapper.vm as unknown as { currentView(): unknown }).currentView(),
+        ).toEqual({ panX: 5500, panY: 3000, zoom: 1 });
+    });
+});

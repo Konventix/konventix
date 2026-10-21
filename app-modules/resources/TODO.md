@@ -25,8 +25,8 @@
       `PlanStation.test.ts`. `StationProjectionTest`, `StationDocumentTest`,
       `StationQueryTest`.
 - [ ] Wave 2 on top of stations: the point of view (F3) reads the heading and
-      the station list through `EventStationsQuery` (a `StationData` for the
-      props is not written yet); Commerce (F5) keeps
+      the station list through `EventStationsQuery` (done in F3b, with a
+      `StationData` for the props); Commerce (F5) keeps
       its pickup point from `StationChanged` and owns "one active pickup point
       per event" (D-COM-25) — Resources neither warns nor refuses a second
       pickup station, and a `PlanWarningCode` for it is the place to add that if
@@ -79,12 +79,42 @@
       `v-model:orientation` and `rotatable` props (the picker and the editor
       pass neither and render as before), upright labels and glyphs in
       `PlanBackdrop`/`PlanPlace` with moved anchors, and the turn buttons plus
-      live region in `SceneZoomControls`. No page uses it yet.
-- [ ] Wave 2 of F3 (D-RES-03/04): the read-only organiser plan view (live
-      occupancy, full screen, the view in the URL, `view-resources`), stations
-      as viewpoints and named presets per plan, the last view remembered per
-      device, the turn on seat assignment and both check-in desks, browser
-      print (D-RES-06).
+      live region in `SceneZoomControls`. The organiser's plan view (F3b, below) is the first page to use it.
+- [x] The organiser's plan view (F3b, #574, D-RES-02/03/04/06): the read-only
+      page `admin/events/{event}/seating/plan` for `view-resources` (not only
+      `manage-plans`) with live occupancy (15 s poll, paused in a background
+      tab, last state kept with a note on a failed refresh), plan tabs, the
+      scene's turn buttons, every active station as a viewpoint (heading →
+      nearest quarter turn, ties 45° left of up, pan to the station at the
+      current zoom) and saved views per plan (`resource_plan_views`, outside the
+      plan document; save with `view-resources`, rename and delete by the author
+      or `manage-plans`); the view in the URL and, per device, in `localStorage`
+      behind `functionalCookiesAllowed()` (read in `onMounted`, cleared with the
+      consent); the beamer/print page `…/seating/beamer` (Fullscreen API,
+      large legend, print stylesheet, light theme, one landscape page); the
+      place list and details as the keyboard path. New: `PlansViewQuery`,
+      `PlanViewPresetsQuery`, `CreatePlanViewPreset` / `RenamePlanViewPreset` /
+      `DeletePlanViewPreset`, `PlanViewController`, `StationData`,
+      `PlanOrganiserViewData`; the scene's `v-model:view`, `showUnavailable`,
+      `fill`, `ariaLabel`, `place`. Entry points: the "Plan view" navigation
+      entry, the event desk's seats card. `PlanViewTest`, `PlanViewPresetTest`,
+      vitest for `viewpoints`, `planViewParams`, `planViewMemory`,
+      `usePlanViewState` and the scene.
+- [ ] Wave 2 of F3, the rest: the turn on seat assignment (tap opens the claim
+      dialog), the admission check-in desk (the guest's seat highlighted) and the
+      competition check-in desk (the members' seats) — F3c, D-RES-04; name, team
+      and competition status on the seats — F3d, D-RES-05, which needs read
+      models fed by Competition events.
+- [ ] Follow-ups from F3b: a merged-away account stays the author of its saved
+      plan views (`MoveResourcesDataOnAccountsMerged` leaves `created_by`, like a
+      plan's), so only `manage-plans` changes them afterwards — move them with the
+      account if that turns out to matter; the plan list has no "open in plan view"
+      row action (it needs the event id on `PlanRowData`); the printed sheet is one
+      fixed height of the plan, a bigger paper (A3) is not used better than A4;
+      a saved view of a plan whose size changes later keeps its pan and zoom in
+      millimetres of the old page; the plan view's `localStorage` key is not in the
+      cookie declarations (cookies only) — declare it if the register should list
+      storage keys.
 
 - [x] Seat claims shrink with a reduced registration (round 4, Task 23,
       D-REG-15): `Actions\ReduceSeatClaim` +
