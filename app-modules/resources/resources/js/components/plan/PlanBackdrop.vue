@@ -15,6 +15,8 @@ import {
     placeLabel,
 } from './labels';
 import PlanShape from './PlanShape.vue';
+import PlanStation from './PlanStation.vue';
+import { stationHeading } from './stations';
 import { STATE_FILL, tokenVar } from './tokens';
 import type { Bbox, Orientation, Point } from './transform';
 import { IDENTITY_ORIENTATION } from './transform';
@@ -120,6 +122,17 @@ const annotations = computed(() =>
             ),
         })),
 );
+// Stations (ADR-0086): drawn by `PlanStation.vue` from the world origin and
+// the world heading, on top of everything else this layer draws.
+const stations = computed(() =>
+    props.document.elements
+        .filter((e) => e.kind === 'station')
+        .map((element) => ({
+            element,
+            origin: absoluteOrigin(element, index.value),
+            heading: stationHeading(element, index.value),
+        })),
+);
 </script>
 
 <template>
@@ -203,5 +216,15 @@ const annotations = computed(() =>
         >
             {{ note.element.text ?? '' }}
         </text>
+
+        <PlanStation
+            v-for="station in stations"
+            :key="station.element.id"
+            :element="station.element"
+            :origin="station.origin"
+            :heading="station.heading"
+            :show-label="showLabels"
+            :orientation="orientation"
+        />
     </g>
 </template>

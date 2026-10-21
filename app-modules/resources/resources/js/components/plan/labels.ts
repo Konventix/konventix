@@ -212,6 +212,7 @@ export function elementKindLabel(kind: string): string {
         place: trans('Place'),
         fixture: trans('Fixture'),
         annotation: trans('Annotation'),
+        station: trans('Station'),
     };
 
     return labels[kind] ?? kind;
@@ -224,6 +225,7 @@ export function elementKindPluralLabel(kind: string): string {
         place: trans('Places'),
         fixture: trans('Fixtures'),
         annotation: trans('Annotations'),
+        station: trans('Stations'),
     };
 
     return labels[kind] ?? kind;

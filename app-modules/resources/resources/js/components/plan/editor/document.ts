@@ -13,6 +13,7 @@ export type Shape = Konventix.Resources.Data.ShapeData;
 export type Layout = Konventix.Resources.Data.LayoutData;
 export type LabelSchema = Konventix.Resources.Data.LabelSchemaData;
 export type ElementKind = Konventix.Resources.Enums.ElementKind;
+export type StationType = Konventix.Resources.Enums.StationType;
 
 export type Point = { x: number; y: number };
 
@@ -34,7 +35,17 @@ export const ALLOWED_PARENTS: Record<
     group: [null, 'zone', 'group'],
     place: ['group', 'zone', null],
     fixture: [null, 'zone', 'group'],
-    annotation: [null, 'zone', 'group', 'place', 'fixture', 'annotation'],
+    annotation: [
+        null,
+        'zone',
+        'group',
+        'place',
+        'fixture',
+        'annotation',
+        'station',
+    ],
+    // Not in a group: regenerating a group replaces its children (ADR-0086).
+    station: [null, 'zone'],
 };
 
 function shape(type: Shape['type'], dims: Partial<Shape> = {}): Shape {
@@ -57,6 +68,7 @@ export const DEFAULT_SHAPES: Record<ElementKind, Shape> = {
     place: shape('rect', { w: 800, h: 800 }),
     fixture: shape('rect', { w: 1600, h: 800 }),
     annotation: shape('point'),
+    station: shape('point', { radius: 400 }),
 };
 
 export function clone<T>(value: T): T {
@@ -91,6 +103,8 @@ export function newElement(
         fixtureType: kind === 'fixture' ? 'table' : null,
         text: kind === 'annotation' ? 'Text' : null,
         fontSizeMm: kind === 'annotation' ? 300 : null,
+        stationType: kind === 'station' ? 'infopoint' : null,
+        active: kind === 'station' ? true : null,
         ...overrides,
     };
 }

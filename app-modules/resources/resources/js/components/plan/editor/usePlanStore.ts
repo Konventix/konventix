@@ -4,6 +4,7 @@ import type {
     DraftElement,
     PlanDocument,
     PlanElement,
+    StationType,
 } from './document';
 import { clone, descendantIds } from './document';
 
@@ -19,7 +20,8 @@ import { clone, descendantIds } from './document';
  * the snapshot that was actually sent, so an edit made while the request
  * was in flight stays unsaved.
  */
-export type Tool = 'select' | 'place' | 'annotation' | 'delete' | 'pan';
+export type Tool =
+    'select' | 'place' | 'annotation' | 'station' | 'delete' | 'pan';
 
 export type PlanStoreOptions = {
     now?: () => number;
@@ -44,6 +46,8 @@ export function createPlanStore(
     const document = shallowRef<DraftDocument>(clone(initial) as DraftDocument);
     const selection = ref<string[]>([]);
     const tool = ref<Tool>('select');
+    // The type the station tool places next (ADR-0086).
+    const stationType = ref<StationType>('infopoint');
     const past = shallowRef<Snapshot[]>([]);
     const future = shallowRef<Snapshot[]>([]);
     const baseline = ref(serialise(initial));
@@ -227,6 +231,7 @@ export function createPlanStore(
         document,
         selection,
         tool,
+        stationType,
         isDirty,
         canUndo,
         canRedo,

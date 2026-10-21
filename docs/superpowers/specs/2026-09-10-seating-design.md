@@ -557,7 +557,16 @@ Deviations found during implementation are appended here with date, reason and t
   `SeatSummarySlot.vue` already announced the old sentence from. No new
   server round-trip: both Data classes' `categoryNames` ride along with
   props already sent.
+- 2026-10-21 (#567, ADR-0086, D-RES-01): "station" leaves §14. A
+  `station` element kind joins §5 (additive to `konventix.plan/v1`, no
+  version change): name in `label`, `stationType`, `active`, a point shape
+  and its `rotation` as the heading (degrees clockwise from the top edge of
+  the plan, 0 looking up), at the root or in a zone. §4.2 gains the
+  projection `resource_stations`, written by `SavePlan` and carried by
+  `PublishPlan`/`UnpublishPlan` like a place's `is_published`; §9.4 gains
+  the event `StationChanged`. Stations are no places: no claim, booking,
+  availability or occupancy.
 
 ## 14. Out of scope (one tracking issue, "Nach Event")
 
-Floors and templates (D-EVT-13 override), plan copy Event → Event with category mapping, slotted availability and `place_slots`, admin reseat UI and `TransferResourceBooking` (Phase 3 issue), re-pick notification and deadlines, `assign_auto` strategies, group booking and neighbour use, soft edit lock and deadline lock (#104), export profiles (print PDF, PNG, safety, infra), DXF and SVG backgrounds, `anchor`/georeference, utility nodes, cables, markers, corridor and power validation, station, JSON-Patch and AI/API import, YAML CLI, hand-authored JSON Schema, occupancy names or initials (SET-F-009), CMS block, Redis document cache, viewport culling and canvas fallback, arc shapes and layouts, plans above 2,000 elements, `EventRescheduled` shifting bookings (#28), `EventArchived` and `AdmissionRevoked` handling, per-admission seat binding and Umschreibung (#16), German UI strings (#132), automated accessibility tests (#183), Plausible funnel event (#90).
+Floors and templates (D-EVT-13 override), plan copy Event → Event with category mapping, slotted availability and `place_slots`, admin reseat UI and `TransferResourceBooking` (Phase 3 issue), re-pick notification and deadlines, `assign_auto` strategies, group booking and neighbour use, soft edit lock and deadline lock (#104), export profiles (print PDF, PNG, safety, infra), DXF and SVG backgrounds, `anchor`/georeference, utility nodes, cables, markers, corridor and power validation, JSON-Patch and AI/API import, YAML CLI, hand-authored JSON Schema, occupancy names or initials (SET-F-009), CMS block, Redis document cache, viewport culling and canvas fallback, arc shapes and layouts, plans above 2,000 elements, `EventRescheduled` shifting bookings (#28), `EventArchived` and `AdmissionRevoked` handling, per-admission seat binding and Umschreibung (#16), German UI strings (#132), automated accessibility tests (#183), Plausible funnel event (#90).

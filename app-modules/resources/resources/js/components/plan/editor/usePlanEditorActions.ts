@@ -1,4 +1,5 @@
 import type { Bbox } from '../geometry';
+import { stationTypeLabel } from '../stationLabels';
 import { elementById } from './document';
 import type { Point } from './document';
 import type { GroupSpec } from './planEditing';
@@ -7,6 +8,7 @@ import {
     buildGroup,
     placeAt,
     regeneratedChildren,
+    stationAt,
 } from './planEditing';
 import { newUlid } from './ulid';
 import type { PlanStore } from './usePlanStore';
@@ -14,7 +16,7 @@ import type { PlanStore } from './usePlanStore';
 /**
  * The page-level actions that turn a canvas click or a dialog submit into
  * document mutations: where a new place or annotation lands (the single
- * selected container, else the root), creating a group, regenerating one,
+ * selected container, else the root; a station always at the root), creating a group, regenerating one,
  * and the two housekeeping actions the shortcuts and the validation panel
  * call into (delete the selection, select-and-reveal an id). Split out of
  * `Edit.vue` to keep the page itself under the house's ~300-line ceiling —
@@ -56,6 +58,19 @@ export function usePlanEditorActions(
             );
             store.addElements('add-annotation', [annotation]);
             store.select([annotation.id]);
+
+            return;
+        }
+
+        if (store.tool.value === 'station') {
+            const station = stationAt(
+                point,
+                store.stationType.value,
+                stationTypeLabel(store.stationType.value),
+                newUlid,
+            );
+            store.addElements('add-station', [station]);
+            store.select([station.id]);
 
             return;
         }

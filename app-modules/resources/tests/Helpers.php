@@ -1158,3 +1158,21 @@ function resourcesConsoleSignIn(Operator $operator, User $user, ?string $activeB
         }
     }
 }
+
+/**
+ * A station element (ADR-0086): the name is `label`, the heading is
+ * `rotation`, the shape a point. Appended by X01; the builders above stay as
+ * they were.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function seatingStation(string $name, array $overrides = []): array
+{
+    return seatingRawElement('station', array_merge([
+        'label' => $name,
+        'stationType' => 'infopoint',
+        'active' => true,
+        'shape' => ['type' => 'point', 'w' => null, 'h' => null, 'radius' => null, 'rx' => null, 'ry' => null, 'points' => null],
+    ], $overrides));
+}

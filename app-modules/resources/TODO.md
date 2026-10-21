@@ -6,6 +6,37 @@
 
 ## Next
 
+- [x] Stations as plan elements (#567, ADR-0086, D-RES-01): `ElementKind::Station`
+      with `StationType` (checkin, infopoint, tournament_desk, coffee_bar,
+      pickup) and `PlanElementData.stationType`/`active` — additive to
+      `konventix.plan/v1`, name in `label`, heading in `rotation` (degrees
+      clockwise from the top edge of the plan, 0 looking up), point shape,
+      root or zone only; `PlanInvariants` and the editor's `invariants.ts`
+      check name, type, shape and parent. `resource_stations` is projected by
+      `SavePlan` through `Plans\StationProjector` (world position and heading,
+      foreign ids refused) and follows `PublishPlan`/`UnpublishPlan`;
+      `StationChanged` after the commit; `resources:replay-stations`;
+      `EventStationsQuery`. Editor: station tool (`T`), `PlanInspectorStation`,
+      `PlanStation.vue` through `PlanBackdrop`, `stations.ts` (vitest) for the
+      heading maths. A station's icon and name stay upright under a turned
+      view (`uprightFrame`, one counter-rotated group about the station's
+      centre, the name on the screen side away from the arrow) and the arrow
+      turns with the plan — pinned at one, two and three quarter turns in
+      `PlanStation.test.ts`. `StationProjectionTest`, `StationDocumentTest`,
+      `StationQueryTest`.
+- [ ] Wave 2 on top of stations: the point of view (F3) reads the heading and
+      the station list through `EventStationsQuery` (a `StationData` for the
+      props is not written yet); the public plan block (F2, D-RES-07) draws
+      stations and decides what an inactive one looks like; Commerce (F5) keeps
+      its pickup point from `StationChanged` and owns "one active pickup point
+      per event" (D-COM-25) — Resources neither warns nor refuses a second
+      pickup station, and a `PlanWarningCode` for it is the place to add that if
+      Commerce wants it.
+- [ ] Stations in the plan editor are placed at the root only and a rotated
+      zone still moves a station dragged inside it wrongly (the same
+      `absolutePosition` limitation as every other element, see the plan
+      editor follow-ups below); the accessible list view of the picker lists
+      places only, not stations.
 - [x] Point-of-view orientation in the shared renderer (F3a, D-RES-02): an
       `Orientation { quarterTurns }` folded into `transform.ts`'s one world
       transform (`svg = R·(world − pan)·zoom + c`, `R⁻¹` in `svgToWorld`,
@@ -19,8 +50,7 @@
       occupancy, full screen, the view in the URL, `view-resources`), stations
       as viewpoints and named presets per plan, the last view remembered per
       device, the turn on seat assignment and both check-in desks, browser
-      print (D-RES-06). A station's label (X01's `PlanStation.vue`) must be
-      counter-rotated with `uprightFrame` like the other labels.
+      print (D-RES-06).
 
 - [x] Seat claims shrink with a reduced registration (round 4, Task 23,
       D-REG-15): `Actions\ReduceSeatClaim` +

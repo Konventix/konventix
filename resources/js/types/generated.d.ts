@@ -4267,6 +4267,8 @@ declare namespace Konventix {
                 readonly fixtureType: Konventix.Resources.Enums.FixtureType | null;
                 readonly text: string | null;
                 readonly fontSizeMm: number | null;
+                readonly stationType: Konventix.Resources.Enums.StationType | null;
+                readonly active: boolean | null;
             };
             export type PlanOccupancyData = {
                 readonly places: Record<
@@ -4459,7 +4461,12 @@ declare namespace Konventix {
             export type ConflictReason =
                 'deleted' | 'category_changed' | 'blocked';
             export type ElementKind =
-                'zone' | 'group' | 'place' | 'fixture' | 'annotation';
+                | 'zone'
+                | 'group'
+                | 'place'
+                | 'fixture'
+                | 'annotation'
+                | 'station';
             export type FixtureType =
                 'table' | 'counter' | 'stage' | 'wall' | 'pillar' | 'custom';
             export type LayoutKind = 'linear' | 'grid';
@@ -4475,6 +4482,12 @@ declare namespace Konventix {
             export type PlanWarningCode = 'overlap' | 'outside_zone';
             export type SeatingMode = 'pick' | 'assign';
             export type ShapeKind = 'point' | 'rect' | 'ellipse' | 'polygon';
+            export type StationType =
+                | 'checkin'
+                | 'infopoint'
+                | 'tournament_desk'
+                | 'coffee_bar'
+                | 'pickup';
         }
     }
     namespace Sponsoring {

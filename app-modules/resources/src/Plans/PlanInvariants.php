@@ -15,7 +15,8 @@ use Konventix\Resources\Enums\ShapeKind;
  * `parentId` exists, no element is its own ancestor, a kind sits only where
  * `ElementKind::allowsParent()` allows, ids and refs are unique, a place
  * has a unit-mode category of this plan's event, a polygon has at least
- * three points.
+ * three points, a station has a name, a type and the shape of a point
+ * (ADR-0086).
  *
  * Pure PHP over an already-built document: the caller hands in the
  * category ids and modes it looked up, so this class needs no database and
@@ -92,6 +93,23 @@ final class PlanInvariants
                     $violations[] = self::violation($index, 'resourceTypeId', __("Category does not belong to this plan's event."));
                 } elseif ($categories[$element->resourceTypeId] !== CapacityMode::Unit) {
                     $violations[] = self::violation($index, 'resourceTypeId', __('Category must be in unit mode to hold a place.'));
+                }
+            }
+
+            if ($element->kind === ElementKind::Station) {
+                if (trim((string) $element->label) === '') {
+                    $violations[] = self::violation($index, 'label', __('A station needs a name.'));
+                }
+
+                if ($element->stationType === null) {
+                    $violations[] = self::violation($index, 'stationType', __('A station needs a type.'));
+                }
+
+                // Its position is its origin and its heading its rotation;
+                // a rectangle's origin is a corner, which would make both
+                // ambiguous.
+                if ($element->shape->type !== ShapeKind::Point) {
+                    $violations[] = self::violation($index, 'shape.type', __('A station is a single point.'));
                 }
             }
 

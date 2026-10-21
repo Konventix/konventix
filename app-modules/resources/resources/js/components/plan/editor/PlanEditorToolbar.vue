@@ -3,6 +3,7 @@ import {
     Ban,
     Hand,
     Maximize,
+    MapPin,
     MousePointer2,
     Redo2,
     Square,
@@ -13,6 +14,9 @@ import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { stationTypeLabel } from '../stationLabels';
+import { STATION_TYPES } from '../stations';
+import type { StationType } from './document';
 import type { SnapStep } from './snap';
 import { SNAP_STEPS } from './snap';
 import type { PlanStore, Tool } from './usePlanStore';
@@ -51,6 +55,12 @@ const tools = computed<
         icon: Type,
     },
     {
+        tool: 'station',
+        label: trans('Add station (T)'),
+        key: 'T',
+        icon: MapPin,
+    },
+    {
         tool: 'delete',
         label: trans('Delete on click (D)'),
         key: 'D',
@@ -58,6 +68,11 @@ const tools = computed<
     },
     { tool: 'pan', label: trans('Pan (hold Space)'), key: 'Space', icon: Hand },
 ]);
+
+function onStationTypeChange(event: Event): void {
+    store.stationType.value = (event.target as HTMLSelectElement)
+        .value as StationType;
+}
 
 function onSnapChange(event: Event): void {
     emit(
@@ -86,6 +101,18 @@ function onSnapChange(event: Event): void {
         >
             <component :is="entry.icon" class="size-4" />
         </Button>
+
+        <NativeSelect
+            v-if="store.tool.value === 'station'"
+            :value="store.stationType.value"
+            :aria-label="$t('Station type to place')"
+            class="h-8 px-2"
+            @change="onStationTypeChange"
+        >
+            <option v-for="type in STATION_TYPES" :key="type" :value="type">
+                {{ stationTypeLabel(type) }}
+            </option>
+        </NativeSelect>
 
         <span class="mx-1 h-6 w-px bg-border" aria-hidden="true" />
 

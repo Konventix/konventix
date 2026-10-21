@@ -57,6 +57,7 @@ const cursorClass = computed(() => {
             return 'cursor-not-allowed';
         case 'place':
         case 'annotation':
+        case 'station':
             return 'cursor-crosshair';
         default:
             return 'cursor-default';
@@ -164,7 +165,11 @@ function onPointerDown(event: PointerEvent): void {
         return;
     }
 
-    if (store.tool.value === 'place' || store.tool.value === 'annotation') {
+    if (
+        store.tool.value === 'place' ||
+        store.tool.value === 'annotation' ||
+        store.tool.value === 'station'
+    ) {
         emit('canvas-click', point);
 
         return;

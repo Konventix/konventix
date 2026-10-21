@@ -7,6 +7,7 @@ namespace Konventix\Resources\Data;
 use Konventix\Resources\Enums\CategoryToken;
 use Konventix\Resources\Enums\ElementKind;
 use Konventix\Resources\Enums\FixtureType;
+use Konventix\Resources\Enums\StationType;
 use Spatie\LaravelData\Attributes\Validation\BooleanType;
 use Spatie\LaravelData\Attributes\Validation\IntegerType;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -27,8 +28,17 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * parents a kind may have is `ElementKind::allowsParent()`.
  *
  * `id` is a client-minted ULID and never changes; for a place it is also the
- * `resources.id` of its projection (ADR-0060 point 2). `x, y` are relative to
- * the parent, `rotation` degrees clockwise about the element origin.
+ * `resources.id` of its projection (ADR-0060 point 2), for a station the
+ * `resource_stations.id` (ADR-0086). `x, y` are relative to the parent,
+ * `rotation` degrees clockwise about the element origin.
+ *
+ * A station (ADR-0086) uses `label` as its name, `stationType`, `active` and
+ * — as its **heading** — `rotation`: degrees clockwise from the top edge of
+ * the plan as drawn (towards smaller y), so 0 looks up, 90 looks right
+ * (towards larger x), 180 down and 270 left. The projection stores the
+ * *world* heading, the station's own rotation plus every ancestor's. The two
+ * fields are additive and optional on the wire: a document written before
+ * stations existed has neither and validates unchanged.
  */
 #[TypeScript]
 final class PlanElementData extends Data
@@ -106,5 +116,13 @@ final class PlanElementData extends Data
 
         #[Nullable, IntegerType, Min(1)]
         public readonly ?int $fontSizeMm = null,
+
+        // Station
+        #[Nullable]
+        public readonly ?StationType $stationType = null,
+
+        /** Whether the station is in use; null on a station reads as active. */
+        #[Nullable, BooleanType]
+        public readonly ?bool $active = null,
     ) {}
 }
