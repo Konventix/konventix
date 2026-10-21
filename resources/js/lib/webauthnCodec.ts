@@ -10,7 +10,7 @@
  * The wire shapes are WebAuthn Level 3's own JSON forms
  * (`PublicKeyCredentialCreationOptionsJSON`, `RegistrationResponseJSON`, …,
  * from lib.dom), not backend Data classes, which is why they are not in
- * `types/generated.d.ts`. Newer browsers ship `parseCreationOptionsFromJSON()`
+ * `types/generated/`. Newer browsers ship `parseCreationOptionsFromJSON()`
  * and `toJSON()` for exactly this; the hand-written versions keep one code
  * path for the browsers that do not.
  */

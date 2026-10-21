@@ -1,0 +1,243 @@
+declare namespace Konventix {
+    namespace Identity {
+        namespace Data {
+            export type AccountMergeConflictData = {
+                readonly module: string;
+                readonly what: string;
+                readonly resolution: string;
+                readonly detail: string | null;
+            };
+            export type AccountMergeMoveData = {
+                readonly module: string;
+                readonly what: string;
+                readonly count: number;
+            };
+            export type AccountMergeReportData = {
+                readonly email: string;
+                readonly dryRun: boolean;
+                readonly moved: Konventix.Identity.Data.AccountMergeMoveData[];
+                readonly conflicts: Konventix.Identity.Data.AccountMergeConflictData[];
+            };
+            export type AccountMergedClosedMailData = {
+                readonly survivorEmail: string;
+            };
+            export type AccountMergedSurvivorMailData = {
+                readonly otherEmail: string;
+            };
+            export type AccountPreferencesData = {
+                readonly emailNotifications: boolean;
+            };
+            export type AdminUpdateUserData = {
+                name: string;
+                email: string;
+                locale: string | null;
+                timezone: string | null;
+                markVerified: boolean;
+            };
+            export type BrandSocialProviderCardData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly available: boolean;
+                readonly switches: Konventix.Identity.Data.SocialSwitchData[];
+                readonly providerOnlyAccounts: number;
+            };
+            export type CompleteSocialSignupData = {
+                readonly name: string;
+                readonly username: string;
+                readonly email: string;
+                readonly consents: Record<string, any>;
+            };
+            export type ConsoleOidcConnectionTestData = {
+                readonly ok: boolean;
+                readonly issuer: string | null;
+                readonly authorizationEndpoint: string | null;
+                readonly tokenEndpoint: string | null;
+                readonly userinfoEndpoint: string | null;
+                readonly keyCount: number;
+                readonly error: string | null;
+            };
+            export type ConsoleOidcIdentityData = {
+                readonly subject: string;
+                readonly linkedAt: string;
+            };
+            export type ConsoleOidcRoleMappingData = {
+                readonly group: string;
+                readonly roleId: string;
+            };
+            export type ConsoleOidcRoleMappingsData = {
+                readonly mappings: Konventix.Identity.Data.ConsoleOidcRoleMappingData[];
+            };
+            export type ConsoleOidcRoleOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandId: string | null;
+                readonly brandName: string | null;
+            };
+            export type ConsoleOidcSettingsData = {
+                readonly enabled: boolean | null;
+                readonly enforce: boolean | null;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly removeClientSecret: boolean;
+                readonly scopes: string | null;
+                readonly buttonLabel: string | null;
+                readonly groupsClaim: string | null;
+            };
+            export type ConsoleOidcStatusData = {
+                readonly enabled: boolean;
+                readonly enforce: boolean;
+                readonly configEnabled: boolean;
+                readonly configEnforce: boolean;
+                readonly issuer: string | null;
+                readonly clientId: string | null;
+                readonly scopes: string;
+                readonly buttonLabel: string;
+                readonly groupsClaim: string;
+                readonly hasClientSecret: boolean;
+                readonly configured: boolean;
+                readonly sources: Record<string, string>;
+                readonly callbackUrl: string;
+                readonly breakGlassEmails: string[];
+            };
+            export type ConsoleSsoLoginData = {
+                readonly buttonLabel: string;
+                readonly ssoOnly: boolean;
+                readonly available: boolean;
+            };
+            export type CredentialFieldData = {
+                readonly field: string;
+                readonly secret: boolean;
+                readonly source: Konventix.Identity.Enums.ValueSource;
+            };
+            export type LinkedAccountData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly linked: boolean;
+                readonly nickname: string | null;
+                readonly avatarUrl: string | null;
+                readonly linkedAt: string | null;
+                readonly canUnlink: boolean;
+                readonly providerUserId: string | null;
+                readonly profileUrl: string | null;
+                readonly canLink: boolean;
+            };
+            export type MergeUserAccountData = {
+                readonly email: string;
+            };
+            export type PasskeyData = {
+                readonly id: string;
+                readonly name: string;
+                readonly authenticator: string | null;
+                readonly lastUsedAt: string | null;
+                readonly createdAt: string;
+            };
+            export type PasswordResetMailData = {
+                readonly resetUrl: string;
+                readonly validMinutes: number;
+            };
+            export type PasswordUpdateData = {
+                readonly current_password: string | null;
+                readonly password: string;
+            };
+            export type ProfileUpdateData = {
+                readonly name: string;
+                readonly email: string;
+                readonly username: string;
+                readonly tagline: string | null;
+                readonly statusEmoji: string | null;
+                readonly socialLinks: Record<string, string> | null;
+                readonly visibility: string;
+                readonly timezone: string | null;
+                readonly listedInAttendees: boolean;
+                readonly locale: string | null;
+            };
+            export type ProviderOfferData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly signup: boolean;
+                readonly login: boolean;
+                readonly link: boolean;
+            };
+            export type RegisterData = {
+                readonly name: string;
+                readonly username: string;
+                readonly email: string;
+                readonly password: string;
+                readonly consents: Record<string, any>;
+            };
+            export type RegistrationAttemptMailData = {
+                readonly resetUrl: string;
+            };
+            export type SaveBrandSocialProviderOverridesData = {
+                readonly overrides: Array<{
+                    provider: string;
+                    signup: boolean | null;
+                    login: boolean | null;
+                    link: boolean | null;
+                }>;
+            };
+            export type SaveSocialProviderSettingsData = {
+                readonly signup: boolean | null;
+                readonly login: boolean | null;
+                readonly link: boolean | null;
+                readonly clientId: string | null;
+                readonly clientSecret: string | null;
+                readonly apiKey: string | null;
+                readonly clearClientId: boolean;
+                readonly clearClientSecret: boolean;
+                readonly clearApiKey: boolean;
+            };
+            export type SessionData = {
+                readonly id: string;
+                readonly ipAddress: string | null;
+                readonly userAgent: string | null;
+                readonly device: string;
+                readonly lastActiveAt: string;
+                readonly isCurrentDevice: boolean;
+            };
+            export type SocialProviderSettingsCardData = {
+                readonly provider: string;
+                readonly label: string;
+                readonly available: boolean;
+                readonly missingCredentials: string[];
+                readonly credentials: Konventix.Identity.Data.CredentialFieldData[];
+                readonly switches: Konventix.Identity.Data.SocialSwitchData[];
+                readonly providerOnlyAccounts: number;
+                readonly callbackUrls: string[];
+                readonly callbackUrlLimit: number | null;
+            };
+            export type SocialSwitchData = {
+                readonly action: Konventix.Identity.Enums.SocialAction;
+                readonly stored: boolean | null;
+                readonly inherited: boolean;
+                readonly effective: boolean;
+                readonly source: Konventix.Identity.Enums.SwitchSource;
+            };
+            export type VerifyEmailMailData = {
+                readonly verifyUrl: string;
+                readonly validMinutes: number;
+            };
+            export type WelcomeMailData = {
+                readonly brandName: string;
+                readonly homeUrl: string;
+                readonly shopUrl: string | null;
+            };
+        }
+        namespace Enums {
+            export type AccountState =
+                'active' | 'locked' | 'anonymized' | 'merged';
+            export type Permission =
+                | 'identity.view-users'
+                | 'identity.manage-users'
+                | 'identity.lock-user'
+                | 'identity.unlock-user'
+                | 'identity.manage-social-providers'
+                | 'identity.manage-console-sso';
+            export type ProfileVisibility = 'event' | 'internal' | 'public';
+            export type SocialAction = 'signup' | 'login' | 'link';
+            export type SwitchSource = 'brand' | 'operator' | 'config';
+            export type ValueSource = 'database' | 'environment' | 'none';
+        }
+    }
+}

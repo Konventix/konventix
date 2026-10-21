@@ -4,26 +4,35 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Support\TypeScript\GlobalNamespacePerModuleWriter;
 use Spatie\LaravelTypeScriptTransformer\TypeScriptTransformerApplicationServiceProvider as BaseTypeScriptTransformerServiceProvider;
 use Spatie\TypeScriptTransformer\Formatters\PrettierFormatter;
 use Spatie\TypeScriptTransformer\Transformers\AttributedClassTransformer;
 use Spatie\TypeScriptTransformer\Transformers\EnumTransformer;
 use Spatie\TypeScriptTransformer\TypeScriptTransformerConfigFactory;
-use Spatie\TypeScriptTransformer\Writers\GlobalNamespaceWriter;
 
 /**
  * ADR-0009: `Data` classes are the single source for validation, Inertia props
  * and TypeScript. Types are generated from every module's `src/Data` and
- * `src/Enums` (plus the host `app/`) into resources/js/types/generated.d.ts —
- * never hand-written.
+ * `src/Enums` (plus the host `app/`) into resources/js/types/generated/, one
+ * `<module>.d.ts` per module (#579) — never hand-written.
  *
  * Regenerate with `composer types:generate` after changing a Data class or an
- * enum marked #[TypeScript].
+ * enum marked #[TypeScript]; `verify:format` fails when the committed files
+ * differ from what that writes.
+ *
+ * Without the manifest: it only let the transformer skip a file whose
+ * unformatted output hashed the same as last time, so a file git had changed
+ * underneath it (a rebase, a checkout) stayed as git left it while the command
+ * reported "All done!". Every run now writes and formats every file — about a
+ * second — and the output depends on the PHP sources alone.
  */
 class TypeScriptTransformerServiceProvider extends BaseTypeScriptTransformerServiceProvider
 {
     protected function configure(TypeScriptTransformerConfigFactory $config): void
     {
+        $outputDirectory = resource_path('js/types');
+
         $config
             ->transformer(AttributedClassTransformer::class)
             ->transformer(EnumTransformer::class)
@@ -35,8 +44,9 @@ class TypeScriptTransformerServiceProvider extends BaseTypeScriptTransformerServ
                 // (ADR-0078), not in an `Enums` directory.
                 ...glob(base_path('app-modules/platform/src/Rooms')) ?: [],
             )
-            ->outputDirectory(resource_path('js/types'))
-            ->writer(new GlobalNamespaceWriter('generated.d.ts'))
+            ->outputDirectory($outputDirectory)
+            ->writer(new GlobalNamespacePerModuleWriter($outputDirectory, 'generated'))
+            ->withoutManifest()
             ->formatter(PrettierFormatter::class);
     }
 }

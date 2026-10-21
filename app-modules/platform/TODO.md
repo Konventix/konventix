@@ -878,7 +878,7 @@ depends on brand resolution and gating working.
       StaticPageController at `/pages/{slug}`, unknown/inactive types skipped.
 - [x] laravel-data → TypeScript pipeline: TypeScriptTransformerServiceProvider
       scans `app/` + every module's `src/Data` and `src/Enums` into
-      `resources/js/types/generated.d.ts`; regenerate with
+      `resources/js/types/generated/<module>.d.ts` (#579); regenerate with
       `composer types:generate`.
 - [x] Reverb serves brands from the database (ADR-0025):
       `Realtime/BrandApplicationProvider` (driver `brands`, selected via

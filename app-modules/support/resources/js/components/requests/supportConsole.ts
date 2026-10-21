@@ -17,8 +17,8 @@ type SupportRequestState = Konventix.Support.Enums.SupportRequestState;
  * ten strings per row to say what the enum already says would be worse.
  * `supportCategoryLabels`/`supportStateLabels` returning exhaustive
  * `Record`s is what makes the copy safe: adding a case to either enum
- * regenerates `generated.d.ts` and `npm run types:check` then fails here
- * until the word is added.
+ * regenerates `generated/support.d.ts` and `npm run types:check` then fails
+ * here until the word is added.
  *
  * English source, looked up in the catalog (ADR-0068). Functions rather
  * than constants, because the catalog is loaded after the modules are
