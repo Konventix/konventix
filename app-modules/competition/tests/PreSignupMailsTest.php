@@ -251,14 +251,16 @@ it('registers the four pre-signup templates in both languages, and the system wi
             ->and($template->bodies)->toHaveKeys(['de', 'en']);
     }
 
-    // The topic map is the contract: every one of them is `competition.entries`.
+    // The topic map is the contract: the three bookkeeping mails are
+    // `competition.entries`; the system's withdrawal is transactional
+    // (D-CMP-43) and rides the non-suppressible `competition.ticket-lost`.
     $map = (new ReflectionClassConstant(EnterCompetition::class, 'TOPIC_BY_TEMPLATE'))->getValue();
     $urgent = (new ReflectionClassConstant(EnterCompetition::class, 'URGENT_TEMPLATES'))->getValue();
 
     expect($map['competition.entry-confirmed'])->toBe('competition.entries')
         ->and($map['competition.signup-closing-team'])->toBe('competition.entries')
         ->and($map['competition.signup-closing-interest'])->toBe('competition.entries')
-        ->and($map['competition.entry-withdrawn-by-system'])->toBe('competition.entries')
+        ->and($map['competition.entry-withdrawn-by-system'])->toBe('competition.ticket-lost')
         ->and($urgent)->toContain('competition.entry-withdrawn-by-system');
 });
 

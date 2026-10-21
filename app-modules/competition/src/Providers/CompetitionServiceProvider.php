@@ -855,12 +855,13 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         ));
 
         /*
-         * D-CMP-43, the pre-signup mails. Four keys, all on
-         * `competition.entries`: an entry that stands, the two reminders a day
-         * before signup closes (one per audience, because a template branching
-         * on who reads it is a trap, `.ai/rules/app-modules-src.md`), and the
-         * one the system sends when somebody's ticket takes them out of the
-         * field. The "team complete" mail is the existing
+         * D-CMP-43, the pre-signup mails. Four keys: on
+         * `competition.entries` an entry that stands and the two reminders a
+         * day before signup closes (one per audience, because a template
+         * branching on who reads it is a trap, `.ai/rules/app-modules-src.md`),
+         * and on the non-suppressible `competition.ticket-lost` the
+         * transactional one the system sends when somebody's ticket takes them
+         * out of the field. The "team complete" mail is the existing
          * `competition.roster-filled`.
          */
         $registry->register(new MessageTemplate(
@@ -968,8 +969,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
 
         // D-CMP-39, D-CMP-43: a player's ticket stopped holding and they
         // left the entry — sent by `RemoveLostTicketHolder` to the person and,
-        // in a team, to its captain, once per entry. Transactional (`urgent`,
-        // `NotifiesRosterMembers`). The subject fits both readers; `detail`
+        // in a team, to its captain, once per entry. Transactional: `urgent`
+        // and on the non-suppressible `competition.ticket-lost`
+        // (`NotifiesRosterMembers`). The subject fits both readers; `detail`
         // says which of the two it is, in the reader's own locale.
         $registry->register(new MessageTemplate(
             key: 'competition.entry-withdrawn-by-system',
@@ -1070,9 +1072,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two topics the roster notices go through (#433). Until then they
-     * were sent without a topic, which means mail only and no preference
-     * gate, so a match call never reached push or the bell.
+     * The topics the roster notices go through (#433). Until then they were
+     * sent without a topic, which means mail only and no preference gate, so
+     * a match call never reached push or the bell.
      *
      * `competition.matches` is what a person is waiting on at a keyboard, so
      * push is on by default; `competition.entries` is bookkeeping about a
@@ -1080,6 +1082,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * Neither is digestable: a call to play must not wait in a 30-minute
      * window or for the end of quiet hours (`HoldPolicy` holds digestable
      * topics only).
+     *
+     * `competition.ticket-lost` carries the one transactional notice
+     * (D-CMP-43, D-CMP-39): `competition.entry-withdrawn-by-system`, sent
+     * when a lost ticket took somebody out of an entry. **Not suppressible**
+     * — the way Messaging marks a notice a preference must not silence
+     * (`commerce.dunning`, `identity.email-missing`) — so a person who turned
+     * `competition.entries` off still learns that they, or a member of their
+     * team, are out. A topic rather than none, so the bell keeps its in-app
+     * row beside the mail; push stays out, because a non-suppressible topic
+     * takes no opt-in.
      */
     protected function registerMessageTopics(): void
     {
@@ -1100,6 +1112,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             suppressible: true,
             digestable: false,
             optInChannels: [Channel::Push],
+        ));
+
+        $topics->register(new Topic(
+            key: 'competition.ticket-lost',
+            label: 'Tournament entries after a ticket became invalid',
+            defaultChannels: [Channel::InApp, Channel::Mail],
+            suppressible: false,
+            digestable: false,
         ));
     }
 

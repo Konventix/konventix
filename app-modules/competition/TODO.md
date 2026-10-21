@@ -191,17 +191,14 @@ Found on the way and not built. Each one is still true as of #302.
       team only the member leaves) and sends
       `competition.entry-withdrawn-by-system`; D-CMP-48 is a unique index;
       the signup page and the join form offer "Dieses Ticket mir zuweisen"
-      on Admission's `admission.holder.store`; `competition:lock-entry-tickets`
+      on Admission's `admission.holder.store`; the system's withdrawal mail is
+      transactional on the non-suppressible `competition.ticket-lost`
+      (in-app and mail); `competition:lock-entry-tickets`
       backfills entries made before the lock; metric
       `competition_ticket_losses_total`.
 - [ ] **Pre-signup, page-builder blocks** (D-CMP-46, after P0): competition
       list with call to action, single competition, participant list,
       signup-close countdown.
-- [ ] **The system withdrawal mail can be switched off** (D-CMP-43 calls it
-      transactional): it is `urgent` but rides `competition.entries`, a
-      suppressible topic, so a person who turned that topic's mail off is not
-      told that their ticket took them out. Either a non-suppressible topic of
-      its own or no topic (mail only, ungated) — an operator call.
 - [ ] **Lock labels outlive a brand's language change** (ADR-0085 point 7):
       the label is worded in the brand's language when the lock is asked for,
       and only a rename (or `competition:lock-entry-tickets`) asks again.

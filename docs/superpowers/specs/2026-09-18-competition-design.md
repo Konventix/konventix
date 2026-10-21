@@ -475,7 +475,7 @@ and where it is specified in detail, `SPEC.md` "Pre-signup":
 | D-CMP-40 | The gate is a ticket in one's own name; the registration leg goes | §5.1 addendum |
 | D-CMP-48 | One live entry per person per competition, refused at entering, joining, adding and moving | `MaintainsTeamRoster` |
 | D-CMP-42 | The console suggests the event start as the signup close; after the close only the organizer adds | `eventStarts`, `JoinTeamByCode` |
-| D-CMP-43 | Mails on `competition.entries`: entry confirmed, team complete (`competition.roster-filled`), the reminder 24 h before the close; withdrawn by the system (wave 2) | `RemindSignupClosing`, `RemoveLostTicketHolder` |
+| D-CMP-43 | Mails on `competition.entries`: entry confirmed, team complete (`competition.roster-filled`), the reminder 24 h before the close; withdrawn by the system (wave 2), transactional on the non-suppressible `competition.ticket-lost` | `RemindSignupClosing`, `RemoveLostTicketHolder` |
 | D-CMP-39 | A live entry locks its players' tickets; a lost ticket takes the member out | §5.1 addendum (wave 2), `LocksEntryTickets` |
 | D-CMP-49 | "Dieses Ticket mir zuweisen" on the signup page and the join form | `Teams\UnnamedTicketOffer` |
 | D-CMP-45 | A demand overview per event and a CSV per competition | `CompetitionDemandController` |

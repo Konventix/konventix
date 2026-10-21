@@ -865,7 +865,8 @@ ends, and the player leaves the entry — a solo entry is withdrawn with
 `ticket_lost`, in a team only that member goes and the team keeps its slot as
 incomplete — unless they hold another valid ticket for the event, which is
 locked instead. The player and, in a team, the captain get the mail
-"A change to your tournament entry" once per entry. Panel *Lost tickets per
+"A change to your tournament entry" (and its in-app notice) once per entry;
+it is transactional, so no notification preference switches it off. Panel *Lost tickets per
 hour by outcome* in the platform dashboard's Tournaments row counts them.
 
 **The board's clock.** The scheduler runs `competition:board-tick` every

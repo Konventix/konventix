@@ -126,7 +126,7 @@ it('withdraws a solo entry whose ticket was refunded, tells the player once, and
 
     $mail = array_values(array_filter($sent->getArrayCopy(), fn (SendMessageRequest $r): bool => $r->templateKey === 'competition.entry-withdrawn-by-system'))[0];
 
-    expect($mail->topicKey)->toBe('competition.entries')
+    expect($mail->topicKey)->toBe('competition.ticket-lost')
         ->and($mail->urgent)->toBeTrue()
         ->and($mail->payload->competitionName)->toBe('Main Cup')
         ->and($mail->payload->teamName)->toBe('Solo Sam')
