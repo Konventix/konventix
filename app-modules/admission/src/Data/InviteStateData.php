@@ -18,6 +18,7 @@ final class InviteStateData extends Data
 {
     public function __construct(
         public readonly ?string $intendedEmail,
+        /** ISO 8601 with offset; the page words it in the reader's zone and language (ADR-0088). */
         public readonly string $expiresAt,
         public readonly string $url,
     ) {}

@@ -15,6 +15,7 @@ import InviteController from '@/actions/Konventix/Admission/Http/Controllers/Inv
 import TicketPageController from '@/actions/Konventix/Admission/Http/Controllers/TicketPageController';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { formatDateTime } from '@/lib/datetime';
 import InviteForm from './InviteForm.vue';
 
 /**
@@ -61,8 +62,8 @@ const copied = ref(false);
 const busy = ref(false);
 
 /**
- * Where the invitation went and how long it stands. `expiresAt` arrives
- * already formatted in the brand's zone, the way the mail printed it.
+ * Where the invitation went and how long it stands. `expiresAt` arrives as
+ * an ISO 8601 instant and is shown in the reader's own zone.
  */
 const inviteNote = computed(() => {
     const invite = props.admission.invite;
@@ -71,14 +72,13 @@ const inviteNote = computed(() => {
         return '';
     }
 
-    // datetime-raw: invite.expiresAt — formatted on the server in the brand's zone
     return invite.intendedEmail
         ? trans('Invitation sent to :email, valid until :date.', {
               email: invite.intendedEmail,
-              date: invite.expiresAt,
+              date: formatDateTime(invite.expiresAt),
           })
         : trans('Invite link created, valid until :date.', {
-              date: invite.expiresAt,
+              date: formatDateTime(invite.expiresAt),
           });
 });
 

@@ -30,7 +30,10 @@
 - [ ] Locks are not in the holder's GDPR export (they carry ids and the
       origin's label only). Add them if a subject request ever asks why a
       ticket could not move.
-
+- [x] The ticket page, the claim page and the ticket manager send the event's
+      time and an invitation's expiry as ISO 8601 instants instead of server
+      strings (#569, ADR-0088); the PDF words the event's time in the holder's
+      language (`OperatorDateTimeFormat::wordedRange()`, D-PLT-22).
 - [x] Entrance PWA slice 1 (#328): Einlass page with Devices and Checkpoints
       tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
       IndexedDB, wipe on 401; `admission.entrance-desk` gained

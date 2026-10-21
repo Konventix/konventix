@@ -34,7 +34,9 @@ type Props = {
     eventId: string;
     eventName: string | null;
     eventSlug: string | null;
-    eventWhen: string | null;
+    eventStartsAt: string | null;
+    eventEndsAt: string | null;
+    eventTimezone: string | null;
     venueLabel: string | null;
     bannerUrl: string | null;
     bannerAlt: string | null;
@@ -84,7 +86,9 @@ const props = defineProps<Props>();
             <TicketEventBand
                 :event-name="props.eventName"
                 :event-slug="props.eventSlug"
-                :event-when="props.eventWhen"
+                :event-starts-at="props.eventStartsAt"
+                :event-ends-at="props.eventEndsAt"
+                :event-timezone="props.eventTimezone"
                 :venue-label="props.venueLabel"
                 :banner-url="props.bannerUrl"
                 :banner-alt="props.bannerAlt"

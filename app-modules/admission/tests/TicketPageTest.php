@@ -44,6 +44,13 @@ it('shows the holder their ticket with the banner, the seat and the same code th
             ->where('id', $admission->id)
             ->where('eventName', 'Kon Fest 2026')
             ->where('eventSlug', 'kon-fest-2026')
+            // ADR-0027/0088: the organizer's 10:00–18:00 wall clock as the
+            // instants it is in Europe/Berlin (CEST in October), for the
+            // browser to word on the event's clock — not a server string.
+            ->where('eventStartsAt', '2026-10-16T10:00:00+02:00')
+            ->where('eventEndsAt', '2026-10-18T18:00:00+02:00')
+            ->where('eventTimezone', 'Europe/Berlin')
+            ->missing('eventWhen')
             ->where('venueLabel', 'Halle 3, Musterstadt')
             ->where('bannerUrl', fn (?string $url): bool => is_string($url) && str_contains($url, $banner->path))
             ->where('bannerAlt', 'The hall')

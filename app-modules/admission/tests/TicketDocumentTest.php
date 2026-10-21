@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Admission\Documents\TicketDocumentRenderer;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Platform\Documents\DocumentWatermark;
+use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Media\ThumbnailGenerator;
 use Konventix\Platform\Models\MediaItem;
@@ -87,11 +89,30 @@ it('prints the event band time as the stored wall clock, never shifted by its ti
     $brand = $this->withBrand(ticketOperatorBrand());
     $event = ticketEventSummary($brand, (string) Str::ulid());
 
-    $when = (new ReflectionMethod(TicketDocumentRenderer::class, 'eventWhenFor'))
-        ->invoke(app(TicketDocumentRenderer::class), $event);
+    $when = app(Locales::class)->within('en', fn (): ?string => (new ReflectionMethod(TicketDocumentRenderer::class, 'eventWhenFor'))
+        ->invoke(app(TicketDocumentRenderer::class), $event));
 
-    expect($when)->toBe('16.10.2026 10:00 – 18.10.2026 18:00 (Europe/Berlin)');
+    expect($when)->toBe('Oct 16, 2026, 10:00 – Oct 18, 2026, 18:00 (Europe/Berlin)');
 });
+
+it('words the event band time in the holder\'s language (D-PLT-22)', function (string $locale, string $expected): void {
+    // The operator's numeric pattern stays what invoices print; the date of
+    // the event on a ticket is worded in the language of the person holding
+    // it, inside the page's own `Locales::within()` window.
+    $brand = $this->withBrand(ticketOperatorBrand());
+    $event = ticketEventSummary($brand, (string) Str::ulid(), [
+        'starts_at' => Carbon::parse('2026-11-20 18:00:00', 'Europe/Berlin'),
+        'ends_at' => Carbon::parse('2026-11-20 22:00:00', 'Europe/Berlin'),
+    ]);
+
+    $when = app(Locales::class)->within($locale, fn (): ?string => (new ReflectionMethod(TicketDocumentRenderer::class, 'eventWhenFor'))
+        ->invoke(app(TicketDocumentRenderer::class), $event));
+
+    expect($when)->toBe($expected);
+})->with([
+    'english' => ['en', 'Nov 20, 2026, 18:00 – 22:00 (Europe/Berlin)'],
+    'german' => ['de', '20. Nov 2026, 18:00 – 22:00 (Europe/Berlin)'],
+]);
 
 it('renders a staff admission with no registration at all', function (): void {
     // registration_id is nullable (§4.1) and a staff admission has none —
