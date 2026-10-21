@@ -75,7 +75,6 @@ test('config, routes, database, the lockfile and the test bootstrap run the whol
 
 test('a path no verify-plan rule covers runs the whole suite', function () use ($selection) {
     foreach ([
-        'lang/de.json',
         'bootstrap/app.php',
         'Dockerfile',
         '.gitlab-ci.yml',
@@ -93,8 +92,7 @@ test('a path no verify-plan rule covers runs the whole suite', function () use (
 test('one unmapped path among mapped ones still runs the whole suite', function () use ($selection) {
     expect($selection([
         'app-modules/commerce/src/Actions/PlaceOrder.php',
-        'lang/de.json',
-        'docs/operations.md',
+        'bootstrap/app.php',
     ]))->toBe(['full']);
 });
 
@@ -140,12 +138,12 @@ test('the reason for a full run goes to stderr, not into the answer', function (
     $process = new Process(
         ['bash', dirname(__DIR__, 2).'/contrib/ci-test-selection.sh'],
         dirname(__DIR__, 2),
-        input: "lang/de.json\n",
+        input: "bootstrap/app.php\n",
     );
     $process->mustRun();
 
     expect($process->getOutput())->toBe("full\n")
-        ->and($process->getErrorOutput())->toContain('test selection: full suite (lang/de.json is not covered');
+        ->and($process->getErrorOutput())->toContain('test selection: full suite (bootstrap/app.php is not covered');
 });
 
 $config = function (array $directories): Process {
@@ -185,4 +183,23 @@ test('asked for no directories the config script refuses rather than writing a s
 test('documentation the suite reads runs the whole suite', function () use ($selection) {
     expect($selection(['docs/operations.md']))->toBe(['full']);
     expect($selection(['docs/api/openapi.json', 'app-modules/commerce/src/Actions/PlaceOrder.php']))->toBe(['full']);
+});
+
+test('a module route or demo seeder change also runs the root feature suite, where the dry run renders every console screen', function () use ($selection) {
+    expect($selection(['app-modules/commerce/routes/admin/commerce.php']))
+        ->toBe(['app-modules/commerce/tests', 'tests/Feature', 'tests/Unit']);
+    expect($selection(['app-modules/commerce/database/seeders/CommerceDemoSeeder.php']))
+        ->toBe(['app-modules/commerce/tests', 'tests/Feature', 'tests/Unit']);
+});
+
+test('the root catalogues and .env.example run the root suites, not everything', function () use ($selection) {
+    expect($selection(['lang/de.json']))->toBe(['tests/Feature', 'tests/Unit']);
+    expect($selection(['.env.example', 'app-modules/commerce/src/Actions/PlaceOrder.php']))
+        ->toBe(['app-modules/commerce/tests', 'tests/Feature', 'tests/Unit']);
+});
+
+test("platform's frontend and catalogue run platform and the root suites, its PHP still runs everything", function () use ($selection) {
+    expect($selection(['app-modules/platform/resources/js/components/AppFooter.vue', 'app-modules/platform/lang/de.json']))
+        ->toBe(['app-modules/platform/tests', 'tests/Feature', 'tests/Unit']);
+    expect($selection(['app-modules/platform/src/Caching/BrandCache.php']))->toBe(['full']);
 });
