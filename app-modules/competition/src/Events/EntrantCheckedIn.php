@@ -23,7 +23,10 @@ namespace Konventix\Competition\Events;
  * and no other around check-in, and `UndoCheckIn` exists for the desk to
  * correct a mis-scan seconds later — a second contract event for "never
  * mind" would be consumed as a fact in its own right. Worth revisiting if a
- * consumer ever provisions on `EntrantCheckedIn`.
+ * consumer ever provisions on `EntrantCheckedIn`. Since F3d an undo restates
+ * the entry as `EntrantUpdated` (state `registered`): not an undo announced,
+ * the entry as it now is, for a read model that shows check-in state
+ * (Resources' seat overlay).
  *
  * ULIDs and scalars only (ADR-0004).
  */

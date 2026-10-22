@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\AnnouncesEntrants;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\CompetitionTeam;
@@ -27,6 +28,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  */
 final class RenameTeam implements AuthorizesRows, AuthorizingAction
 {
+    use AnnouncesEntrants;
     use ChecksConsoleBrand;
 
     public static function capability(): BackedEnum
@@ -47,7 +49,14 @@ final class RenameTeam implements AuthorizesRows, AuthorizingAction
     public function handle(CompetitionTeam $team, string $name): CompetitionTeam
     {
         try {
-            $team->forceFill(['name' => $name])->save();
+            $renamed = $team->forceFill(['name' => $name])->isDirty('name');
+            $team->save();
+
+            // F3d: the team's entries go by the new name in every read model
+            // that labels them (Resources' seat overlay).
+            if ($renamed) {
+                $this->announceEntrantsOf($team);
+            }
         } catch (QueryException $e) {
             if (str_contains($e->getMessage(), 'competition_teams_brand_id_event_id_name_unique')) {
                 throw ValidationException::withMessages([

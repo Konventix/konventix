@@ -48,6 +48,11 @@ use Konventix\Competition\Models\LinkedIdentity;
  *    those entries' locks; leaving it releases exactly their locks. A team
  *    that has entered nothing locks nothing yet — `EnterCompetition` locks
  *    the whole roster the moment it enters.
+ * 6. **The change is announced** (F3d, D-RES-05, `AnnouncesEntrants`). Every
+ *    entry of the team that holds a slot is restated as `EntrantUpdated`
+ *    after the commit — the roster, the team's name and the state the
+ *    completeness step left — so a read model of who plays where (Resources'
+ *    seat overlay) follows a join, a leave, a move and a lost ticket alike.
  *
  * Captaincy is maintained here too: the first member of a team is its captain
  * and a departing captain hands over to the longest-standing member. Every
@@ -57,6 +62,7 @@ use Konventix\Competition\Models\LinkedIdentity;
  */
 trait MaintainsTeamRoster
 {
+    use AnnouncesEntrants;
     use LocksEntryTickets;
 
     /**
@@ -99,6 +105,10 @@ trait MaintainsTeamRoster
             $this->lockEntryTickets($competition, $entrant, [$userId]);
         }
 
+        // F3d: the team's entries now field this roster (and perhaps a
+        // completed state); a read model of who plays where hears it.
+        $this->announceEntrantsOf($team);
+
         return $member;
     }
 
@@ -129,6 +139,7 @@ trait MaintainsTeamRoster
 
         $this->releaseMemberEntryTickets($team, $userId);
         $this->syncCompleteness($team);
+        $this->announceEntrantsOf($team);
     }
 
     /**
