@@ -24,7 +24,8 @@ use Konventix\Resources\Support\PublicSeatNames;
  * Resources' contribution to GDPR export and deletion (design §9.5).
  *
  * Four places point at a person: `resource_claims.registrant_user_id`
- * (who may pick for a registration), `resource_plans.created_by` and
+ * (who may pick for a registration; the row ticket's `group_name` is theirs too
+ * — exported, and cleared on deletion), `resource_plans.created_by` and
  * `resource_plan_versions.created_by` (who drew the plan),
  * `resource_plan_views.created_by` (who saved a named view of a plan, F3b),
  * and
@@ -130,6 +131,9 @@ final class ResourcesGdprHandler implements GdprHandler
                     'seating_mode' => $claim->seating_mode->value,
                     'quantity' => $claim->quantity,
                     'state' => $claim->state->value,
+                    // The group name of a row ticket's row (ADR-0090): text the
+                    // subject typed, public on the seat plan under the event's switch.
+                    'group_name' => $claim->group_name,
                     'created_at' => $claim->created_at?->toIso8601String(),
                 ])
                 ->all(),
@@ -235,9 +239,12 @@ final class ResourcesGdprHandler implements GdprHandler
         // First: it finds the person's events through the rows nulled below.
         app(PublicSeatNames::class)->forget($subjectId);
 
+        // The group name goes with the person (ADR-0090, D-RES-14): a clan name
+        // the subject typed is theirs, and `forget()` above has already queued the
+        // drop of the cached public answers that may print it.
         ResourceClaim::withoutBrandScope()
             ->where('registrant_user_id', $subjectId)
-            ->update(['registrant_user_id' => null]);
+            ->update(['registrant_user_id' => null, 'group_name' => null]);
 
         Plan::withoutBrandScope()
             ->where('created_by', $subjectId)

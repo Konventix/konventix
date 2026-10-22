@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import RowGroupNameAdminController from '@/actions/Konventix/Resources/Http/Controllers/Admin/RowGroupNameAdminController';
+import RowGroupNameForm from '../RowGroupNameForm.vue';
 import { placeLabel } from './labels';
-import { holderText, occupancyStateText } from './placeStates';
+import {
+    holderText,
+    occupancyStateText,
+    seatNotPickedText,
+    seatRowText,
+} from './placeStates';
 import { competitionStatusText } from './seatOverlays';
 
 /**
@@ -16,6 +23,12 @@ import { competitionStatusText } from './seatOverlays';
  * Since F3d (D-RES-05) it names the occupant's competitions at the event too:
  * per entry the team, the competition and where it stands — what the team
  * and status overlays shorten onto the seat.
+ *
+ * A place a row ticket holds (ADR-0090, D-RES-14) reads "Blocked by row ticket",
+ * names its row and the buyer's group name, and its occupant only when somebody
+ * picked the seat — otherwise "Seat not picked". An organiser with
+ * `book-on-behalf` (`seatRow.canEditGroupName`) can edit or clear the group name
+ * right here; `saved` tells the host to refresh the occupancy.
  */
 type Element = Konventix.Resources.Data.PlanElementData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -27,7 +40,7 @@ const props = defineProps<{
     occupancy: OccupancyPlace | undefined;
 }>();
 
-defineEmits<{ close: [] }>();
+defineEmits<{ close: []; saved: [] }>();
 
 const category = computed(
     () =>
@@ -35,6 +48,8 @@ const category = computed(
             ?.name ?? null,
 );
 const holder = computed(() => holderText(props.occupancy));
+const seatRow = computed(() => seatRowText(props.occupancy));
+const notPicked = computed(() => seatNotPickedText(props.occupancy));
 const entries = computed(() =>
     props.occupancy?.bookingId
         ? (props.occupancy.competitionEntries ?? [])
@@ -51,8 +66,17 @@ const entries = computed(() =>
             <span class="font-semibold text-text">{{ placeLabel(place) }}</span>
             <span v-if="category" class="text-text-muted">{{ category }}</span>
             <span class="text-text">{{
-                occupancyStateText(occupancy?.state)
+                occupancyStateText(occupancy?.state, occupancy)
             }}</span>
+            <span v-if="seatRow" class="text-text" data-test="place-row">{{
+                seatRow
+            }}</span>
+            <span
+                v-if="notPicked"
+                class="text-text-muted"
+                data-test="place-not-picked"
+                >{{ notPicked }}</span
+            >
             <span v-if="holder" class="text-text" data-test="place-holder">
                 <Link
                     v-if="occupancy?.registrationUrl"
@@ -79,6 +103,24 @@ const entries = computed(() =>
                     · {{ competitionStatusText(entry.status) }}
                 </li>
             </ul>
+            <div
+                v-if="occupancy?.seatRow?.canEditGroupName"
+                class="basis-full"
+                data-test="place-group-name"
+            >
+                <RowGroupNameForm
+                    :url="
+                        RowGroupNameAdminController.update.url(
+                            occupancy.seatRow.claimId,
+                        )
+                    "
+                    :group-name="occupancy.seatRow.groupName"
+                    :max-length="40"
+                    :can-edit="true"
+                    scope="plan-place-group"
+                    @saved="$emit('saved')"
+                />
+            </div>
             <div class="ml-auto flex flex-wrap items-center gap-3">
                 <slot name="actions" />
                 <button

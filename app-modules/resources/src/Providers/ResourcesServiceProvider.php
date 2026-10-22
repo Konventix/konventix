@@ -113,6 +113,7 @@ use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 use Konventix\Resources\Seating\ResourcesRowSeating;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
+use Konventix\Resources\Support\BuildRowGroupForm;
 use Konventix\Resources\Support\BuildSeatLocatorSlot;
 use Konventix\Resources\Support\BuildSeatSummary;
 use Konventix\Resources\Support\BuildTicketSeat;
@@ -404,6 +405,18 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 'summary' => app(BuildSeatSummary::class)->handle($context['registrationId'])?->toArray(),
             ],
             order: 20,
+        );
+
+        // The group name of a row ticket's row (ADR-0090, D-RES-14), on the
+        // same page: present for the registrant of a row ticket only.
+        $slots->add(
+            slot: 'registration.mine.show',
+            module: 'resources',
+            component: 'resources/RowGroupNameSlot',
+            props: static fn (array $context): array => [
+                'group' => app(BuildRowGroupForm::class)->handle($context['registrationId'])?->toArray(),
+            ],
+            order: 21,
         );
 
         // The console's registration page (#279): the seats the registration

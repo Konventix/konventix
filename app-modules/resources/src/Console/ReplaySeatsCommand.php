@@ -8,9 +8,12 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\ResourceBookingStanding;
-use Konventix\Resources\Models\Resource;
+// Aliased: an unqualified "Resource" in a docblock generic collides with
+// PHP's `resource` pseudo-type and pint's docblock fixer lowercases it.
+use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Support\PlaceSeatRow;
 
 /**
  * Announces every confirmed booking again as `ResourceBookingStanding` (#103):
@@ -43,13 +46,13 @@ final class ReplaySeatsCommand extends Command
         $query = ResourceBooking::withoutBrandScope()->where('state', BookingState::Confirmed->value);
 
         if ($only !== null) {
-            $query->whereIn('resource_id', Resource::withoutBrandScope()
+            $query->whereIn('resource_id', BookableResource::withoutBrandScope()
                 ->whereIn('resource_type_id', ResourceType::withoutBrandScope()->where('event_id', $only)->select('id'))
                 ->select('id'));
         }
 
         $replayed = 0;
-        /** @var array<string, resource> $resources */
+        /** @var array<string, BookableResource> $resources */
         $resources = [];
         /** @var array<string, ResourceType> $types */
         $types = [];
@@ -59,6 +62,8 @@ final class ReplaySeatsCommand extends Command
             foreach ($bookings as $booking) {
                 $resource = $resources[$booking->resource_id] ??= $booking->resourceUnscoped();
                 $type = $types[$resource->resource_type_id] ??= $resource->resourceTypeUnscoped();
+
+                $row = PlaceSeatRow::of($resource);
 
                 event(new ResourceBookingStanding(
                     bookingId: $booking->id,
@@ -78,6 +83,8 @@ final class ReplaySeatsCommand extends Command
                     ref: $resource->ref,
                     admissionId: $booking->admission_id,
                     resourceTypeName: $type->name,
+                    seatRowId: $row['id'],
+                    seatRowLabel: $row['label'],
                 ));
 
                 $replayed++;

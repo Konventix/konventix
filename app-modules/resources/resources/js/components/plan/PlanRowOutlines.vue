@@ -24,6 +24,9 @@ import { IDENTITY_ORIENTATION } from './transform';
  * (`labelsVisible`); the outline always does. Decorative for assistive
  * technology (`aria-hidden`): the element tree lists the rows in words.
  * Nothing here takes a pointer.
+ *
+ * A booked row's group name (D-RES-14, the buyer's clan or team) is written
+ * after the tags where the console knows it; the public plan draws no rows.
  */
 type Document = Konventix.Resources.Data.PlanDocumentData;
 type RowState = Konventix.Resources.Data.SeatRowStateData;
@@ -89,14 +92,17 @@ const outlines = computed<Outline[]>(() => {
             maxX: box.maxX + PAD_MM,
             maxY: box.maxY + PAD_MM,
         };
-        const state = props.rowStates[row.id]?.state ?? null;
+        const rowState = props.rowStates[row.id];
+        const state = rowState?.state ?? null;
         const tags = rowTags(row.groupsOnly, state);
 
         return [
             {
                 id: row.id,
                 box: padded,
-                text: [row.label, ...tags].join(' · '),
+                text: [row.label, ...tags, rowState?.groupName]
+                    .filter((part): part is string => !!part)
+                    .join(' · '),
                 booked: state === 'booked' || state === 'held',
                 selected: row.id === props.selectedRowId,
                 frame: uprightFrame(

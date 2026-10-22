@@ -113,6 +113,22 @@ describe('PlanRowOutlines', () => {
         ).toBeUndefined();
     });
 
+    it("writes the buyer's group name after the tags (D-RES-14)", () => {
+        const wrapper = render({
+            rowStates: {
+                r1: { state: 'booked', groupName: 'Clan XY' } as RowState,
+                r2: { state: 'held', groupName: null } as RowState,
+            },
+        });
+
+        expect(
+            wrapper.findAll('[data-row-label]').map((label) => label.text()),
+        ).toEqual([
+            'Reihe 3 · Groups only · Booked · Clan XY',
+            'Reihe 4 · Held',
+        ]);
+    });
+
     it('draws a free row dashed, and the selected row in the accent', () => {
         const wrapper = render({ selectedRowId: 'r2' });
         const [first, second] = wrapper.findAll('[data-row-id] rect');

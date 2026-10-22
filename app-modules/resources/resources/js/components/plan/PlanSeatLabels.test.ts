@@ -23,6 +23,7 @@ function occupied(overrides: Partial<OccupancyPlace> = {}): OccupancyPlace {
         bookingId: 'b1',
         holderName: 'Berta Beispiel',
         registrationUrl: null,
+        seatRow: null,
         competitionEntries: [
             {
                 competitionId: 'c1',

@@ -763,3 +763,55 @@ slice; the body above is never edited.
   people, six to eight seats, free) takes it at its demo checkout. The
   booking events' trailing `seatRowId`/`seatRowLabel` (§10) are left to #615,
   which displays them.
+
+### 2026-10-22, #615 (how a booked row is displayed)
+
+- **A row place is blocked whether held or confirmed, and the group name waits
+  for the confirmation** (§9.1): the public `places` read `blocked` the moment
+  the row is held, but `groupName` is shown only once the claim's places are
+  confirmed (`PublicSeatNames::groupNamesOf()`), because a hold is provisional
+  exactly as it is for a handle. `rowBlocks` is one block per claim, with its
+  place ids and the blocks sorted, so the cached body (and its ETag) does not
+  depend on the database's row order.
+- **No fallback to the registrant on a row claim — in the console too** (§9.1,
+  §9.2): the occupant of a row ticket's place is the holder of the **bound
+  ticket**; an unbound place and one bound to a ticket nobody holds name
+  nobody, publicly and in the console (`PlanConsoleReader::occupancy()`,
+  `SeatLocationReader::ofUsers()` and `PublicSeatNames::forPlaces()` share the
+  rule). §9.2 only said the unbound one is "the row's"; a seat bound to an
+  unheld ticket (the holder was unassigned after picking) would have named the
+  buyer, who is not sitting there.
+- **The picker's reasons are `PlaceState`s** (§9.2): `row-reserved` and
+  `groups-reserved`, produced only by the availability map, instead of a second
+  map of reasons beside the states — every consumer of the map (poll, scene,
+  list, `reconcileSelection`) already treats an unknown state as "not
+  pickable". A row ticket's own claim sees an empty groups-only row as free; a
+  seat a single already holds in a row that became groups-only stays `booked`.
+- **`MySeatplanData::$placeIds` excludes a row claim's unbound places** (§9.2):
+  they are in `rowPlaceIds`, along with the bound ones. The buyer's `placeIds`
+  still holds every seat bound to a ticket they manage, as for any group.
+- **The console draws a row ticket's places `unavailable`** (§9.2: "blocked
+  pattern") and outlines each booked row, with the group name written after the
+  row's tags; the hover is a whole sentence (`SeatPlanScene`'s new `titles`
+  prop). `PlanOccupancyPlaceData::$seatRow` carries `canEditGroupName`
+  (`book-on-behalf`), so the details panel can offer the organiser's field.
+- **Where the group name is edited** (§7.4, §9.4): the buyer's field is its own
+  slot component on `registration.mine.show` (`RowGroupNameSlot`, beside the
+  seat summary — #613's row card does not have to carry it) and the organiser's
+  is the plan view's details; the Row tickets tab (#613) is the organiser's
+  list. Both write through `SetRowGroupName`.
+- **What the name may not contain** (§9.4): "no control characters or line
+  breaks" is read as the Unicode classes `Cc` (also tab), `Cf` (the
+  bidirectional overrides and zero-width characters that let a name read as
+  another), `Zl` and `Zp`, and a string that is not valid UTF-8. Length counts
+  characters, not bytes. There is still no word filter.
+- **The unpicked wording is "Reihe 3 – Platz noch nicht gewählt"** (§9.3) with
+  a spaced en dash, the German dash; the design's em dash was the document's
+  style. It applies only when **all** of a registration's unbound places are in
+  one named row — a "+1 table" beside a row keeps the list of places (#103).
+- **The desk rings the row for a holder who has not picked** (§9.3): the seat
+  locator answers `LocatedSeatData::$row` (label and every place of the row);
+  a seat the holder picked is rung alone, and the words carry the row.
+- **The demo row ticket's clan is named "Demo Clan"** (§13), so the plan view,
+  the buyer's page and — under the event's switch — the public plan have one to
+  show.

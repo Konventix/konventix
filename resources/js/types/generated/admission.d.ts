@@ -308,9 +308,11 @@ declare namespace Konventix {
                 readonly registrationId: string | null;
             };
             export type TicketSeatData = {
-                readonly bookingId: string;
+                readonly bookingId: string | null;
                 readonly placeRef: string | null;
-                readonly placeLabel: string;
+                readonly placeLabel: string | null;
+                readonly rowLabel: string | null;
+                readonly wording: string;
             };
             export type TurnoutCardData = {
                 readonly events: Konventix.Admission.Data.TurnoutEventData[];

@@ -13,7 +13,9 @@ use Konventix\Competition\Events\EntrantUpdated;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Event\Events\VenueAssigned;
+use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\ActorContext;
@@ -1482,4 +1484,102 @@ function seatingClaimBookings(string $claimId): Collection
         ->whereIn('state', BookingState::occupyingValues())
         ->orderBy('id')
         ->get();
+}
+
+// --- the row display (#615) ---------------------------------------------------------
+
+/**
+ * A listed event with a published plan of `$places` places in one row, the
+ * way `SavePlan`'s projection leaves it.
+ *
+ * @return array{eventId: string, plan: Plan, places: list<BookableResource>, type: ResourceType, row: SeatRow, window: ResourceEventWindow}
+ */
+function rowDisplayScene(Brand $brand, int $places = 4, string $label = 'Reihe 3', bool $groupsOnly = false): array
+{
+    $scene = seatplanBlockScene($brand, places: $places);
+    $row = SeatRow::factory()->forPlan($scene['plan'])->create(['label' => $label, 'seat_count' => $places, 'groups_only' => $groupsOnly]);
+
+    foreach ($scene['places'] as $index => $place) {
+        $place->forceFill(['seat_row_id' => $row->id, 'seat_row_position' => $index + 1])->save();
+    }
+
+    return [...$scene, 'row' => $row, 'window' => seatingWindow($scene['eventId'], $brand->getKey())];
+}
+
+/**
+ * A row ticket's claim holding every place of the row, unpicked.
+ *
+ * @return array{claim: ResourceClaim, registrationId: string, registrantId: string, bookings: list<ResourceBooking>}
+ */
+function rowDisplayTake(array $scene, ?string $groupName = null, BookingState $state = BookingState::Confirmed, ?string $registrantId = null): array
+{
+    $registrationId = (string) Str::ulid();
+    $registrantId ??= (string) Str::ulid();
+    $claim = ResourceClaim::factory()
+        ->forEvent($scene['eventId'])
+        ->forRegistration($registrationId)
+        ->forRegistrant($registrantId)
+        ->forResourceTypes($scene['type']->id)
+        ->forRow($scene['row']->id, 2, 10, $groupName)
+        ->create(['state' => ClaimState::Placed, 'quantity' => count($scene['places'])]);
+
+    $bookings = [];
+
+    foreach ($scene['places'] as $place) {
+        $bookings[] = seatingBooking($place, $scene['window'], $registrationId, $claim, $state);
+    }
+
+    return ['claim' => $claim, 'registrationId' => $registrationId, 'registrantId' => $registrantId, 'bookings' => $bookings];
+}
+
+/** The holder of a ticket of the row ticket picks the place of booking `$index`. */
+function rowDisplayPick(array $take, int $index, ?string $holderId): void
+{
+    $admission = seatingAdmission($take['registrationId'], $take['claim']->event_id, holderUserId: $holderId, buyerUserId: $take['registrantId']);
+    $take['bookings'][$index]->forceFill(['admission_id' => $admission->getKey()])->save();
+}
+
+/** A person who opted in to being named and told Resources so (ADR-0089). */
+function rowDisplayPerson(string $handle, string $name = 'Berta Beispiel', bool $shares = true): User
+{
+    $user = User::factory()->create([
+        'name' => $name,
+        'email' => $handle.'@private-mail.example',
+        'username' => $handle,
+        'show_seat_publicly' => $shares,
+    ]);
+
+    event(new UserProfileUpdated(
+        userId: (string) $user->getKey(),
+        email: $user->email,
+        displayName: $user->name,
+        username: $handle,
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: 'internal',
+        listedInAttendees: false,
+        locale: null,
+        updatedAt: now()->toIso8601String(),
+        showSeatPublicly: $shares,
+    ));
+
+    return $user;
+}
+
+function rowDisplayNames(array $scene, Brand $brand, bool $on): void
+{
+    event(new EventSeatNamesPolicyChanged(eventId: $scene['eventId'], brandId: $brand->getKey(), seatNamesPublic: $on));
+}
+
+/** @return array<string, mixed> */
+function rowDisplayOccupancy(object $test, array $scene): array
+{
+    return $test->getJson('/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id.'/occupancy')->assertOk()->json();
+}
+
+/** @return list<string> */
+function rowDisplayIds(array $scene): array
+{
+    return array_map(fn ($place): string => (string) $place->getKey(), $scene['places']);
 }

@@ -8,6 +8,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanViewData;
+use Konventix\Resources\Data\PublicRowBlockData;
 use Konventix\Resources\Data\PublicSeatplanData;
 use Konventix\Resources\Data\PublicSeatplanOccupancyData;
 use Konventix\Resources\Enums\ElementKind;
@@ -215,23 +216,33 @@ final class PublicSeatplanReader
         }
 
         $states = $this->availability->publicStates($brandId, $eventId, $planId);
+        $rowClaims = $this->availability->publicRowClaims($brandId, $eventId, $planId);
 
         // Names (ADR-0089): the event's switch first — with it off nothing
-        // about who sits where is even read — and then the people who opted
+        // about who sits where is even read, and that includes the group name
+        // of a row ticket (ADR-0090, D-RES-14) — and then the people who opted
         // in. They are built in the same entry as the states they belong to.
         $namesEnabled = $this->seatNames->enabledFor($brandId, $eventId);
+        $groupNames = $namesEnabled ? $this->seatNames->groupNamesOf($brandId, array_keys($rowClaims)) : [];
+
+        // A row ticket's places are blocked; their picked seats may carry a
+        // handle like any occupied place (an unpicked one never does).
+        $rowPlaceIds = array_merge([], ...array_values($rowClaims));
+        $namable = array_merge(
+            array_keys(array_filter(
+                $states,
+                static fn (PublicPlaceState $state): bool => $state === PublicPlaceState::Occupied,
+            )),
+            $rowPlaceIds,
+        );
 
         $payload = (new PublicSeatplanOccupancyData(
             eventId: $eventId,
             planId: $planId,
             places: $states,
             namesEnabled: $namesEnabled,
-            names: $namesEnabled
-                ? $this->seatNames->forPlaces($brandId, array_keys(array_filter(
-                    $states,
-                    static fn (PublicPlaceState $state): bool => $state === PublicPlaceState::Occupied,
-                )))
-                : [],
+            names: $namesEnabled ? $this->seatNames->forPlaces($brandId, $namable) : [],
+            rowBlocks: $this->rowBlocks($rowClaims, $groupNames),
         ))->toArray();
 
         // An empty plan is `{}` on the wire, not `[]`: the client reads a map.
@@ -239,6 +250,29 @@ final class PublicSeatplanReader
         $payload['names'] = (object) $payload['names'];
 
         return $this->entry($payload);
+    }
+
+    /**
+     * One block per row ticket, in the plan's own order: the places it holds
+     * and, when the event allows names, its group name. The claim id that
+     * keys the input never leaves this method.
+     *
+     * @param  array<string, list<string>>  $rowClaims  claim id => place ids
+     * @param  array<string, string>  $groupNames  claim id => group name
+     * @return list<PublicRowBlockData>
+     */
+    private function rowBlocks(array $rowClaims, array $groupNames): array
+    {
+        $blocks = [];
+
+        foreach ($rowClaims as $claimId => $placeIds) {
+            sort($placeIds);
+            $blocks[] = new PublicRowBlockData(placeIds: $placeIds, groupName: $groupNames[$claimId] ?? null);
+        }
+
+        usort($blocks, static fn (PublicRowBlockData $a, PublicRowBlockData $b): int => strcmp($a->placeIds[0], $b->placeIds[0]));
+
+        return $blocks;
     }
 
     /**

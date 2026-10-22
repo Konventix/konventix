@@ -80,6 +80,8 @@ final class ProjectAdmissionSeat
             'resource_type_name' => $event->resourceTypeName,
             'place_ref' => $event->ref,
             'place_label' => $event->ref ?? $event->label,
+            'seat_row_id' => $event->seatRowId,
+            'seat_row_label' => $event->seatRowLabel,
         ])->save();
 
         // A booking that became ticket-bound is no longer the registration's.
@@ -112,6 +114,8 @@ final class ProjectAdmissionSeat
             'resource_type_name' => $event->resourceTypeName,
             'place_ref' => $event->ref,
             'place_label' => $event->ref ?? $event->label,
+            'seat_row_id' => $event->seatRowId,
+            'seat_row_label' => $event->seatRowLabel,
         ])->save();
     }
 }

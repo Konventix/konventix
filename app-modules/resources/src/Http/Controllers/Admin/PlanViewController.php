@@ -117,6 +117,7 @@ final class PlanViewController
             $this->findPlan($dispatcher, $scope, $plan),
             $this->mayOpenRegistrations($request),
             withCompetitionEntries: true,
+            mayEditGroupNames: $this->mayEditGroupNames($request),
         ));
     }
 
@@ -193,6 +194,7 @@ final class PlanViewController
             viewerId: (string) $user->getKey(),
             canManagePresets: $actor->can(Permission::ManagePlans),
             mayOpenRegistrations: $actor->can(self::VIEW_REGISTRATIONS),
+            mayEditGroupNames: $actor->can(Permission::BookOnBehalf),
         );
     }
 
@@ -208,6 +210,14 @@ final class PlanViewController
     {
         /** @var PlanViewPreset */
         return $dispatcher->query(PlanViewPresetsQuery::class, $scope->brandIds())->findOrFail($preset);
+    }
+
+    /** Whether the person may edit a row ticket's group name (`book-on-behalf`): decides the details panel's edit. */
+    private function mayEditGroupNames(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user !== null && Actor::fromPrincipal($user)->can(Permission::BookOnBehalf);
     }
 
     /** Whether the person may open a registration: decides the occupancy's registration links. */

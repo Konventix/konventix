@@ -21,6 +21,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * status overlays of the organiser's plan view. Filled only on that view's
  * path (`view-resources`); the editor's occupancy leaves the list empty, and
  * no public answer ever carries this class.
+ *
+ * `seatRow` (ADR-0090, D-RES-14) is set for a place a row ticket holds: its row,
+ * group name and whether the seat is picked. The seat of an unpicked place is
+ * the row's, so `holderName` is null there and the plan says "seat not picked".
  */
 #[TypeScript]
 final class PlanOccupancyPlaceData extends Data
@@ -37,5 +41,6 @@ final class PlanOccupancyPlaceData extends Data
         public readonly ?string $registrationUrl = null,
         #[DataCollectionOf(SeatCompetitionEntryData::class)]
         public readonly array $competitionEntries = [],
+        public readonly ?PlanOccupancySeatRowData $seatRow = null,
     ) {}
 }

@@ -3,6 +3,8 @@ import { element, hall } from './__fixtures__/orientationPlan';
 import {
     ownPlaceLabels,
     placeCounts,
+    rowBlockStateTexts,
+    rowBlockTitles,
     sceneAvailability,
     seatNameWords,
     shownPlan,
@@ -114,6 +116,7 @@ describe('placeCounts', () => {
             free: 1,
             occupied: 1,
             blocked: 0,
+            rowBlocked: 0,
             total: 2,
         });
     });
@@ -123,6 +126,21 @@ describe('placeCounts', () => {
             free: 1,
             occupied: 0,
             blocked: 1,
+            rowBlocked: 0,
+            total: 2,
+        });
+    });
+
+    it('counts the places a row ticket blocks apart from any other block (ADR-0090)', () => {
+        expect(
+            placeCounts(hall, { a1: 'blocked', a2: 'blocked' }, [
+                { placeIds: ['a1'], groupName: null },
+            ]),
+        ).toEqual({
+            free: 0,
+            occupied: 0,
+            blocked: 1,
+            rowBlocked: 1,
             total: 2,
         });
     });
@@ -167,5 +185,81 @@ describe('seatNameWords and shownSeatNames (ADR-0089)', () => {
             shownSeatNames(hall, { a1: 'occupied', a2: 'occupied' }, names).a1,
         ).toEqual({ username: 'berta', profileUrl: '/u/berta' });
         expect(seatNameWords(hall, { a1: 'occupied' }, {})).toEqual({});
+    });
+});
+
+describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
+    const occupancy = { a1: 'blocked', a2: 'blocked' } as const;
+
+    it('words a blocked row place as blocked by a row ticket, and nothing more while the answer carries no group name', () => {
+        expect(
+            rowBlockTitles(
+                hall,
+                occupancy,
+                [{ placeIds: ['a1', 'a2'], groupName: null }],
+                {},
+            ),
+        ).toEqual({
+            a1: 'A-1: Blocked by row ticket',
+            a2: 'A-2: Blocked by row ticket',
+        });
+    });
+
+    it('adds the group name and the handle of a picked seat, in that order', () => {
+        const titles = rowBlockTitles(
+            hall,
+            occupancy,
+            [{ placeIds: ['a1', 'a2'], groupName: 'Clan XY' }],
+            { a1: { username: 'berta', profileUrl: null } },
+        );
+
+        expect(titles.a1).toBe('A-1: Blocked by row ticket · Clan XY · @berta');
+        // An unpicked seat names nobody: the group name alone.
+        expect(titles.a2).toBe('A-2: Blocked by row ticket · Clan XY');
+    });
+
+    it("leaves a block that is not a row ticket's alone, and a place the occupancy no longer calls blocked", () => {
+        expect(
+            rowBlockTitles(
+                hall,
+                { a1: 'blocked', a2: 'free' },
+                [{ placeIds: ['a1', 'a2'], groupName: null }],
+                {},
+            ),
+        ).toEqual({ a1: 'A-1: Blocked by row ticket' });
+        expect(rowBlockTitles(hall, occupancy, [], {})).toEqual({});
+    });
+
+    it('says the state in the list with the group name, leaving the handle to its own line', () => {
+        expect(
+            rowBlockStateTexts(hall, occupancy, [
+                { placeIds: ['a1'], groupName: 'Clan XY' },
+            ]),
+        ).toEqual({ a1: 'Blocked by row ticket · Clan XY' });
+    });
+
+    it('names a picked seat of a row on its place, as it names an occupied one, and no unpicked one', () => {
+        const names = {
+            a1: { username: 'berta', profileUrl: '/u/berta' },
+            a2: { username: 'carl', profileUrl: null },
+        };
+        const blocks = [{ placeIds: ['a1'], groupName: null }];
+
+        // Only a1 is in a row block: a2 is an ordinary block, and a blocked place nobody holds has no name to show.
+        expect(seatNameWords(hall, occupancy, names, blocks)).toEqual({
+            a1: '@berta',
+        });
+        expect(
+            Object.keys(shownSeatNames(hall, occupancy, names, blocks)),
+        ).toEqual(['a1']);
+        // Without the block's say-so a blocked place carries no handle.
+        expect(seatNameWords(hall, occupancy, names)).toEqual({});
+    });
+
+    it("keeps the viewer's own seat mine and the rest of their row blocked", () => {
+        expect(sceneAvailability(hall, occupancy, ['a1'])).toEqual({
+            a1: 'mine',
+            a2: 'unavailable',
+        });
     });
 });

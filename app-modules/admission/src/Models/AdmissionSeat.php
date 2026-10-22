@@ -24,6 +24,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $resource_type_name
  * @property string|null $place_ref
  * @property string $place_label
+ * @property string|null $seat_row_id
+ * @property string|null $seat_row_label
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -32,5 +34,5 @@ class AdmissionSeat extends Model
     use BelongsToBrand;
     use HasUlids;
 
-    protected $fillable = ['admission_id', 'booking_id', 'resource_type_id', 'resource_type_name', 'place_ref', 'place_label'];
+    protected $fillable = ['admission_id', 'booking_id', 'resource_type_id', 'resource_type_name', 'place_ref', 'place_label', 'seat_row_id', 'seat_row_label'];
 }

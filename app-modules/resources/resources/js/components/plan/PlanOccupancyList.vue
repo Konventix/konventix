@@ -2,7 +2,12 @@
 import { computed } from 'vue';
 import { planTree } from './geometry';
 import { placeLabel } from './labels';
-import { holderText, occupancyStateText } from './placeStates';
+import {
+    holderText,
+    occupancyStateText,
+    seatNotPickedText,
+    seatRowText,
+} from './placeStates';
 import type { SeatOverlay } from './seatOverlays';
 import { entriesDescription, seatOverlayText } from './seatOverlays';
 
@@ -18,6 +23,10 @@ import { entriesDescription, seatOverlayText } from './seatOverlays';
  * the occupant's competitions in words — team, competition and status —
  * whatever the overlay, and the button shows the chosen overlay's text under
  * the state, the same words the plan writes on the seat.
+ *
+ * A row ticket's place (ADR-0090, D-RES-14) says "Blocked by row ticket", its
+ * row and group name, and "Seat not picked" instead of a name where nobody has
+ * chosen it.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type OccupancyPlace = Konventix.Resources.Data.PlanOccupancyPlaceData;
@@ -42,8 +51,9 @@ function describe(id: string, label: string): string {
 
     return [
         label,
-        occupancyStateText(entry?.state),
-        holderText(entry),
+        occupancyStateText(entry?.state, entry),
+        seatRowText(entry),
+        holderText(entry) ?? seatNotPickedText(entry),
         entry?.bookingId
             ? entriesDescription(entry.competitionEntries ?? [])
             : null,
@@ -96,7 +106,10 @@ function overlayLine(id: string): string | null {
                                 placeLabel(element)
                             }}</span>
                             <span class="text-xs">{{
-                                occupancyStateText(occupancy[element.id]?.state)
+                                occupancyStateText(
+                                    occupancy[element.id]?.state,
+                                    occupancy[element.id],
+                                )
                             }}</span>
                             <span
                                 v-if="overlayLine(element.id)"

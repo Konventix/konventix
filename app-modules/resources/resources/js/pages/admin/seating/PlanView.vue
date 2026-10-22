@@ -250,6 +250,7 @@ const beamerHref = computed(
                             : undefined
                     "
                     @close="selectedPlaceId = null"
+                    @saved="live.refresh()"
                 />
 
                 <section

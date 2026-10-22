@@ -117,6 +117,18 @@ deletes only when the row still points at the booking being released, so a
 re-pick's late release cannot erase the new seat. Neither module queries
 the other's table for any of this.
 
+## A row ticket's seat is worded by `SeatWording`, from the facts, inside the page's locale
+Both seat tables carry `seat_row_id`/`seat_row_label` off the booking events
+(ADR-0090). `Support\TicketSeats` resolves the facts of a set of tickets and
+`Support\SeatWording` words them: "Reihe 3, Platz 4" for a seat in a row, and
+"Reihe 3 – Platz noch nicht gewählt" for a ticket with no seat of its own whose
+registration's unbound places are **all in one named row** — never a list of the
+row's places as if they were the ticket's. The PDF calls `facts()` before its
+locale windows and words each page inside its own (`__()` in the wrong locale
+prints the wrong language); everything else calls `for()`. An unbound set that
+is not one row (a "+1 table", a seat in no row) keeps the list of places. Add
+another surface that names a seat to the wording, not to a copy of the sentence.
+
 ## The mail hero is the layout's row, never an `<img>` in a template body
 `SendMessageRequest::$heroImageUrl`/`$heroImageAlt` → `MailLayout::wrap()`
 → one full-width row in `branded.blade.php`. A sender resolves the picture

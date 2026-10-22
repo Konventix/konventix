@@ -168,6 +168,8 @@ it('seeds resources, staffing and a played tournament', function () {
     expect($row->label)->toBe('Reihe 1')
         ->and($row->seat_count)->toBe(8)
         ->and($rowClaim->state)->toBe(ClaimState::Placed)
+        // The clan named its row (#615, D-RES-14).
+        ->and($rowClaim->group_name)->toBe('Demo Clan')
         ->and(ResourceBooking::withoutBrandScope()->where('claim_id', $rowClaim->id)->where('state', BookingState::Confirmed->value)->count())->toBe(8)
         ->and(Registration::withoutBrandScope()->findOrFail($rowClaim->registration_id)->quotaUnits())->toBe(8);
 

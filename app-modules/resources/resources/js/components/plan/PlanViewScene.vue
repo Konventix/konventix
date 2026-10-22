@@ -2,6 +2,9 @@
 import { computed, ref } from 'vue';
 import { absoluteBbox } from './geometry';
 import { highlightBoxes, ringRadiusMm } from './highlights';
+import { placeLabel } from './labels';
+import { seatRowTitle } from './placeStates';
+import PlanRowOutlines from './PlanRowOutlines.vue';
 import PlanSeatLabels from './PlanSeatLabels.vue';
 import type { SeatOverlay } from './seatOverlays';
 import SeatPlanScene from './SeatPlanScene.vue';
@@ -30,12 +33,20 @@ import type { Bbox, Orientation, View } from './transform';
  * `overlay` (F3d, D-RES-05) writes the occupant's name, team or competition
  * status into every occupied seat (`PlanSeatLabels`), from the same
  * `occupancy` the states come from; `none`, or no occupancy, draws nothing.
+ *
+ * A row ticket's row (ADR-0090, D-RES-14) is drawn blocked — the host hands it
+ * `unavailable` — and outlined with its label, "Held" or "Booked" and the
+ * buyer's group name as text (`PlanRowOutlines`, only the booked rows). Hovering
+ * one of its places says "A-1: Reihe 3 · Row ticket · Clan XY · Anna Beispiel",
+ * or "· Seat not picked": the console always shows the group name and the real
+ * name, as elsewhere in the console.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
 type Station = Konventix.Resources.Data.StationData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 type OccupancyPlace = Konventix.Resources.Data.PlanOccupancyPlaceData;
+type RowState = Konventix.Resources.Data.SeatRowStateData;
 
 const props = defineProps<{
     plan: Plan;
@@ -66,6 +77,62 @@ const selectedBox = computed(() =>
         : absoluteBbox(props.plan.document, props.selectedPlaceId),
 );
 
+/** The rows a row ticket holds, as the outline draws them: from the places' own data. */
+const bookedRows = computed<Record<string, RowState>>(() => {
+    const rows: Record<string, RowState> = {};
+
+    for (const entry of Object.values(props.occupancy ?? {})) {
+        const row = entry.seatRow;
+
+        if (!row) {
+            continue;
+        }
+
+        rows[row.id] = {
+            state:
+                rows[row.id]?.state === 'held' || entry.state === 'held'
+                    ? 'held'
+                    : 'booked',
+            claimId: row.claimId,
+            registrationId: null,
+            holderName: null,
+            registrationUrl: null,
+            groupName: row.groupName,
+        };
+    }
+
+    return rows;
+});
+
+/** Only booked rows are outlined here: a free row is the editor's business. */
+const outlineDocument = computed(() => ({
+    ...props.plan.document,
+    seatRows: props.plan.document.seatRows.filter(
+        (row) => bookedRows.value[row.id] !== undefined,
+    ),
+}));
+
+const titles = computed<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+
+    for (const element of props.plan.document.elements) {
+        if (element.kind !== 'place') {
+            continue;
+        }
+
+        const title = seatRowTitle(
+            placeLabel(element),
+            props.occupancy?.[element.id],
+        );
+
+        if (title !== null) {
+            out[element.id] = title;
+        }
+    }
+
+    return out;
+});
+
 const highlights = computed(() =>
     highlightBoxes(props.plan.document, props.highlightedPlaceIds ?? []),
 );
@@ -92,6 +159,7 @@ defineExpose({
         :plan="plan"
         :categories="categories"
         :availability="states"
+        :titles="titles"
         :description="
             $t(
                 'Seating plan :name with the current occupancy. Drag to pan, pinch or scroll to zoom; the buttons turn the view. The list of places below is the keyboard alternative.',
@@ -104,6 +172,15 @@ defineExpose({
         @place="$emit('place', $event)"
     >
         <template #overlay="{ pxPerUnit, zoom }">
+            <PlanRowOutlines
+                v-if="Object.keys(bookedRows).length > 0"
+                :document="outlineDocument"
+                :row-states="bookedRows"
+                :selected-row-id="null"
+                :orientation="orientation"
+                :px-per-unit="pxPerUnit"
+                :zoom="zoom"
+            />
             <PlanSeatLabels
                 v-if="overlay && overlay !== 'none' && occupancy"
                 :document="plan.document"

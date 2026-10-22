@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -66,6 +67,16 @@ class ResourceEventWindow extends Model
             ->whereNotNull('public_since')
             ->where('visibility', self::VISIBILITY_PUBLIC)
             ->whereNull('archived_at');
+    }
+
+    /**
+     * Whether the event has begun: `starts_at` is the projected instant
+     * (ADR-0027), so this is a plain comparison. The registrant's group name
+     * closes with it (ADR-0090, D-RES-14).
+     */
+    public function hasStarted(?CarbonInterface $now = null): bool
+    {
+        return ! ($now ?? now())->lessThan($this->starts_at);
     }
 
     public static function forEvent(string $brandId, string $eventId): ?self

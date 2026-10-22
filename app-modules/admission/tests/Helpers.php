@@ -478,7 +478,7 @@ function cancelTestItem(CheckIn $checkIn, string $requestedAt, array $extra = []
  * without a binding (null) by emitting what Resources would, so the projections
  * fill the way they do live (#103). The category is named by `$typeId`/`$typeName`.
  */
-function attendeeSeatBook(Brand $brand, string $eventId, string $registrationId, ?string $admissionId, string $ref, string $typeId, string $typeName): void
+function attendeeSeatBook(Brand $brand, string $eventId, string $registrationId, ?string $admissionId, string $ref, string $typeId, string $typeName, ?string $seatRowId = null, ?string $seatRowLabel = null): void
 {
     event(new ResourceBookingConfirmed(
         bookingId: (string) Str::ulid(),
@@ -498,6 +498,8 @@ function attendeeSeatBook(Brand $brand, string $eventId, string $registrationId,
         ref: $ref,
         admissionId: $admissionId,
         resourceTypeName: $typeName,
+        seatRowId: $seatRowId,
+        seatRowLabel: $seatRowLabel,
     ));
 }
 

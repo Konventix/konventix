@@ -13,16 +13,24 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * viewer: the places this person's claim or tickets occupy on that plan, and
  * the address of the booking picker they may use (relative, null when they
  * may seat nothing for the event).
+ *
+ * `rowPlaceIds` (ADR-0090, D-RES-14) are the places of the row ticket the viewer
+ * bought, or holds a ticket of, on that plan: the whole row, which the plan
+ * outlines. `placeIds` stays the viewer's own seats — the places bound to a ticket
+ * of theirs — so an unpicked place of the row is not claimed as theirs.
  */
 #[TypeScript]
 final class MySeatplanData extends Data
 {
     /**
      * @param  list<string>  $placeIds
+     * @param  list<string>  $rowPlaceIds
      */
     public function __construct(
         /** @var list<string> */
         public readonly array $placeIds,
         public readonly ?string $pickerUrl,
+        /** @var list<string> */
+        public readonly array $rowPlaceIds = [],
     ) {}
 }

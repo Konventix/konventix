@@ -26,12 +26,21 @@
         checkpoint by tapping the plan, stations that create checkpoints
         (out of scope of the design).
 
-- [ ] **Row tickets, 0.35.0** (#615; ADR-0090, design
+- [x] **Row tickets, 0.35.0** (#615; ADR-0090, design
       `docs/superpowers/specs/2026-10-22-row-tickets-design.md` §9.3):
-      project `seatRowId`/`seatRowLabel` from the booking events into
-      `admission_seats` and `admission_registration_seats`, and word a row
-      ticket's seat through one `Support\SeatWording` on the ticket page, the
-      PDF, the attendee list and the console check-in.
+      `seatRowId`/`seatRowLabel` from the booking events projected into
+      `admission_seats` and `admission_registration_seats`
+      (`seat_row_id`, `seat_row_label`), and a row ticket's seat worded through
+      one `Support\SeatWording` (via `Support\TicketSeats`) on the ticket page,
+      the PDF, the manager's rows and the attendee list; the console check-in
+      desk says it through Resources' seat locator.
+      **Rollout:** after the deploy run `php artisan resources:replay-seats`
+      once so seats projected before rows existed learn their row (idempotent,
+      safe to repeat; it announces `ResourceBookingStanding`, which no counter
+      listens to).
+  - [ ] Follow-up, not started: the entrance PWA shows no seat and stays so
+        (out of scope, D-RES-14); a row label renamed after the booking reaches
+        projected tickets only through `resources:replay-seats` (design R4).
 
 - [x] Ticket lock and "holds a valid ticket" (0.34.0 X02, #572, ADR-0085,
       D-ADM-08, D-PLT-23, D-CMP-40): `admission_locks` with

@@ -40,6 +40,7 @@ function place(overrides: Partial<OccupancyPlace> = {}): OccupancyPlace {
         holderName: 'Berta Beispiel',
         registrationUrl: null,
         competitionEntries: [],
+        seatRow: null,
         ...overrides,
     };
 }

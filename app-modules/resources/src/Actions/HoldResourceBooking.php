@@ -19,6 +19,7 @@ use Konventix\Resources\Events\ResourceBookingHeld;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Support\PlaceSeatRow;
 
 /**
  * Places a provisional hold on a resource for a half-open interval
@@ -138,6 +139,8 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
                 throw $e;
             }
 
+            $row = PlaceSeatRow::of($resource);
+
             $event = new ResourceBookingHeld(
                 bookingId: $booking->id,
                 resourceId: $resource->id,
@@ -155,6 +158,8 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
                 label: $booking->label ?? $resource->label,
                 ref: $resource->ref,
                 admissionId: $admissionId,
+                seatRowId: $row['id'],
+                seatRowLabel: $row['label'],
             );
 
             // Deferred to the outermost commit (design §6.1 step 7): a
