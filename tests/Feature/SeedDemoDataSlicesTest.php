@@ -30,6 +30,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
@@ -280,6 +281,16 @@ it('seeds brand theming, module activation, roles and favorites', function () {
     // The operator's footer (ADR-0001) — seeded once, and idempotent on
     // re-run, like the favorites above.
     expect(FooterLink::query()->where('kind', 'dialog')->exists())->toBeTrue();
+
+    // ... and its first column carries the instance version (D-PLT-18), once:
+    // what the migration gives an existing instance, so the demo shows it.
+    $versionBlocks = FooterColumn::query()->orderBy('position')->get()
+        ->flatMap(fn (FooterColumn $column): array => array_map(
+            fn (array $block): array => [$column->heading, $block['type']],
+            $column->blocks?->toArray() ?? [],
+        ))
+        ->filter(fn (array $placed): bool => $placed[1] === 'instance-version');
+    expect($versionBlocks->values()->all())->toBe([['Contact', 'instance-version']]);
 
     // Every account emits UserRegistered, which is the only thing that feeds
     // the three read models of people (ADR-0004).

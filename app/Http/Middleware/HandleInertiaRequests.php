@@ -224,16 +224,12 @@ class HandleInertiaRequests extends Middleware
             ] : null,
             // The operator's footer, rendered by the brand shell on every
             // page (the operator console has its own chrome and renders
-            // none of this).
+            // none of this). The version is not a prop of its own: it is an
+            // `instance-version` block in a column (D-PLT-18), rendered
+            // Major.Minor-only like every brand-facing surface (D-PLT-16).
             'footer' => [
                 'links' => $this->footerLinks(),
                 'columns' => $this->footerColumns($request),
-                // Public: Major.Minor only (D-PLT-16). The exact version is
-                // the console's, `admin.instance`.
-                // TODO(D-PLT-18): the hard-coded footer line goes once the
-                // `instance-version` block (after the block infrastructure of
-                // D-PLT-15) is in the default footer column.
-                'version' => app(InstanceVersion::class)->public(),
                 'supportEmail' => $this->supportEmail(),
             ],
             // The corner ribbon a non-production instance wears (GitLab #68):

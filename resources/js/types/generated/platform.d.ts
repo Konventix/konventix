@@ -539,6 +539,13 @@ declare namespace Konventix {
                     readonly imageUrl: string | null;
                     readonly imageAlt: string | null;
                 };
+                export type InstanceVersionBlockData = {
+                    readonly prefix: string | null;
+                };
+                export type InstanceVersionResolvedData = {
+                    readonly prefix: string;
+                    readonly version: string;
+                };
                 export type SocialLinkData = {
                     readonly network: string;
                     readonly url: string;

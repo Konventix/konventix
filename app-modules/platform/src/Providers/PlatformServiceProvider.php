@@ -30,6 +30,7 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
 use Konventix\Platform\Blocks\Types\HeroBlock;
+use Konventix\Platform\Blocks\Types\InstanceVersionBlock;
 use Konventix\Platform\Blocks\Types\SocialLinksBlock;
 use Konventix\Platform\Blocks\Types\TextBlock;
 use Konventix\Platform\Branding\BrandIdentityResolver;
@@ -601,6 +602,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $registry->register(new HeroBlock);
         $registry->register(new CardsBlock);
         $registry->register(new SocialLinksBlock);
+        $registry->register(new InstanceVersionBlock($this->app->make(InstanceVersion::class)));
     }
 
     /**

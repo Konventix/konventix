@@ -290,15 +290,35 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `0.34`) and `dev` for anything that is not one — a commit hash included,
   because a hash names the build exactly, which is what the public form
   exists to avoid. Every brand-facing surface shows only `public()`: the
-  shared `footer.version` and the environment ribbon on a non-production
-  instance. The exact version, the short commit and the build date reach
-  the browser only as `admin.instance` (`Data\InstanceVersionData`), and
-  only for a signed-in holder of `platform.access-admin`, never on the
-  console's sign-in page; the console sidebar's footer
-  (`AdminInstanceVersion.vue`) renders it. The hard-coded "Version" line in
-  the brand footer (`AppFooter.vue`) is a stopgap that shows the public form
-  until the `instance-version` block, which belongs in a footer column
-  (D-PLT-18), replaces it — see TODO.
+  `instance-version` footer block and the environment ribbon on a
+  non-production instance. The exact version, the short commit and the
+  build date reach the browser only as `admin.instance`
+  (`Data\InstanceVersionData`), and only for a signed-in holder of
+  `platform.access-admin`, never on the console's sign-in page; the console
+  sidebar's footer (`AdminInstanceVersion.vue`) renders it.
+  **The `instance-version` block** (D-PLT-18, #603) is how a brand's footer
+  shows the version; `AppFooter.vue` prints none of its own and the shared
+  `footer.version` prop is gone. `Blocks\Types\InstanceVersionBlock` is
+  Platform's own type, `ViewerIndependent` (one rendering for every viewer,
+  keyed by the full version like every brand-cache entry, so a deploy shows
+  the new Major.Minor at once). Its stored payload is only an optional
+  `prefix` (`Data\Blocks\InstanceVersionBlockData`, at most 30 characters;
+  null or blank reads the localized "Version"); `resolve()` returns
+  `InstanceVersionResolvedData` — the prefix and `InstanceVersion::public()`,
+  never the patch level, the commit or the date. It is on the footer
+  whitelist (`UpdateFooterColumns::FOOTER_BLOCKS`, the one list the write
+  validates against and the footer editor offers) and, like `social-links`,
+  also on a static page's composer: the registry offers every editable type
+  on every composer, and the block leaks nothing a page could not show.
+  `Footer\DefaultFooterVersion` places it where the old line was — the
+  first operator-wide column with room (an operator-wide column shows on
+  every brand of the operator), or a new heading-less column for an
+  operator without one. The data migration
+  `2026_10_29_100000_add_instance_version_block_to_the_default_footer_column`
+  runs it for every existing operator (idempotent; `down()` takes the block
+  out again), `konventix:install` for an operator it has just created, and
+  the demo seed for the demo operator; it is never a recurring job, so an
+  operator who removes the block has decided.
 - **Interactions and the event audience** (ADR-0076, #408). Comments,
   reactions and reports for every module, keyed by a subject triple and
   stored in `interaction_comments`, `interaction_reactions`,

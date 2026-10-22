@@ -14,9 +14,10 @@ use Konventix\Platform\Models\StaticPage;
  * D-SPO-05). Platform answers without learning what the value means: it
  * walks each matching block's `data` for the exact string, at any depth.
  *
- * Static pages only: footer columns accept `text` and `social-links` and
- * nothing else (`UpdateFooterColumns::FOOTER_BLOCKS`), so no module block can
- * live there. The `blocks` column is plain `json`, which has no containment
+ * Static pages only: footer columns accept Platform's own `text`,
+ * `social-links` and `instance-version` and nothing else
+ * (`UpdateFooterColumns::FOOTER_BLOCKS`), so no module block can live
+ * there. The `blocks` column is plain `json`, which has no containment
  * operator, so SQL only narrows the candidates by a text match on the
  * serialised column; the exact, structure-aware check runs in PHP on those
  * few pages.

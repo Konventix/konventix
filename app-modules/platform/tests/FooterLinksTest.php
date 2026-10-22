@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Enums\FooterLinkKind;
-use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
@@ -148,7 +147,8 @@ it('renders the operator\'s footer on every brand page, in order', function (): 
             $labels = collect($page->toArray()['props']['footer']['links'])->pluck('label')->all();
 
             expect($labels)->toBe(['Imprint', 'Privacy']);
-            expect($page->toArray()['props']['footer']['version'])->toBe(app(InstanceVersion::class)->public());
+            // The version is a block in a column now (D-PLT-18), not a prop of its own.
+            expect($page->toArray()['props']['footer'])->not->toHaveKey('version');
         });
 });
 

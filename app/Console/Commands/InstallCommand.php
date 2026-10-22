@@ -11,6 +11,7 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UsernameGenerator;
+use Konventix\Platform\Footer\DefaultFooterVersion;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
@@ -138,6 +139,15 @@ class InstallCommand extends Command
             ['name' => $operatorName],
             ['legal_name' => $operatorName, 'contact_email' => $adminEmail],
         );
+
+        // D-PLT-18: the footer shows the instance version through a block, and
+        // a new operator has no footer yet. Only for an operator this run
+        // created: one that exists was migrated, or had its say about the
+        // block, and an install re-run is not a repair mechanism (ADR-0045).
+        if ($operator->wasRecentlyCreated) {
+            app(DefaultFooterVersion::class)->forOperator((string) $operator->getKey());
+            $this->info('Footer: the instance version is in the default column.');
+        }
 
         if ($operator->admin_host === null) {
             $operator->forceFill(['admin_host' => $adminHost])->save();

@@ -79,7 +79,9 @@ Under **Content** you build the brand's public site:
 
 - **Pages** — your own content pages, e.g. imprint, directions, FAQ.
 - **Menu** — the brand's main navigation.
-- **Footer** — links at the bottom of every page.
+- **Footer** — links and columns at the bottom of every page. The version of
+  the instance (major and minor only, e.g. "Version 0.34") is a block in the
+  first column; move it, reword it or delete it like any other block.
 - **Media** — images and files for pages and posts.
 
 > **Imprint and privacy in mail:** Konventix copies footer links whose label

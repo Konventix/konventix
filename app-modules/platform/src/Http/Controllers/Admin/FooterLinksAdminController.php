@@ -59,9 +59,9 @@ class FooterLinksAdminController
         $brandId = $request->string('brand')->toString() ?: $selection->brandId();
         $brand = $brandId === null ? null : $brands->firstWhere('id', $brandId);
 
-        // Both footer block types are Platform's own, so no brand needs to be
+        // Every footer block type is Platform's own, so no brand needs to be
         // in context to answer whether they're active.
-        $types = array_intersect_key($registry->editable(), array_flip(['text', 'social-links']));
+        $types = array_intersect_key($registry->editable(), array_flip(UpdateFooterColumns::FOOTER_BLOCKS));
 
         return Inertia::render('admin/settings/FooterLinks', [
             'brands' => $brands->map(fn (Brand $candidate): array => [
