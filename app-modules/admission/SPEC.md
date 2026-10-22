@@ -211,6 +211,13 @@ reading either.
   `console` checkpoint, created on the first console check-in, that the
   console writes against and no device is ever enrolled at; anything offering
   checkpoints to a device reads `Checkpoint::doors()` (#328).
+  `hands_over_pickups` (ADR-0087 points 6 and 10, #607) makes a door a
+  **pickup point**: every device enrolled there may look up pre-ordered goods
+  by their pickup code and hand them over. Not a policy for the people
+  scanned there but what the devices are trusted with; switched in the
+  Checkpoints tab (`SaveCheckpoint`, `manage-checkpoints`; a rename that does
+  not send it keeps it), off for every existing door, never true for the
+  console checkpoint (`Checkpoint::handsOverPickups()`).
 - **`EntranceDevice`** — one enrolled scanner, holding a hash of its own bearer
   token and revocable individually. Replaces LanCore's single shared
   integration token, where one leak meant re-tokening every scanner at the
@@ -287,6 +294,37 @@ reading either.
   personal data, and only a device of the same event and brand gets it
   (ADR-0033 amendment). A scan may carry `operator_user_id` or
   `operator_label`; the server resolves them through `OperatorAttribution`.
+  The delta's `checkpoint.hands_over_pickups` tells a device it sits at a
+  pickup point.
+- **The pickup mode of the entrance API** (ADR-0087 points 6 and 10, #607,
+  0.34.1). `POST /api/entrance/pickups/lookup` and `/pickups/hand-over`
+  (`EntrancePickupController`, throttle `admission-entrance-pickup`, 60 a
+  minute per device for both, `no-store`) let a device at a pickup point
+  hand over pre-ordered goods **online only** — Admission never reads an
+  order: `LookUpPickupFromDevice` and `HandOverPickupFromDevice` ask
+  Platform's `Fulfillment\PickupHandover` (Commerce binds it) at the device's
+  brand and the event of its checkpoint. Both are POSTs so the code never
+  sits in a URL. The device's right is asked first (`HandsOverAtPickupPoint`:
+  the entrance-device actor and a checkpoint that is a pickup point, else a
+  403 and an audited denial), then whether anything answers the contract (503
+  when not), then the body. The lookup finds a paid pickup order by its whole
+  code (typed or `KVXP1.<code>`) and answers the lines with what is left, the
+  age marks, the buyer's name and the ticket hint (D-COM-23: a hint, whoever
+  shows the code collects); an unknown code, one of another event or brand
+  and an unpaid order are one 404. Since that names a person on a door
+  screen, **every lookup is audited** (`EntrancePickupLookedUp`,
+  `admission.entrance-pickup-lookup`: device, checkpoint, event, name tag,
+  found — never the code). The handover sends per line the units going out
+  and the line's handed-over count as the device saw it, plus the age
+  confirmation for 16/18 goods (D-COM-33); a refusal is a 200 with the
+  refusal code and the order as it now stands — a resend after a lost answer,
+  or a second tablet, is `changed` and hands nothing out twice. The name tag
+  goes through `OperatorAttribution` as on a scan and reaches Commerce's audit
+  rows in the `HandoverActor` with the device. The app dispatches on the
+  `KVXP1.` prefix before it evaluates anything, so a pickup QR is never
+  buffered or written to the history; the order lives in `PickupSheet`'s refs
+  only (`pickupSheet.guard.test.ts`), and a device that is not at a pickup
+  point shows a red "pickup code" screen.
 - **Event-wide door checks** (#328 slice 3, D-ENT-05) — checks an operator
   declares for a whole event, edited on the Einlass page and saved as one list
   by `Actions\SaveEventDoorChecks` (stable ULID keys, so a rename keeps
@@ -406,6 +444,7 @@ firm up while the first flow is built.
 | `AdmissionCheckInCancelled` | A door check-in was undone within five minutes on the device clock (entrance PWA design §5.4, D-ENT-06), raised by `Actions\CancelCheckIn` after commit. `remains_checked_in` says whether the admission still has a standing `in` row (another device's, or an earlier day's): Commerce's refund block and Competition's door presence undo their `AdmissionCheckedIn` projection only when it is false. **Auditable** (`admission.check-in-cancelled`) | `check_in_id`, `admission_id`, `registration_id` (nullable), `event_id`, `brand_id`, `device_id` (nullable), `operator_user_id` (nullable), `remains_checked_in`, `scanned_at`, `cancelled_at` | implemented |
 | `ConsoleCheckInRecorded` | An operator checked a ticket in or out from the console (#329, attendee-list design §3.1) and the shared core wrote a row, accepted or rejected. **Auditable** (`admission.console-check-in` / `admission.console-check-out`, subject the admission, context `result`, `reason_code`, `check_in_id`); dispatched after commit. A console attempt refused before anything was written (already in, not in, unanswered or unknown door checks, a ticket of another event) raises nothing | `check_in_id`, `admission_id`, `event_id`, `brand_id`, `actor_user_id`, `direction`, `result`, `reason_code` (nullable) | implemented |
 | `CheckInRejected` | A presented token is refused. A first-class event, not a swallowed error — the audit trail records why | `check_in_id`, `admission_id` (nullable — a bad signature never resolves to one), `event_id`, `brand_id`, `checkpoint_id` (nullable), `reason_code`, `scanned_at` | implemented |
+| `EntrancePickupLookedUp` | A device at a pickup point looked up a pre-order by its pickup code (ADR-0087 point 10). **Auditable** (`admission.entrance-pickup-lookup`, subject the device, actor `admission:entrance-device`); the code is never in it. After commit | `device_id`, `checkpoint_id`, `event_id`, `brand_id`, `operator_user_id` (nullable), `operator_label` (nullable), `found` | implemented |
 | `CheckInBatchSynchronized` | A device delivered its buffered scans. `duplicates` counts scans already recorded — the normal shape of a reconnection replay, not a fault | `device_id`, `event_id`, `brand_id`, `accepted`, `rejected`, `duplicates`, `synchronized_at` | implemented |
 | `AdmissionCheckedOut` (proposed) | A holder is scanned out. Recorded today as a `direction: out` check-in; a distinct event only if a consumer needs one | `admission_id`, `checkpoint_id`, `device_id`, `checked_out_at` |
 | `ParticipantAdmitted` | A signed-in participant's hub access went false→true (D-HUB-01): their first accepted scan at the event, or the first scan of a new day on a `once_per_day` event. This is what opens `/live` for them — Platform projects it into its own read model and never reads `admission_event_presence` (ADR-0004). `window_ends_at` null means open until the event concludes; the display fields are nullable because an event may have no day calendar and the summary may not be projected yet | `user_id`, `event_id`, `brand_id`, `admission_id`, `admitted_at`, `window_ends_at` (nullable), `day_label` (nullable), `event_name` (nullable), `event_slug` (nullable) | implemented |
@@ -460,7 +499,7 @@ default (ADR-0045 amendment), so door staff holding Einlass on a brand open
 that brand's attendee list and ticket pages and nothing else. Operator Admin
 and Brand Admin hold it through their full grants.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-2 addendum 2026-10-18).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. A person's own reads (`HeldAdmissionsQuery`, `ManagedAdmissionsQuery`, `OwnAdmissionQuery`, `OwnHeldAdmissionQuery`, `BoughtRegistrationAdmissionsQuery`, `ManagedAdmissionQuery`, `LiveClaimLinkQuery`, `ClaimLinkQuery`) declare `Capability::Authenticated`; a stranger's ticket page, ticket PDFs, holder and invite routes answer 404. `AssignHolder` and `UnassignHolder` accept the buyer or a console user holding the assign or reassign capability for the brand (they absorbed `GuardsHolderActor`); `RevokeEntranceDevice` serves the console and the device's own self-revoke. Console Queries narrow to the console brands (`ScopesToOperator` and `FindsManagedAdmission` are gone); the Entrance tabs are offered by their Query's capability. The door API keeps its bearer-token middleware (`EnsureEntranceDevice`) and dispatches as `admission:entrance-device`, which the audit entries of the door devices name as their actor (the device id stays in the event context). Services that are no operation moved out of `Actions/`: `Tokens\IssueAdmissionToken`, `Tokens\VerifyAdmissionToken`, `Tokens\ClaimLinkUrl` (the claim link's URL and lifetime), `Support\EvaluateAdmissionValidity`, `Projections\ProjectEntranceEventProfile`, `Projections\ProjectEventPresence`, `Doors\ResolveScannedAdmission`, `Doors\EntranceSearchResults` and `Lookups\AttendeeFilterOptions`. The issuing, revoking, signing-key and door Actions are inner Actions only the system may dispatch, as `admission:issue-for-registration`, `admission:revoke-for-registration`, `admission:revoke-units`, `admission:crew-issue`, `admission:crew-revoke` and `admission:signing-key`; the ticket-lock Actions (ADR-0085) likewise, as `admission:lock`, `admission:unlock` and `admission:release-locks`. The attendee export records its audit row in `ExportAttendees`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-2 addendum 2026-10-18).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. A person's own reads (`HeldAdmissionsQuery`, `ManagedAdmissionsQuery`, `OwnAdmissionQuery`, `OwnHeldAdmissionQuery`, `BoughtRegistrationAdmissionsQuery`, `ManagedAdmissionQuery`, `LiveClaimLinkQuery`, `ClaimLinkQuery`) declare `Capability::Authenticated`; a stranger's ticket page, ticket PDFs, holder and invite routes answer 404. `AssignHolder` and `UnassignHolder` accept the buyer or a console user holding the assign or reassign capability for the brand (they absorbed `GuardsHolderActor`); `RevokeEntranceDevice` serves the console and the device's own self-revoke. Console Queries narrow to the console brands (`ScopesToOperator` and `FindsManagedAdmission` are gone); the Entrance tabs are offered by their Query's capability. The door API keeps its bearer-token middleware (`EnsureEntranceDevice`) and dispatches as `admission:entrance-device`, which the audit entries of the door devices name as their actor (the device id stays in the event context). The pickup mode adds no capability (D-COM-31): its two Actions admit only that actor, and only for a device whose checkpoint is a pickup point (`Concerns\HandsOverAtPickupPoint`). Services that are no operation moved out of `Actions/`: `Tokens\IssueAdmissionToken`, `Tokens\VerifyAdmissionToken`, `Tokens\ClaimLinkUrl` (the claim link's URL and lifetime), `Support\EvaluateAdmissionValidity`, `Projections\ProjectEntranceEventProfile`, `Projections\ProjectEventPresence`, `Doors\ResolveScannedAdmission`, `Doors\EntranceSearchResults` and `Lookups\AttendeeFilterOptions`. The issuing, revoking, signing-key and door Actions are inner Actions only the system may dispatch, as `admission:issue-for-registration`, `admission:revoke-for-registration`, `admission:revoke-units`, `admission:crew-issue`, `admission:crew-revoke` and `admission:signing-key`; the ticket-lock Actions (ADR-0085) likewise, as `admission:lock`, `admission:unlock` and `admission:release-locks`. The attendee export records its audit row in `ExportAttendees`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Console dashboard
 

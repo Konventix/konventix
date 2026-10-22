@@ -25,6 +25,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * The event is Admission's summary row, so the brand is the event's own
  * (ADR-0010) and the dispatcher sees it (addendum §3.2).
+ *
+ * `$handsOverPickups` makes the door a pickup point (ADR-0087 point 6): its
+ * devices may hand over pre-ordered goods. Null keeps what the door has (a
+ * new door is not one), so a caller that only renames never switches it off.
  */
 final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
 {
@@ -43,13 +47,13 @@ final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ValidationException
      */
-    public function handle(EventSummary $event, ?Checkpoint $checkpoint, string $name): Checkpoint
+    public function handle(EventSummary $event, ?Checkpoint $checkpoint, string $name, ?bool $handsOverPickups = null): Checkpoint
     {
         $brandId = $event->brand_id;
         $eventId = $event->event_id;
         $name = trim($name);
 
-        return DB::transaction(function () use ($brandId, $eventId, $checkpoint, $name): Checkpoint {
+        return DB::transaction(function () use ($brandId, $eventId, $checkpoint, $name, $handsOverPickups): Checkpoint {
             if ($checkpoint !== null && ! $this->isDoorOf($checkpoint, $brandId, $eventId)) {
                 throw ValidationException::withMessages([
                     'checkpoint' => __('Only a door checkpoint of this event can be renamed.'),
@@ -75,13 +79,17 @@ final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
                     'event_id' => $eventId,
                     'name' => $name,
                     'kind' => CheckpointKind::Door,
+                    'hands_over_pickups' => $handsOverPickups ?? false,
                 ]);
                 $checkpoint->forceFill(['brand_id' => $brandId])->save();
 
                 return $checkpoint;
             }
 
-            $checkpoint->forceFill(['name' => $name])->save();
+            $checkpoint->forceFill([
+                'name' => $name,
+                'hands_over_pickups' => $handsOverPickups ?? $checkpoint->hands_over_pickups,
+            ])->save();
 
             return $checkpoint;
         });

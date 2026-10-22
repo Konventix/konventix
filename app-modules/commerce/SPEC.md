@@ -174,7 +174,7 @@ BaFin/ZAG licensing.
   step of the drinks pre-order; the pickup code, its QR, the pickup mails and
   the reminder are the next bullet (F5c), the pickup point's console and the
   picking list F5d, the entrance PWA's handover (Platform's `PickupHandover`,
-  ADR-0087 point 6) later.
+  ADR-0087 points 6 and 10) F5e.
   - **`products.fulfillment_type`** (`FulfillmentType`: `none`,
     `pickup_at_event`, `pickup`, `shipping`; not nullable, every existing
     product is `none`) sits beside `age_restriction`, is written by
@@ -476,10 +476,41 @@ BaFin/ZAG licensing.
   - **Throttle.** Every route spends the `commerce-pickups` budget (240 a
     minute per person: the refresh, a search and a handover share it at a busy
     counter).
-  - **Not here:** the entrance app's scan mode and `PickupHandover` (D-PLT-24,
-    may slip to 0.34.x); a console list for `pickup` at the operator's address
-    without an event; handing back deposits (D-COM-26: returns are out of
-    scope).
+  - **Not here:** the entrance app's scan mode (F5e, the next bullet); a
+    console list for `pickup` at the operator's address without an event;
+    handing back deposits (D-COM-26: returns are out of scope).
+- **The entrance app's handover — Commerce's binding of Platform's
+  `PickupHandover` (F5e, #607, 0.34.1; ADR-0087 points 6 and 10; D-COM-22,
+  D-COM-23, D-COM-24, D-COM-31, D-COM-33).** The seventh step: the door tablet
+  at the pickup point hands over what the console hands over, through
+  `Fulfillment\CommercePickupHandover` (tagged `PickupHandover::TAG`), which
+  has no read or write path of its own — the F5c lookup and the F5b Action.
+  - **By the whole code only.** `lookup(brand, event, code)` finds the paid
+    pickup order whose code `PickupCode::normalise()` makes of what was typed
+    or scanned (`KVXP1.<code>`), through `PickupOrdersQuery` without a term
+    plus an exact match, at that brand and event; anything else — half a
+    code, a reference, a name or an e-mail, a code of another event or brand,
+    an order that is not paid — is not found. The view
+    (`PickupHandoverViewData`) is `PickupOrderViews`' order in Platform's
+    shape: code, reference, buyer name and ticket hint (D-COM-23, a hint),
+    `open`, the highest age mark, and per line ordered / handed over /
+    credited / left, `prepared` and the age mark; never the order id.
+  - **The handover** dispatches `HandOverLines` as the system actor
+    `commerce:pickup-handover` with the quantities, the age confirmation and
+    two new, optional arguments: `$expectedHandedOver`, each chosen line's
+    handed-over count as the device saw it — checked first, under the row
+    lock, refused as `HandoverRefusedException::changedMeanwhile()`, so a
+    resend after a lost answer or a second tablet on the same order hands
+    nothing out twice — and `$via`, the `HandoverActor`. Every refusal is a
+    result (`PickupHandoverResultData`, the exception's `reason` as the
+    `PickupHandoverRefusal` code, its message, and the order as it now
+    stands); the console passes neither argument and is unchanged.
+  - **The audit** stays `OrderLineHandedOver` per line (D-COM-31), now with
+    `via` (`entrance_device`), `via_id` (the device), `operator_user_id` and
+    `operator_label` in the context: the crew member Admission's name tag
+    names is the actor, otherwise the device's system actor
+    `admission:entrance-device`. The code is never written to the trail.
+    Handovers count on `konventix_pickup_lines_total` like the console's.
 - **`Cart` and cart lines** — a person-owned reservation with **two
   lifetimes** (ADR-0047): the first Commerce root that belongs to a person
   before any order exists. While `open`, it locks stock as a quota for
@@ -1260,7 +1291,7 @@ implemented and their payloads are the contract.
 | `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line, and the `kind: 'deposit'` line of its Pfand (F5a, D-COM-26), are Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
 | `OrderSettlementDeferred` (ADR-0071) | The payer chose a deferred provider — `bank_transfer` or `on_site` — and `StartDeferredSettlement` wrote the pending payment. The order stays `pending` (or `payment_reversed`), holds its quota and seat, and no sweep cancels it; a person books the money later. Once per start, never for an idempotent repeat; dispatched after commit. **Registration consumes this** for a direct registration order. **Commerce also listens to its own event** (`ConfirmDeferredSettlementOnOrderSettlementDeferred`): for `bank_transfer` it issues the open placement Rechnung (`IssueInvoiceAtPlacement`) and sends the transfer confirmation, for `on_site` the on-site confirmation (mail table below). For a `payment_reversed` order `due_on` is capped at the reversal's `repay_due_on`, so it never names a later day than `commerce:cancel-unpaid-reversals` honours | `order_id`, `brand_id`, `settles_type`, `settles_id`, `provider`, `settlement_account_id`, `due_on` (`Y-m-d`, bank transfer only; null on site) |
 | `OrderLinePrepared` (F5b, ADR-0087) | **Module-internal, audited.** `MarkLinePrepared` moved a goods line of a pickup order from `paid` to `prepared` (D-COM-24). After the commit, as the dispatching person (`commerce.order-line.prepared`) | `order_line_id`, `order_id`, `brand_id`, `quantity`, `prepared_at` |
-| `OrderLineHandedOver` (F5b, ADR-0087) | **Module-internal, audited.** `HandOverLines` gave out units of a goods line — one event per line per call (D-COM-24, D-COM-31). After the commit, as the dispatching person (`commerce.order-line.handed-over`) | `order_line_id`, `order_id`, `brand_id`, `quantity` (this time), `handed_over_quantity` (running total), `line_quantity`, `completed`, `age_confirmed`, `handed_over_at` |
+| `OrderLineHandedOver` (F5b, ADR-0087) | **Module-internal, audited.** `HandOverLines` gave out units of a goods line — one event per line per call (D-COM-24, D-COM-31). After the commit, as the dispatching person (`commerce.order-line.handed-over`); a handover from the entrance app (F5e) names the device and its name tag instead (`via`, ADR-0087 point 10) | `order_line_id`, `order_id`, `brand_id`, `quantity` (this time), `handed_over_quantity` (running total), `line_quantity`, `completed`, `age_confirmed`, `handed_over_at`, `via`, `via_id`, `via_actor`, `operator_user_id`, `operator_label` (all five nullable, null for the console) |
 | `PickupReminderSent` (F5c, D-COM-32) | **Module-internal.** `RemindPickupOrders` attempted the day-before reminder for an order — once per order, with the outcome `sent`, `refused` (no address) or `failed` (the day was given back). Counted by `RecordPickupReminderMetrics`; nothing else listens | `order_id`, `brand_id`, `outcome` |
 | `OrderLineSettlementDeferred` (ADR-0071) | The deferred twin of `OrderLineSettled`: one per `registration`-kind line of a **cart** order whose payer chose a deferred provider. **Registration consumes this** | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `provider`, `settlement_account_id`, `due_on` |
 
@@ -1282,6 +1313,7 @@ maintains from them.
 | `StationChanged` (ADR-0086) | Resources | `ProjectEventStation` keeps `commerce_event_stations`, the read model an event's pickup point resolves from (F5b, D-COM-25, ADR-0087 point 3). Synchronous, upsert by `stationId`, `brand_id` from the payload; bumps the brand's `shop` cache scope. Backfilled by `resources:replay-stations` |
 | `EventCreated` / `EventRescheduled` / `EventDetailsUpdated` / `EventCancelled` | Event | `ProjectEventSchedule` keeps `commerce_event_schedules`, the read model the day-before pickup reminder takes an event's start, zone and name from (F5c, D-COM-32, ADR-0004). Synchronous, one upsert by `event_id`, `brand_id` from the payload; a reschedule without a brand is ignored. Backfilled by `event:replay-details --with-state` |
 | `TicketHolding` (Platform contract, ADR-0085) | Admission binds it | Not an event: asked at call time whether the buyer of a `pickup_at_event` product holds a valid ticket to its event, at add-to-cart and at checkout, and which admission the order binds to (F5b, D-COM-21) |
+| `PickupHandover` (Platform contract, ADR-0087 point 6) | Commerce binds it, Admission calls it | Not an event, and the other direction: Commerce *answers* it (`CommercePickupHandover`) so Admission's entrance app hands pickups over without reading Commerce (F5e) |
 | `AdmissionCheckedIn` / `AdmissionCheckInCancelled` | Admission | Maintain the checked-in read model that blocks a refund on a checked-in admission (ADR-0037, D-COM-15). A cancelled check-in lifts the block only when `remains_checked_in` is false |
 | `BrandCreated` (proposed) | Platform | Initialize the brand's invoice number range and its (unconnected) settlement account |
 | `EventPublished` (proposed) | Event | Maintain the event read model used to group and report revenue |

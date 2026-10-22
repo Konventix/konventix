@@ -545,6 +545,49 @@ ingress log filter for `/api/entrance/search` plus a Sentry `before_send`
 scrub of `q`; (c) switch the endpoint to POST (a spec change). The record of
 processing activities must reflect whichever option is chosen.
 
+### Handing over pre-orders at a door tablet — the pickup point
+
+From 0.34.1 (ADR-0087 point 6, #607) a door tablet can hand over pre-ordered
+goods (the drinks pre-order) the way the console's "Abholungen" page does:
+scan the guest's pickup QR (`KVXP1.…`) or type the code, see the lines and
+what is left, choose how many go out, confirm the age for 16/18 goods, hand
+over. **A device may do this only at a checkpoint that is a pickup point**,
+and that is the one thing to configure: Einlass page, Checkpoints, add or
+rename the checkpoint and tick **Pickup point** (needs
+`admission.manage-checkpoints`, which the Einlass role holds). Every device
+enrolled there gets the **Pickup** button at its next sync (the delta's
+`checkpoint.hands_over_pickups`, within the poll interval); untick it and the
+next request from those devices is refused with 403 (audited as
+`authorization.denied` for `admission:entrance-device`). No new permission,
+no device re-pairing. The flag is Admission's and independent of the pickup
+station on the hall plan, which is what the shop names as the place to
+collect (D-COM-25); put the tablet at that station.
+
+It works **online only**: there is no offline queue for handovers, a tablet
+without uplink says so and does nothing, and nothing of an order is stored on
+the device (the sheet holds it in memory and drops it for the next guest, on
+close and when the screen is hidden). A pickup QR scanned at a device that is
+not a pickup point shows a red "pickup code" screen and is never buffered as a
+ticket scan. Lookup and handover are `POST /api/entrance/pickups/lookup` and
+`/hand-over` (the code never sits in a URL or an access log), share a budget of
+60 a minute per device (`admission-entrance-pickup`), and answer `no-store`. A
+handover resent after a lost answer, or sent by a second tablet on the same
+order, is refused as "changed in the meantime" with the order as it stands, so
+goods never go out twice.
+
+The audit log holds `admission.entrance-pickup-lookup` for every lookup
+(device, checkpoint, event, name tag, found yes/no — never the code) and
+Commerce's `commerce.order-line.handed-over` per line handed over, with
+`via: entrance_device`, the device id and the name tag: a crew member named on
+the tablet is the actor, otherwise `admission:entrance-device` with the free
+text in the context. Handovers count on the existing
+`konventix_pickup_lines_total` like the console's.
+
+**Privacy paperwork:** the lookup shows the buyer's name on the tablet's screen
+as a hint (D-COM-23; whoever shows the code collects). Add it to the record of
+processing activities beside the door search above: names on screen, online
+only, never stored on the device, every lookup audited.
+
 ### Linking existing orders to their event — the post-deploy step for 0.23.3
 
 The 0.23.3 migration adds `orders.event_id` and its index only; it moves no

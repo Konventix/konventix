@@ -60,6 +60,7 @@ use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Frontend\MemoizedVite;
+use Konventix\Platform\Fulfillment\PickupHandover;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
 use Konventix\Platform\Http\Controllers\CaddyAskController;
 use Konventix\Platform\Http\Controllers\MediaFileController;
@@ -394,6 +395,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // D-PLT-23, ADR-0085: "holds a valid ticket" — Admission tags the one
         // contributor; none tagged answers false/null (fail closed).
         $this->app->scoped(TicketHolding::class, fn (Application $app): TicketHolding => new TicketHolding($app->tagged(TicketHolding::TAG)));
+
+        // ADR-0087 point 6: the entrance app's pickup handover — Commerce tags
+        // the one binding; none tagged finds nothing and refuses every
+        // handover as `unavailable` (fail closed).
+        $this->app->scoped(PickupHandover::class, fn (Application $app): PickupHandover => new PickupHandover($app->tagged(PickupHandover::TAG)));
 
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.

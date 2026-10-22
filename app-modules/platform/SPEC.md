@@ -343,7 +343,17 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `TicketHolding::TAG` (`TicketHoldingContributor`; Admission's, with
   D-CMP-40's rule), false/null when none is tagged, bound `scoped()` and not
   memoised. Narrower than `EventAudience`: a registration or a shift is not
-  a ticket. `Pricing\CouponQuote` is
+  a ticket. `Fulfillment\PickupHandover` is how a device hands pre-ordered
+  goods over without reading Commerce (ADR-0087 points 6 and 10, #607):
+  `available()`, `lookup(brandId, eventId, code)` and `handOver(brandId,
+  eventId, code, quantities, ageConfirmed, HandoverActor, expectedHandedOver)`
+  over the one provider tagged `PickupHandover::TAG`
+  (`PickupHandoverProvider`; Commerce's), bound `scoped()`, unbound it finds
+  nothing and refuses as `unavailable`. Its payloads are the namespace's Data
+  classes (`PickupHandoverViewData`, `PickupHandoverLineData`,
+  `PickupHandoverResultData`, the `PickupHandoverRefusal` codes — TypeScript
+  types for the entrance app, generated from `src/Fulfillment` — and
+  `HandoverActor`, the device and its name tag). `Pricing\CouponQuote` is
   Registration's way to quote and reserve coupon codes without importing Commerce
   (`NoCouponQuote` by default; Commerce binds `CommerceCouponQuote`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts

@@ -6,6 +6,7 @@ import { codeAction, isOversizedCode } from './codeAction';
 import { checkedInKey, evaluateScan } from './evaluate';
 import { playFeedback, setSoundEnabled, getSoundEnabled } from './feedback';
 import { operatorFields } from './nameTag';
+import { pickupScanAction } from './pickup';
 import {
     dropUnsyncedScan,
     enqueue,
@@ -24,11 +25,22 @@ import type { RejectedAfterSync, ScanHistoryEntry } from './store';
 import { ticketReference } from './token';
 import type { DoorLists } from './useDoorLists';
 import type { DoorSession } from './useDoorSession';
-import { buildVerdict, oversizedVerdict, unrecordedVerdict } from './verdict';
+import {
+    buildVerdict,
+    oversizedVerdict,
+    pickupElsewhereVerdict,
+    unrecordedVerdict,
+} from './verdict';
 import type { Verdict } from './verdict';
 
 /** What the pipeline needs from the scanner UI: hand the camera back. */
 export type CameraHandle = { resume(): void };
+
+/**
+ * A pickup QR handed to the pickup sheet (ADR-0087 point 6). `seq` grows with
+ * every scan, so the same code scanned twice is still a new request.
+ */
+export type PickupScan = { code: string; seq: number };
 
 /**
  * The scan pipeline: from a code (camera or wedge) to a verdict, a buffered
@@ -50,6 +62,15 @@ export function useScanPipeline(
     const scanHistory = ref<ScanHistoryEntry[]>([]);
     /** The door search sheet is up (`useDoorSearch` opens and closes it). */
     const searchOpen = ref(false);
+    /** The pickup sheet is up (`useDoorPickup` opens and closes it, ADR-0087 point 6). */
+    const pickupOpen = ref(false);
+    /** The pickup QR the sheet looks up next; null when the person types the code. */
+    const pickupScan = ref<PickupScan | null>(null);
+    let pickupSeq = 0;
+    /** The checkpoint is a pickup point: the delta said so (`checkpoint.hands_over_pickups`). */
+    const handsOverPickups = computed(
+        () => session.context.value?.checkpoint.hands_over_pickups === true,
+    );
     /** A scan is being decided and recorded: another code meanwhile is ignored. */
     let handling = false;
 
@@ -79,7 +100,8 @@ export function useScanPipeline(
             verdict.value !== null ||
             rejectedOpen.value ||
             lists.nameTagOpen.value ||
-            searchOpen.value,
+            searchOpen.value ||
+            pickupOpen.value,
     );
 
     /** What is on screen for one scan and nothing of the device's stored data. */
@@ -92,6 +114,8 @@ export function useScanPipeline(
         scanHistory.value = [];
         rejectedOpen.value = false;
         searchOpen.value = false;
+        pickupOpen.value = false;
+        pickupScan.value = null;
         scanDirection.value = 'in';
     }
 
@@ -147,6 +171,22 @@ export function useScanPipeline(
      */
     async function onCode(raw: string): Promise<void> {
         const code = raw.trim();
+        const pickup = pickupScanAction(code, {
+            handsOverPickups: handsOverPickups.value,
+        });
+
+        // The pickup sheet takes pickup QRs while it is up and nothing else.
+        if (pickupOpen.value) {
+            if (pickup === 'open') {
+                pickupScan.value = { code, seq: ++pickupSeq };
+            }
+
+            // Every code either becomes an answer or hands the camera back.
+            camera.resume();
+
+            return;
+        }
+
         const action =
             code === '' || lists.nameTagOpen.value || searchOpen.value
                 ? 'ignore'
@@ -171,7 +211,11 @@ export function useScanPipeline(
                 await closeVerdict();
             }
 
-            await scan(code);
+            if (pickup === 'not-pickup') {
+                await scan(code);
+            } else {
+                await pickupCode(code, pickup);
+            }
         } catch (error) {
             console.error(error);
         } finally {
@@ -180,6 +224,37 @@ export function useScanPipeline(
             if (verdict.value === null) {
                 camera.resume();
             }
+        }
+    }
+
+    /**
+     * A pickup QR (ADR-0087 point 6) is never a ticket scan: it is not
+     * evaluated, not enqueued and not written to the history, so neither the
+     * code nor anything of the order reaches the device's store. At a pickup
+     * point it opens the pickup sheet with the code; anywhere else the door
+     * says where the goods are handed over.
+     */
+    async function pickupCode(
+        code: string,
+        pickup: 'open' | 'refuse',
+    ): Promise<void> {
+        // Whoever was on screen a moment ago is behind this guest.
+        await releasePendingScan();
+
+        if (pickup === 'open') {
+            pickupScan.value = { code, seq: ++pickupSeq };
+            pickupOpen.value = true;
+
+            return;
+        }
+
+        const direction = scanDirection.value;
+
+        verdict.value = pickupElsewhereVerdict(direction, crypto.randomUUID());
+        playFeedback('refuse', soundOn.value);
+
+        if (direction === 'out') {
+            scanDirection.value = 'in';
         }
     }
 
@@ -443,6 +518,9 @@ export function useScanPipeline(
         reloadHistory,
         rejectedOpen,
         searchOpen,
+        pickupOpen,
+        pickupScan,
+        handsOverPickups,
         rejectedUnseen,
         overlayOpen,
         loadSound,

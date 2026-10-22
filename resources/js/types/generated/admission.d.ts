@@ -107,6 +107,7 @@ declare namespace Konventix {
                 readonly deviceCount: number;
                 readonly checkInCount: number;
                 readonly deletable: boolean;
+                readonly handsOverPickups: boolean;
             };
             export type ClaimLandingData = {
                 readonly linkId: string;
@@ -229,6 +230,7 @@ declare namespace Konventix {
             };
             export type SaveCheckpointData = {
                 readonly name: string;
+                readonly handsOverPickups: boolean | null;
             };
             export type TicketDetailData = {
                 readonly admissionId: string;

@@ -234,7 +234,9 @@ it('seeds checkpoints, entrance devices and real check-ins', function () {
 
     // Every edition gets its doors; only the one standing open gets scans.
     expect(Checkpoint::withoutBrandScope()->where('event_id', $live->getKey())->count())->toBe(2)
-        ->and(Checkpoint::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(4);
+        ->and(Checkpoint::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(4)
+        // The main entrance of every edition is the pickup point (ADR-0087 point 6).
+        ->and(Checkpoint::withoutBrandScope()->where('event_id', $live->getKey())->where('hands_over_pickups', true)->pluck('name')->all())->toBe(['Main entrance']);
 
     $devices = EntranceDevice::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
     expect($devices)->toHaveCount(6)

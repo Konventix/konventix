@@ -61,6 +61,7 @@ final class CheckpointController
                     deviceCount: $usage['devices'][$door->id] ?? 0,
                     checkInCount: $usage['checkIns'][$door->id] ?? 0,
                     deletable: ($usage['devices'][$door->id] ?? 0) === 0 && ($usage['checkIns'][$door->id] ?? 0) === 0,
+                    handsOverPickups: $door->hands_over_pickups,
                 ))
                 ->all(),
         ]);
@@ -71,7 +72,7 @@ final class CheckpointController
         $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
         $data = SaveCheckpointData::validateAndCreate($request->all());
 
-        $dispatcher->dispatch(SaveCheckpoint::class, $summary, null, $data->name);
+        $dispatcher->dispatch(SaveCheckpoint::class, $summary, null, $data->name, $data->handsOverPickups);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Checkpoint saved.')]);
 
@@ -84,7 +85,7 @@ final class CheckpointController
         $model = $this->findDoor($dispatcher, $summary, $checkpoint);
         $data = SaveCheckpointData::validateAndCreate($request->all());
 
-        $dispatcher->dispatch(SaveCheckpoint::class, $summary, $model, $data->name);
+        $dispatcher->dispatch(SaveCheckpoint::class, $summary, $model, $data->name, $data->handsOverPickups);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Checkpoint saved.')]);
 

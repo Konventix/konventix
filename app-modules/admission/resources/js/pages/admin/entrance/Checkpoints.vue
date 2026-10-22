@@ -4,7 +4,9 @@ import { Pencil, Plus, Trash2 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -40,14 +42,19 @@ type Row = Konventix.Admission.Data.CheckpointRowData;
  * Einlass → Checkpoints (entrance PWA design §4.3): the event's doors. Add,
  * rename, delete while unused. The console checkpoint is never listed. One
  * dialog serves add and rename; a delete is a confirmation. No unsaved-changes
- * guard: both live in dialogs and are single-field.
+ * guard: both live in short dialogs. A door can be a pickup point (ADR-0087
+ * point 6): its devices then hand over pre-ordered goods, online only.
  */
 const props = defineProps<{ tabs: Tabs; checkpoints: Row[] }>();
 
 const editing = ref<{ id: string | null } | null>(null);
 
 const nameField = useFormField('name', { scope: 'checkpoint' });
-const form = useForm({ name: '' });
+const pickupField = useFormField('handsOverPickups', {
+    scope: 'checkpoint',
+    hint: true,
+});
+const form = useForm({ name: '', handsOverPickups: false });
 const deleteForm = useForm({});
 
 function openAdd(): void {
@@ -59,6 +66,7 @@ function openAdd(): void {
 function openRename(row: Row): void {
     form.clearErrors();
     form.name = row.name;
+    form.handsOverPickups = row.handsOverPickups;
     editing.value = { id: row.id };
 }
 
@@ -164,7 +172,18 @@ function checkpointActions(row: Row): RowAction[] {
             </TableHeader>
             <TableBody>
                 <TableRow v-for="row in checkpoints" :key="row.id">
-                    <TableCell class="font-medium">{{ row.name }}</TableCell>
+                    <TableCell class="font-medium">
+                        <span class="flex flex-wrap items-center gap-2">
+                            {{ row.name }}
+                            <Badge
+                                v-if="row.handsOverPickups"
+                                variant="outline"
+                                data-test="pickup-point-badge"
+                            >
+                                {{ $t('Pickup point') }}
+                            </Badge>
+                        </span>
+                    </TableCell>
                     <TableCell align="right">
                         <TableNumber :value="row.deviceCount" />
                     </TableCell>
@@ -221,6 +240,41 @@ function checkpointActions(row: Row): RowAction[] {
                             :id="nameField.errorId"
                             :message="form.errors.name"
                         />
+                    </div>
+                    <div class="flex items-start gap-3">
+                        <Checkbox
+                            class="mt-0.5"
+                            :model-value="form.handsOverPickups"
+                            v-bind="
+                                pickupField.inputAttrs(
+                                    form.errors.handsOverPickups,
+                                )
+                            "
+                            data-test="pickup-point"
+                            @update:model-value="
+                                (value: boolean | 'indeterminate') =>
+                                    (form.handsOverPickups = value === true)
+                            "
+                        />
+                        <div class="grid gap-1">
+                            <Label :for="pickupField.id">{{
+                                $t('Pickup point')
+                            }}</Label>
+                            <p
+                                :id="pickupField.hintId"
+                                class="text-sm text-text-muted"
+                            >
+                                {{
+                                    $t(
+                                        'Devices at this checkpoint may look up pre-orders by their pickup code and hand them over, online only.',
+                                    )
+                                }}
+                            </p>
+                            <InputError
+                                :id="pickupField.errorId"
+                                :message="form.errors.handsOverPickups"
+                            />
+                        </div>
                     </div>
                     <div class="flex items-center gap-3">
                         <Button

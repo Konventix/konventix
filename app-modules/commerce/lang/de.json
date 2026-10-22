@@ -906,5 +906,7 @@
     "Download CSV": "CSV herunterladen",
     ":count paid orders to collect at :point": ":count bezahlte Bestellungen zur Abholung bei :point",
     ":count paid orders to collect": ":count bezahlte Bestellungen zur Abholung",
-    "Total is what the paid orders ask for, less what refunds took back. Prepared counts every unit of a line that is packed or handed over; still to prepare is the rest. The deposit is what was charged for those units, after refunds.": "Summe ist, was die bezahlten Bestellungen verlangen, abzüglich dessen, was Erstattungen zurückgenommen haben. Vorbereitet zählt jede Einheit einer Position, die gepackt oder übergeben ist; noch vorzubereiten ist der Rest. Das Pfand ist, was für diese Einheiten berechnet wurde, nach Erstattungen."
+    "Total is what the paid orders ask for, less what refunds took back. Prepared counts every unit of a line that is packed or handed over; still to prepare is the rest. The deposit is what was charged for those units, after refunds.": "Summe ist, was die bezahlten Bestellungen verlangen, abzüglich dessen, was Erstattungen zurückgenommen haben. Vorbereitet zählt jede Einheit einer Position, die gepackt oder übergeben ist; noch vorzubereiten ist der Rest. Das Pfand ist, was für diese Einheiten berechnet wurde, nach Erstattungen.",
+    "No paid pickup order has this code at this event.": "Zu diesem Code gibt es bei diesem Event keine bezahlte Abholbestellung.",
+    "This order changed in the meantime. Check what is left and hand over again.": "Diese Bestellung hat sich inzwischen geändert. Prüfe, was noch offen ist, und übergib erneut."
 }

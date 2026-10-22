@@ -120,17 +120,21 @@ final class DemoAdmissionSeeder
     }
 
     /**
+     * Two doors; the main entrance is also the pickup point, so its scanners
+     * offer the entrance app's pickup mode for the demo pre-orders (ADR-0087
+     * point 6) — the infopoint at the door, as at SX31.
+     *
      * @return list<Checkpoint>
      */
     private function seedCheckpoints(Event $event): array
     {
         $checkpoints = [];
 
-        foreach (['Main entrance', 'Crew door'] as $name) {
+        foreach (['Main entrance' => true, 'Crew door' => false] as $name => $pickupPoint) {
             $checkpoints[] = Checkpoint::query()
                 ->where('event_id', $event->getKey())
                 ->firstWhere('name', $name)
-                ?? Checkpoint::factory()->forEvent($event->getKey())->create(['name' => $name]);
+                ?? Checkpoint::factory()->forEvent($event->getKey())->create(['name' => $name, 'hands_over_pickups' => $pickupPoint]);
         }
 
         return $checkpoints;
