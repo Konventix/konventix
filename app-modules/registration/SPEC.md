@@ -522,8 +522,8 @@ and the block and the deadlock answer.
 
 Decision log Round 12 (D-REG-32, D-COM-36 … D-COM-39), design
 `docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3. The type's
-list, its default, the derived settlement and the payload are built (#616);
-the invoice chosen at checkout is planned (#619).
+list, its default, the derived settlement and the payload are built (#616),
+and so is the invoice chosen at checkout (#619).
 
 - `registration_types.payment_methods` (keys of
   `Platform\Pricing\PaymentMethodKeys`: Commerce's connectable providers
@@ -558,10 +558,19 @@ the invoice chosen at checkout is planned (#619).
   `RegistrationType::allowedPaymentMethods()` at every request (submission,
   confirmation, waitlist conversion, amendment, "Pay now"); an empty list
   travels as null.
-- Planned (#619): an invoice chosen at checkout reaches Registration as a
-  deferred settlement (`OrderSettlementDeferred` with `provider = invoice`):
-  `settlement_deferred_via = invoice`, and the type's gate decides when the
-  registration confirms.
+- An invoice chosen at checkout (#619) reaches Registration as a deferred
+  settlement: `OrderSettlementDeferred` / `OrderLineSettlementDeferred` with
+  `provider = invoice` and a null `settlement_account_id` (which nothing here
+  reads) go through `RecordDeferredSettlementForRegistration` as a transfer
+  does — `settlement_deferred_via = invoice`, the cart hold cleared,
+  `RegistrationAwaitingDeferredSettlement` announced once approval no longer
+  stands in the way — and the type's gate decides when the registration
+  confirms: `on_payment` with the booked payment (`OrderPaid` /
+  `OrderLineSettled`), `on_submit` and `on_approval` as before. A row
+  ticket's row, held on the clock at submission for an `instant` type, is
+  confirmed without one on the awaiting event (ADR-0090) and released only
+  by a person's cancellation. An invoice-only type keeps its direct order
+  and its billing party on the form, unchanged.
 
 ## Open questions
 

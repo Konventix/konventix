@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Commerce\Events\OrderCancelled;
+use Konventix\Commerce\Events\OrderLineSettlementDeferred;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
@@ -20,6 +21,7 @@ use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Stats\PublicTicketStats;
+use Konventix\Resources\Actions\ExpireResourceHolds;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\Plan;
@@ -202,6 +204,42 @@ it('keeps the row of a bank transfer confirmed until the operator cancels the un
         ->and($scene['event']->fresh()->consumed)->toBe(0)
         ->and(seatingClaimBookings($claim->id))->toHaveCount(0)
         ->and($claim->fresh()->state)->toBe(ClaimState::Released);
+});
+
+it('keeps the row of an invoice chosen at checkout without a clock from placement (#619)', function (): void {
+    // A type that lets the buyer choose card or invoice is an `instant` type:
+    // its row is held on the clock until the checkout settles the route.
+    $scene = rowCheckoutScene($this->brand, RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    seatingRowOfPlaces($scene['plan'], $scene['category'], 8, 'Reihe 1');
+    $registration = rowCheckoutSubmit($scene['type']);
+    $claim = rowCheckoutClaim($registration);
+
+    expect(seatingClaimBookings($claim->id)->every(fn (ResourceBooking $booking): bool => $booking->hold_expires_at !== null))->toBeTrue();
+
+    // ADR-0091 point 2: the invoice is a deferred route without an account.
+    event(new OrderLineSettlementDeferred(
+        orderId: (string) Str::ulid(),
+        brandId: $this->brand->id,
+        kind: 'registration',
+        refId: $registration->id,
+        orderRequestKey: (string) Str::ulid(),
+        provider: 'invoice',
+        settlementAccountId: null,
+        dueOn: now()->addDays(14)->toDateString(),
+    ));
+
+    expect($registration->fresh()->settlement_deferred_via)->toBe('invoice')
+        ->and($registration->fresh()->status)->toBe(RegistrationStatus::Submitted)
+        ->and(seatingClaimBookings($claim->id))->toHaveCount(8)
+        ->and(seatingClaimBookings($claim->id)->every(fn (ResourceBooking $booking): bool => $booking->state === BookingState::Confirmed && $booking->hold_expires_at === null))->toBeTrue()
+        ->and($scene['quota']->fresh()->consumed)->toBe(8);
+
+    // Long past the row-hold clock, the hold sweep leaves it alone.
+    $this->travel(2)->hours();
+    app(ExpireResourceHolds::class)->handle();
+
+    expect(seatingClaimBookings($claim->id)->every(fn (ResourceBooking $booking): bool => $booking->state === BookingState::Confirmed))->toBeTrue()
+        ->and($claim->fresh()->state)->toBe(ClaimState::Placed);
 });
 
 it('reads sold out on the form and the ticket-stats while no fitting empty row is left', function (): void {

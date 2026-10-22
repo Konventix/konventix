@@ -1290,11 +1290,11 @@ implemented and their payloads are the contract.
 | `CartLineRemoved` (ADR-0047, #219) | A person removed a registration-kind cart line **and did not take it back** — a product line releases its stock silently on the click instead. Since #219 the click only soft-removes (`cart_lines.removed_at`, `Cart::lines()` filters it out while `Cart::removedLines()` sees it) and nothing is emitted; this fires when the undo window closes without an undo, from `ResolveRemovedCartLines` at checkout or from the expiry sweep when the cart hold runs out. `removed_at` is the click, not the close. **Registration consumes this**, the same way it consumes `CartLineExpired`, but with its own reason code `cart_line_removed` (#220) | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `removed_at` |
 | `CartCheckedOut` (ADR-0047, Task 11) | `PlaceOrderFromCart` moves a cart from `open` to `checked_out` and names the `Order` it produced. Fired alongside `OrderPlaced`, inside the same transaction — nothing consumes it yet; it exists for "this cart is spoken for" without reading `Cart` | `cart_id`, `brand_id`, `payer_user_id`, `order_id`, `checked_out_at` |
 | `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line, and the `kind: 'deposit'` line of its Pfand (F5a, D-COM-26), are Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
-| `OrderSettlementDeferred` (ADR-0071) | The payer chose a deferred provider — `bank_transfer` or `on_site` — and `StartDeferredSettlement` wrote the pending payment. The order stays `pending` (or `payment_reversed`), holds its quota and seat, and no sweep cancels it; a person books the money later. Once per start, never for an idempotent repeat; dispatched after commit. **Registration consumes this** for a direct registration order. **Commerce also listens to its own event** (`ConfirmDeferredSettlementOnOrderSettlementDeferred`): for `bank_transfer` it issues the open placement Rechnung (`IssueInvoiceAtPlacement`) and sends the transfer confirmation, for `on_site` the on-site confirmation (mail table below). For a `payment_reversed` order `due_on` is capped at the reversal's `repay_due_on`, so it never names a later day than `commerce:cancel-unpaid-reversals` honours | `order_id`, `brand_id`, `settles_type`, `settles_id`, `provider`, `settlement_account_id`, `due_on` (`Y-m-d`, bank transfer only; null on site) |
+| `OrderSettlementDeferred` (ADR-0071) | The payer chose a deferred provider — `bank_transfer` or `on_site` — and `StartDeferredSettlement` wrote the pending payment, or chose invoice at checkout and `StartInvoiceSettlement` issued the Rechnung (`provider = invoice`, no account, #619). The order stays `pending` (or `payment_reversed`), holds its quota and seat, and no sweep cancels it; a person books the money later. Once per start, never for an idempotent repeat; dispatched after commit. **Registration consumes this** for a direct registration order. **Commerce also listens to its own event** (`ConfirmDeferredSettlementOnOrderSettlementDeferred`): for `bank_transfer` it issues the open placement Rechnung (`IssueInvoiceAtPlacement`) and sends the transfer confirmation, for `on_site` the on-site confirmation (mail table below). For a `payment_reversed` order `due_on` is capped at the reversal's `repay_due_on`, so it never names a later day than `commerce:cancel-unpaid-reversals` honours | `order_id`, `brand_id`, `settles_type`, `settles_id`, `provider`, `settlement_account_id` (nullable — null for `invoice`), `due_on` (`Y-m-d`, bank transfer and invoice; null on site) |
 | `OrderLinePrepared` (F5b, ADR-0087) | **Module-internal, audited.** `MarkLinePrepared` moved a goods line of a pickup order from `paid` to `prepared` (D-COM-24). After the commit, as the dispatching person (`commerce.order-line.prepared`) | `order_line_id`, `order_id`, `brand_id`, `quantity`, `prepared_at` |
 | `OrderLineHandedOver` (F5b, ADR-0087) | **Module-internal, audited.** `HandOverLines` gave out units of a goods line — one event per line per call (D-COM-24, D-COM-31). After the commit, as the dispatching person (`commerce.order-line.handed-over`); a handover from the entrance app (F5e) names the device and its name tag instead (`via`, ADR-0087 point 10) | `order_line_id`, `order_id`, `brand_id`, `quantity` (this time), `handed_over_quantity` (running total), `line_quantity`, `completed`, `age_confirmed`, `handed_over_at`, `via`, `via_id`, `via_actor`, `operator_user_id`, `operator_label` (all five nullable, null for the console) |
 | `PickupReminderSent` (F5c, D-COM-32) | **Module-internal.** `RemindPickupOrders` attempted the day-before reminder for an order — once per order, with the outcome `sent`, `refused` (no address) or `failed` (the day was given back). Counted by `RecordPickupReminderMetrics`; nothing else listens | `order_id`, `brand_id`, `outcome` |
-| `OrderLineSettlementDeferred` (ADR-0071) | The deferred twin of `OrderLineSettled`: one per `registration`-kind line of a **cart** order whose payer chose a deferred provider. **Registration consumes this** | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `provider`, `settlement_account_id`, `due_on` |
+| `OrderLineSettlementDeferred` (ADR-0071) | The deferred twin of `OrderLineSettled`: one per `registration`-kind line of a **cart** order whose payer chose a deferred provider or invoice (#619). **Registration consumes this** | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `provider`, `settlement_account_id` (nullable — null for `invoice`), `due_on` |
 
 ## Consumes
 
@@ -1484,9 +1484,9 @@ by design. `tests/Unit/ArchitectureTest.php` pins it.
 Decision log Round 12 (D-COM-36 … D-COM-39), design
 `docs/superpowers/specs/2026-10-22-payment-methods-design.md`, slices #616
 … #619. The line columns and the catalogue (#616), the intersection with
-its refusal (#618), and the default and the choice list (#617) are built;
-invoice at checkout is planned. Amends ADR-0046, ADR-0071, ADR-0080 point 2
-and ADR-0081 point 3.
+its refusal (#618), the default and the choice list (#617) and invoice at
+checkout (#619) are built. Amends ADR-0046, ADR-0071, ADR-0080 point 2 and
+ADR-0081 point 3.
 
 - **What a line allows** (built, #616). `cart_lines` carry the type's
   `payment_methods`, `default_payment_method` and `terms_days` from
@@ -1506,10 +1506,13 @@ and ADR-0081 point 3.
   the pay pages and `StartOrderPayment` offer and re-vet what the checkout
   did; `PlaceOrderFromCart::guardAccountOffered()` re-asks `fitsCart()`.
   A list narrows accounts by provider key: a key the brand has not connected
-  is simply not there, `invoice` is never an account. The cart does not offer
-  invoice itself yet (#619): a list of invoice only leaves the offer empty
-  and, because the lines then do share a method, no advice to split. One
-  order per checkout, one route per order.
+  is simply not there, `invoice` is never an account. Invoice is offered
+  beside the accounts when every live line lists it
+  (`offersInvoiceForCart()`; `offersInvoiceForOrder()` for a pending cart
+  order that holds no invoice yet), so it settles registration lines only —
+  no product line ever lists it — and it needs no account, so a brand with
+  none can still be paid by invoice. One order per checkout, one route per
+  order.
 - **The refusal** (built, #618): an offer the lists emptied, while the brand
   has accounts that the cart's other narrowings leave, is ADR-0081 point 3's
   refusal with a sentence that names the items
@@ -1539,7 +1542,8 @@ and ADR-0081 point 3.
   brand, does not share it), else `commerce_brand_settings.default_payment_method`
   when it is offered, else the first offered in `PaymentMethodKeys::ALL`
   order (the connectable providers, invoice last). It never offers anything
-  itself, so the invoice route of #619 changes what it can pick, not how; the
+  itself: `choiceFor()` answers a method key over the accounts and, where
+  offered, invoice (#619) — a type default of `invoice` wins only then; the
   local `null` account of a demo brand answers to every hosted provider's
   key, as it does for the lines' lists
   (`OfferedSettlementAccounts::methodKeysOf()`). In a mixed cart (#618's
@@ -1556,16 +1560,53 @@ and ADR-0081 point 3.
   order and `defaultChoice`, the id of the radio to tick. A single offered
   method skips step one on the pay pages as before; the cart, whose step one
   is the basket, shows it as text beside Continue.
-  `ChoosesSettlementAccount` remembers a **method key** — the account id
-  today, `invoice` once #619 offers it — and `offeredAccountFor()` resolves
-  it against the offer as it stands at step two and again at the start, so a
-  manipulated or outdated key is refused (a validation error on `account`)
-  and a payer is never held to a list they were not shown.
-- **Invoice at checkout:** a complete billing address, no payment row, the
-  Rechnung at placement due after the shortest line's `terms_days`, dunning,
-  and `OrderSettlementDeferred`/`OrderLineSettlementDeferred` with `provider =
-  invoice` and a null `settlementAccountId`. An invoice-only type keeps its
-  direct order. The `settlement_provider` binding kind lists `invoice`.
+  `ChoosesSettlementAccount` remembers a **method key** — an account id or
+  `invoice` (`Settlement\InvoiceRoute::KEY`) — and resolves it against the
+  offer as it stands at step two and again at the start, so a manipulated or
+  outdated key is refused (a validation error on `account`) and a payer is
+  never held to a list they were not shown.
+- **Invoice at checkout** (built, #619, D-COM-36, design §6). The choice
+  list's last entry where every line allows it, labelled with the terms
+  (“Invoice (payable within 14 days)”, `CheckoutAccountData::ofInvoice()`).
+  Choosing it asks, at step one and whatever the total, for a complete
+  billing address — street, postal code, city, country — plus an optional
+  organisation and VAT id for the Rechnung (`CartBillingFields` in the
+  choice list's `details` slot; `InvoiceRoute::guardBillingParty()`, the
+  `guardBillingAddress()` refusal shape keyed to the field). The address
+  waits in the session beside the choice (`ChoosesSettlementAccount`) and
+  is asked again at the checkout. `PlaceOrderFromCart` takes `InvoiceRoute`
+  in place of an account: it re-vets the offer, places the order as for any
+  route (`OrderPlaced` with `settlement_provider = invoice`) and, where a
+  provider would be called, `StartInvoiceSettlement` issues the Rechnung —
+  `IssueInvoice` with the **shortest** `terms_days` of the lines (design
+  Q3; 14 when none names any), the way an invoice type's direct order gets
+  it — writes the typed party onto the order, expires a superseded on-site
+  row and emits `OrderSettlementDeferred` / `OrderLineSettlementDeferred`
+  with `provider = invoice`, `settlement_account_id` null and `due_on` the
+  invoice's due date. No payment row, no `settlement_due_on` (the
+  transfer's); idempotent per order (an order with an invoice is handed it
+  back, nothing is emitted again). The payer lands on the order page; the
+  Rechnung is mailed by `SendInvoiceMail` once sealed
+  (`commerce.invoice-issued`) and the order confirmation stays silent, as
+  for an invoice type. The invoice takes the order off every clock: the
+  checkout-grace pass of `ExpireCarts` skips an invoiced order
+  (`Order::invoiceExists()`), `PaymentWindow` answers route `invoice`
+  without a deadline, and the dunning ladder chases it like any open
+  invoice; nothing cancels it automatically. The pay page of such an order
+  stays payable online past the cart hold (`PaymentWindow::isInvoiced()`).
+  Registration records `settlement_deferred_via = invoice` and the type's
+  gate decides when the registration confirms; a row ticket's row is
+  confirmed without a clock on the awaiting event (ADR-0090). The pay page
+  of a pending cart order offers invoice the same way (`StartOrderPayment`
+  with `InvoiceRoute`, the address from its step one), and never skips its
+  step one beside it. The cart's tax treatment is not recomputed from the
+  organisation or VAT id: they are printed, ADR-0030's domestic treatment
+  stands as for every cart (reverse charge remains the invoice type's).
+  An invoice-only type keeps its direct order (ADR-0080 point 2) and its
+  lines carry no list, so its pay page never offers invoice. The
+  `settlement_provider` binding kind lists `invoice`
+  (`SettlementProviderTargetProvider`), and step two resolves texts with
+  `settlement_provider = invoice` when invoice was chosen.
 - `Pricing\PaymentMethodCatalogue` (Platform contract, bound here by
   `Pricing\SettlementPaymentMethodCatalogue`, built in #616) gives the type
   editor every connectable provider (`ProviderLabels`) plus invoice, each

@@ -6,12 +6,14 @@ namespace Konventix\Commerce\Http\Controllers\Concerns;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
+use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
+use Konventix\Commerce\Settlement\InvoiceRoute;
 
 /**
  * The two-step checkout's shared machinery (ADR-0066 §6.3, D-CPL-07):
@@ -20,9 +22,10 @@ use Konventix\Commerce\Settlement\CheckoutConsentSlots;
  *
  * **A method key, not an account.** Since ADR-0091 step one is one choice
  * list with a default ticked (`DefaultPaymentMethod`) and one Continue, and
- * what the payer picks is a *method key*: today the id of an offered
- * `SettlementAccount`, and `none` for a cart a coupon made free (the cart
- * only); `invoice` joins them when #619 offers it. The key is remembered per
+ * what the payer picks is a *method key*: the id of an offered
+ * `SettlementAccount`, `none` for a cart a coupon made free (the cart
+ * only), or `invoice` (`InvoiceRoute::KEY`, #619) where every line allows
+ * it. The key is remembered per
  * checkout target, and step two and the start both resolve it against the
  * offer **as it stands then** (`offeredAccountFor()`): a key that is no
  * longer offered — an account disconnected between the steps, a cart whose
@@ -50,10 +53,20 @@ use Konventix\Commerce\Settlement\CheckoutConsentSlots;
  * The acceptance itself is never stored here. It is a field of the POST that
  * starts the checkout, validated against the remembered provider, so there
  * is no state in which the server believes somebody accepted something.
+ *
+ * **The billing fields** step one may carry ride the session beside the
+ * choice, under the same target key, for the same reason: the cart has no
+ * order to write them to yet, and step two is about the documents and the
+ * money, not about typing an address again. The cart asks for an address
+ * where its total needs one (#4) and both pages where invoice is chosen
+ * (#619), which also takes an optional organisation and VAT id for the
+ * Rechnung.
  */
 trait ChoosesSettlementAccount
 {
     private const string ACCOUNT_CHOICE_SESSION = 'commerce.checkout.account';
+
+    private const string BILLING_CHOICE_SESSION = 'commerce.checkout.billing';
 
     /**
      * The session key for one checkout target — an order, or a cart.
@@ -65,9 +78,9 @@ trait ChoosesSettlementAccount
 
     /**
      * The method key step one posted, as a claim and nothing more: its shape
-     * is checked here (one account id, or `invoice` once it is offered — hence
-     * a short string and not a ULID), whether the offer holds it is
-     * `offeredAccountFor()`'s question.
+     * is checked here (one account id, or `invoice` — hence a short string
+     * and not a ULID), whether the offer holds it is `offeredAccountFor()`'s
+     * question, and the invoice's `OfferedSettlementAccounts::offersInvoiceFor…()`.
      */
     private function postedChoiceKey(Request $request): string
     {
@@ -109,6 +122,109 @@ trait ChoosesSettlementAccount
     private function forgetAccountChoice(Request $request, string $scope, string $id): void
     {
         $request->session()->forget($this->accountChoiceKey($scope, $id));
+    }
+
+    /**
+     * Whether a method key is the invoice (#619) — no account, the order's
+     * route is its Rechnung (`InvoiceRoute`).
+     */
+    private function isInvoiceChoice(?string $key): bool
+    {
+        return $key === InvoiceRoute::KEY;
+    }
+
+    /**
+     * The billing fields step one may post, all optional here: which are
+     * required is the route's question (`InvoiceRoute::guardBillingParty()`)
+     * or the total's (`PlaceOrderFromCart::guardBillingAddress()`).
+     *
+     * @return array<string, list<string>>
+     */
+    private static function billingFieldRules(): array
+    {
+        return [
+            'billingOrganizationName' => ['nullable', 'string', 'max:255'],
+            'billingAddressLine' => ['nullable', 'string', 'max:255'],
+            'billingPostalCode' => ['nullable', 'string', 'max:16'],
+            'billingCity' => ['nullable', 'string', 'max:255'],
+            'billingCountryCode' => ['nullable', 'string', 'size:2'],
+            'billingVatId' => ['nullable', 'string', 'max:32'],
+        ];
+    }
+
+    private function billingChoiceKey(string $scope, string $id): string
+    {
+        return self::BILLING_CHOICE_SESSION.'.'.$scope.'.'.$id;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated  the request's fields, `billingFieldRules()` applied
+     */
+    private function rememberBilling(Request $request, string $scope, string $id, array $validated): void
+    {
+        $request->session()->put($this->billingChoiceKey($scope, $id), array_map(
+            static fn (string $field): mixed => $validated[$field] ?? null,
+            array_combine(array_keys(self::billingFieldRules()), array_keys(self::billingFieldRules())),
+        ));
+    }
+
+    /**
+     * What step one collected, every field defaulting to null — "present but
+     * blank" is missing as far as `BillingPartyData::hasPostalAddress()` is
+     * concerned (#4).
+     *
+     * @return array{billingOrganizationName: string|null, billingAddressLine: string|null, billingPostalCode: string|null, billingCity: string|null, billingCountryCode: string|null, billingVatId: string|null}
+     */
+    private function rememberedBilling(Request $request, string $scope, string $id): array
+    {
+        $stored = $request->session()->get($this->billingChoiceKey($scope, $id));
+
+        return self::billingValues(is_array($stored) ? $stored : []);
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @return array{billingOrganizationName: string|null, billingAddressLine: string|null, billingPostalCode: string|null, billingCity: string|null, billingCountryCode: string|null, billingVatId: string|null}
+     */
+    private static function billingValues(array $fields): array
+    {
+        $value = static fn (mixed $raw): ?string => is_string($raw) && $raw !== '' ? $raw : null;
+
+        return [
+            'billingOrganizationName' => $value($fields['billingOrganizationName'] ?? null),
+            'billingAddressLine' => $value($fields['billingAddressLine'] ?? null),
+            'billingPostalCode' => $value($fields['billingPostalCode'] ?? null),
+            'billingCity' => $value($fields['billingCity'] ?? null),
+            'billingCountryCode' => $value($fields['billingCountryCode'] ?? null),
+            'billingVatId' => $value($fields['billingVatId'] ?? null),
+        ];
+    }
+
+    private function forgetBilling(Request $request, string $scope, string $id): void
+    {
+        $request->session()->forget($this->billingChoiceKey($scope, $id));
+    }
+
+    /**
+     * The payer's billing party from their account and what step one
+     * collected (ADR-0048). The organisation and the VAT id belong to the
+     * invoice route only (#619): a card or transfer checkout stays the
+     * account's name with an address where the total needs one, as before.
+     *
+     * @param  array{billingOrganizationName: string|null, billingAddressLine: string|null, billingPostalCode: string|null, billingCity: string|null, billingCountryCode: string|null, billingVatId: string|null}  $billing
+     */
+    private static function billingPartyOf(string $name, string $email, array $billing, bool $invoice): BillingPartyData
+    {
+        return BillingPartyData::ofAccount(
+            $name,
+            $email,
+            $billing['billingAddressLine'],
+            $billing['billingPostalCode'],
+            $billing['billingCity'],
+            $billing['billingCountryCode'],
+            organizationName: $invoice ? $billing['billingOrganizationName'] : null,
+            vatId: $invoice ? $billing['billingVatId'] : null,
+        );
     }
 
     /**

@@ -16,8 +16,11 @@
       on every request path. The quick-create dialog offers *free / paid /
       external* too; a paid type starts with every method and is narrowed on
       the editor.
-- [ ] `settlement_deferred_via = invoice` for an invoice chosen at checkout
-      (#619, ADR-0091 point 2).
+- [x] `settlement_deferred_via = invoice` for an invoice chosen at checkout
+      (#619, ADR-0091 point 2): `OrderSettlementDeferred`/
+      `OrderLineSettlementDeferred` with `provider = invoice` and no account
+      take the existing deferred path — recorded, announced, the type's gate
+      deciding the confirmation (on `on_payment` with the booked payment).
 
 - [ ] **Row tickets, 0.35.0** (decision log Round 12: D-REG-27 … D-REG-30,
       ADR-0090, design `docs/superpowers/specs/2026-10-22-row-tickets-design.md`
@@ -38,9 +41,10 @@
       and the block (`fittingRows()`), the bank-transfer path tested end to
       end (row kept while pending, released with its units by
       `cancelled_unpaid`), and the demo row ticket "Clan row" on the LAN
-      events. Left: an invoice chosen at checkout on an `instant` row type
-      (#619) still holds on the clock until it is chosen; the pending list
-      (#614) reads approval and deferral from Resources' claim.
+      events. An invoice chosen at checkout on an `instant` row type (#619)
+      confirms the row without a clock on the awaiting event, as a transfer
+      does. Left: the pending list (#614) reads approval and deferral from
+      Resources' claim.
 
 - [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
       D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at

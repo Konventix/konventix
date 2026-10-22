@@ -232,10 +232,27 @@ class Order extends Model
         return $query
             ->where('status', OrderStatus::Pending)
             ->whereNotExists(self::personSettledPaymentExists())
-            ->whereNotExists(static fn (QueryBuilder $invoices): QueryBuilder => $invoices
-                ->select(DB::raw('1'))
-                ->from('invoices')
-                ->whereColumn('invoices.order_id', 'orders.id'));
+            ->whereNotExists(self::invoiceExists());
+    }
+
+    /**
+     * Whether the order holds an invoice — its route, where it is the only
+     * thing that settles it (ADR-0081 point 1; an invoice type, or an invoice
+     * chosen at checkout, #619). Same shape as `personSettledPaymentExists()`.
+     *
+     * @return Closure(QueryBuilder): QueryBuilder
+     */
+    public static function invoiceExists(): Closure
+    {
+        return static fn (QueryBuilder $invoices): QueryBuilder => $invoices
+            ->select(DB::raw('1'))
+            ->from('invoices')
+            ->whereColumn('invoices.order_id', 'orders.id');
+    }
+
+    public function hasInvoice(): bool
+    {
+        return Invoice::withoutBrandScope()->where('order_id', $this->getKey())->exists();
     }
 
     public function pendingPersonSettledPayment(): ?Payment

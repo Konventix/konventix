@@ -23,7 +23,11 @@ import CartRemovedLines from '../../components/CartRemovedLines.vue';
 import CartTotals from '../../components/CartTotals.vue';
 import FulfillmentNote from '../../components/FulfillmentNote.vue';
 import PaymentChoiceList from '../../components/PaymentChoiceList.vue';
-import { describedByIds } from '../../lib/paymentChoice';
+import {
+    choiceAfterRefusal,
+    describedByIds,
+    hasBillingErrors,
+} from '../../lib/paymentChoice';
 
 /**
  * The person-owned cart (ADR-0047, Task 11): line list with quantity
@@ -68,6 +72,12 @@ import { describedByIds } from '../../lib/paymentChoice';
  * method the brand's accounts could carry, `cart.paymentMethodsProblem` names
  * the items and asks for separate checkouts, in its own block
  * (`CartPaymentMethodsProblem`) apart from the account choice.
+ *
+ * #619: invoice is one of the choices where every line allows it (its id is
+ * `invoice`). The billing fields sit in the choice list's `details` slot,
+ * after the radios and before Continue: shown where the total needs an
+ * address (#4) and whenever invoice is ticked, which needs the full address
+ * and may add an organization and a VAT ID.
  */
 type CartLine = Konventix.Commerce.Data.CartLineData;
 type Cart = Konventix.Commerce.Data.CartData;
@@ -132,6 +142,33 @@ const billingAddressLine = ref('');
 const billingPostalCode = ref('');
 const billingCity = ref('');
 const billingCountryCode = ref('DE');
+const billingOrganizationName = ref('');
+const billingVatId = ref('');
+
+/** #619: the choice list offers invoice — its address is asked in the list. */
+const offersInvoice = computed(() =>
+    props.cart.accounts.some((account) => account.id === 'invoice'),
+);
+
+/**
+ * The choice list is where the billing fields live; without one (no
+ * account to pay by, a €0 cart) they stand on their own, as before #619.
+ * A refused field always renders, on the server as well (#180).
+ */
+const choiceListShown = computed(
+    () => props.cart.accounts.length > 0 && !props.cart.zeroTotal,
+);
+const billingRefused = computed(() =>
+    hasBillingErrors(page.props.errors as Record<string, string | undefined>),
+);
+const defaultChoice = computed(() =>
+    choiceAfterRefusal(
+        props.cart.accounts,
+        props.cart.defaultChoice,
+        billingRefused.value,
+        props.cart.billingAddressRequired,
+    ),
+);
 
 function changeQuantity(line: CartLine, quantity: number): void {
     if (
@@ -178,10 +215,19 @@ function choose(accountId: string): void {
             billingPostalCode: billingPostalCode.value || null,
             billingCity: billingCity.value || null,
             billingCountryCode: billingCountryCode.value || null,
+            // #619: the invoice's own two fields, sent only with it.
+            billingOrganizationName:
+                accountId === 'invoice'
+                    ? billingOrganizationName.value || null
+                    : null,
+            billingVatId:
+                accountId === 'invoice' ? billingVatId.value || null : null,
         },
         {
-            // A refused billing field comes back from `/cart/choose`; focus
-            // lands on the first one.
+            // A refused billing field comes back from `/cart/choose`: the
+            // page keeps the ticked method and what was typed, and focus
+            // lands on the first refused field.
+            preserveState: 'errors',
             onError: () => focusFirstInvalid(),
             onFinish: () => (startingAccount.value = null),
         },
@@ -464,14 +510,15 @@ const lapsed = computed(
             />
 
             <!--
-                #4: German VAT law (§14 Abs. 4 UStG) needs a postal address
-                on the invoice above the §33 UStDV small-amount ceiling —
-                asked for here, before the order is placed, rather than only
-                after checkout refuses it (`billingAddressRequired` mirrors
-                `PlaceOrderFromCart::guardBillingAddress()`'s own check).
+                #4: without a choice list (no account to pay by) the address
+                the total needs still stands here, and so does any refused
+                billing field — the server render included (#180).
             -->
             <CartBillingFields
-                v-if="cart.billingAddressRequired"
+                v-if="
+                    !choiceListShown &&
+                    (cart.billingAddressRequired || billingRefused)
+                "
                 v-model:address-line="billingAddressLine"
                 v-model:postal-code="billingPostalCode"
                 v-model:city="billingCity"
@@ -537,13 +584,10 @@ const lapsed = computed(
                 {{ fulfilmentNote(cart.accounts.length > 0 || cart.zeroTotal) }}
             </p>
 
-            <div
-                v-if="cart.accounts.length > 0 && !cart.zeroTotal"
-                class="flex flex-col items-start gap-2"
-            >
+            <div v-if="choiceListShown" class="flex flex-col items-start gap-2">
                 <PaymentChoiceList
                     :accounts="cart.accounts"
-                    :default-choice="cart.defaultChoice"
+                    :default-choice="defaultChoice"
                     :continue-label="$t('Continue')"
                     :described-by="choiceDescribedBy"
                     :continue-described-by="continueDescribedBy()"
@@ -551,7 +595,42 @@ const lapsed = computed(
                     :disabled="cart.fulfillmentProblem !== null"
                     :busy="startingAccount !== null"
                     @continue="choose"
-                />
+                >
+                    <!--
+                        #4: German VAT law (§14 Abs. 4 UStG) needs a postal
+                        address on the invoice above the §33 UStDV
+                        small-amount ceiling — asked for here, before the
+                        order is placed, rather than only after checkout
+                        refuses it (`billingAddressRequired` mirrors
+                        `PlaceOrderFromCart::guardBillingAddress()`'s own
+                        check). #619: paying by invoice needs it whatever
+                        the total.
+                    -->
+                    <template
+                        v-if="
+                            cart.billingAddressRequired ||
+                            offersInvoice ||
+                            billingRefused
+                        "
+                        #details="{ selected }"
+                    >
+                        <CartBillingFields
+                            v-if="
+                                cart.billingAddressRequired ||
+                                selected === 'invoice' ||
+                                billingRefused
+                            "
+                            v-model:address-line="billingAddressLine"
+                            v-model:postal-code="billingPostalCode"
+                            v-model:city="billingCity"
+                            v-model:country-code="billingCountryCode"
+                            v-model:organization-name="billingOrganizationName"
+                            v-model:vat-id="billingVatId"
+                            :invoice="selected === 'invoice'"
+                            :errors="page.props.errors"
+                        />
+                    </template>
+                </PaymentChoiceList>
 
                 <p
                     id="cart-agreement-notice"

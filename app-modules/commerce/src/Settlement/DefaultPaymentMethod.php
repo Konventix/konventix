@@ -80,7 +80,25 @@ final class DefaultPaymentMethod
      */
     public function accountFor(string $brandId, iterable $lines, SupportCollection $accounts): ?SettlementAccount
     {
-        if ($accounts->isEmpty()) {
+        $choice = $this->choiceFor($brandId, $lines, $accounts, invoiceOffered: false);
+
+        return $choice === null ? null : $accounts->firstWhere('id', $choice);
+    }
+
+    /**
+     * The method key whose radio is checked (#619): an offered account's id,
+     * or `invoice` when the offer holds it beside the accounts
+     * (`OfferedSettlementAccounts::offersInvoiceForCart()`/`…ForOrder()`). A
+     * type default of `invoice` wins only then; invoice sorts last, so it is
+     * the first offered only when it is all there is. Null when nothing is
+     * offered.
+     *
+     * @param  iterable<CartLine|OrderLine>  $lines  the live lines of the cart, or the lines of the order
+     * @param  SupportCollection<int, SettlementAccount>  $accounts  the account offer, as `OfferedSettlementAccounts` computed it
+     */
+    public function choiceFor(string $brandId, iterable $lines, SupportCollection $accounts, bool $invoiceOffered): ?string
+    {
+        if ($accounts->isEmpty() && ! $invoiceOffered) {
             return null;
         }
 
@@ -106,13 +124,23 @@ final class DefaultPaymentMethod
             }
         }
 
+        $keys = array_map('strval', array_keys($byKey));
+
+        if ($invoiceOffered) {
+            $keys[] = InvoiceRoute::KEY;
+        }
+
         $key = $this->resolve(
-            array_map('strval', array_keys($byKey)),
+            $keys,
             $lineDefaults,
             CommerceBrandSettings::forBrand($brandId)->default_payment_method,
         );
 
-        return $key === null ? null : $byKey[$key];
+        if ($key === null) {
+            return null;
+        }
+
+        return $key === InvoiceRoute::KEY ? InvoiceRoute::KEY : (string) $byKey[$key]->getKey();
     }
 
     /**

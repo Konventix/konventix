@@ -915,5 +915,9 @@
     ":count paid orders to collect": ":count bezahlte Bestellungen zur Abholung",
     "Total is what the paid orders ask for, less what refunds took back. Prepared counts every unit of a line that is packed or handed over; still to prepare is the rest. The deposit is what was charged for those units, after refunds.": "Summe ist, was die bezahlten Bestellungen verlangen, abzüglich dessen, was Erstattungen zurückgenommen haben. Vorbereitet zählt jede Einheit einer Position, die gepackt oder übergeben ist; noch vorzubereiten ist der Rest. Das Pfand ist, was für diese Einheiten berechnet wurde, nach Erstattungen.",
     "No paid pickup order has this code at this event.": "Zu diesem Code gibt es bei diesem Event keine bezahlte Abholbestellung.",
-    "This order changed in the meantime. Check what is left and hand over again.": "Diese Bestellung hat sich inzwischen geändert. Prüfe, was noch offen ist, und übergib erneut."
+    "This order changed in the meantime. Check what is left and hand over again.": "Diese Bestellung hat sich inzwischen geändert. Prüfe, was noch offen ist, und übergib erneut.",
+    "Paying by invoice needs your full billing address.": "Für die Zahlung per Rechnung brauchen wir deine vollständige Rechnungsadresse.",
+    "Paying by invoice needs your full billing address; an organization and a VAT ID are optional.": "Für die Zahlung per Rechnung brauchen wir deine vollständige Rechnungsadresse; Organisation und USt-IdNr. sind freiwillig.",
+    "Invoice (payable within :days days)": "Rechnung (zahlbar innerhalb von :days Tagen)",
+    "You pay by invoice: after ordering you get the invoice with its due date by email and on your order page. Depending on the ticket, your ticket is issued at once or once the invoice has been paid.": "Du bezahlst per Rechnung: Nach der Bestellung bekommst du die Rechnung mit ihrem Zahlungsziel per E-Mail und auf deiner Bestellseite. Je nach Ticket wird dein Ticket sofort ausgestellt oder sobald die Rechnung bezahlt ist."
 }

@@ -9,7 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { formatMoney } from '@/lib/money';
-import { orderWithObligationToPay, taxNote } from '@/lib/purchaseTexts';
+import {
+    deferredSettlementNote,
+    orderWithObligationToPay,
+    taxNote,
+} from '@/lib/purchaseTexts';
 import FulfillmentNote from '../../components/FulfillmentNote.vue';
 import { consentListSignature } from '../pay/confirmation';
 import type { ConfirmationSlot } from '../pay/confirmation';
@@ -210,6 +214,14 @@ function checkout(): void {
                         {{ $t('Paying with') }}
                         <strong>{{ props.account.label }}</strong>
                     </template>
+                </p>
+                <!-- #619: what paying by invoice means, before the order is placed. -->
+                <p
+                    v-if="props.account?.provider === 'invoice'"
+                    class="text-text-muted"
+                    data-test="invoice-note"
+                >
+                    {{ deferredSettlementNote('invoice') }}
                 </p>
             </CardContent>
         </Card>

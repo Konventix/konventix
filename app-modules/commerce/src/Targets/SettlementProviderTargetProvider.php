@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Targets;
 
+use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Platform\Data\TargetOptionData;
@@ -25,7 +26,12 @@ use Konventix\Platform\Targets\TargetProvider;
  * un-preparable. An unconnected provider's binding simply never matches,
  * exactly like a deleted event's.
  *
- * `labelFor()` answers only for a registered provider. An unknown key comes
+ * Since #619 (ADR-0091 point 5) the options include `invoice`, which is no
+ * adapter but a route the payer may choose at checkout: payment terms for an
+ * invoice are bound to it, and step two resolves them when invoice was
+ * chosen.
+ *
+ * `labelFor()` answers only for a registered provider and `invoice`. An unknown key comes
  * back null rather than through `ProviderLabels`' `ucfirst` default, because
  * "Bogus" reads like a provider that exists while
  * `Unknown (settlement_provider · bogus)` is the state the console is meant
@@ -53,7 +59,7 @@ final class SettlementProviderTargetProvider implements TargetProvider
      */
     public function optionsFor(?string $brandId): array
     {
-        $providers = array_keys($this->registry->registered());
+        $providers = $this->providerKeys();
         sort($providers);
 
         return array_map(
@@ -69,10 +75,20 @@ final class SettlementProviderTargetProvider implements TargetProvider
 
     public function labelFor(string $kind, string $id): ?string
     {
-        if ($kind !== self::KIND || ! array_key_exists($id, $this->registry->registered())) {
+        if ($kind !== self::KIND || ! in_array($id, $this->providerKeys(), true)) {
             return null;
         }
 
         return ProviderLabels::labelFor($id);
+    }
+
+    /**
+     * The registered adapters' keys and the invoice route's.
+     *
+     * @return list<string>
+     */
+    private function providerKeys(): array
+    {
+        return array_values(array_unique([...array_map('strval', array_keys($this->registry->registered())), InvoiceRoute::KEY]));
     }
 }

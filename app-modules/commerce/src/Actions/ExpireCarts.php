@@ -46,7 +46,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * this one also cancels the order first: nothing may claim a checked-out
  * cart's stock and registration lines forever just because a payment never
  * arrived. A cart whose order is already `paid` is *never* selected by
- * this pass, however long it has sat `checked_out` — see `handleGraced()`.
+ * this pass, however long it has sat `checked_out` — see `handleGraced()` —
+ * and neither is one whose order waits for a person (ADR-0081) or is paid by
+ * invoice (#619): the order's route took it off the clock.
  *
  * Cancelling here sets `Order.status` directly (`OrderStatus::Cancelled`
  * already exists on the enum; there is no `CancelOrder` Action and no
@@ -178,8 +180,11 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 $query->select('id')->from('orders')
                     ->where('status', OrderStatus::Pending->value)
                     // ADR-0081: an order waiting for a person holds its lines
-                    // until a person books or cancels it.
-                    ->whereNotExists(Order::personSettledPaymentExists());
+                    // until a person books or cancels it — and so does one
+                    // whose route is its invoice (#619): the dunning ladder
+                    // chases it, no clock ends it.
+                    ->whereNotExists(Order::personSettledPaymentExists())
+                    ->whereNotExists(Order::invoiceExists());
             })
             // Oldest first, like the registration sweep (fix round 3, review
             // F-5). Unordered, Postgres tends to return the same rows in the
@@ -236,7 +241,7 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 // itself atomic with this transaction, and a payment may
                 // have succeeded (or another sweep run may have already
                 // cancelled it) between the query and this lock.
-                if ($order === null || $order->status !== OrderStatus::Pending || $order->pendingPersonSettledPayment() !== null) {
+                if ($order === null || $order->status !== OrderStatus::Pending || $order->pendingPersonSettledPayment() !== null || $order->hasInvoice()) {
                     return null;
                 }
 
